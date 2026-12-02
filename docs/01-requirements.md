@@ -1,0 +1,92 @@
+# 01. Requirements and scope
+
+Status: draft v1 (2026-12-02). This file is the ground truth for *what* we build. Everything else in `docs/` explains *how*.
+
+## 1. Product goal
+
+A private Android SMS app for Indian users that replaces Microsoft SMS Organizer. It is a complete default SMS app that automatically sorts every message into **Personal**, **Transactional** and **Promotional**, handles OTPs, and keeps all message content on the phone.
+
+## 2. Who uses it and how
+
+| Stage | Users | Distribution | Consequence for design |
+|---|---|---|---|
+| v1 (now) | Naruto only, own phone | Sideloaded debug/release APK | No Play review, but we still follow Play rules so nothing has to be rebuilt later |
+| Later | Public | Google Play, India first | Privacy policy, Data safety form, Permissions Declaration Form, Play review |
+
+Design rule from day one: **build as if it is going to Play.** That means default SMS role, no message content leaving the device, and permissions requested only after the role is granted.
+
+## 3. Non-goals for v1
+
+- RCS chat (third-party apps cannot read or send RCS; only Google Messages can).
+- Cloud sync, accounts, or a server that sees messages.
+- Offers or coupon lookup (SMS Organizer used Bing Offers; out of scope).
+- Languages other than English UI (Hindi and others are phase 5+).
+- Wear OS, tablets-specific layouts.
+
+## 4. Functional requirements
+
+IDs are referenced by the implementation plan (`06`) and the test catalog (`07`).
+
+### 4.1 Messaging core (must work perfectly before anything smart)
+
+| ID | Requirement |
+|---|---|
+| FR-M1 | App can be set as the default SMS app (Android 8.0+ via `Telephony.Sms.getDefaultSmsPackage`, Android 10+ via `RoleManager.ROLE_SMS`). |
+| FR-M2 | Receive SMS (single and multipart), write it to the system SMS provider, and notify. |
+| FR-M3 | Send SMS (single and multipart), with sent and delivered status. Failed sends are visible and can be retried. |
+| FR-M4 | Dual SIM: show which SIM received a message; choose SIM when sending; remember the last SIM per conversation. |
+| FR-M5 | Receive and display MMS (text + images). Sending MMS is v1.1. |
+| FR-M6 | Conversation list sorted by latest message; conversation screen with bubbles, timestamps, SIM badge, status. |
+| FR-M7 | Start a new conversation to a number or a contact. |
+| FR-M8 | Handle `SENDTO`/`SEND` intents from other apps (`sms:`, `smsto:`, `mms:`, `mmsto:`, shared text). |
+| FR-M9 | Quick reply from the incoming-call screen (`RESPOND_VIA_MESSAGE`). |
+| FR-M10 | Mark read/unread, delete message, delete conversation (with undo snackbar). |
+| FR-M11 | Search across all messages (body and sender). |
+| FR-M12 | Block a sender; blocked messages go to a Blocked folder, no notification. |
+| FR-M13 | If the app stops being default, it switches to read-only mode and shows a banner to make it default again. |
+| FR-M14 | Contact names and photos shown where the sender is a saved contact. |
+
+### 4.2 Smart inbox
+
+| ID | Requirement |
+|---|---|
+| FR-S1 | Every message gets exactly one category: Personal, Transactional or Promotional. |
+| FR-S2 | Inbox has three tabs; a conversation appears in the tab of its category (see `05` for how a conversation's category is chosen). Each tab shows its own unread count. |
+| FR-S3 | Categorisation uses India DLT sender headers first (`-T`, `-S`, `-P`, `-G`), then content rules, then (phase 2b) an on-device ML model. |
+| FR-S4 | OTP detection: extract the code; notification has a **Copy OTP** action; OTP chip in the conversation. |
+| FR-S5 | "Move to…" on a conversation changes its category and remembers it for that sender (sender override). |
+| FR-S6 | First launch scans the whole existing inbox and categorises it, with progress; 10,000 SMS in under 60 s on a mid-range phone. |
+| FR-S7 | Promotional notifications are silent by default (own notification channel the user can change). |
+| FR-S8 | Optional auto-clean: delete OTPs older than N days and promotions older than N days (off by default). |
+| FR-S9 | Each message can show *why* it was categorised (e.g. "Sender header ends in -P"). |
+
+### 4.3 Later phases (designed for, not built in v1)
+
+| ID | Requirement | Phase |
+|---|---|---|
+| FR-L1 | Cards: bill due date, bank balance/transaction, flight/train PNR | 4 |
+| FR-L2 | Reminders for bills and travel | 4 |
+| FR-L3 | Signed downloadable rule pack (new bank formats without app update) | 4 |
+| FR-L4 | Encrypted backup to Google Drive with a user-held key | 5 |
+| FR-L5 | Spam detection for 10-digit senders with links | 5 |
+
+## 5. Non-functional requirements
+
+| ID | Area | Requirement |
+|---|---|---|
+| NFR-1 | Privacy | No message body, sender or extracted field leaves the device. No analytics SDK, no ads SDK. The app has no `INTERNET` permission in v1. |
+| NFR-2 | Security | App-owned data (categories, overrides, OTPs, later cards) is stored encrypted (SQLCipher, key wrapped by Android Keystore). `allowBackup=false`. |
+| NFR-3 | Reliability | Zero lost or duplicated messages. Receiving works when the app process is dead, the phone is in Doze, or the app was just updated. |
+| NFR-4 | Performance | Cold start to inbox < 1 s for 10,000 messages (after first scan). Conversation opens < 300 ms. Classifying one message < 5 ms (rules) / < 50 ms (ML). |
+| NFR-5 | Battery | No polling. Work only on broadcasts, user action, or WorkManager jobs. |
+| NFR-6 | Compatibility | minSdk 26 (Android 8.0), targetSdk = latest required by Play (36 at time of writing). Tested on Pixel emulator + one Xiaomi/Redmi or Oppo/Realme device (aggressive battery managers). |
+| NFR-7 | Accessibility | TalkBack labels on all actions, 48 dp touch targets, dynamic font size, contrast ≥ 4.5:1. |
+| NFR-8 | Maintainability | Classifier and parsers are pure Kotlin with ≥ 90 % line coverage. Every bug fix adds a regression test. |
+| NFR-9 | Data ownership | Messages stay in the Android SMS provider, so uninstalling or switching apps never loses messages. |
+
+## 6. Acceptance for v1 ("done")
+
+1. Used as the only SMS app on Naruto's phone for 14 days with no lost, duplicated or mis-threaded message.
+2. On a labelled test set of ≥ 1,000 real Indian SMS, ≥ 95 % land in the correct tab.
+3. OTP copy works from the notification for the top 20 senders Naruto actually receives.
+4. All tests in `07-testing.md` marked *v1* pass in CI.

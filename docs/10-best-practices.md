@@ -1,0 +1,80 @@
+# 10. Best practices we follow
+
+Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, change it here first (with a reason), then in code.
+
+## 1. Android platform and Play policy
+
+1. **Be a complete default SMS app.** All four role components (`02` §3.1). Why: Android will not offer the app otherwise, and Play only allows full SMS access to the default handler.
+2. **Ask for the role first, permissions after.** Never call `requestPermissions` for SMS before the role is held; stop using SMS APIs when the role is lost. Why: Play policy, and Android grants SMS permissions with the role anyway.
+3. **Write every received message to the provider** before doing anything else. Why: as default app, if we don't, the message is lost for good.
+4. **Mark `seen=1`** on messages once notified. Why: otherwise some Android versions show their own "new message" notification.
+5. **Explicit, immutable `PendingIntent`s** with unique request codes. Why: security (Android 12+ requires mutability flags) and so send-status results never overwrite each other.
+6. **`goAsync()` in receivers, finish under 10 s.** Heavy work goes to WorkManager.
+7. **Notification channels per category**, and respect the user's channel settings; request `POST_NOTIFICATIONS` on Android 13+.
+8. **Handle dual SIM everywhere** (`subId` on every send and every stored message).
+9. **Target the latest SDK Play requires** and read each Android release's behaviour changes for SMS/notifications/background work.
+
+## 2. Privacy and security
+
+1. **No message data leaves the device.** No `INTERNET` permission in v1; no analytics, crash or ad SDKs.
+2. **Encrypt what we own** (SQLCipher + Keystore). `allowBackup=false`.
+3. **Least privilege:** only permissions in `01`; justify each in the manifest with a comment.
+4. **No secrets in the repo.** Release keystore and its passwords live outside git (and in GitHub Actions secrets for CI releases).
+5. **Never log bodies or full numbers in release**; mask numbers as `+91******3210`.
+6. **Clipboard:** mark copied OTPs as sensitive (`ClipDescription.EXTRA_IS_SENSITIVE`, Android 13+) so they don't show in clipboard previews.
+7. **Exported components** only the four the role needs, each behind its system permission.
+8. **Real SMS never in git.** Corpus files stay on Naruto's machine; `.gitignore` blocks `*.xml` exports and `corpus/real/`.
+9. **Future rule pack** (phase 4): signed (Ed25519), version-checked, download-only.
+
+## 3. Architecture and code
+
+1. **Unidirectional data flow** and immutable UI state.
+2. **Pure Kotlin core.** Business logic (classifier, OTP, parsing, use cases) has no Android imports.
+3. **Interfaces at boundaries,** implementations injected. Makes fakes trivial.
+4. **One owner per data source:** only `TelephonySmsDataSource` knows provider columns; only DAOs know SQL.
+5. **Inject dispatchers and clock;** no `Dispatchers.IO` or `System.currentTimeMillis()` hard-coded in logic.
+6. **Structured concurrency:** no `GlobalScope`; scopes tied to ViewModel, Worker or an app-level `SupervisorJob`.
+7. **Errors are values in the domain** (`Result`/sealed types) and are shown to the user (failed send) or logged, never swallowed silently.
+8. **Small PRs,** one step of `06` at a time.
+9. **Keep it simple:** add a library or abstraction only when a current requirement needs it.
+
+## 4. Testing
+
+1. Tests in the same PR as the code; test IDs recorded in `07`.
+2. Fakes over mocks; deterministic tests (fixed clock, test dispatchers, no sleeps).
+3. Every bug gets a failing test first.
+4. Golden corpus stays at 100 %; real-corpus accuracy reported on classifier PRs.
+5. Instrumented tests run on the oldest (API 26) and newest supported API.
+
+## 5. UI and accessibility
+
+1. Material 3, dynamic colour on Android 12+, dark theme.
+2. Content descriptions on every icon button; 48 dp touch targets; test with TalkBack and font scale 2.0.
+3. Lists use stable keys (`smsId`/`threadId`) so Compose does not recompose everything on each new message.
+4. Show state honestly: sending, sent, delivered, failed (with retry).
+5. Undo instead of confirmation dialogs for delete and move.
+
+## 6. Performance and battery
+
+1. No polling; react to broadcasts and `ContentObserver`s, debounced.
+2. Page large lists; never load all messages into memory on the main thread.
+3. Batch DB writes in transactions during scans.
+4. Baseline profile for startup.
+5. Measure before optimising (Macrobenchmark, Profiler).
+
+## 7. Git and project hygiene
+
+1. `main` is always releasable; work on short branches, merge by PR.
+2. Commit messages: `type(scope): summary` (e.g. `feat(classifier): handle -G headers`).
+3. Decisions recorded as ADRs in `docs/adr/`.
+4. `CHANGELOG.md` updated on each version; version name `MAJOR.MINOR.PATCH`, version code increments every build installed on the phone.
+5. Dependencies updated monthly via Renovate/Dependabot, one PR per group.
+
+## 8. Before Play (phase 3) checklist
+
+- [ ] Privacy policy URL (states: no data collected, all processing on device).
+- [ ] Data safety form matches the privacy policy.
+- [ ] Permissions Declaration Form: default SMS handler.
+- [ ] Store listing states the core SMS function clearly.
+- [ ] Closed test with the required number of testers before production access (new personal developer accounts).
+- [ ] Re-read the SMS/Call Log permission policy (update effective 27 Jan 2027).

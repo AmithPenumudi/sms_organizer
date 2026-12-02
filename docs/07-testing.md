@@ -1,0 +1,217 @@
+# 07. Test strategy and test case catalog
+
+Status: draft v1 (2026-12-02).
+
+## 1. Test pyramid
+
+| Level | What | Tooling | Runs where | Speed |
+|---|---|---|---|---|
+| **Unit (JVM)** | Classifier, parsers, OTP, use cases with fakes, ViewModels | JUnit 5 (JUnit 4 where Android tooling needs it), Truth or kotlin.test, `kotlinx-coroutines-test`, Turbine for Flows | Laptop + CI on every push | Seconds |
+| **Robolectric** | Receivers, notification building, `KeyManager` wiring, DAO with in-memory DB | Robolectric | CI on every push | ~1 min |
+| **Integration (instrumented)** | Real Telephony provider, real SQLCipher DB, role, end-to-end receive/send on emulator | AndroidX Test, `UiAutomator`, Gradle Managed Devices | CI nightly + before merge to `main` | Minutes |
+| **UI** | Compose screens | `compose-ui-test`; screenshot tests with Roborazzi (JVM) | CI on every push (Roborazzi) | ~1 min |
+| **Regression** | Golden SMS corpus, screenshot baselines, migration tests, every past bug | All of the above | Every push | — |
+| **Performance** | Cold start, scroll, first scan | Macrobenchmark + Baseline Profiles | Manual / weekly | Minutes |
+| **Manual** | Real SIMs, dual SIM, MMS, OEM battery killers | Checklist in §6 | Before each release to the phone | — |
+
+Coverage target: ≥ 90 % lines for `core:classifier`, `core:domain`; ≥ 70 % overall (Kover). Coverage is a guide, not a goal; every requirement ID must have at least one test.
+
+## 2. Conventions
+
+- Test names describe behaviour: `` `P suffix header is promotional even with transactional words`() ``.
+- Given / When / Then comments in longer tests.
+- Fakes over mocks. `core:testing` provides `FakeMessageRepository`, `FakeLabelRepository`, `FakeNotifier`, `FakeSmsGateway`, `FakeClock`, `TestDispatchers`.
+- Fixtures: `SmsFixtures.hdfcDebit()`, `SmsFixtures.amazonPromo()`, … built from the synthetic corpus.
+- **No real personal SMS in the repo, ever.** Real corpus is passed by path (see `05` §9).
+- Every bug fix adds a test whose name includes the issue number: `` `issue 42 - OTP after amount is not picked as amount`() ``.
+
+## 3. Test case catalog
+
+Format: ID, requirement covered, level, case. "v1" in the last column means the test must exist and pass before v1 is accepted.
+
+### 3.1 Sender parsing (TC-SP) — unit
+
+| ID | Covers | Input | Expected | v1 |
+|---|---|---|---|---|
+| TC-SP-01 | FR-S3 | `AX-HDFCBK-T` | prefix AX, brand HDFCBK, suffix T | ✓ |
+| TC-SP-02 | FR-S3 | `vm-airtel-s` (lower case, spaces around) | parsed, suffix S | ✓ |
+| TC-SP-03 | FR-S3 | `JD-GOVTIN-G` | suffix G | ✓ |
+| TC-SP-04 | FR-S3 | `VM-AIRTEL` (no suffix) | brand AIRTEL, suffix null | ✓ |
+| TC-SP-05 | FR-S3 | `HDFCBK` | brand HDFCBK, no prefix | ✓ |
+| TC-SP-06 | FR-S3 | `+91 98765 43210` | not a header; isPhoneNumber | ✓ |
+| TC-SP-07 | FR-S3 | `56767` | short code | ✓ |
+| TC-SP-08 | FR-S5 | `AX-HDFCBK-T` and `JK-HDFCBK-S` | same senderKey | ✓ |
+| TC-SP-09 | FR-S5 | `+919876543210` and `09876543210` | same senderKey | ✓ |
+| TC-SP-10 | robustness | empty string, emoji, 200-char string | no crash, PERSONAL default | ✓ |
+
+### 3.2 OTP extraction (TC-OTP) — unit
+
+| ID | Body | Expected OTP | v1 |
+|---|---|---|---|
+| TC-OTP-01 | `482913 is your OTP for login. Do not share.` | 482913 | ✓ |
+| TC-OTP-02 | `Your OTP is 4821` | 4821 | ✓ |
+| TC-OTP-03 | `OTP 482913 for txn of Rs 1500 at AMAZON` | 482913 (not 1500) | ✓ |
+| TC-OTP-04 | `Rs 2500 debited from A/c XX1234` | null | ✓ |
+| TC-OTP-05 | `Use verification code 77881122 to sign in` | 77881122 | ✓ |
+| TC-OTP-06 | `Your code is 1234. Valid till 12-12-2026` | 1234 (not 2026) | ✓ |
+| TC-OTP-07 | `aapka OTP 4821 hai` | 4821 | ✓ |
+| TC-OTP-08 | `Meet at 1930 tomorrow` (no trigger) | null | ✓ |
+| TC-OTP-09 | `PIN reset successful for card XX9876` | null | ✓ |
+| TC-OTP-10 | `Your OTP is A1B2C3` | A1B2C3 | v1.1 |
+
+### 3.3 Classifier (TC-CL) — unit
+
+| ID | Address | Body (short) | Context | Expected | v1 |
+|---|---|---|---|---|---|
+| TC-CL-01 | `AD-BRAND-P` | "Rs 500 credited as cashback" | — | PROMOTIONAL, DLT_SUFFIX | ✓ |
+| TC-CL-02 | `AX-HDFCBK-T` | "Flat 50% off" | — | TRANSACTIONAL, DLT_SUFFIX | ✓ |
+| TC-CL-03 | `JD-GOVTIN-G` | any | — | TRANSACTIONAL | ✓ |
+| TC-CL-04 | `VM-AIRTEL-S` | "Your bill of Rs 499 is due on 5 Dec" | — | TRANSACTIONAL | ✓ |
+| TC-CL-05 | `VM-MYNTRA-S` | "Mega sale! Flat 70% off, shop now bit.ly/x" | — | PROMOTIONAL | ✓ |
+| TC-CL-06 | `VM-MYNTRA-S` | "Your OTP is 1234" | — | TRANSACTIONAL, otp 1234 | ✓ |
+| TC-CL-07 | `HDFCBK` (no suffix) | "Rs 2,000 debited from a/c XX1234" | — | TRANSACTIONAL, CONTENT | ✓ |
+| TC-CL-08 | `SWIGGY` (no suffix) | "Hungry? 60% off, use code TRYNEW" | — | PROMOTIONAL, CONTENT | ✓ |
+| TC-CL-09 | `ABCDEF` | "Hello" (no signals) | — | TRANSACTIONAL (tie) | ✓ |
+| TC-CL-10 | `+919876543210` | "Coming home late" | — | PERSONAL, PHONE_NUMBER | ✓ |
+| TC-CL-11 | `+919876543210` | "Your OTP is 556677" | — | TRANSACTIONAL, otp | ✓ |
+| TC-CL-12 | `AD-BRAND-P` | any | isContact | PERSONAL, CONTACT | ✓ |
+| TC-CL-13 | `AX-HDFCBK-T` | any | override PROMOTIONAL | PROMOTIONAL, USER_OVERRIDE | ✓ |
+| TC-CL-14 | `56767` | "Recharge now and get 2GB free" | — | PROMOTIONAL | ✓ |
+| TC-CL-15 | corpus | all rows in `sample-anonymised.csv` | — | 100 % match (regression gate) | ✓ |
+| TC-CL-16 | corpus | real labelled corpus | — | ≥ 80 % rules-only, ≥ 95 % with ML | ✓ |
+| TC-CL-17 | perf | 10,000 messages | — | < 2 s total on JVM | ✓ |
+
+### 3.4 Use cases (TC-UC) — unit with fakes
+
+| ID | Case | Expected | v1 |
+|---|---|---|---|
+| TC-UC-01 | `ProcessIncomingSms` happy path | message inserted, label saved, notifier called once with category | ✓ |
+| TC-UC-02 | Classifier throws | message still inserted, no label, notifier called with PERSONAL fallback, error logged | ✓ |
+| TC-UC-03 | Duplicate redelivery within 2 s | one provider row, one notification | ✓ |
+| TC-UC-04 | Blocked sender | inserted, label `blocked`, no notification | ✓ |
+| TC-UC-05 | `SendMessage` empty body | rejected, nothing inserted | ✓ |
+| TC-UC-06 | `SendMessage` 400-char body | inserted once, gateway called with 3 parts | ✓ |
+| TC-UC-07 | `MoveConversation` | override written, all sender's labels re-labelled, undo restores | ✓ |
+| TC-UC-08 | `ScanInbox` resumes after crash at batch 3 | continues from checkpoint, no double labels | ✓ |
+| TC-UC-09 | `ScanInbox` with version bump | re-labels stale rows, keeps USER_OVERRIDE rows | ✓ |
+| TC-UC-10 | `ObserveInbox(PROMOTIONAL)` | emits only conversations whose category is PROMOTIONAL, sorted by date desc | ✓ |
+
+### 3.5 Default role (TC-ROLE) — instrumented
+
+| ID | Case | Expected | v1 |
+|---|---|---|---|
+| TC-ROLE-01 | Manifest check | Package manager resolves all four required components for our package | ✓ |
+| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | app leaves read-only mode on resume | ✓ |
+| TC-ROLE-03 | Remove role | read-only banner shown, send disabled, no SMS permission call made | ✓ |
+
+### 3.6 Reading (TC-READ) — instrumented on emulator with seeded provider
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-READ-01 | 3 seeded threads appear in date order with correct snippets | ✓ |
+| TC-READ-02 | Unread count matches `read=0` rows | ✓ |
+| TC-READ-03 | Contact name shown for a saved number | ✓ |
+| TC-READ-04 | New row inserted by test → list updates within 1 s (ContentObserver) | ✓ |
+| TC-READ-05 | MMS `date` in seconds and SMS `date` in ms sort correctly together | ✓ |
+
+### 3.7 Receive (TC-RX) — instrumented / emulator console
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-RX-01 | `adb emu sms send 5551234 "hello"` → row in inbox, notification on `personal` channel | ✓ |
+| TC-RX-02 | 500-char message (multipart) → one row, full body | ✓ |
+| TC-RX-03 | App process killed (`am kill`) before SMS → still received | ✓ |
+| TC-RX-04 | Device in Doze (`dumpsys deviceidle force-idle`) → still received | ✓ |
+| TC-RX-05 | Receiver work completes < 10 s even with ML enabled | ✓ |
+| TC-RX-06 | Promotional message → notification is silent | ✓ |
+| TC-RX-07 | OTP message → notification shows Copy OTP; tapping it puts OTP on clipboard | ✓ |
+
+Alphanumeric senders cannot be injected through the emulator console. For those, the **debug build** has a hidden "Simulate incoming SMS" screen that calls the same `ProcessIncomingSms` path (only the `SmsDeliverReceiver` PDU parsing is skipped; that part is covered by TC-RX-01/02).
+
+### 3.8 Send (TC-TX)
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-TX-01 | Send to emulator number → row moves outbox → sent | ✓ |
+| TC-TX-02 | Airplane mode → row ends FAILED with retry button; retry works after | ✓ |
+| TC-TX-03 | Long message split in parts; status SENT only when all parts OK | ✓ |
+| TC-TX-04 | Dual SIM picker uses chosen `subId` (manual on device; unit test that `SmsSender` uses `SmsManager` for that subscription) | ✓ |
+| TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled | ✓ |
+| TC-TX-06 | Respond-via-message intent sends without UI | ✓ |
+
+### 3.9 MMS (TC-MMS) — mostly manual on a real phone
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-MMS-01 | Image MMS received and image displayed | ✓ |
+| TC-MMS-02 | Group MMS shows all participants, replies go to all (send in v1.1) | ✓ |
+| TC-MMS-03 | Mobile data off → MMS shows "Tap to download", downloads later | ✓ |
+
+### 3.10 Database and keys (TC-DB, TC-KEY)
+
+| ID | Case | Level | v1 |
+|---|---|---|---|
+| TC-DB-01 | DAO upsert/query/delete labels | Robolectric (in-memory) | ✓ |
+| TC-DB-02 | Migration N→N+1 for every version (`MigrationTestHelper`) | Instrumented | ✓ (from v2 schema) |
+| TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented | ✓ |
+| TC-KEY-01 | Same passphrase after app restart | Instrumented | ✓ |
+| TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Instrumented | ✓ |
+| TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | Instrumented | ✓ |
+
+### 3.11 Inbox, scan, move, OTP UI, clean (TC-SCAN, TC-MOVE, TC-OTPUI, TC-CLEAN, TC-SRCH, TC-DEL, TC-BLK)
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-SCAN-01 | First scan of 10,000 seeded SMS < 60 s on Pixel 6a-class emulator/device | ✓ |
+| TC-SCAN-02 | Progress UI shows and tabs fill as batches finish | ✓ |
+| TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ |
+| TC-MOVE-02 | Next message from same brand with different prefix lands in Promotional | ✓ |
+| TC-OTPUI-01 | OTP chip copy button copies code; Android 13+ clipboard marked sensitive | ✓ |
+| TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days | ✓ |
+| TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
+| TC-DEL-01 | Delete conversation with undo; undo restores | ✓ |
+| TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
+
+### 3.12 UI / screenshot (TC-UI)
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-UI-01 | Inbox screenshot: light, dark, font scale 2.0 (Roborazzi baselines) | ✓ |
+| TC-UI-02 | Conversation screenshot with sent/failed/delivered states | ✓ |
+| TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
+
+### 3.13 ML (TC-ML), phase 2b
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-ML-01 | Fake port low confidence → rules result kept | ✓ |
+| TC-ML-02 | Port timeout → rules result kept within 200 ms | ✓ |
+| TC-ML-03 | Real model loads from assets and classifies 100 messages < 5 s on device | ✓ |
+
+## 4. Regression strategy
+
+1. **Golden corpus** (TC-CL-15): synthetic CSV in the repo; must stay 100 %. Every misclassification Naruto reports becomes an anonymised row here.
+2. **Accuracy trend** (TC-CL-16): CI cannot see the real corpus, so Naruto runs `accuracyTest` locally before merging classifier changes; the result is pasted into the PR description. A drop of more than 0.5 points blocks the merge.
+3. **Screenshot baselines** (TC-UI): Roborazzi compares against committed images; intended UI changes update the baseline in the same PR.
+4. **Migration tests** (TC-DB-02) for every schema version ever shipped.
+5. **Bug = test.** No bug fix merges without a test that failed before the fix.
+
+## 5. CI pipeline (GitHub Actions)
+
+| Job | Trigger | Steps |
+|---|---|---|
+| `check` | every push / PR | `./gradlew ktlintCheck detekt lint testDebugUnitTest verifyRoborazziDebug koverVerify` |
+| `build` | every push / PR | `./gradlew assembleDebug`, upload APK artifact |
+| `instrumented` | nightly + PR label `run-device-tests` | Gradle Managed Device (`pixel6Api35`, `pixel2Api26`), `./gradlew allDevicesDebugAndroidTest` |
+| `release` | tag `v*` | `assembleRelease`, sign with keystore from repo secrets, attach APK to GitHub Release |
+
+## 6. Manual release checklist (real phone, before each install)
+
+- [ ] Install over previous version; existing labels and overrides kept.
+- [ ] Receive SMS on SIM 1 and SIM 2; SIM badge correct.
+- [ ] Send from SIM 1 and SIM 2.
+- [ ] Receive an image MMS.
+- [ ] Bank OTP: notification Copy OTP works from lock screen.
+- [ ] Phone restarted → first SMS after boot received.
+- [ ] Battery: Settings → Battery → app usage normal after 24 h.
+- [ ] On Xiaomi/Oppo-type phones: app allowed in autostart / no battery restriction (document the steps on the settings screen).
