@@ -1,0 +1,162 @@
+# 03. Code structure and how modules link
+
+Status: draft v1 (2026-12-02).
+
+## 1. Gradle modules
+
+We use a small multi-module build. The reason is not scale; it is to make the important rules *impossible to break*: the classifier cannot import Android, and features cannot reach into each other.
+
+```
+sms_organizer/
+├── app/                        Android application: MainActivity, navigation, AppContainer (DI), manifest
+├── core/
+│   ├── model/                  JVM  - data classes & enums shared everywhere (Message, Category, ...)
+│   ├── classifier/             JVM  - SenderParser, OtpExtractor, rules Classifier, MlClassifierPort
+│   ├── domain/                 JVM  - use cases + repository interfaces
+│   ├── database/               Android - Room entities, DAOs, AppDatabase, KeyManager (SQLCipher)
+│   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, SimRepository
+│   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
+│   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
+│   ├── designsystem/           Android - Compose theme, colours, typography, shared components
+│   └── testing/                JVM/Android - fakes, test fixtures, golden SMS corpus loader
+├── feature/
+│   ├── inbox/                  Inbox screen + InboxViewModel
+│   ├── conversation/           Conversation screen + ViewModel
+│   ├── compose/                New message / contact picker
+│   ├── onboarding/             Default-app request, permissions, first scan progress
+│   └── settings/               Settings, blocked senders, auto-clean
+├── ml/                         (phase 2b) LiteRT/MediaPipe implementation of MlClassifierPort
+├── tools/
+│   └── corpus/                 Scripts to anonymise and label SMS exports (never committed with real data)
+├── docs/                       This design
+├── gradle/libs.versions.toml   Version catalog: every dependency version in one place
+└── build-logic/                Convention plugins (android-library, jvm-library, compose, testing)
+```
+
+### Why these boundaries
+
+| Module | May depend on | Must NOT depend on |
+|---|---|---|
+| `core:model` | nothing | anything |
+| `core:classifier` | `model` | Android, `data`, `database` |
+| `core:domain` | `model`, `classifier` | Android framework, Room |
+| `core:database` | `model` | `telephony`, features |
+| `core:telephony` | `model`, `domain` | features, `database` |
+| `core:data` | `domain`, `database`, `telephony` | features |
+| `feature:*` | `domain`, `model`, `designsystem` | other features, `data`, `database`, `telephony` |
+| `app` | everything | (it is the composition root) |
+
+These rules are enforced by Gradle itself (a JVM module cannot see Android classes) plus a `dependency-guard`/custom check in CI for the feature rules.
+
+## 2. Package layout inside a module
+
+Example `feature/inbox`:
+
+```
+app.smsorganizer.feature.inbox
+├── InboxScreen.kt          @Composable, stateless; takes InboxUiState + callbacks
+├── InboxRoute.kt           Wires ViewModel to the screen (collectAsStateWithLifecycle)
+├── InboxViewModel.kt       Holds StateFlow<InboxUiState>, calls use cases
+├── InboxUiState.kt         Immutable UI state + UiEvent sealed interface
+└── components/             ConversationRow, CategoryTabs, OtpChip ...
+```
+
+Base package: `app.smsorganizer`. Module packages: `app.smsorganizer.core.classifier`, `app.smsorganizer.feature.inbox`, etc.
+
+## 3. How the pieces link (interfaces and wiring)
+
+### 3.1 Repository interfaces live in `core:domain`
+
+```kotlin
+// core/domain
+interface MessageRepository {
+    fun observeConversations(): Flow<List<Conversation>>
+    fun observeMessages(threadId: Long): Flow<List<Message>>
+    suspend fun insertIncoming(sms: IncomingSms): StoredMessage   // returns smsId, threadId
+    suspend fun insertOutgoing(address: String, body: String, subId: Int): StoredMessage
+    suspend fun markSent(smsId: Long, ok: Boolean, errorCode: Int?)
+    suspend fun markDelivered(smsId: Long, ok: Boolean)
+    suspend fun markThreadRead(threadId: Long)
+    suspend fun delete(smsIds: List<Long>)
+    fun pageAll(afterId: Long, limit: Int): List<Message>          // for ScanInbox
+}
+
+interface LabelRepository {
+    fun observeLabels(): Flow<Map<MessageKey, Label>>
+    suspend fun upsert(labels: List<Label>)
+    suspend fun senderOverride(senderKey: String): Category?
+    suspend fun setSenderOverride(senderKey: String, category: Category?)
+    suspend fun unlabeledOrStale(version: Int, limit: Int): List<MessageKey>
+}
+
+interface Notifier { fun notifyIncoming(m: StoredMessage, c: Classification); fun cancel(threadId: Long) }
+interface SmsGateway { fun send(smsId: Long, address: String, body: String, subId: Int) }
+interface Clock { fun now(): Instant }
+```
+
+Implementations live in `core:data` / `core:telephony` / `core:notifications`. Use cases only see interfaces, so every use case is unit-tested with fakes from `core:testing`.
+
+### 3.2 Dependency injection
+
+**Decision: manual DI with one `AppContainer`** (see ADR-0003). It is a plain Kotlin class created in `SmsOrganizerApp.onCreate()`:
+
+```kotlin
+class AppContainer(app: Application) {
+    val dispatchers = AppDispatchers()
+    val database by lazy { AppDatabase.open(app, KeyManager(app)) }
+    val messageRepository: MessageRepository by lazy { TelephonyMessageRepository(app.contentResolver, dispatchers.io) }
+    val labelRepository: LabelRepository by lazy { RoomLabelRepository(database, dispatchers.io) }
+    val classifier by lazy { Classifier(mlPort = NoOpMlClassifier) }
+    val processIncomingSms by lazy { ProcessIncomingSms(messageRepository, labelRepository, contactRepository, classifier, notifier) }
+    // ...
+}
+```
+
+Receivers and workers reach it through `(context.applicationContext as SmsOrganizerApp).container`. ViewModels get it via a `viewModelFactory { initializer { ... } }`. If the graph grows past ~40 bindings we switch to Hilt; the interfaces make that a mechanical change.
+
+### 3.3 Data flow into the UI
+
+```
+ContentObserver(content://mms-sms/) ──┐
+                                      ├─ callbackFlow ─> MessageRepository.observeConversations()
+Room DAO Flow (labels, overrides) ────┘                         │
+                                                                ▼
+                       ObserveInbox(category) = combine(conversations, labels, contacts)
+                                                                │
+                                                     InboxViewModel.state (StateFlow, WhileSubscribed(5s))
+                                                                │
+                                                     InboxScreen (Compose, LazyColumn with keys)
+```
+
+Re-queries are debounced (150 ms) because a single incoming SMS can fire the observer several times.
+
+### 3.4 Navigation
+
+Single activity, Navigation Compose with type-safe routes:
+
+| Route | Args | Screen |
+|---|---|---|
+| `Inbox` | `tab: Category = PERSONAL` | Inbox |
+| `Conversation` | `threadId: Long` | Conversation |
+| `Compose` | `address: String? , body: String?` | New message (also used for `SENDTO`) |
+| `Search` | `query: String?` | Search |
+| `Settings`, `Blocked`, `Onboarding` | — | — |
+
+Deep links from notifications open `Conversation(threadId)`.
+
+## 4. Naming and code conventions
+
+- Kotlin official style, enforced by **ktlint**; static analysis by **detekt** (config in repo).
+- One public class per file; file name = class name.
+- Use cases: verb phrase, one `operator fun invoke`. `SendMessage`, not `MessageSender`.
+- UI state: `XxxUiState` data class; events: `sealed interface XxxEvent`.
+- No `!!` outside tests; no `GlobalScope`; no `runBlocking` in production code.
+- All time comes from the injected `Clock`; all dispatchers are injected.
+- Strings in `strings.xml` (ready for Hindi later), never hard-coded in Composables.
+
+## 5. Build configuration
+
+- Version catalog `gradle/libs.versions.toml`; no versions in module build files.
+- Convention plugins in `build-logic/` so every module gets the same compileSdk, Java target, lint and test setup.
+- Build types: `debug` (applicationIdSuffix `.debug`, debug menu, verbose logs, StrictMode) and `release` (R8 minify + shrink, no logs below WARN, signed with Naruto's keystore kept outside the repo).
+- The debug build can be installed next to a release build because of the id suffix. Only one of them can be the default SMS app at a time.
