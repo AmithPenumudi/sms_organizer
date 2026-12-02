@@ -1,0 +1,122 @@
+# 06. Phase-wise implementation plan
+
+Status: draft v1 (2026-12-02). Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
+
+Time estimates assume one developer working with Claude, part-time; treat them as rough.
+
+## Overview
+
+```mermaid
+gantt
+  dateFormat  YYYY-MM-DD
+  axisFormat  %d %b
+  section Phase 0 Foundation
+  Project skeleton & CI          :p0a, 2026-12-07, 4d
+  Classifier core (JVM)          :p0b, after p0a, 5d
+  Corpus tools & accuracy test   :p0c, after p0b, 4d
+  section Phase 1 Messaging core
+  Default role & onboarding      :p1a, after p0c, 4d
+  Read: conversations & threads  :p1b, after p1a, 6d
+  Receive SMS + notifications    :p1c, after p1b, 5d
+  Send SMS + status + dual SIM   :p1d, after p1c, 6d
+  MMS receive & display          :p1e, after p1d, 7d
+  Search, delete, block          :p1f, after p1e, 5d
+  section Phase 2 Smart inbox
+  Encrypted DB & labels          :p2a, after p1f, 4d
+  Tabs, scan, move-to            :p2b, after p2a, 6d
+  OTP actions, auto-clean        :p2c, after p2b, 4d
+  ML fallback 2b                 :p2d, after p2c, 8d
+  Daily-use hardening (14 days)  :p2e, after p2d, 14d
+```
+
+---
+
+## Phase 0: Foundation (~2 weeks)
+
+### 0.1 Project skeleton and CI
+- Create modules from `03-code-structure.md` (empty), version catalog, convention plugins, ktlint, detekt, Android Lint with `warningsAsErrors` for new code.
+- GitHub Actions: `build` (assembleDebug), `test` (all JVM unit tests), `lint`, upload debug APK as an artifact on every push to `main`.
+- **Done when:** CI green on an empty app that launches and shows "Hello".
+- **Tests:** none beyond the build.
+
+### 0.2 Classifier core (`core:model`, `core:classifier`)
+- `Category`, `Reason`, `Classification`, `SmsInput`.
+- `SenderParser`, `OtpExtractor`, rules `Classifier`, keyword JSON, `CLASSIFIER_VERSION`.
+- **Done when:** TC-CL-* and TC-OTP-* and TC-SP-* pass; ≥ 90 % line coverage on the module (Kover).
+
+### 0.3 Corpus tools and accuracy test
+- `tools/corpus/anonymise.py`: reads an SMS export (from an SMS backup app's XML), replaces names/numbers, writes CSV for labelling.
+- Simple labelling helper (CSV in a spreadsheet is fine).
+- `accuracyTest` Gradle task producing a confusion matrix.
+- Naruto labels ~1,000 messages to start (5,000 by phase 2b).
+- **Done when:** rules-only accuracy ≥ 80 % on the real corpus.
+
+## Phase 1: Messaging core (~5 to 6 weeks)
+
+### 1.1 Default role and onboarding (`feature:onboarding`, `core:telephony`)
+- Manifest with the four required components (stubs that log), `RoleManager` request, read-only mode, `DefaultSmsChangedReceiver`.
+- **Done when:** app appears in Settings → Default apps → SMS on an API 26 and an API 36 emulator; TC-ROLE-* pass.
+
+### 1.2 Reading conversations and threads (`core:data`, `feature:inbox`, `feature:conversation`)
+- `TelephonySmsDataSource` (SMS only), `ContactRepository`, `ObserveConversations`, `ObserveMessages`.
+- Inbox list (no tabs yet), conversation screen with bubbles, date separators, SIM badge.
+- **Done when:** existing inbox of the emulator (seeded via test fixtures) shows correctly; TC-READ-* pass; 10,000 seeded messages scroll at 60 fps (Macrobenchmark).
+
+### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
+- `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.
+- **Done when:** `adb emu sms send` messages appear within 1 s with notification; TC-RX-* pass; app killed → still receives.
+
+### 1.4 Sending SMS + status + dual SIM
+- `SendMessage`, `SmsSender`, `SmsStatusReceiver`, `SimRepository`, SIM picker in composer, failed-message retry, `HeadlessSmsSendService`, `SENDTO` handling.
+- **Done when:** TC-TX-* pass on emulator; manual test on Naruto's phone with both SIMs.
+
+### 1.5 MMS receive and display
+- `MmsWapPushReceiver`, download via `SmsManager.downloadMultimediaMessage`, PDU parsing, persist to `content://mms`, show images/text.
+- Highest-risk component. Study Fossify Messages / QKSMS MMS code first; check licences before copying (QKSMS is GPL-3.0, so do not copy its code into a non-GPL app; read it for understanding only).
+- **Done when:** group MMS and image MMS from another phone display correctly; TC-MMS-* pass.
+
+### 1.6 Search, delete, block
+- Search screen, delete with undo, block sender (`sender_profile.blocked`, in-memory until 2.1 adds the DB).
+- **Done when:** TC-SRCH-*, TC-DEL-*, TC-BLK-* pass.
+
+**Phase 1 exit:** Naruto uses the app as the default for 7 days without losing a message.
+
+## Phase 2: Smart inbox (MVP, ~4 weeks + 2 weeks daily use)
+
+### 2.1 Encrypted DB and labels (`core:database`)
+- `AppDatabase` with SQLCipher, `KeyManager`, entities from `04-data-storage.md`, DAOs, `LabelRepository`.
+- Wire the real classifier into `ProcessIncomingSms`.
+- **Done when:** TC-DB-*, TC-KEY-* pass; DB file is unreadable with plain `sqlite3`.
+
+### 2.2 Tabs, first scan, move-to
+- `ScanInbox` + `InboxScanWorker` with progress; three tabs with unread counts; "Move to…" with undo; "Why this category?" sheet.
+- **Done when:** first scan of 10,000 SMS < 60 s on a mid-range device; TC-SCAN-*, TC-MOVE-* pass.
+
+### 2.3 OTP actions and auto-clean
+- Copy OTP notification action + OTP chip; `AutoCleanWorker` + settings.
+- **Done when:** TC-OTPUI-*, TC-CLEAN-* pass.
+
+### 2.4 ML fallback (2b)
+- Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
+- **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
+
+### 2.5 Hardening
+- 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
+- **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
+
+## Phase 3: Play readiness (only if/when Naruto decides to publish)
+- Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.
+- Note: Play's updated *SMS or Call Log permission* policy (preview published July 2026) takes effect **27 Jan 2027**; re-read it before submitting.
+
+## Phase 4: Cards, reminders, rule pack
+- Extraction templates per type, `card`/`reminder` tables, reminder notifications via exact alarms (`SCHEDULE_EXACT_ALARM` justification) or WorkManager, signed rule pack download (adds `INTERNET`).
+
+## Phase 5: Later
+- Encrypted Drive backup, spam tab, Hindi UI, finance summary, FTS search.
+
+## Definition of done (every PR)
+
+1. Code + tests in the same PR; new behaviour has a test ID added to `07-testing.md`.
+2. CI green (build, unit tests, lint, detekt).
+3. No new lint warnings; no message bodies in logs.
+4. Docs in `docs/` updated if the design changed (and an ADR if a decision changed).

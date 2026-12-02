@@ -1,0 +1,254 @@
+# 02. High-level architecture (HLD)
+
+Status: draft v1 (2026-12-02). Read `01-requirements.md` first.
+
+## 1. One-paragraph summary
+
+A single native Android app written in Kotlin with Jetpack Compose. It is the phone's **default SMS app**, so Android hands it every incoming SMS/MMS and lets it write to the system SMS store (the *Telephony provider*). The Telephony provider stays the source of truth for message content. Our own encrypted database (Room + SQLCipher) stores only what Android does not know: category, why, OTP, sender overrides, and later cards and reminders. A pure-Kotlin **classifier** decides the category on the device. Nothing is sent to any server.
+
+## 2. Architecture style
+
+- **Layered, unidirectional data flow** (Google's recommended app architecture): UI → ViewModel → Use case (domain) → Repository → Data source.
+- UI observes `StateFlow`s; events go down, state comes up.
+- Domain logic that has no Android dependency (classifier, parsers, OTP extraction, models) lives in **plain Kotlin/JVM modules**, so it is fast to unit test and can never touch the UI thread or the network by accident.
+
+```mermaid
+flowchart TB
+  subgraph UI["UI layer (Compose)"]
+    Inbox[Inbox screen<br/>3 tabs]
+    Conv[Conversation screen]
+    Compose[New message screen]
+    Settings[Settings / onboarding]
+  end
+  subgraph VM["Presentation"]
+    InboxVM[InboxViewModel]
+    ConvVM[ConversationViewModel]
+    ComposeVM[ComposeViewModel]
+    OnbVM[OnboardingViewModel]
+  end
+  subgraph Domain["Domain (pure Kotlin)"]
+    UC1[ObserveInbox]
+    UC2[SendMessage]
+    UC3[ProcessIncomingSms]
+    UC4[MoveConversation]
+    UC5[ScanInbox]
+    CLS[Classifier<br/>rules + ML port]
+    OTP[OtpExtractor]
+  end
+  subgraph Data["Data layer"]
+    MsgRepo[MessageRepository]
+    LabelRepo[LabelRepository]
+    ContactRepo[ContactRepository]
+    SimRepo[SimRepository]
+  end
+  subgraph Sources["Data sources"]
+    TP[(Android Telephony provider<br/>content://sms, content://mms)]
+    DB[(App DB: Room + SQLCipher)]
+    CP[(Contacts provider)]
+    SM[SmsManager / SubscriptionManager]
+    KS[Android Keystore]
+  end
+  subgraph System["Android system entry points"]
+    R1[SmsDeliverReceiver]
+    R2[MmsWapPushReceiver]
+    S1[HeadlessSmsSendService]
+    R3[SmsStatusReceiver]
+    R4[NotificationActionReceiver]
+    W1[InboxScanWorker]
+  end
+
+  Inbox --> InboxVM --> UC1
+  Conv --> ConvVM --> UC2
+  ConvVM --> UC4
+  Compose --> ComposeVM --> UC2
+  Settings --> OnbVM --> UC5
+  UC1 --> MsgRepo & LabelRepo & ContactRepo
+  UC2 --> MsgRepo & SimRepo
+  UC3 --> CLS & OTP & MsgRepo & LabelRepo
+  UC5 --> CLS & MsgRepo & LabelRepo
+  UC4 --> LabelRepo
+  MsgRepo --> TP & SM
+  LabelRepo --> DB
+  DB -.key.- KS
+  ContactRepo --> CP
+  SimRepo --> SM
+  R1 --> UC3
+  R2 --> MsgRepo
+  S1 --> UC2
+  R3 --> MsgRepo
+  W1 --> UC5
+```
+
+## 3. Components
+
+Each component lists its single responsibility, its inputs and outputs, and who calls it. Names match the classes we will create.
+
+### 3.1 System entry points (`:core:telephony`)
+
+These four are **mandatory** for Android to offer the app as default SMS app (AOSP role definition for `android.app.role.SMS`). If any is missing, the app silently does not appear in the default-app list.
+
+| Component | Android type | Gate permission | Intent | Responsibility |
+|---|---|---|---|---|
+| `SmsDeliverReceiver` | BroadcastReceiver | `BROADCAST_SMS` | `SMS_DELIVER` | Turn PDUs into one message, hand to `ProcessIncomingSms`. Uses `goAsync()` and finishes within 10 s. |
+| `MmsWapPushReceiver` | BroadcastReceiver | `BROADCAST_WAP_PUSH` | `WAP_PUSH_DELIVER`, mime `application/vnd.wap.mms-message` | Parse MMS notification, ask `SmsManager.downloadMultimediaMessage` to fetch it, persist on completion. |
+| `HeadlessSmsSendService` | Service | `SEND_RESPOND_VIA_MESSAGE` | `RESPOND_VIA_MESSAGE` | Send the quick reply chosen on the call screen via `SendMessage`. |
+| `MainActivity` | Activity | none | `SEND`/`SENDTO` on `sms`, `smsto`, `mms`, `mmsto` | Open the compose screen pre-filled. |
+
+Supporting (not required by the role, but needed):
+
+| Component | Responsibility |
+|---|---|
+| `SmsStatusReceiver` (not exported) | Receives the sent/delivered `PendingIntent`s and updates the message's `type`/`status` in the provider. |
+| `NotificationActionReceiver` (not exported) | Handles Copy OTP, Mark read, Reply (`RemoteInput`) from notifications. |
+| `DefaultSmsChangedReceiver` | Listens to `ACTION_DEFAULT_SMS_PACKAGE_CHANGED` to flip read-only mode (FR-M13). |
+| `InboxScanWorker` (WorkManager) | First-launch and "re-classify all" scans, in batches, resumable. |
+| `AutoCleanWorker` (WorkManager, daily) | Optional deletion of old OTPs/promotions (FR-S8). |
+
+### 3.2 Domain (`:core:domain`, `:core:classifier`, `:core:model`)
+
+| Component | Responsibility |
+|---|---|
+| `Classifier` | `classify(SmsInput, Context) → Classification(category, reason, confidence, otp)`. Pure function, no I/O. Detail in `05-classification.md`. |
+| `SenderParser` | Parse DLT header `AX-HDFCBK-T` into prefix/brand/suffix; normalise phone numbers; build `senderKey`. |
+| `OtpExtractor` | Find the OTP in a body. |
+| `MlClassifierPort` (interface) | Phase 2b: on-device model behind an interface so the classifier can be tested with a fake. |
+| `ProcessIncomingSms` | Store → classify → save label → notify. Idempotent (see 3.4). |
+| `SendMessage` | Validate, pick SIM, insert into outbox, send, track status. |
+| `ObserveInbox(category)` | Combine conversations from the provider with labels from the app DB into `Flow<List<ConversationSummary>>`. |
+| `ObserveConversation(threadId)` | Messages of one thread + labels + OTP chips. |
+| `MoveConversation` | Write a sender override and re-label that sender's messages. |
+| `ScanInbox` | Classify every message without a label (or with an old `classifierVersion`). |
+
+### 3.3 Data (`:core:data`, `:core:database`)
+
+| Component | Responsibility |
+|---|---|
+| `TelephonySmsDataSource` | All reads/writes of `content://sms` and `content://mms-sms/conversations`. The only class that knows column names. |
+| `TelephonyMmsDataSource` | Reads MMS parts (`content://mms/part`), writes downloaded MMS. |
+| `SmsSender` | Wraps `SmsManager` per subscription: divide, send multipart, attach status `PendingIntent`s. |
+| `SimRepository` | Active SIMs from `SubscriptionManager` (name, slot, colour). |
+| `ContactRepository` | Phone number → contact name/photo, cached in memory, invalidated by a contacts `ContentObserver`. |
+| `AppDatabase` (Room + SQLCipher) | Tables in `04-data-storage.md`. |
+| `KeyManager` | Creates and unwraps the database passphrase with Android Keystore. |
+| `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. |
+| `LabelRepository` | Facade over `AppDatabase` for labels and sender overrides. |
+| `SettingsRepository` | Jetpack DataStore (Proto or Preferences) for user settings. |
+
+### 3.4 Notifications (`:core:notifications`)
+
+| Channel id | Name | Importance | Used for |
+|---|---|---|---|
+| `personal` | Personal | High | Personal messages |
+| `otp` | OTPs | High | Transactional message with an OTP |
+| `transactional` | Transactional | Default | Bank alerts, bills, orders |
+| `promotional` | Promotional | Low (silent) | Promotions (FR-S7) |
+| `send_failed` | Failed to send | High | Send failures |
+
+One notification per conversation (id = threadId), grouped by channel, `MessagingStyle` for Personal. Actions: Reply, Mark read, Copy OTP (only if OTP present).
+
+## 4. Key flows
+
+### 4.1 Incoming SMS
+
+```mermaid
+sequenceDiagram
+  participant OS as Android (telephony)
+  participant R as SmsDeliverReceiver
+  participant P as ProcessIncomingSms
+  participant T as TelephonySmsDataSource
+  participant C as Classifier
+  participant L as LabelRepository
+  participant N as Notifier
+  participant UI as Open screens (Flow)
+  OS->>R: SMS_DELIVER (pdus, format, subscription)
+  R->>R: goAsync, getMessagesFromIntent, join parts
+  R->>P: IncomingSms(address, body, sentAt, receivedAt, subId)
+  P->>T: insert into Sms.Inbox (read=0, seen=0, sub_id)
+  T-->>P: smsId, threadId
+  P->>L: senderOverride(senderKey)?
+  P->>C: classify(address, body, isContact, override)
+  C-->>P: category, reason, otp
+  P->>L: upsert label(smsId, category, reason, otp, version)
+  P->>N: notify(threadId, category, otp)
+  T-->>UI: ContentObserver fires, Flows re-query
+  R->>R: pendingResult.finish()
+```
+
+Rules for this flow:
+
+- **Write first, classify second.** The message must be in the provider before anything that can fail. If classification crashes, the message is still saved and `ScanInbox` will label it later.
+- **Idempotency.** Android can redeliver after a crash. Before inserting, check for an existing row with the same `address`, `body` and `date_sent` within ±2 s in the last 5 minutes. If found, reuse it.
+- **Budget.** `goAsync()` gives ~10 s. Insert + classify + label is < 50 ms with rules; ML (phase 2b) has a 200 ms timeout and falls back to the rules result.
+- **Blocked sender.** Still written to the provider (so nothing is lost) but labelled `blocked=true` and not notified.
+
+### 4.2 Sending SMS
+
+```mermaid
+sequenceDiagram
+  participant UI as ConversationScreen
+  participant S as SendMessage
+  participant T as TelephonySmsDataSource
+  participant X as SmsSender
+  participant SR as SmsStatusReceiver
+  UI->>S: send(threadId/address, text, subId)
+  S->>T: insert into Sms.Outbox (type=OUTBOX)
+  T-->>S: smsId
+  S->>X: sendMultipart(subId, address, parts, sentPI(smsId), deliveredPI(smsId))
+  X-->>SR: SENT result per part
+  SR->>T: all parts OK then type=SENT, any error then type=FAILED + error_code
+  X-->>SR: DELIVERED (if report requested)
+  SR->>T: status COMPLETE or FAILED
+  T-->>UI: ContentObserver, bubble shows sent/delivered/failed
+```
+
+`PendingIntent` request codes are derived from `smsId` and part index so results never collide. All `PendingIntent`s are `FLAG_IMMUTABLE` and explicit (component set).
+
+### 4.3 First launch / onboarding
+
+```mermaid
+flowchart LR
+  A[App opened] --> B{Default SMS app?}
+  B -- no --> C[Explain why] --> D[RoleManager.createRequestRoleIntent ROLE_SMS]
+  D -- denied --> E[Read-only mode + banner]
+  D -- granted --> F[Request POST_NOTIFICATIONS, READ_CONTACTS, READ_PHONE_STATE]
+  B -- yes --> F
+  F --> G[Enqueue InboxScanWorker]
+  G --> H[Inbox shows progress bar; tabs fill as batches finish]
+```
+
+The order matters: Play policy says SMS permissions may only be requested **after** the app is the default handler. With the role granted, Android grants the SMS permissions automatically.
+
+### 4.4 User moves a conversation ("wrong category")
+
+1. User taps *Move to → Promotional* on a conversation from `HDFCBK`.
+2. `MoveConversation` writes `sender_profile(senderKey="HDFCBK", overrideCategory=PROMOTIONAL)`.
+3. It re-labels all existing messages of that sender with `reason=USER_OVERRIDE` in one transaction.
+4. Future messages from any operator prefix (`AX-HDFCBK-*`, `VM-HDFCBK-*`) use the override.
+5. Undo snackbar reverts both writes.
+
+### 4.5 Losing the default role
+
+`DefaultSmsChangedReceiver` (and a check on every `onResume`) sets `isDefault=false`. UI disables send/delete, shows a banner with a "Make default" button. No SMS permission is used while not default (Play rule).
+
+## 5. Threading and lifecycle
+
+| Work | Where it runs |
+|---|---|
+| Compose UI | Main thread |
+| Provider queries, DB, classification | `Dispatchers.IO` (injected `CoroutineDispatcher`, so tests can swap it) |
+| Receiver work | `goAsync()` + an application-scoped `CoroutineScope` with `SupervisorJob` |
+| Long scans | WorkManager `CoroutineWorker`, expedited for first scan, batches of 500, checkpoint after each batch |
+
+## 6. Security and privacy boundaries
+
+- No `INTERNET` permission in v1. When phase 4 adds the rule-pack download, it downloads only, verifies an Ed25519 signature, and never uploads.
+- Database passphrase: 32 random bytes, encrypted with an AES-GCM key held in Android Keystore (`setUserAuthenticationRequired(false)` so receivers can work while locked), ciphertext stored in app-private files.
+- Exported components are only the four the role needs, each protected by the system-only permission listed above.
+- Logs never include message bodies or full numbers in release builds (see `08-debugging.md`).
+
+## 7. What makes this design change-friendly
+
+- The classifier is a pure function with a version number. Changing rules bumps `CLASSIFIER_VERSION`, and `ScanInbox` re-labels only messages with an older version.
+- ML is behind `MlClassifierPort`, so the model can be swapped or removed without touching callers.
+- Telephony column names live in one class, so OEM quirks are fixed in one place.
+- Cards and reminders (phase 4) are new tables and new use cases fed by the same `ProcessIncomingSms` pipeline; nothing existing has to change shape.
