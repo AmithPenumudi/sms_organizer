@@ -42,7 +42,8 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-SP-07 | FR-S3 | `56767` | short code | ✓ |
 | TC-SP-08 | FR-S5 | `AX-HDFCBK-T` and `JK-HDFCBK-S` | same senderKey | ✓ |
 | TC-SP-09 | FR-S5 | `+919876543210` and `09876543210` | same senderKey | ✓ |
-| TC-SP-10 | robustness | empty string, emoji, 200-char string | no crash, PERSONAL default | ✓ |
+| TC-SP-10 | robustness | empty string, emoji, 200-char string, `!!!`, `-` | no crash, parses to UNKNOWN (classifier then defaults to PERSONAL) | ✓ |
+| TC-SP-11 | FR-S9 | `  vm-airtel-s  `, `56767`, empty | `raw` is the address exactly as the provider gave it, un-normalised | ✓ |
 
 ### 3.2 OTP extraction (TC-OTP) — unit
 
