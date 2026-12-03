@@ -40,6 +40,10 @@ produces an *unsigned* APK: the release keystore lives outside the repo.
 `python3 tools/check-module-boundaries.py` enforces the module dependency rules
 in [`docs/03-code-structure.md`](docs/03-code-structure.md) §1.
 
+[`tools/corpus/`](tools/corpus/README.md) turns an SMS export into an anonymised
+CSV for labelling, and checks the labels. Standard-library Python, no install.
+Real and anonymised corpora stay outside git, always.
+
 ## Quick facts
 
 - Kotlin 2.2.10, Jetpack Compose, minSdk 26, targetSdk 36, compileSdk 37.2, AGP 9.5.3, Gradle 9.9.3.
