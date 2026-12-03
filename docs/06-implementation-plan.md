@@ -1,6 +1,6 @@
 # 06. Phase-wise implementation plan
 
-Status: v1.1 (2026-12-03). Step 0.1 is done; the rest is unchanged from draft v1. Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
+Status: v1.2 (2026-12-03). Step 0.1 is done and step 0.3 has been split into 0.3a (done) and 0.3b (waiting on 0.2); the rest is unchanged from draft v1. Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
 
 Time estimates assume one developer working with Claude, part-time; treat them as rough.
 
@@ -13,7 +13,8 @@ gantt
   section Phase 0 Foundation
   Project skeleton & CI          :p0a, 2026-12-07, 4d
   Classifier core (JVM)          :p0b, after p0a, 5d
-  Corpus tools & accuracy test   :p0c, after p0b, 4d
+  Corpus tools (0.3a)            :p0c1, 2026-12-07, 3d
+  Accuracy test (0.3b)           :p0c, after p0b, 2d
   section Phase 1 Messaging core
   Default role & onboarding      :p1a, after p0c, 4d
   Read: conversations & threads  :p1b, after p1a, 6d
@@ -59,10 +60,54 @@ What shipped, and the three places it differs from the draft:
 - `SenderParser`, `OtpExtractor`, rules `Classifier`, keyword JSON, `CLASSIFIER_VERSION`.
 - **Done when:** TC-CL-* and TC-OTP-* and TC-SP-* pass; ≥ 90 % line coverage on the module (Kover).
 
-### 0.3 Corpus tools and accuracy test
-- `tools/corpus/anonymise.py`: reads an SMS export (from an SMS backup app's XML), replaces names/numbers, writes CSV for labelling.
-- Simple labelling helper (CSV in a spreadsheet is fine).
-- `accuracyTest` Gradle task producing a confusion matrix.
+### 0.3 Corpus tools and accuracy test — **split into 0.3a and 0.3b**
+
+The step was split because its second half needs the `Classifier` from 0.2, while its
+first half needs nothing: the corpus can be exported, anonymised and labelled (the slow,
+human part) while 0.2 is still being written.
+
+#### 0.3a Corpus tools — **done 2026-12-03**
+- `tools/corpus/anonymise.py`: reads an SMS export (an SMS backup app's XML), replaces
+  names/numbers/amounts, writes the `address,body,expected_category,expected_otp` CSV of
+  `05-classification.md` §9 for labelling.
+- `tools/corpus/validate_labels.py`: the labelling helper. Labelling itself is a
+  spreadsheet; this checks the result before it is used as an oracle (columns, the three
+  categories, an `expected_otp` that is really in its body and on a Transactional row, and
+  a body that still holds a 9+ digit run, i.e. a number the anonymiser missed).
+- `tools/corpus/README.md`: the workflow, and the statement that real and anonymised
+  corpora never enter git.
+- `tools/corpus/test_anonymise.py`: 51 standard-library `unittest` tests, run by the
+  `lint` job in CI (no Python package is installed anywhere).
+- **Done when:** the tests pass in CI and an export round-trips to a checked labelled CSV.
+
+Four places where the scheme is narrower than the one-line summary in
+`05-classification.md` §8 ("numbers → `<NUM>`, names → `<NAME>`, amounts kept as `<AMT>`"),
+each because a blanket digit replacement would delete the very signal §6 scores on:
+
+- **An OTP becomes a *different* 4–8 digit run,** not `<NUM>`. With `<NUM>` there is
+  nothing for `OtpExtractor` to find and `expected_otp` cannot be labelled, so every
+  TC-OTP-* corpus row would measure the wrong thing. The substitution is deterministic,
+  the run is written into `expected_otp` as a *draft* (it comes from a regex, not from
+  `OtpExtractor`, so the human confirms it), and no real code reaches the corpus.
+- **An amount keeps its currency marker** (`Rs.<AMT>`, not `<AMT>`), and a **masked
+  account keeps its mask** (`XX<NUM>`), because §6 scores +2 and +1 for those shapes.
+- **A DLT header, short code and bare brand are kept verbatim.** They identify a business,
+  not a person, and §3/§4 make them the strongest signal we have.
+- **A phone number in the sender field keeps its shape** (fake digits, deterministic per
+  number) instead of becoming `<NUM>`, or `SenderParser` would stop recognising it as a
+  phone number at all. In a *body* a phone number still becomes `<NUM>`.
+
+Also: messages the user sent (`type="2"`), MMS, and messages with an empty body or address
+are dropped and counted, and a DOCTYPE in the input is refused rather than parsed.
+
+`05-classification.md` §8 should gain a pointer to `tools/corpus/README.md` for the full
+scheme; that edit is left to 0.3b to avoid colliding with the 0.2 work in that file.
+
+#### 0.3b Accuracy test — **after 0.2**
+- `accuracyTest` Gradle task reading a labelled CSV by path (`-Pcorpus=…`, `05` §9) and
+  producing a confusion matrix, per-reason breakdown and the misclassified rows.
+- The committed synthetic corpus at `core/testing/corpus/sample-anonymised.csv` as a
+  regression suite that must stay at 100 %.
 - Naruto labels ~1,000 messages to start (5,000 by phase 2b).
 - **Done when:** rules-only accuracy ≥ 80 % on the real corpus.
 
