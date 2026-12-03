@@ -54,10 +54,19 @@ What shipped, and the three places it differs from the draft:
   excluding everything, so NFR-2 holds for device-to-device transfer as well as
   cloud backup. Android Lint found this gap.
 
-### 0.2 Classifier core (`core:model`, `core:classifier`)
+### 0.2 Classifier core (`core:model`, `core:classifier`) — done 2026-12-03
 - `Category`, `Reason`, `Classification`, `SmsInput`.
 - `SenderParser`, `OtpExtractor`, rules `Classifier`, keyword JSON, `CLASSIFIER_VERSION`.
 - **Done when:** TC-CL-* and TC-OTP-* and TC-SP-* pass; ≥ 90 % line coverage on the module (Kover).
+- **Result:** 40 tests, 1 skipped, 95.7 % line coverage. `koverVerify` holds the 90 % floor and runs as part of `check` (checked by raising the bound to 99 and watching the build fail).
+
+Deviations and decisions, all reflected in docs/05 and docs/09:
+
+1. **A DLT brand is 2–6 characters, not exactly 6.** docs/05 §4 specified `[A-Z0-9]{6}`, so `AD-IDEA-P` and `TM-BSNL-T` fell through to UNKNOWN and were filed as Personal, throwing away the strongest signal we have. Widened the two header regexes to `{2,6}`; TC-SP-12 covers it.
+2. **The committed synthetic corpus lives in `core:classifier`'s test resources**, not `core:testing` as docs/05 §9 said: `core:testing` depends on `core:classifier`, so the reverse would be a dependency cycle (docs/03 §1).
+3. **TC-CL-16 (accuracy on the real labelled corpus) is deferred to step 0.3b**, which owns the corpus that lives outside git.
+4. **No `MlClassifierPort`.** An interface with one implementation and no second caller is speculation; it arrives in 2.4 with the model that needs it. `classify` takes only `SmsInput`.
+5. **kotlinx-serialization-json pinned to 1.9.0**, because 1.13.0 drags in a `kotlin-stdlib` newer than AGP 9.5.3's built-in Kotlin can read (docs/09 §3).
 
 ### 0.3 Corpus tools and accuracy test
 - `tools/corpus/anonymise.py`: reads an SMS export (from an SMS backup app's XML), replaces names/numbers, writes CSV for labelling.

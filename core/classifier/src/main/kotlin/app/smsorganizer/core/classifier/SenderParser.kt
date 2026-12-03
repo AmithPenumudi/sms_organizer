@@ -15,11 +15,11 @@ package app.smsorganizer.core.classifier
 object SenderParser {
     private const val SENDER_KEY_PHONE_DIGITS = 10
 
-    /** `AX-HDFCBK-T`: operator prefix, 6-character registered brand, DLT category. */
-    private val FULL_HEADER = Regex("""^([A-Z]{2})-([A-Z0-9]{6})-([TSPG])$""")
+    /** `AX-HDFCBK-T`: operator prefix, registered brand of up to 6 characters, DLT category. */
+    private val FULL_HEADER = Regex("""^([A-Z]{2})-([A-Z0-9]{2,6})-([TSPG])$""")
 
     /** `VM-AIRTEL`: older or roaming traffic, which arrives without the suffix. */
-    private val HEADER_WITHOUT_CATEGORY = Regex("""^([A-Z]{2})-([A-Z0-9]{6})$""")
+    private val HEADER_WITHOUT_CATEGORY = Regex("""^([A-Z]{2})-([A-Z0-9]{2,6})$""")
 
     /** `HDFCBK`: a brand on its own. Must hold at least one letter, or it is digits. */
     private val BARE_BRAND = Regex("""^[A-Z0-9]{3,9}$""")
