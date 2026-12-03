@@ -123,6 +123,11 @@ jobs:
       - name: Module boundaries
         run: python3 tools/check-module-boundaries.py
 
+      # docs/06 step 0.3a. Standard library only, so there is nothing to
+      # install; -I keeps the run from picking anything up off the checkout.
+      - name: Corpus tools tests
+        run: python3 -I tools/corpus/test_anonymise.py
+
       - name: ktlint
         run: ./gradlew ktlintCheck --stacktrace
 
