@@ -190,4 +190,14 @@ class ClassifierTest {
         assertThat(multiline).isNotEmpty()
         assertThat(multiline.map { it.expectedCategory }).doesNotContain(null)
     }
+
+    @Test
+    fun `TC-CL-21 - an operator's own expiry notice is transactional despite a recharge CTA`() {
+        // "recharge now" appears in genuine service notices as well as in upsells,
+        // so it must not on its own push a -S header into Promotional: the user
+        // would miss their own phone being cut off.
+        val result = classify("VM-JIO-S", "Your plan expires on 08-Dec-26. Recharge now to avoid interruption.")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+    }
 }

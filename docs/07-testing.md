@@ -85,6 +85,7 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-CL-18 | FR-S1 | `SBIBANKING` (10 chars, so UNKNOWN) + "123456 is your OTP" | TRANSACTIONAL, otp extracted — an OTP outranks every sender shape | ✓ |
 | TC-CL-19 | FR-S1 | `BIGBAZ` + "Exclusive offer! Your bill is ready." | TRANSACTIONAL — one phrase is one signal, even when shorter keywords nest in it | ✓ |
 | TC-CL-20 | FR-S1 | corpus row whose quoted body holds a newline | loads as one row, not two | ✓ |
+| TC-CL-21 | FR-S1 | `VM-JIO-S` + "Your plan expires on 08-Dec-26. Recharge now to avoid interruption." | TRANSACTIONAL — a recharge CTA alone must not push a service header into Promotional | ✓ |
 
 ### 3.4 Use cases (TC-UC) — unit with fakes
 
