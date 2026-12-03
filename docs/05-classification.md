@@ -42,14 +42,34 @@ flowchart TD
   G -- yes --> Z4
   G -- no --> H["Content score:<br/>promo vs transactional<br/>(+ ML in phase 2b)"]
   H --> Z5["Higher score wins,<br/>tie → TRANSACTIONAL"]
-  F -- no --> I{Phone number?}
-  I -- yes --> J{OTP found?}
+  F -- no --> J{OTP found?}
   J -- yes --> Z4
-  J -- no --> Z6[PERSONAL<br/>reason PHONE_NUMBER]
+  J -- no --> I{Phone number?}
+  I -- yes --> Z6[PERSONAL<br/>reason PHONE_NUMBER]
   I -- no --> Z7[PERSONAL<br/>reason DEFAULT]
 ```
 
+The OTP check sits above the sender-shape branches, not inside the business and phone-number ones: an OTP is never a personal message, and a sender of ten or more characters parses as UNKNOWN, so a bank's login code would otherwise land in Personal (TC-CL-18).
+
 Why the tie goes to Transactional: wrongly hiding a bank alert in Promotional is worse than showing an offer in Transactional.
+
+### 3.1 The `Reason` each branch records
+
+| Branch | Category | `Reason` | Confidence |
+|---|---|---|---|
+| Sender override | the override | `USER_OVERRIDE` | 1.0 |
+| Saved contact | PERSONAL | `CONTACT` | 0.9 |
+| `-P` / `-T` / `-G` header | per suffix | `DLT_SUFFIX` | 0.9 |
+| `-S` header | per the strong-promo gate | `DLT_SUFFIX` | 0.7 |
+| OTP found, any sender shape | TRANSACTIONAL | `CONTENT` | 0.9 |
+| Content score with a winner | the winner | `CONTENT` | 0.7 |
+| Content score tied | TRANSACTIONAL | `CONTENT` | 0.5 |
+| Phone number, no OTP | PERSONAL | `PHONE_NUMBER` | 0.9 |
+| Nothing recognised | PERSONAL | `DEFAULT` | 0.5 |
+
+An OTP-driven result records `CONTENT`, not a reason of its own: the OTP *is* content, and `Reason` exists to tell the user which signal decided the category ("because the sender is in your contacts"), which is already true of `CONTENT`. The extracted code travels in `Classification.otp` regardless of which branch decided, so a `-T` bank message that carries a code still shows the copy chip.
+
+Confidence is coarse on purpose — five values, not a computed score. Nothing in v1 reads it except the debug screen (docs/08), and inventing a precise-looking number from keyword counts would be false precision. Phase 2.4 can replace the content rows with a real score when there is a model to calibrate against.
 
 ## 4. Sender parsing (India DLT)
 
@@ -57,13 +77,13 @@ Since 6 May 2025 DLT platforms append a category suffix to every commercial head
 
 | Pattern | Regex (after uppercase + trim) | Example |
 |---|---|---|
-| Full DLT header | `^([A-Z]{2})-([A-Z0-9]{6})-([TSPG])$` | `AX-HDFCBK-T` |
-| Header without suffix (older/roaming) | `^([A-Z]{2})-([A-Z0-9]{6})$` | `VM-AIRTEL` |
+| Full DLT header | `^([A-Z]{2})-([A-Z0-9]{2,6})-([TSPG])$` | `AX-HDFCBK-T` |
+| Header without suffix (older/roaming) | `^([A-Z]{2})-([A-Z0-9]{2,6})$` | `VM-AIRTEL` |
 | Bare brand | `^[A-Z0-9]{3,9}$` with at least one letter | `HDFCBK` |
 | Short code | `^[0-9]{3,6}$` | `56767` |
 | Phone number | `^\+?[0-9][0-9 \-]{6,}$` | `+91 98765 43210` |
 
-`senderKey` = the 6-character brand for headers (so `AX-HDFCBK-T` and `JD-HDFCBK-S` share overrides), otherwise the last 10 digits of a phone number.
+`senderKey` = the brand for headers (so `AX-HDFCBK-T` and `JD-HDFCBK-S` share overrides), otherwise the last 10 digits of a phone number.
 
 Spoofing note: a lookalike header (`AX-HDFCBX-T`) still gets `-T`. In phase 5 the spam module will compare brands against a known-brand list; v1 does not try to detect spoofing.
 
@@ -83,7 +103,18 @@ Two keyword lists (kept in `core:classifier/src/main/resources/keywords.json` so
 - **Promotional signals:** offer, sale, discount, `% off`, cashback, coupon, voucher, deal, hurry, limited period, last day, shop now, buy now, click, pre-approved, apply now, win, free, gift, exclusive, use code, a URL shortener, …
 - **Transactional signals:** debited, credited, a/c, avl bal, txn, UPI, IMPS, NEFT, spent, refund, due date, bill, statement, EMI, PNR, booked, order, shipped, delivered, policy, premium, appointment, KYC, … plus `+2` when an amount (`Rs 1,500`) appears next to debited/credited/paid/due, and `+1` for a masked account (`XX1234`).
 
-Scores are counts; the larger wins. Weights are tuned against the labelled corpus, not by guessing (see §9).
+`keywords.json` splits the promotional side in two:
+
+- **`promotionalStrong`** — words that on their own mark a message as marketing (`sale`, `% off`, `shop now`, `use code`, `pre-approved`, `recharge now`, …). Only these can move a `-S` service header into Promotional, because a service header is entitled to carry a bill, a reminder or an OTP and hiding one of those is the expensive mistake.
+- **`promotional`** — weaker signals (`win`, `free`, `gift`, `click`, a URL shortener, …) that count towards the content score but never override a service header on their own.
+
+  `recharge now` lives in the weak list deliberately. An operator's own "your plan expires, recharge now" is a service message, and treating the phrase as strong filed it as marketing — the user would miss their phone being cut off (TC-CL-21). A phrase that appears in both genuine notices and upsells is not a strong signal.
+
+Both lists count equally in the content score; the split only gates the `-S` branch.
+
+Scores count **distinct signals**, and the larger wins. A matched entry that is contained in a longer matched entry is the same signal seen twice, so only the longest form counts: "Exclusive offer" matches `offer`, `exclusive offer` and `exclusive` but scores 1, not 3. Counting the raw matches let one marketing phrase outscore a real transactional word and filed a bill as Promotional (TC-CL-19). For the same reason the two promotional lists are scored as one list, since a strong entry and a weak one often nest.
+
+Weights are tuned against the labelled corpus, not by guessing (see §9).
 
 ## 7. Conversation category
 
@@ -106,11 +137,16 @@ Only used when rules are unsure: business sender, no DLT suffix, no OTP, and `|p
 | Budget | < 50 ms per message, 200 ms hard timeout |
 | Interface | `MlClassifierPort.classify(body): Pair<Category, Float>?` so tests use a fake |
 
+`MlClassifierPort` is **not** written in phase 0. Phase 0.2 ships `Classifier.classify(input: SmsInput): Classification` with no ML seam at all: an interface with one implementation and no second caller is speculation, and the rules path has to stand on its own first. The port arrives in step 2.4 together with the model that needs it.
+
 Training happens on a laptop (Python, Model Maker); only the `.tflite` file ships in the app. No message ever goes to a server for training.
+
+Prior art for on-device SMS categorisation at this scale: *On-Device Information Extraction from SMS using Hybrid Hierarchical Classification* (Samsung R&D Bangalore, [arXiv:2002.02755](https://arxiv.org/abs/2002.02755)) — it reports that a sender-plus-keyword stage carries most of the accuracy and ML is worth adding only for the residue, which is the split in §3 and §8 here.
 
 ## 9. Measuring accuracy
 
-- `core/testing/corpus/sample-anonymised.csv`: a small *synthetic* corpus committed to the repo (no real data), columns `address,body,expected_category,expected_otp`.
+- `core/classifier/src/test/resources/corpus/sample-anonymised.csv`: a *synthetic* corpus committed to the repo (no real data), columns `address,body,expected_category,expected_otp`. Every expectation is derived from the rules in this document, not from what the code currently returns, which is the only way a row can catch anything. Rows cover all four DLT suffixes, suffixless brands, short codes, phone numbers, OTPs in several phrasings, and a multi-line body.
+  It lives in `core:classifier`'s own test resources, not in `core:testing`, because `core:testing` depends on `core:classifier` and the reverse dependency would be a cycle (docs/03 §1). The loader is `GoldenCorpus` in the same source set.
 - Real labelled corpus stays **outside git** (e.g. `~/sms-corpus/labelled.csv`) and is passed to an accuracy test via a Gradle property: `./gradlew :core:classifier:accuracyTest -Pcorpus=~/sms-corpus/labelled.csv`.
 - Report: overall accuracy, confusion matrix, per-reason breakdown, list of misclassified rows.
 - Gate: rules-only accuracy ≥ 80 % (phase 0), rules + ML ≥ 95 % (phase 2). The committed synthetic corpus must stay at 100 % (it is a regression suite).
