@@ -17,7 +17,7 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
 ## 2. Privacy and security
 
 1. **No message data leaves the device.** No `INTERNET` permission in v1; no analytics, crash or ad SDKs.
-2. **Encrypt what we own** (SQLCipher + Keystore). `allowBackup=false`.
+2. **Encrypt what we own** (SQLCipher + Keystore). `allowBackup=false`, plus `android:dataExtractionRules` and `android:fullBackupContent` that exclude every domain, so device-to-device transfer cannot carry app data off the phone either (added in phase 0.1).
 3. **Least privilege:** only permissions in `01`; justify each in the manifest with a comment.
 4. **No secrets in the repo.** Release keystore and its passwords live outside git (and in GitHub Actions secrets for CI releases).
 5. **Never log bodies or full numbers in release**; mask numbers as `+91******3210`.

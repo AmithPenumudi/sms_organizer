@@ -1,6 +1,6 @@
 # 03. Code structure and how modules link
 
-Status: draft v1 (2026-12-02).
+Status: v1.1 (2026-12-03). Updated in phase 0.1 with what was actually created.
 
 ## 1. Gradle modules
 
@@ -25,13 +25,27 @@ sms_organizer/
 │   ├── compose/                New message / contact picker
 │   ├── onboarding/             Default-app request, permissions, first scan progress
 │   └── settings/               Settings, blocked senders, auto-clean
-├── ml/                         (phase 2b) LiteRT/MediaPipe implementation of MlClassifierPort
+├── ml/                         (phase 2.4) LiteRT/MediaPipe implementation of MlClassifierPort
 ├── tools/
-│   └── corpus/                 Scripts to anonymise and label SMS exports (never committed with real data)
+│   ├── corpus/                 (phase 0.3) Scripts to anonymise and label SMS exports (never committed with real data)
+│   └── check-module-boundaries.py  Enforces the table below in CI
 ├── docs/                       This design
+├── config/detekt/detekt.yml    detekt rules (only the deviations from its defaults)
 ├── gradle/libs.versions.toml   Version catalog: every dependency version in one place
-└── build-logic/                Convention plugins (android-library, jvm-library, compose, testing)
+└── build-logic/                Convention plugins, as an included build
+    └── src/main/kotlin/
+        ├── AndroidConventions.kt                  compileSdk/minSdk/lint/Java level, shared
+        ├── AndroidApplicationConventionPlugin.kt  smsorganizer.android.application
+        ├── AndroidLibraryConventionPlugin.kt      smsorganizer.android.library
+        ├── AndroidComposeConventionPlugin.kt      smsorganizer.android.compose
+        ├── AndroidFeatureConventionPlugin.kt      smsorganizer.android.feature
+        └── JvmLibraryConventionPlugin.kt          smsorganizer.jvm.library
 ```
+
+Created in phase 0.1: every module above except `ml/` (phase 2.4) and
+`tools/corpus/` (phase 0.3, Python, not a Gradle module). `core:testing` is a
+JVM module for now because the only fakes it holds are for JVM interfaces; the
+Android-side fakes get their own module when phase 1 needs them.
 
 ### Why these boundaries
 
@@ -46,7 +60,12 @@ sms_organizer/
 | `feature:*` | `domain`, `model`, `designsystem` | other features, `data`, `database`, `telephony` |
 | `app` | everything | (it is the composition root) |
 
-These rules are enforced by Gradle itself (a JVM module cannot see Android classes) plus a `dependency-guard`/custom check in CI for the feature rules.
+`core:testing` may depend on `model`, `domain` and `classifier`; `core:notifications` on `model` and `domain` (it implements the `Notifier` interface).
+
+Enforcement is in two parts:
+
+1. **Gradle itself.** `core:model`, `core:classifier`, `core:domain` and `core:testing` are plain JVM modules, so an `import android.*` in them does not compile. This needs no checking.
+2. **`tools/check-module-boundaries.py`,** run by the `lint` job in CI. It reads each module's `build.gradle.kts` and fails if a module names a project it may not depend on (both `projects.core.model` and `project(":core:model")` forms), or if a module exists with no rule. It deliberately does not see dependencies added by a convention plugin, because those are the allowed ones by construction; its job is to catch a forbidden dependency added by hand.
 
 ## 2. Package layout inside a module
 

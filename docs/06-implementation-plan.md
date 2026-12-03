@@ -1,6 +1,6 @@
 # 06. Phase-wise implementation plan
 
-Status: draft v1 (2026-12-02). Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
+Status: v1.1 (2026-12-03). Step 0.1 is done; the rest is unchanged from draft v1. Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
 
 Time estimates assume one developer working with Claude, part-time; treat them as rough.
 
@@ -33,11 +33,26 @@ gantt
 
 ## Phase 0: Foundation (~2 weeks)
 
-### 0.1 Project skeleton and CI
+### 0.1 Project skeleton and CI — **done 2026-12-03**
 - Create modules from `03-code-structure.md` (empty), version catalog, convention plugins, ktlint, detekt, Android Lint with `warningsAsErrors` for new code.
 - GitHub Actions: `build` (assembleDebug), `test` (all JVM unit tests), `lint`, upload debug APK as an artifact on every push to `main`.
 - **Done when:** CI green on an empty app that launches and shows "Hello".
 - **Tests:** none beyond the build.
+
+What shipped, and the three places it differs from the draft:
+
+- 15 Gradle modules, five convention plugins, `gradle/libs.versions.toml`, ktlint
+  1.8.0, detekt 1.23.8, Android Lint with `warningsAsErrors = true`, Kover on the
+  JVM modules, and a three-job CI workflow (`build`, `test`, `lint`).
+- `tools/check-module-boundaries.py` enforces the dependency table in
+  `03-code-structure.md` §1, and runs in the `lint` job.
+- **compileSdk is 37.2, not 36** — current AndroidX will not compile against 36.
+  targetSdk stays 36. Recorded in `09-tech-stack.md` §2 and §2.1.
+- **`ml/` was not created** (it belongs to phase 2.4) and `core:testing` is a JVM
+  module until phase 1 needs Android fakes.
+- The app's manifest gained `dataExtractionRules` and `fullBackupContent`, both
+  excluding everything, so NFR-2 holds for device-to-device transfer as well as
+  cloud backup. Android Lint found this gap.
 
 ### 0.2 Classifier core (`core:model`, `core:classifier`)
 - `Category`, `Reason`, `Classification`, `SmsInput`.
