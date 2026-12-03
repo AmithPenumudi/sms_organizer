@@ -38,7 +38,6 @@ internal fun Project.configureAndroid(extension: CommonExtension) {
             warningsAsErrors = true
             abortOnError = true
             checkDependencies = true
-            sarifReport = true
             // Dependency freshness is Renovate's job (docs/10 §7.5), not the build's.
             disable.add("GradleDependency")
             disable.add("AndroidGradlePluginVersion")

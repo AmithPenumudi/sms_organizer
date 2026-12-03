@@ -42,7 +42,9 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-SP-07 | FR-S3 | `56767` | short code | ✓ |
 | TC-SP-08 | FR-S5 | `AX-HDFCBK-T` and `JK-HDFCBK-S` | same senderKey | ✓ |
 | TC-SP-09 | FR-S5 | `+919876543210` and `09876543210` | same senderKey | ✓ |
-| TC-SP-10 | robustness | empty string, emoji, 200-char string | no crash, PERSONAL default | ✓ |
+| TC-SP-10 | robustness | empty string, emoji, 200-char string, `!!!`, `-` | no crash, parses to UNKNOWN (classifier then defaults to PERSONAL) | ✓ |
+| TC-SP-11 | FR-S9 | `  vm-airtel-s  `, `56767`, empty | `raw` is the address exactly as the provider gave it, un-normalised | ✓ |
+| TC-SP-12 | FR-S3 | `AD-IDEA-P` | DLT_HEADER, brand IDEA, suffix P — brands are up to 6 characters, not exactly 6 | ✓ |
 
 ### 3.2 OTP extraction (TC-OTP) — unit
 
@@ -80,6 +82,10 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-CL-15 | corpus | all rows in `sample-anonymised.csv` | — | 100 % match (regression gate) | ✓ |
 | TC-CL-16 | corpus | real labelled corpus | — | ≥ 80 % rules-only, ≥ 95 % with ML | ✓ |
 | TC-CL-17 | perf | 10,000 messages | — | < 2 s total on JVM | ✓ |
+| TC-CL-18 | FR-S1 | `SBIBANKING` (10 chars, so UNKNOWN) + "123456 is your OTP" | TRANSACTIONAL, otp extracted — an OTP outranks every sender shape | ✓ |
+| TC-CL-19 | FR-S1 | `BIGBAZ` + "Exclusive offer! Your bill is ready." | TRANSACTIONAL — one phrase is one signal, even when shorter keywords nest in it | ✓ |
+| TC-CL-20 | FR-S1 | corpus row whose quoted body holds a newline | loads as one row, not two | ✓ |
+| TC-CL-21 | FR-S1 | `VM-JIO-S` + "Your plan expires on 08-Dec-26. Recharge now to avoid interruption." | TRANSACTIONAL — a recharge CTA alone must not push a service header into Promotional | ✓ |
 
 ### 3.4 Use cases (TC-UC) — unit with fakes
 
