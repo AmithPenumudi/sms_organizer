@@ -166,6 +166,9 @@ Deep links from notifications open `Conversation(threadId)`.
 ## 4. Naming and code conventions
 
 - Kotlin official style, enforced by **ktlint**; static analysis by **detekt** (config in repo).
+- Line length and indentation live in **`.editorconfig`** (120 columns), which IDEs and ktlint both read.
+  detekt's `MaxLineLength` must be kept equal to it: if ktlint's limit is the higher of the two it demands a
+  one-line expression body that detekt then rejects as too long, and no formatting satisfies both.
 - One public class per file; file name = class name.
 - Use cases: verb phrase, one `operator fun invoke`. `SendMessage`, not `MessageSender`.
 - UI state: `XxxUiState` data class; events: `sealed interface XxxEvent`.

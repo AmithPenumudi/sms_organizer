@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "Keyword lists for rules-based content scoring (docs/05-classification.md §6).",
+    "Kept as a resource, not Kotlin, so phase 4 can ship replacements in a signed",
+    "rule pack without an app release. Weights are tuned against the labelled",
+    "corpus, never guessed (docs/05 §9).",
+    "",
+    "promotionalStrong: words that on their own mark a message as marketing.",
+    "Only these can push a -S (service) header into Promotional, because a",
+    "service header is allowed to carry a bill or a reminder and wrongly hiding",
+    "one of those is the expensive mistake."
+  ],
+  "version": 1,
+  "promotionalStrong": [
+    "% off", "flat off", "sale", "mega sale", "offer", "discount", "cashback",
+    "coupon", "voucher", "deal", "shop now", "buy now", "order now", "hurry",
+    "limited period", "last day", "last chance", "pre-approved", "apply now",
+    "lowest price", "free gift", "exclusive offer", "use code"
+  ],
+  "promotional": [
+    "win", "won", "free", "gift", "exclusive", "click", "unsubscribe", "t&c",
+    "recharge now",
+    "terms apply", "bit.ly", "tinyurl", "cutt.ly", "rb.gy", "upgrade now",
+    "install now", "download now", "refer", "cashless", "sign up now"
+  ],
+  "transactional": [
+    "debited", "credited", "a/c", "acct", "avl bal", "available balance",
+    "txn", "transaction", "upi", "imps", "neft", "rtgs", "spent", "refund",
+    "due date", "due on", "bill", "statement", "emi", "payment received",
+    "pnr", "booked", "booking", "order id", "shipped", "delivered", "out for delivery",
+    "otp", "policy", "premium", "appointment", "kyc", "aadhaar", "pan",
+    "ticket", "boarding", "seat", "invoice", "receipt", "balance", "withdrawn",
+    "deposited", "cheque", "mandate", "autopay", "subscription renewed"
+  ],
+  "_bonusComment": [
+    "amountNextToMoneyVerb: an amount beside debited/credited/paid/due is the",
+    "single clearest sign of a real transaction, so it is worth more than one",
+    "keyword. maskedAccount: 'XX1234' only appears in real account messages."
+  ],
+  "amountNextToMoneyVerbBonus": 2,
+  "maskedAccountBonus": 1
+}
