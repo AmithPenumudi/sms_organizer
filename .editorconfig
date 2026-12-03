@@ -1,0 +1,26 @@
+# Single source of code style for IDEs and ktlint. detekt's MaxLineLength in
+# config/detekt/detekt.yml must match max_line_length here, or the two tools
+# disagree: ktlint demands a one-line expression body that detekt then rejects
+# as too long.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{kt,kts}]
+ktlint_code_style = ktlint_official
+max_line_length = 120
+
+[*.{yml,yaml,json,toml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[Makefile]
+indent_style = tab
