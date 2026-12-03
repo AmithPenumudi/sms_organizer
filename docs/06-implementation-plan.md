@@ -114,13 +114,36 @@ are dropped and counted, and a DOCTYPE in the input is refused rather than parse
 `05-classification.md` §8 should gain a pointer to `tools/corpus/README.md` for the full
 scheme; that edit is left to 0.3b to avoid colliding with the 0.2 work in that file.
 
-#### 0.3b Accuracy test — **after 0.2**
+#### 0.3b Accuracy test — **tooling done 2026-12-03; the gate itself needs a corpus**
 - `accuracyTest` Gradle task reading a labelled CSV by path (`-Pcorpus=…`, `05` §9) and
   producing a confusion matrix, per-reason breakdown and the misclassified rows.
-- The committed synthetic corpus at `core/testing/corpus/sample-anonymised.csv` as a
-  regression suite that must stay at 100 %.
+- The committed synthetic corpus at `core/classifier/src/test/resources/corpus/sample-anonymised.csv`
+  as a regression suite that must stay at 100 % (TC-CL-15). *(The path in the original plan,
+  `core/testing/corpus/`, would have been a dependency cycle — see 0.2 deviation 2.)*
 - Naruto labels ~1,000 messages to start (5,000 by phase 2b).
 - **Done when:** rules-only accuracy ≥ 80 % on the real corpus.
+
+**Status: the instrument is built and verified; the measurement is not taken.** The
+≥ 80 % gate cannot be met or missed until Naruto exports and labels real messages, so this
+step is honestly *half* done, and `docs/07` still shows TC-CL-16 as the outstanding one.
+
+What was built and how it was verified:
+
+- `CorpusCsv` reads a corpus from a resource or a path, so the committed corpus and the
+  real one go through the *same* reader. A second, slightly different reader is how an
+  accuracy figure ends up measuring the reader rather than the classifier (TC-COR-01..06).
+- `Accuracy` computes the figures and formats the report (TC-ACC-01..07). The arithmetic
+  is covered in the ordinary suite, so a corpus is needed to get a *number*, not to know
+  the instrument works.
+- `accuracyTest` was run three ways: with no `-Pcorpus` it skips and the build passes;
+  against the committed 43-row corpus it printed 100 % and passed; against a deliberately
+  mislabelled corpus it printed 20 %, named the four bad rows by number, and **failed the
+  build**. A missing file fails with `corpus not found at <path>`.
+- **The report never prints a message body, an address or an extracted code** (TC-ACC-04).
+  `docs/06` originally asked for "the misclassified rows" and `docs/07` §4 has the result
+  pasted into a pull request, which would have put anonymised real content somewhere
+  public; rows are identified by number, sender kind, expected, actual and reason instead.
+  Both rules are satisfied rather than traded off.
 
 ## Phase 1: Messaging core (~5 to 6 weeks)
 
