@@ -1,0 +1,145 @@
+package app.smsorganizer
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Telephony
+import android.telephony.TelephonyManager
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * TC-ROLE-01 and TC-ROLE-04 (docs/07-testing.md §3.5): the package manager
+ * resolves all four components Android requires before it offers this app as the
+ * default SMS app (docs/02-architecture.md §3.1, FR-M1). If any one of them is
+ * missing or wrongly declared the app silently never appears in Settings →
+ * Default apps, which is the first failure mode docs/08 §7 lists.
+ *
+ * The catalog lists TC-ROLE-01 as instrumented. It runs on Robolectric instead
+ * because it is pure manifest resolution -- no role has to be held -- so it can
+ * fail in CI on every push rather than only on a nightly emulator run.
+ *
+ * Both ends of the supported range are covered (docs/10 §4.5): API 26 is minSdk
+ * and predates `RoleManager`, API 36 is targetSdk.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [26, 36])
+class DefaultSmsRoleManifestTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val packageManager: PackageManager = context.packageManager
+
+    @Test
+    fun `SMS_DELIVER resolves to an exported receiver gated by BROADCAST_SMS`() {
+        val resolved =
+            packageManager.queryBroadcastReceivers(
+                Intent(Telephony.Sms.Intents.SMS_DELIVER_ACTION).setPackage(context.packageName),
+                0,
+            )
+
+        val receiver = resolved.single().activityInfo
+        assertThat(receiver.name).isEqualTo(SMS_DELIVER_RECEIVER)
+        assertThat(receiver.exported).isTrue()
+        assertThat(receiver.permission).isEqualTo("android.permission.BROADCAST_SMS")
+    }
+
+    @Test
+    fun `WAP_PUSH_DELIVER of an MMS resolves to an exported receiver gated by BROADCAST_WAP_PUSH`() {
+        val intent =
+            Intent(Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION)
+                .setPackage(context.packageName)
+        intent.type = MMS_MIME_TYPE
+
+        val receiver = packageManager.queryBroadcastReceivers(intent, 0).single().activityInfo
+        assertThat(receiver.name).isEqualTo(MMS_WAP_PUSH_RECEIVER)
+        assertThat(receiver.exported).isTrue()
+        assertThat(receiver.permission).isEqualTo("android.permission.BROADCAST_WAP_PUSH")
+    }
+
+    @Test
+    fun `RESPOND_VIA_MESSAGE resolves to an exported service gated by SEND_RESPOND_VIA_MESSAGE`() {
+        val resolved =
+            packageManager.queryIntentServices(
+                Intent(TelephonyManager.ACTION_RESPOND_VIA_MESSAGE)
+                    .setPackage(context.packageName)
+                    .setData(Uri.parse("smsto:9876543210")),
+                0,
+            )
+
+        val service = resolved.single().serviceInfo
+        assertThat(service.name).isEqualTo(HEADLESS_SMS_SEND_SERVICE)
+        assertThat(service.exported).isTrue()
+        assertThat(service.permission).isEqualTo("android.permission.SEND_RESPOND_VIA_MESSAGE")
+    }
+
+    @Test
+    fun `SENDTO resolves to an exported activity for every messaging scheme`() {
+        for (scheme in MESSAGING_SCHEMES) {
+            val resolved =
+                packageManager.queryIntentActivities(
+                    Intent(Intent.ACTION_SENDTO, Uri.parse("$scheme:9876543210"))
+                        .setPackage(context.packageName),
+                    0,
+                )
+
+            val activity = resolved.singleOrNull()?.activityInfo
+            assertThat(activity).isNotNull()
+            assertThat(activity?.name).isEqualTo(MAIN_ACTIVITY)
+            assertThat(activity?.exported).isTrue()
+        }
+    }
+
+    /**
+     * Not one of the four, but FR-M13 depends on it: the action string in the
+     * manifest is plain text, so a typo in it cannot fail to compile and cannot
+     * be seen at runtime either -- the app would simply never hear that it lost
+     * the role. Resolving the framework constant against the manifest is the only
+     * thing that catches that.
+     */
+    @Test
+    fun `DEFAULT_SMS_PACKAGE_CHANGED resolves to the unexported role-change receiver`() {
+        val resolved =
+            packageManager.queryBroadcastReceivers(
+                Intent(Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED)
+                    .setPackage(context.packageName),
+                0,
+            )
+
+        val receiver = resolved.single().activityInfo
+        assertThat(receiver.name).isEqualTo(DEFAULT_SMS_CHANGED_RECEIVER)
+        // Only the system sends this one, so nothing else may reach it
+        // (docs/10 §2.7).
+        assertThat(receiver.exported).isFalse()
+    }
+
+    /**
+     * TC-ROLE-04: NFR-1 and docs/10 §2.1 -- v1 has no `INTERNET` permission, so
+     * no message content can leave the phone even by accident. This makes that a
+     * build failure rather than a code-review habit.
+     */
+    @Test
+    fun `manifest requests no INTERNET permission`() {
+        val requested =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+                .toList()
+
+        assertThat(requested).doesNotContain("android.permission.INTERNET")
+    }
+
+    private companion object {
+        const val MMS_MIME_TYPE = "application/vnd.wap.mms-message"
+        const val TELEPHONY_PACKAGE = "app.smsorganizer.core.telephony"
+        const val SMS_DELIVER_RECEIVER = "$TELEPHONY_PACKAGE.SmsDeliverReceiver"
+        const val MMS_WAP_PUSH_RECEIVER = "$TELEPHONY_PACKAGE.MmsWapPushReceiver"
+        const val HEADLESS_SMS_SEND_SERVICE = "$TELEPHONY_PACKAGE.HeadlessSmsSendService"
+        const val DEFAULT_SMS_CHANGED_RECEIVER = "$TELEPHONY_PACKAGE.DefaultSmsChangedReceiver"
+        const val MAIN_ACTIVITY = "app.smsorganizer.MainActivity"
+        val MESSAGING_SCHEMES = listOf("sms", "smsto", "mms", "mmsto")
+    }
+}
