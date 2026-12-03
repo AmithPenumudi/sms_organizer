@@ -66,7 +66,8 @@ Deviations and decisions, all reflected in docs/05 and docs/09:
 2. **The committed synthetic corpus lives in `core:classifier`'s test resources**, not `core:testing` as docs/05 §9 said: `core:testing` depends on `core:classifier`, so the reverse would be a dependency cycle (docs/03 §1).
 3. **TC-CL-16 (accuracy on the real labelled corpus) is deferred to step 0.3b**, which owns the corpus that lives outside git.
 4. **No `MlClassifierPort`.** An interface with one implementation and no second caller is speculation; it arrives in 2.4 with the model that needs it. `classify` takes only `SmsInput`.
-5. **kotlinx-serialization-json pinned to 1.9.0**, because 1.13.0 drags in a `kotlin-stdlib` newer than AGP 9.5.3's built-in Kotlin can read (docs/09 §3).
+5. **Three bugs the code review caught, all fixed in the same step** (TC-CL-18, TC-CL-19, TC-CL-20): an OTP from a sender shape that parses as UNKNOWN was filed Personal; nested keywords counted one phrase several times, which filed a bill as Promotional; and the corpus loader split the CSV into lines before honouring quotes, so a multi-line body — which the 0.3a anonymiser emits — tore a row in half. docs/05 §3 and §6 carried the first two mistakes too and are corrected.
+6. **kotlinx-serialization-json pinned to 1.9.0**, because 1.13.0 drags in a `kotlin-stdlib` newer than AGP 9.5.3's built-in Kotlin can read (docs/09 §3).
 
 ### 0.3 Corpus tools and accuracy test
 - `tools/corpus/anonymise.py`: reads an SMS export (from an SMS backup app's XML), replaces names/numbers, writes CSV for labelling.

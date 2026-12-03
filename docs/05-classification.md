@@ -42,12 +42,14 @@ flowchart TD
   G -- yes --> Z4
   G -- no --> H["Content score:<br/>promo vs transactional<br/>(+ ML in phase 2b)"]
   H --> Z5["Higher score wins,<br/>tie → TRANSACTIONAL"]
-  F -- no --> I{Phone number?}
-  I -- yes --> J{OTP found?}
+  F -- no --> J{OTP found?}
   J -- yes --> Z4
-  J -- no --> Z6[PERSONAL<br/>reason PHONE_NUMBER]
+  J -- no --> I{Phone number?}
+  I -- yes --> Z6[PERSONAL<br/>reason PHONE_NUMBER]
   I -- no --> Z7[PERSONAL<br/>reason DEFAULT]
 ```
+
+The OTP check sits above the sender-shape branches, not inside the business and phone-number ones: an OTP is never a personal message, and a sender of ten or more characters parses as UNKNOWN, so a bank's login code would otherwise land in Personal (TC-CL-18).
 
 Why the tie goes to Transactional: wrongly hiding a bank alert in Promotional is worse than showing an offer in Transactional.
 
@@ -59,7 +61,7 @@ Why the tie goes to Transactional: wrongly hiding a bank alert in Promotional is
 | Saved contact | PERSONAL | `CONTACT` | 0.9 |
 | `-P` / `-T` / `-G` header | per suffix | `DLT_SUFFIX` | 0.9 |
 | `-S` header | per the strong-promo gate | `DLT_SUFFIX` | 0.7 |
-| OTP from a business sender or a phone number | TRANSACTIONAL | `CONTENT` | 0.9 |
+| OTP found, any sender shape | TRANSACTIONAL | `CONTENT` | 0.9 |
 | Content score with a winner | the winner | `CONTENT` | 0.7 |
 | Content score tied | TRANSACTIONAL | `CONTENT` | 0.5 |
 | Phone number, no OTP | PERSONAL | `PHONE_NUMBER` | 0.9 |
@@ -108,7 +110,9 @@ Two keyword lists (kept in `core:classifier/src/main/resources/keywords.json` so
 
 Both lists count equally in the content score; the split only gates the `-S` branch.
 
-Scores are counts; the larger wins. Weights are tuned against the labelled corpus, not by guessing (see §9).
+Scores count **distinct signals**, and the larger wins. A matched entry that is contained in a longer matched entry is the same signal seen twice, so only the longest form counts: "Exclusive offer" matches `offer`, `exclusive offer` and `exclusive` but scores 1, not 3. Counting the raw matches let one marketing phrase outscore a real transactional word and filed a bill as Promotional (TC-CL-19). For the same reason the two promotional lists are scored as one list, since a strong entry and a weak one often nest.
+
+Weights are tuned against the labelled corpus, not by guessing (see §9).
 
 ## 7. Conversation category
 

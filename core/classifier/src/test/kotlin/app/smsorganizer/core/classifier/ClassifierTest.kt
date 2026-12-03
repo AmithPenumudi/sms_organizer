@@ -160,4 +160,34 @@ class ClassifierTest {
         // recompiling a regex per message.
         assertThat(elapsedMillis).isLessThan(2_000L)
     }
+
+    @Test
+    fun `TC-CL-18 - an OTP from a sender shape we do not recognise is still transactional`() {
+        // SBIBANKING is 10 characters, so it is past BARE_BRAND's 3-9 and parses
+        // as UNKNOWN. An OTP is never a personal message, whatever the sender
+        // looks like, so the code must outrank the sender shape.
+        val result = classify("SBIBANKING", "123456 is your OTP for login")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.otp).isEqualTo("123456")
+    }
+
+    @Test
+    fun `TC-CL-19 - one phrase is one signal even when shorter keywords nest inside it`() {
+        // "exclusive offer" also contains the keywords "offer" and "exclusive",
+        // which scored 3 against the single transactional "bill" and hid a bill
+        // in Promotional. One phrase must count once (docs/05 §6).
+        val result = classify("BIGBAZ", "Exclusive offer! Your bill is ready.")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+    }
+
+    @Test
+    fun `TC-CL-20 - a corpus body containing a newline loads as one row`() {
+        val rows = GoldenCorpus.load()
+
+        val multiline = rows.filter { "\n" in it.body }
+        assertThat(multiline).isNotEmpty()
+        assertThat(multiline.map { it.expectedCategory }).doesNotContain(null)
+    }
 }
