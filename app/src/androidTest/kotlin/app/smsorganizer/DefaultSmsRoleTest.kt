@@ -1,7 +1,7 @@
 package app.smsorganizer
 
-import android.Manifest
 import android.content.pm.PackageManager
+import android.content.pm.PermissionInfo
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -16,10 +16,11 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smsorganizer.feature.onboarding.OnboardingTestTags
 import com.google.common.truth.Truth.assertThat
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 
 /**
@@ -28,8 +29,31 @@ import org.junit.runner.RunWith
  *
  * These cannot be Robolectric tests. Granting the role is `cmd role`, a shell
  * command run against a live system, and what makes them worth having is
- * precisely the part Robolectric fakes: that Android really does hand the app
- * the SMS permissions with the role and really does take them away again.
+ * precisely the part Robolectric fakes: that the role really changes hands in
+ * the platform, and that the UI follows it across a real pause/resume.
+ *
+ * What they deliberately do *not* assert is the runtime permission state, even
+ * though the design rests on Android granting the SMS permissions along with
+ * the role (docs/10 §1.2). That half of the contract cannot be observed from
+ * inside an instrumented test. Losing the role revokes the permissions the role
+ * granted, and Android kills a process whose permissions are revoked:
+ *
+ *     I/ActivityManager: Killing 3808:app.smsorganizer.debug (adj 0):
+ *                        permissions revoked
+ *     W/ActivityManager: Crash of app app.smsorganizer.debug running
+ *                        instrumentation
+ *
+ * The process killed is the app under test, which is the same process the test
+ * runs in, so the run dies with "Process crashed" before it can assert anything.
+ * [deviceState] works around this by granting those permissions up front while
+ * the app holds no role -- granted that way they carry no `GRANTED_BY_ROLE` flag,
+ * so taking the role away neither revokes them nor kills the test. The permission
+ * half is a recorded manual check in docs/06 step 1.1 instead.
+ *
+ * The cost of that workaround is that these tests would not notice the app
+ * touching an SMS API it had no permission for. That is a narrow gap: read-only
+ * mode keys off the role, not off permissions (docs/02 §4.5), and TC-ROLE-04
+ * covers the app never calling `requestPermissions` itself.
  *
  * `cmd role` arrived with the role framework in Android 10, so these are
  * suppressed below API 29. The API 26 end of the range (NFR-6) is covered by the
@@ -41,33 +65,73 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.Q)
 class DefaultSmsRoleTest {
-    @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    private val composeRule = createAndroidComposeRule<MainActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val targetPackage: String get() = instrumentation.targetContext.packageName
 
     private var originalRoleHolder: String? = null
 
-    @Before
-    fun rememberOriginalRoleHolder() {
-        originalRoleHolder =
-            shell("cmd role get-role-holders $ROLE_SMS")
-                .trim()
-                .lines()
-                .firstOrNull()
-                ?.takeIf { it.isNotBlank() && !it.startsWith("Error") }
-    }
+    /**
+     * Puts the device into a known state *before* the activity is launched, and
+     * puts it back afterwards.
+     *
+     * The ordering is why this is a rule chain rather than `@Before`:
+     * `createAndroidComposeRule` launches [MainActivity] as its own `before`, so a
+     * `@Before` method would run with the activity already on screen, having
+     * already decided whether to show the read-only banner. As the outer rule,
+     * this settles the role first, while there is no activity to mislead.
+     *
+     * The permission grants have to happen here too, and in this order: granting
+     * a permission the role has already granted is a no-op that leaves the role's
+     * own flag in place, so the grants only survive the role being taken away if
+     * the app holds no role when they are made.
+     */
+    private val deviceState =
+        object : ExternalResource() {
+            override fun before() {
+                originalRoleHolder = currentRoleHolder()
+                shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
+                dangerousPermissionsOfAppUnderTest().forEach {
+                    shell("pm grant $targetPackage $it")
+                }
+            }
 
-    @After
-    fun restoreOriginalRoleHolder() {
-        // Leaving the device with this test's app as the SMS handler would break
-        // every later test on the same emulator.
-        shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
-        originalRoleHolder
-            ?.takeIf { it != targetPackage }
-            ?.let { shell("cmd role add-role-holder $ROLE_SMS $it") }
-    }
+            override fun after() {
+                // Leaving the device with this test's app as the SMS handler would
+                // break every later test on the same emulator.
+                shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
+                originalRoleHolder
+                    ?.takeIf { it != targetPackage }
+                    ?.let { shell("cmd role add-role-holder $ROLE_SMS $it") }
+            }
+        }
+
+    @get:Rule
+    val rules: TestRule = RuleChain.outerRule(deviceState).around(composeRule)
+
+    /**
+     * Reads the current SMS role holder, so [deviceState] can hand the role back
+     * to whatever held it (`com.android.fakesystemapp` on an AOSP image).
+     *
+     * `dumpsys` is an unattractive thing to parse, but it is the only reader
+     * available. `cmd role` can add, remove and clear holders and nothing else:
+     * there is no `get-role-holders` subcommand, and asking for one returns the
+     * string "Unknown command: get-role-holders", which an earlier version of this
+     * test stored and then tried to restore as a package name. `settings get secure
+     * sms_default_application` is no good either -- it is the pre-Q mechanism and
+     * reads null on API 29+ even while a holder is set. `RoleManager.getRoleHolders`
+     * is the real answer but it is a `@SystemApi`, so it will not compile here.
+     * Restoring is a courtesy to later tests rather than part of what TC-ROLE-02
+     * and TC-ROLE-03 assert, so a parse that finds nothing simply skips it.
+     */
+    private fun currentRoleHolder(): String? =
+        HOLDERS_OF_SMS_ROLE
+            .find(shell("dumpsys role"))
+            ?.groupValues
+            ?.get(1)
+            ?.split(",")
+            ?.firstOrNull { it.isNotBlank() }
 
     /** TC-ROLE-02: granting the role takes the app out of read-only mode. */
     @Test
@@ -83,11 +147,9 @@ class DefaultSmsRoleTest {
         composeRule.onNodeWithTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertDoesNotExist()
 
-        // docs/10 §1.2: with the role, Android grants the SMS permissions itself.
-        // The app never asks for them, so if this fails the role is not really
-        // held and the UI above is lying.
-        assertThat(isGranted(Manifest.permission.RECEIVE_SMS)).isTrue()
-        assertThat(isGranted(Manifest.permission.READ_SMS)).isTrue()
+        // If this fails, the UI above is lying: it would be showing the
+        // confirmation while something else holds the role.
+        assertThat(currentRoleHolder()).isEqualTo(targetPackage)
     }
 
     /**
@@ -96,9 +158,10 @@ class DefaultSmsRoleTest {
      * The catalog also asks for "send disabled" and "no SMS permission call
      * made". There is nothing to send until step 1.4, so sending is asserted
      * there, off the same `isReadOnly` flag. "No SMS permission call made" is
-     * asserted here the only way it can be observed from outside: once the role
-     * is gone, Android has revoked the SMS permissions, so any SMS API call the
-     * app made would throw -- there is no permission left to use.
+     * not observable here for the reason given on the class: the permissions are
+     * pinned so that losing the role does not kill the test process. What this
+     * test can show is that the app no longer *holds* the role, which is what
+     * read-only mode keys off.
      */
     @Test
     fun losingTheSmsRoleReturnsToReadOnlyMode() {
@@ -113,8 +176,26 @@ class DefaultSmsRoleTest {
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.SET_DEFAULT_BUTTON).assertIsDisplayed()
 
-        assertThat(isGranted(Manifest.permission.RECEIVE_SMS)).isFalse()
-        assertThat(isGranted(Manifest.permission.READ_SMS)).isFalse()
+        assertThat(currentRoleHolder()).isNotEqualTo(targetPackage)
+    }
+
+    /**
+     * Every runtime permission the app under test declares, read from the app
+     * rather than listed here so that a permission added to the manifest later is
+     * pinned too -- miss one and it is still the role that grants it, so removing
+     * the role kills the test process again.
+     */
+    private fun dangerousPermissionsOfAppUnderTest(): List<String> {
+        val packageManager = instrumentation.targetContext.packageManager
+        return packageManager
+            .getPackageInfo(targetPackage, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions
+            .orEmpty()
+            .filter { permission ->
+                runCatching { packageManager.getPermissionInfo(permission, 0) }
+                    .getOrNull()
+                    ?.protection == PermissionInfo.PROTECTION_DANGEROUS
+            }
     }
 
     /** Drives a real pause/resume, which is what docs/02 §4.5 re-checks on. */
@@ -123,10 +204,6 @@ class DefaultSmsRoleTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         composeRule.waitForIdle()
     }
-
-    private fun isGranted(permission: String): Boolean =
-        instrumentation.targetContext.checkSelfPermission(permission) ==
-            PackageManager.PERMISSION_GRANTED
 
     private fun shell(command: String): String =
         ParcelFileDescriptor
@@ -137,5 +214,8 @@ class DefaultSmsRoleTest {
 
     private companion object {
         const val ROLE_SMS = "android.app.role.SMS"
+
+        /** The `holders=` line of the `name=android.app.role.SMS` block of `dumpsys role`. */
+        val HOLDERS_OF_SMS_ROLE = Regex("""name=\Qandroid.app.role.SMS\E\s*\n\s*holders=(\S*)""")
     }
 }
