@@ -112,4 +112,16 @@ class SenderParserTest {
             assertThat(parsed.isPhoneNumber).isFalse()
         }
     }
+
+    @Test
+    fun `TC-SP-12 - a header whose brand is shorter than six characters still parses`() {
+        // DLT headers are allocated as up to six characters, not exactly six:
+        // TM-BSNL and AD-IDEA are real. Requiring six dropped them to UNKNOWN,
+        // which lost the suffix and filed commercial messages as Personal.
+        val parsed = SenderParser.parse("AD-IDEA-P")
+
+        assertThat(parsed.kind).isEqualTo(SenderKind.DLT_HEADER)
+        assertThat(parsed.brand).isEqualTo("IDEA")
+        assertThat(parsed.dltCategory).isEqualTo(DltCategory.P)
+    }
 }

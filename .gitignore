@@ -25,3 +25,6 @@ tools/corpus/real/
 corpus/real/
 *sms*backup*.xml
 *.sms.xml
+
+# Worktrees that background agents create for parallel work; never part of the repo.
+.claude/worktrees/

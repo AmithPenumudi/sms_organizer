@@ -1,0 +1,163 @@
+package app.smsorganizer.core.classifier
+
+import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.model.SmsInput
+import com.google.common.truth.Truth.assertThat
+import org.junit.jupiter.api.Test
+
+/**
+ * Test IDs TC-CL-01..17 from docs/07-testing.md §3.3, covering FR-S1 and FR-S3.
+ * TC-CL-16 (accuracy on the real labelled corpus) belongs to step 0.3b, which
+ * needs a corpus that lives outside git.
+ */
+class ClassifierTest {
+    private val classifier = Classifier()
+
+    private fun classify(
+        address: String,
+        body: String,
+        isContact: Boolean = false,
+        override: Category? = null,
+    ) = classifier.classify(SmsInput(address, body, isContact, override))
+
+    @Test
+    fun `TC-CL-01 - P suffix is promotional even when the body reads transactional`() {
+        val result = classify("AD-BRAND-P", "Rs 500 credited as cashback")
+
+        assertThat(result.category).isEqualTo(Category.PROMOTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.DLT_SUFFIX)
+    }
+
+    @Test
+    fun `TC-CL-02 - T suffix is transactional even when the body reads promotional`() {
+        val result = classify("AX-HDFCBK-T", "Flat 50% off")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.DLT_SUFFIX)
+    }
+
+    @Test
+    fun `TC-CL-03 - G suffix for government is transactional`() {
+        val result = classify("JD-GOVTIN-G", "Your certificate is ready for download")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.DLT_SUFFIX)
+    }
+
+    @Test
+    fun `TC-CL-04 - S suffix carrying a bill is transactional`() {
+        assertThat(classify("VM-AIRTEL-S", "Your bill of Rs 499 is due on 5 Dec").category)
+            .isEqualTo(Category.TRANSACTIONAL)
+    }
+
+    @Test
+    fun `TC-CL-05 - S suffix that is pure marketing is promotional`() {
+        assertThat(classify("VM-MYNTRA-S", "Mega sale! Flat 70% off, shop now bit.ly/x").category)
+            .isEqualTo(Category.PROMOTIONAL)
+    }
+
+    @Test
+    fun `TC-CL-06 - S suffix carrying an OTP is transactional and the code is extracted`() {
+        val result = classify("VM-MYNTRA-S", "Your OTP is 1234")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.otp).isEqualTo("1234")
+    }
+
+    @Test
+    fun `TC-CL-07 - business sender with no suffix is judged on content`() {
+        val result = classify("HDFCBK", "Rs 2,000 debited from a/c XX1234")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.CONTENT)
+    }
+
+    @Test
+    fun `TC-CL-08 - promotional content from a suffixless business sender`() {
+        val result = classify("SWIGGY", "Hungry? 60% off, use code TRYNEW")
+
+        assertThat(result.category).isEqualTo(Category.PROMOTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.CONTENT)
+    }
+
+    @Test
+    fun `TC-CL-09 - a tie goes to transactional rather than hiding the message`() {
+        assertThat(classify("ABCDEF", "Hello").category).isEqualTo(Category.TRANSACTIONAL)
+    }
+
+    @Test
+    fun `TC-CL-10 - a phone number with no code is personal`() {
+        val result = classify("+919876543210", "Coming home late")
+
+        assertThat(result.category).isEqualTo(Category.PERSONAL)
+        assertThat(result.reason).isEqualTo(Reason.PHONE_NUMBER)
+    }
+
+    @Test
+    fun `TC-CL-11 - a phone number carrying an OTP is transactional`() {
+        val result = classify("+919876543210", "Your OTP is 556677")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.otp).isEqualTo("556677")
+    }
+
+    @Test
+    fun `TC-CL-12 - a saved contact outranks the DLT suffix`() {
+        val result = classify("AD-BRAND-P", "Flat 70% off, shop now", isContact = true)
+
+        assertThat(result.category).isEqualTo(Category.PERSONAL)
+        assertThat(result.reason).isEqualTo(Reason.CONTACT)
+    }
+
+    @Test
+    fun `TC-CL-13 - a user override outranks everything`() {
+        val result = classify("AX-HDFCBK-T", "Rs 2000 debited", override = Category.PROMOTIONAL)
+
+        assertThat(result.category).isEqualTo(Category.PROMOTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.USER_OVERRIDE)
+    }
+
+    @Test
+    fun `TC-CL-14 - a short code pushing a recharge offer is promotional`() {
+        assertThat(classify("56767", "Recharge now and get 2GB free").category)
+            .isEqualTo(Category.PROMOTIONAL)
+    }
+
+    @Test
+    fun `TC-CL-15 - every row of the committed synthetic corpus still matches`() {
+        // The regression gate from docs/05 §9: this corpus must stay at 100 %.
+        // A keyword change that breaks a real sender shows up here first.
+        val rows = GoldenCorpus.load()
+        assertThat(rows).isNotEmpty()
+
+        val mismatches =
+            rows.filter { row ->
+                val result = classifier.classify(SmsInput(row.address, row.body))
+                result.category != row.expectedCategory || result.otp != row.expectedOtp
+            }
+
+        assertThat(mismatches.map { "${it.address} | ${it.body.take(40)}" }).isEmpty()
+    }
+
+    @Test
+    fun `TC-CL-17 - ten thousand messages classify in under two seconds`() {
+        val rows = GoldenCorpus.load()
+        val inputs =
+            List(10_000) { index ->
+                val row = rows[index % rows.size]
+                SmsInput(row.address, row.body)
+            }
+
+        val startNanos = System.nanoTime()
+        for (input in inputs) {
+            classifier.classify(input)
+        }
+        val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000
+
+        // NFR-4 budgets 5 ms per message; 2 s for 10,000 is 0.2 ms each, so this
+        // has room to spare and still catches a catastrophic regression such as
+        // recompiling a regex per message.
+        assertThat(elapsedMillis).isLessThan(2_000L)
+    }
+}
