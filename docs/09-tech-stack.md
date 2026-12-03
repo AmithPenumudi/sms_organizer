@@ -1,6 +1,6 @@
 # 09. Languages, frameworks and libraries
 
-Status: draft v1 (2026-12-02). Versions were checked on 2026-12-02; pin the exact latest stable versions in `gradle/libs.versions.toml` when phase 0.1 starts, and update them with Renovate/Dependabot.
+Status: v1.1 (2026-12-03). Draft v1 checked versions on 2026-12-02; phase 0.1 pinned the exact versions in `gradle/libs.versions.toml` on 2026-12-03 and §2.1 records what was actually resolved. Keep them moving with Renovate/Dependabot.
 
 ## 1. Languages
 
@@ -17,13 +17,38 @@ Not chosen: Java (more boilerplate, no Compose), Flutter/React Native (default-S
 
 | Item | Choice (as of 2026-12-02) | Notes |
 |---|---|---|
-| Android Gradle Plugin | **9.5.x** (Oct 2026, latest line) | Needs Gradle ≥ 9.6.0, JDK 17+, build-tools 36. |
+| Android Gradle Plugin | **9.5.3** | Needs Gradle ≥ 9.6.0, JDK 17+. |
 | Kotlin | Built into AGP 9 ("built-in Kotlin"); KGP ≥ 2.2.10 | Do **not** apply `org.jetbrains.kotlin.android`; AGP 9 handles Kotlin itself. Compose compiler plugin `org.jetbrains.kotlin.plugin.compose` still applied. |
-| Annotation processing | **KSP** (not kapt) | Room compiler runs on KSP. |
+| Annotation processing | **KSP** (not kapt) | Room compiler runs on KSP. Added in phase 2.1 with Room; note KSP's newest release tracks Kotlin 2.3.x, so check it against the Kotlin version then. |
 | DSL | New AGP DSL (`androidComponents` API) | Legacy variant API is removed in AGP 9. |
-| compileSdk / targetSdk | 36 | AGP 9.5 supports up to API 37; move target when Play requires it. |
+| compileSdk | **37** (minor 2, i.e. API 37.2) | Forced up from 36: current AndroidX (`compose-ui` 1.13.x, `core` 1.19.x) refuses to be compiled against anything older. Set with `compileSdk = 37` + `compileSdkMinor = 2`. |
+| targetSdk | 36 | Unchanged. Raising it opts the app into new runtime behaviour, which for an SMS app has to be reviewed release by release (docs/10 §1.9), so it moves only when Play requires it. Android Lint's `OldTargetApi` is therefore disabled with that reason in the convention plugin. |
 | minSdk | 26 (Android 8.0) | Covers nearly all phones in use in India; gives us `NotificationChannel` and Keystore AES-GCM. |
 | Version catalog | `gradle/libs.versions.toml` | Single source of versions. |
+
+### 2.1 Versions pinned in phase 0.1 (2026-12-03)
+
+Resolved against Google Maven and Maven Central on the day phase 0.1 landed, and
+verified by a green `assembleDebug` + `test` + `lint` + `detekt` + `ktlintCheck`.
+
+| Item | Pinned | Note |
+|---|---|---|
+| Gradle | 9.9.3 | Current stable; above AGP 9.5.3's 9.6.0 floor. |
+| AGP | 9.5.3 | 9.6.0 is still alpha. |
+| Kotlin | 2.2.10 | Not a free choice: it is the Kotlin built into AGP 9.5.3, and the Compose compiler plugin must match it. Newer Kotlin (2.5.0 exists) waits for an AGP that bundles it. |
+| compileSdk / minor | 37 / 2 | See §2. |
+| targetSdk / minSdk | 36 / 26 | Unchanged from draft v1. |
+| Java bytecode | 17 | Produced by whichever JDK runs the build (JDK 21 locally and in CI), via `options.release = 17` and Kotlin `jvmTarget = 17`. No second JDK and no toolchain download. |
+| Compose BOM | 2026.12.00 | |
+| JUnit | 5.14.5 | |
+| Truth / Turbine / coroutines | 1.4.5 / 1.2.1 / 1.11.0 | |
+| detekt | 1.23.8 | Latest **stable**. `dev.detekt` 2.0.0 is still alpha, so not yet. |
+| ktlint | 1.8.0 via ktlint-gradle 14.2.0 | |
+| Kover | 0.9.11 | Applied to the JVM modules, where the ≥ 90 % gate applies (docs/07 §1). |
+
+Deliberately **not** pinned yet, so the catalog never claims a version we do not
+use: Room, SQLCipher, KSP, DataStore, WorkManager, Coil, MediaPipe, Robolectric,
+Roborazzi, Macrobenchmark. Each arrives in the phase that first needs it.
 
 ## 3. Libraries
 
