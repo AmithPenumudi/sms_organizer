@@ -2,6 +2,7 @@ import com.android.build.api.dsl.CommonExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -53,7 +54,26 @@ internal fun Project.configureAndroid(extension: CommonExtension) {
         testOptions.unitTests.isReturnDefaultValues = true
     }
 
+    configureRobolectricJvmArgs()
     configureKotlinJvmTarget()
+}
+
+/**
+ * Robolectric emulates Android 16's `ApplicationSharedMemory`, which makes it
+ * reach into `FileDescriptor` through `jdk.internal.access.SharedSecrets`. The
+ * JDK's module system does not expose that to the unnamed module, so without
+ * these two flags every Robolectric test configured for API 36 dies in
+ * test-environment setup with "Failed to interact with raw FileDescriptor
+ * internals". Set for every Android module so a module that starts using
+ * Robolectric does not have to rediscover this (docs/07 §1).
+ */
+internal fun Project.configureRobolectricJvmArgs() {
+    tasks.withType<Test>().configureEach {
+        jvmArgs(
+            "--add-opens=java.base/java.io=ALL-UNNAMED",
+            "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+        )
+    }
 }
 
 /** Keeps every module on the same bytecode level, whether AGP or KGP compiles it. */

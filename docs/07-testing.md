@@ -96,13 +96,42 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-UC-09 | `ScanInbox` with version bump | re-labels stale rows, keeps USER_OVERRIDE rows | ✓ |
 | TC-UC-10 | `ObserveInbox(PROMOTIONAL)` | emits only conversations whose category is PROMOTIONAL, sorted by date desc | ✓ |
 
-### 3.5 Default role (TC-ROLE) — instrumented
+### 3.5 Default role (TC-ROLE)
 
-| ID | Case | Expected | v1 |
-|---|---|---|---|
-| TC-ROLE-01 | Manifest check | Package manager resolves all four required components for our package | ✓ |
-| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | app leaves read-only mode on resume | ✓ |
-| TC-ROLE-03 | Remove role | read-only banner shown, send disabled, no SMS permission call made | ✓ |
+Written in step 1.1. The level column matters here: only TC-ROLE-02/03 actually
+need a device, so the rest were moved down the pyramid to run on every push.
+
+| ID | Case | Expected | Level | v1 |
+|---|---|---|---|---|
+| TC-ROLE-01 | Manifest check | Package manager resolves all four required components for our package, each exported and gated by its system permission | Robolectric (API 26 + 36) | ✓ |
+| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | app leaves read-only mode on resume; Android has granted the SMS permissions | Instrumented (API 29+) | ✓ |
+| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered, SMS permissions revoked | Instrumented (API 29+) | ✓ |
+| TC-ROLE-04 | Manifest permission list | no `INTERNET` permission (NFR-1) | Robolectric | ✓ |
+| TC-ROLE-05 | Read-only mode follows the role, by broadcast and by re-check on resume | `isReadOnly` flips both ways; a change with no broadcast is still noticed on resume | Unit (JVM, fake repository) | ✓ |
+| TC-ROLE-06 | `isDefaultSmsApp` on both sides of the Android 10 API split; role availability; request intent | `RoleManager.ROLE_SMS` on API 29+, `getDefaultSmsPackage` on API 26-28; no request intent where the role is unavailable | Robolectric (API 26 + 36) | ✓ |
+
+Notes on where these run, so the gaps are visible rather than assumed:
+
+- **TC-ROLE-01 was specified as instrumented and is not.** It is pure manifest
+  resolution — no role has to be held — so running it on Robolectric costs
+  nothing and fails in CI on every push instead of only on a nightly emulator.
+  It also covers the `DefaultSmsChangedReceiver` action string, which is plain
+  text in the manifest that nothing else can check.
+- **TC-ROLE-02/03 need a real device or emulator and nothing else will do.** The
+  role is granted with `cmd role`, and the point of the tests is the part a fake
+  cannot have: that Android really grants and revokes the SMS permissions with
+  the role. They are written and compile, but they have **never been executed**
+  as of step 1.1, because the machine step 1.1 was implemented on has no
+  emulator. Step 1.1 is not done until they have run (docs/06 §1.1).
+- `cmd role` arrived with Android 10, so TC-ROLE-02/03 are `@SdkSuppress`-ed
+  below API 29. The API 26 end of the range is covered by TC-ROLE-01 and
+  TC-ROLE-06 (both run on API 26) plus the manual check in docs/06 §1.1 that the
+  app appears in Settings → Default apps on an API 26 emulator.
+- TC-ROLE-03's "send disabled" cannot be asserted in step 1.1 because there is
+  nothing to send yet. Step 1.4 asserts it off the same `isReadOnly` flag. "No
+  SMS permission call made" is asserted the only way it is observable from
+  outside: once the role is gone Android has revoked the SMS permissions, so
+  there is no permission left for the app to use.
 
 ### 3.6 Reading (TC-READ) — instrumented on emulator with seeded provider
 

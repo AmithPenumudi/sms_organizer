@@ -94,13 +94,22 @@ These four are **mandatory** for Android to offer the app as default SMS app (AO
 | `HeadlessSmsSendService` | Service | `SEND_RESPOND_VIA_MESSAGE` | `RESPOND_VIA_MESSAGE` | Send the quick reply chosen on the call screen via `SendMessage`. |
 | `MainActivity` | Activity | none | `SEND`/`SENDTO` on `sms`, `smsto`, `mms`, `mmsto` | Open the compose screen pre-filled. |
 
+All four are declared in `app/src/main/AndroidManifest.xml` rather than in
+`core:telephony`'s library manifest, even though three of the classes live in
+that module. The role is an all-or-nothing contract and a missing or wrongly
+gated component makes the app silently absent from the default-app list
+(`08-debugging.md` §7), so it is worth having the whole contract — components,
+gate permissions and the permission list — reviewable in one file. Added in
+step 1.1 as stubs that log; TC-ROLE-01 asserts the declarations.
+
 Supporting (not required by the role, but needed):
 
 | Component | Responsibility |
 |---|---|
 | `SmsStatusReceiver` (not exported) | Receives the sent/delivered `PendingIntent`s and updates the message's `type`/`status` in the provider. |
 | `NotificationActionReceiver` (not exported) | Handles Copy OTP, Mark read, Reply (`RemoteInput`) from notifications. |
-| `DefaultSmsChangedReceiver` | Listens to `ACTION_DEFAULT_SMS_PACKAGE_CHANGED` to flip read-only mode (FR-M13). |
+| `DefaultSmsChangedReceiver` | Listens to `ACTION_DEFAULT_SMS_PACKAGE_CHANGED`. Logs the change and is the hook later steps hang "the role went away" work off. It is *not* what read-only mode in the UI reacts to — see §4.5 and `PlatformDefaultSmsAppRepository` below. |
+| `PlatformDefaultSmsAppRepository` | Implements `DefaultSmsAppRepository` (interface in `:core:domain`). The only class that knows the API-level split in FR-M1: `RoleManager.ROLE_SMS` on Android 10+, `Telephony.Sms.getDefaultSmsPackage` on API 26-28. Also builds the role-request `Intent`, which cannot be on the interface because `Intent` is Android and the interface is in a pure-Kotlin module. |
 | `InboxScanWorker` (WorkManager) | First-launch and "re-classify all" scans, in batches, resumable. |
 | `AutoCleanWorker` (WorkManager, daily) | Optional deletion of old OTPs/promotions (FR-S8). |
 
@@ -228,7 +237,20 @@ The order matters: Play policy says SMS permissions may only be requested **afte
 
 ### 4.5 Losing the default role
 
-`DefaultSmsChangedReceiver` (and a check on every `onResume`) sets `isDefault=false`. UI disables send/delete, shows a banner with a "Make default" button. No SMS permission is used while not default (Play rule).
+Read-only mode is driven by two things, both in `PlatformDefaultSmsAppRepository`:
+
+1. `observeIsDefaultSmsApp()` registers a receiver for `ACTION_DEFAULT_SMS_PACKAGE_CHANGED` for as long as a screen collects it, and emits the current answer immediately. This is what flips the UI while it is on screen.
+2. A re-read on every `onResume`, because the user can change the default SMS app in Settings while this app is in the background, and because returning from the role dialog is itself a resume.
+
+The manifest-declared `DefaultSmsChangedReceiver` is deliberately **not** in that
+path. Android 8+ restricts manifest receivers for implicit broadcasts, so relying
+on it for correctness would be a bet; it logs the change for when no screen is
+open, and later steps use it to react to losing the role (1.3 cancelling
+notifications, 2.2 stopping a running scan).
+
+With `isDefault=false` the UI disables send/delete and shows a banner with a
+"Make default" button. No SMS permission is used while not default (Play rule) —
+and in fact none is available, because Android revokes them with the role.
 
 ## 5. Threading and lifecycle
 
