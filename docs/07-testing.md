@@ -82,6 +82,9 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-CL-15 | corpus | all rows in `sample-anonymised.csv` | — | 100 % match (regression gate) | ✓ |
 | TC-CL-16 | corpus | real labelled corpus | — | ≥ 80 % rules-only, ≥ 95 % with ML | ✓ |
 | TC-CL-17 | perf | 10,000 messages | — | < 2 s total on JVM | ✓ |
+| TC-CL-18 | FR-S1 | `SBIBANKING` (10 chars, so UNKNOWN) + "123456 is your OTP" | TRANSACTIONAL, otp extracted — an OTP outranks every sender shape | ✓ |
+| TC-CL-19 | FR-S1 | `BIGBAZ` + "Exclusive offer! Your bill is ready." | TRANSACTIONAL — one phrase is one signal, even when shorter keywords nest in it | ✓ |
+| TC-CL-20 | FR-S1 | corpus row whose quoted body holds a newline | loads as one row, not two | ✓ |
 
 ### 3.4 Use cases (TC-UC) — unit with fakes
 

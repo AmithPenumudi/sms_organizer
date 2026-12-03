@@ -47,6 +47,13 @@ private const val AMOUNT_VERB_WINDOW = 40
 class Classifier {
     private val keywords = Keywords.DEFAULT
 
+    /**
+     * Both promotional lists scored as one. They have to be counted together: a
+     * strong entry and a weak one often nest ("exclusive offer" and "exclusive"),
+     * and counting the lists separately would score that one phrase twice.
+     */
+    private val allPromotional = keywords.promotionalStrong + keywords.promotional
+
     /** Applies the decision order in docs/05 §3; the first rule that matches wins. */
     fun classify(input: SmsInput): Classification {
         val otp = OtpExtractor.extract(input.body)
@@ -69,9 +76,11 @@ class Classifier {
                 byDltSuffix(dltCategory, body, otp)
             }
 
-            // An OTP is only ever sent by a business, so it outranks the content score
-            // for a business sender and outranks the personal default for a phone number.
-            otp != null && (sender.isBusiness || sender.isPhoneNumber) -> {
+            // An OTP is never a personal message, whatever the sender looks like, so
+            // it outranks every remaining sender shape -- UNKNOWN included, which is
+            // not an edge case: any sender past BARE_BRAND's nine characters lands
+            // there, and a bank's login code must not sit in the Personal tab.
+            otp != null -> {
                 Classification(Category.TRANSACTIONAL, Reason.CONTENT, CONFIDENCE_HIGH, otp)
             }
 
@@ -126,8 +135,8 @@ class Classifier {
      * among the alerts is cheaper than hiding an alert among the offers (docs/05 §3).
      */
     private fun byContent(body: String): Classification {
-        val promotional = body.countAnyOf(keywords.promotionalStrong) + body.countAnyOf(keywords.promotional)
-        val transactional = body.countAnyOf(keywords.transactional) + bonuses(body)
+        val promotional = body.countSignalsIn(allPromotional)
+        val transactional = body.countSignalsIn(keywords.transactional) + bonuses(body)
         return Classification(
             category = if (promotional > transactional) Category.PROMOTIONAL else Category.TRANSACTIONAL,
             reason = Reason.CONTENT,
@@ -159,4 +168,15 @@ private fun charactersBetween(
 
 private fun String.containsAnyOf(keywords: List<String>): Boolean = keywords.any { it in this }
 
-private fun String.countAnyOf(keywords: List<String>): Int = keywords.count { it in this }
+/**
+ * How many distinct signals from [keywords] the body carries.
+ *
+ * A matched entry contained in a longer matched entry is the same signal counted
+ * twice -- "exclusive offer" also matches "offer" and "exclusive" -- so only the
+ * longest form of each match counts. Scoring the raw matches let one marketing
+ * phrase outscore a real transactional word and hid a bill in Promotional.
+ */
+private fun String.countSignalsIn(keywords: List<String>): Int {
+    val matched = keywords.filter { it in this }
+    return matched.count { match -> matched.none { other -> other.length > match.length && match in other } }
+}
