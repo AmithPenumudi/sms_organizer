@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SMS Organizer</string>
+    <!-- Placeholder shown by the phase 0.1 skeleton; replaced by the inbox in phase 1.2. -->
+    <string name="skeleton_greeting">Hello</string>
+</resources>

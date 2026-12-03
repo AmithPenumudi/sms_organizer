@@ -79,7 +79,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | NFR-3 | Reliability | Zero lost or duplicated messages. Receiving works when the app process is dead, the phone is in Doze, or the app was just updated. |
 | NFR-4 | Performance | Cold start to inbox < 1 s for 10,000 messages (after first scan). Conversation opens < 300 ms. Classifying one message < 5 ms (rules) / < 50 ms (ML). |
 | NFR-5 | Battery | No polling. Work only on broadcasts, user action, or WorkManager jobs. |
-| NFR-6 | Compatibility | minSdk 26 (Android 8.0), targetSdk = latest required by Play (36 at time of writing). Tested on Pixel emulator + one Xiaomi/Redmi or Oppo/Realme device (aggressive battery managers). |
+| NFR-6 | Compatibility | minSdk 26 (Android 8.0), targetSdk = latest required by Play (36 at time of writing); compileSdk may run ahead of targetSdk (37.2 as of phase 0.1) because AndroidX requires it — see `09-tech-stack.md` §2. Tested on Pixel emulator + one Xiaomi/Redmi or Oppo/Realme device (aggressive battery managers). |
 | NFR-7 | Accessibility | TalkBack labels on all actions, 48 dp touch targets, dynamic font size, contrast ≥ 4.5:1. |
 | NFR-8 | Maintainability | Classifier and parsers are pure Kotlin with ≥ 90 % line coverage. Every bug fix adds a regression test. |
 | NFR-9 | Data ownership | Messages stay in the Android SMS provider, so uninstalling or switching apps never loses messages. |

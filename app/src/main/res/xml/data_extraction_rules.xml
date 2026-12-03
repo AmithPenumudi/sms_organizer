@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NFR-2: nothing the app owns may leave the phone. android:allowBackup="false"
+  covers cloud backup, but from Android 12 device-to-device transfer is configured
+  separately, so every domain is excluded from both here.
+  An encrypted, user-keyed backup is phase 5 (FR-L4) and will be explicit, not this.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>
