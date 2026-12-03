@@ -1,0 +1,46 @@
+# Only the deviations from detekt's default config (buildUponDefaultConfig = true).
+# Each change says why, per docs/10 (rules carry their reason).
+
+build:
+  maxIssues: 0
+
+complexity:
+  LongParameterList:
+    # Compose screens take one state object plus several event lambdas; that is
+    # the documented stateless-composable pattern (docs/03 §2), not a smell.
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    ignoreAnnotated: ['Composable']
+
+naming:
+  FunctionNaming:
+    # @Composable functions are PascalCase by convention.
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][_A-Z0-9]*'
+
+style:
+  MagicNumber:
+    ignoreAnnotated: ['Composable']
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+  MaxLineLength:
+    maxLineLength: 120
+  ForbiddenComment:
+    # A TODO must name an owner or an issue, but plain TODOs are not build errors.
+    active: false
+  UnusedPrivateMember:
+    active: true
+
+exceptions:
+  TooGenericExceptionCaught:
+    # Stays active. docs/10 §3.7 needs the classifier and the receivers to never
+    # crash the app, so those few boundaries carry an explicit
+    # @Suppress("TooGenericExceptionCaught") with a comment saying why, rather
+    # than this config hiding the rule everywhere.
+    active: true
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    # docs/03 §4: no `!!` outside tests.
+    active: true

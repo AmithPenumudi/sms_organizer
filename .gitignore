@@ -1,0 +1,27 @@
+# Gradle / build output
+.gradle/
+build/
+build-logic/build/
+local.properties
+*.apk
+*.aab
+
+# JVM crash/heap dumps (an out-of-memory build leaves these behind)
+*.hprof
+hs_err_pid*.log
+replay_pid*.log
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+
+# OS
+.DS_Store
+
+# Real SMS data must never be committed (docs/10 §2.8, CLAUDE.md).
+# Exports from SMS backup apps are XML; labelled corpora stay outside git.
+tools/corpus/real/
+corpus/real/
+*sms*backup*.xml
+*.sms.xml

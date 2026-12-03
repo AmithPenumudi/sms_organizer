@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The platform theme only has to give the window a sane background and no
+      action bar; all real styling is Compose (core:designsystem, phase 1.2).
+      Parent is a platform theme so the app needs no Material Views library.
+    -->
+    <style name="Theme.SmsOrganizer" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
