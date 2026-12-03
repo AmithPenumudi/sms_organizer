@@ -25,3 +25,8 @@ tools/corpus/real/
 corpus/real/
 *sms*backup*.xml
 *.sms.xml
+# An anonymised or labelled corpus is still derived from real messages, so it
+# stays outside git too (tools/corpus/README.md). The committed synthetic
+# corpus lives in core/testing/corpus/, which these patterns do not cover.
+tools/corpus/*.csv
+tools/corpus/*.xml
