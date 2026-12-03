@@ -194,11 +194,55 @@ What shipped, and where it differs from the design:
   `--add-exports=java.base/jdk.internal.access` to unit tests, without which
   every Robolectric test configured for API 36 dies in test-environment setup. `07-testing.md` §3.5 records which
   TC-ROLE tests run where, and which do not run at all yet.
-- **Not done, and the reason this step is not closed:** TC-ROLE-02 and TC-ROLE-03
-  are written and compile but have **never been executed** — there is no
-  emulator or device on the machine 1.1 was implemented on. Neither has the
-  "appears in Settings → Default apps on an API 26 and an API 36 emulator" check
-  in *Done when*. Both need a device before 1.1 can be called done.
+- **TC-ROLE-02/03 have now run.** Both passed on 2026-12-03, twice in a row, on
+  a headless API 30 `aosp_atd` x86_64 emulator, together with the *Done when*
+  check that the app is offered in Settings → Default apps → SMS app, where it
+  appears as "SMS Organizer" alongside `com.android.fakesystemapp`.
+
+  Two bugs in the test had to be fixed first, both of which only a real device
+  could show; `07-testing.md` §3.5 records the second and what the tests assert
+  now instead.
+
+  1. `cmd role get-role-holders`, used to remember and restore the previous role
+     holder, **does not exist** — `cmd role` can add, remove and clear holders
+     and nothing else. It returned the string `Unknown command:
+     get-role-holders`, which passed the test's `startsWith("Error")` guard and
+     was then handed to `cmd role add-role-holder` as a package name. The holder
+     is now read out of `dumpsys role`, which is the only reader there is:
+     `settings get secure sms_default_application` is the pre-Q mechanism and
+     reads `null` on API 29+ even while a holder is set, and
+     `RoleManager.getRoleHolders` is a `@SystemApi` that will not compile.
+  2. Losing the role kills the app process, and with it the test.
+
+  **Raising the emulator on a machine with no KVM**, since this is not obvious
+  and cost most of the time here: `aosp_atd` images are the lightest, and the
+  emulator refuses software rendering unless asked in its own words —
+  `ANDROID_I_WANT_MY_TCG=yes` with `-accel off -no-window -no-audio
+  -no-boot-anim -gpu swiftshader_indirect`. Boot takes about three minutes;
+  `-accel off` alone fails with `Software CPU emulation (-accel off) is not
+  supported`.
+
+  **Manual check of the permission contract**, which the automated tests
+  deliberately no longer make (`07-testing.md` §3.5). Run by hand against an
+  install *without* `adb install -g`, which is how AGP installs the app under
+  test — it passes `-g` only to the test APK:
+
+  | State | `RECEIVE_SMS` | `READ_SMS` | Permission flags |
+  |---|---|---|---|
+  | installed, no role | false | false | — |
+  | after `cmd role add-role-holder` | **true** | **true** | `GRANTED_BY_ROLE` |
+  | after `cmd role remove-role-holder` | **false** | **false** | — |
+
+  So FR-M1's premise holds on a real system: the app is handed the SMS
+  permissions with the role and loses them with it, without ever asking. The
+  `GRANTED_BY_ROLE` flag is what drives the revocation, and pinning the
+  permissions before the role is taken is what lets the tests survive it.
+
+- **Still not done:** the *Done when* check names an API 26 **and** an API 36
+  emulator; only API 30 has been exercised. API 26 is the one that matters,
+  because it is the other side of the FR-M1 API split
+  (`getDefaultSmsPackage`, no role framework) and only TC-ROLE-06 on Robolectric
+  covers it today.
 
 ### 1.2 Reading conversations and threads (`core:data`, `feature:inbox`, `feature:conversation`)
 - `TelephonySmsDataSource` (SMS only), `ContactRepository`, `ObserveConversations`, `ObserveMessages`.
