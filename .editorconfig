@@ -1,12 +1,34 @@
-# ktlint reads its configuration from here. Only the deviations from its
-# defaults, each with its reason -- the same shape as config/detekt/detekt.yml.
+# Single source of code style for IDEs and ktlint. detekt's MaxLineLength in
+# config/detekt/detekt.yml must match max_line_length here, or the two tools
+# disagree: ktlint demands a one-line expression body that detekt then rejects
+# as too long.
 root = true
 
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
 [*.{kt,kts}]
-# @Composable functions are PascalCase by Compose convention, and one public
-# class per file (docs/03 §4) does not apply to them. detekt already exempts them
-# (config/detekt/detekt.yml, naming > FunctionNaming); ktlint has no such default,
-# so without this line every Composable in the project is a style violation and
-# cannot be auto-corrected. Phase 0.1 had no Composables, which is why phase 1.1
-# is where this first bites.
+ktlint_code_style = ktlint_official
+max_line_length = 120
+
+# @Composable functions are PascalCase by Compose convention, and the one-public-
+# class-per-file rule (docs/03 §4) does not apply to them. detekt already exempts
+# them (config/detekt/detekt.yml, naming > FunctionNaming); ktlint has no such
+# default, so without this line every Composable in the project is a style
+# violation that cannot be auto-corrected. Phase 0.1 had no Composables, which is
+# why phase 1.1 is where it first bites.
 ktlint_function_naming_ignore_when_annotated_with = Composable
+
+[*.{yml,yaml,json,toml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[Makefile]
+indent_style = tab

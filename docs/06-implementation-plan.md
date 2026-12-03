@@ -1,8 +1,6 @@
 # 06. Phase-wise implementation plan
 
-Status: v1.2 (2026-12-03). Step 0.1 is done. Step 1.1 is implemented but not
-closed (its instrumented tests need a device); see the note in it. The rest is
-unchanged from draft v1. Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
+Status: v1.3 (2026-12-03). Steps 0.1, 0.2 and 0.3a are done. Step 0.3b has its tooling built and verified but its accuracy gate cannot be met until a real corpus is labelled, and step 1.1 is implemented but not closed because its instrumented tests have never run on a device; both say so in their own entries. Step 0.3 was split into 0.3a and 0.3b. The rest is unchanged from draft v1. Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
 
 Time estimates assume one developer working with Claude, part-time; treat them as rough.
 
@@ -15,7 +13,8 @@ gantt
   section Phase 0 Foundation
   Project skeleton & CI          :p0a, 2026-12-07, 4d
   Classifier core (JVM)          :p0b, after p0a, 5d
-  Corpus tools & accuracy test   :p0c, after p0b, 4d
+  Corpus tools (0.3a)            :p0c1, 2026-12-07, 3d
+  Accuracy test (0.3b)           :p0c, after p0b, 2d
   section Phase 1 Messaging core
   Default role & onboarding      :p1a, after p0c, 4d
   Read: conversations & threads  :p1b, after p1a, 6d
@@ -56,15 +55,70 @@ What shipped, and the three places it differs from the draft:
   excluding everything, so NFR-2 holds for device-to-device transfer as well as
   cloud backup. Android Lint found this gap.
 
-### 0.2 Classifier core (`core:model`, `core:classifier`)
+### 0.2 Classifier core (`core:model`, `core:classifier`) — done 2026-12-03
 - `Category`, `Reason`, `Classification`, `SmsInput`.
 - `SenderParser`, `OtpExtractor`, rules `Classifier`, keyword JSON, `CLASSIFIER_VERSION`.
 - **Done when:** TC-CL-* and TC-OTP-* and TC-SP-* pass; ≥ 90 % line coverage on the module (Kover).
+- **Result:** 44 tests, 1 skipped, 95.7 % line coverage. `koverVerify` holds the 90 % floor and runs as part of `check` (checked by raising the bound to 99 and watching the build fail).
 
-### 0.3 Corpus tools and accuracy test
-- `tools/corpus/anonymise.py`: reads an SMS export (from an SMS backup app's XML), replaces names/numbers, writes CSV for labelling.
-- Simple labelling helper (CSV in a spreadsheet is fine).
-- `accuracyTest` Gradle task producing a confusion matrix.
+Deviations and decisions, all reflected in docs/05 and docs/09:
+
+1. **A DLT brand is 2–6 characters, not exactly 6.** docs/05 §4 specified `[A-Z0-9]{6}`, so `AD-IDEA-P` and `TM-BSNL-T` fell through to UNKNOWN and were filed as Personal, throwing away the strongest signal we have. Widened the two header regexes to `{2,6}`; TC-SP-12 covers it.
+2. **The committed synthetic corpus lives in `core:classifier`'s test resources**, not `core:testing` as docs/05 §9 said: `core:testing` depends on `core:classifier`, so the reverse would be a dependency cycle (docs/03 §1).
+3. **TC-CL-16 (accuracy on the real labelled corpus) is deferred to step 0.3b**, which owns the corpus that lives outside git.
+4. **No `MlClassifierPort`.** An interface with one implementation and no second caller is speculation; it arrives in 2.4 with the model that needs it. `classify` takes only `SmsInput`.
+5. **Three bugs the code review caught, all fixed in the same step** (TC-CL-18, TC-CL-19, TC-CL-20): an OTP from a sender shape that parses as UNKNOWN was filed Personal; nested keywords counted one phrase several times, which filed a bill as Promotional; and the corpus loader split the CSV into lines before honouring quotes, so a multi-line body — which the 0.3a anonymiser emits — tore a row in half. docs/05 §3 and §6 carried the first two mistakes too and are corrected.
+6. **Broadening the corpus to 43 rows found a seventh bug.** With each expectation written from docs/05's rules rather than from the code, 21 of 22 new rows agreed; the one that did not was `VM-JIO-S` "Your plan expires on 08-Dec-26. Recharge now to avoid interruption.", filed as Promotional because `recharge now` sat in `promotionalStrong`. A notice that the user's own plan is about to be cut off is a service message, so the phrase moved to the weak list (TC-CL-21). `CLASSIFIER_VERSION` stays at 1: docs/05 §10 bumps it to invalidate *stored* labels, and nothing stores one until phase 1.
+7. **kotlinx-serialization-json pinned to 1.9.0**, because 1.13.0 drags in a `kotlin-stdlib` newer than AGP 9.5.3's built-in Kotlin can read (docs/09 §3).
+
+### 0.3 Corpus tools and accuracy test — **split into 0.3a and 0.3b**
+
+The step was split because its second half needs the `Classifier` from 0.2, while its
+first half needs nothing: the corpus can be exported, anonymised and labelled (the slow,
+human part) while 0.2 is still being written.
+
+#### 0.3a Corpus tools — **done 2026-12-03**
+- `tools/corpus/anonymise.py`: reads an SMS export (an SMS backup app's XML), replaces
+  names/numbers/amounts, writes the `address,body,expected_category,expected_otp` CSV of
+  `05-classification.md` §9 for labelling.
+- `tools/corpus/validate_labels.py`: the labelling helper. Labelling itself is a
+  spreadsheet; this checks the result before it is used as an oracle (columns, the three
+  categories, an `expected_otp` that is really in its body and on a Transactional row, and
+  a body that still holds a 9+ digit run, i.e. a number the anonymiser missed).
+- `tools/corpus/README.md`: the workflow, and the statement that real and anonymised
+  corpora never enter git.
+- `tools/corpus/test_anonymise.py`: 51 standard-library `unittest` tests, run by the
+  `lint` job in CI (no Python package is installed anywhere).
+- **Done when:** the tests pass in CI and an export round-trips to a checked labelled CSV.
+
+Four places where the scheme is narrower than the one-line summary in
+`05-classification.md` §8 ("numbers → `<NUM>`, names → `<NAME>`, amounts kept as `<AMT>`"),
+each because a blanket digit replacement would delete the very signal §6 scores on:
+
+- **An OTP becomes a *different* 4–8 digit run,** not `<NUM>`. With `<NUM>` there is
+  nothing for `OtpExtractor` to find and `expected_otp` cannot be labelled, so every
+  TC-OTP-* corpus row would measure the wrong thing. The substitution is deterministic,
+  the run is written into `expected_otp` as a *draft* (it comes from a regex, not from
+  `OtpExtractor`, so the human confirms it), and no real code reaches the corpus.
+- **An amount keeps its currency marker** (`Rs.<AMT>`, not `<AMT>`), and a **masked
+  account keeps its mask** (`XX<NUM>`), because §6 scores +2 and +1 for those shapes.
+- **A DLT header, short code and bare brand are kept verbatim.** They identify a business,
+  not a person, and §3/§4 make them the strongest signal we have.
+- **A phone number in the sender field keeps its shape** (fake digits, deterministic per
+  number) instead of becoming `<NUM>`, or `SenderParser` would stop recognising it as a
+  phone number at all. In a *body* a phone number still becomes `<NUM>`.
+
+Also: messages the user sent (`type="2"`), MMS, and messages with an empty body or address
+are dropped and counted, and a DOCTYPE in the input is refused rather than parsed.
+
+`05-classification.md` §8 should gain a pointer to `tools/corpus/README.md` for the full
+scheme; that edit is left to 0.3b to avoid colliding with the 0.2 work in that file.
+
+#### 0.3b Accuracy test — **after 0.2**
+- `accuracyTest` Gradle task reading a labelled CSV by path (`-Pcorpus=…`, `05` §9) and
+  producing a confusion matrix, per-reason breakdown and the misclassified rows.
+- The committed synthetic corpus at `core/testing/corpus/sample-anonymised.csv` as a
+  regression suite that must stay at 100 %.
 - Naruto labels ~1,000 messages to start (5,000 by phase 2b).
 - **Done when:** rules-only accuracy ≥ 80 % on the real corpus.
 

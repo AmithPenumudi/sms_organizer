@@ -68,6 +68,7 @@ Roborazzi, Macrobenchmark. Each arrives in the phase that first needs it.
 | Contacts/SMS/MMS | Platform APIs (`Telephony`, `SmsManager`, `SubscriptionManager`, `RoleManager`, `ContactsContract`) | No third-party SMS library; reference implementations: Fossify Messages, QKSMS (read for understanding; check licences) |
 | DI | Manual `AppContainer` | See ADR-0003; Hilt if it grows |
 | Logging | Thin wrapper over `android.util.Log` | No third-party crash/analytics SDK (privacy) |
+| Keyword rules (`keywords.json`) | kotlinx-serialization-json, pinned to **1.9.0** | docs/05 §6 keeps the keyword lists in a resource so phase 4 can replace them from a signed rule pack. Pinned, not latest: 1.13.0 pulls `kotlin-stdlib` 2.4.10, whose metadata the Kotlin 2.2.10 compiler (AGP 9.5.3's built-in, see §2.1) cannot read. Revisit when AGP ships Kotlin 2.4. |
 
 ## 4. Testing and quality tools
 
