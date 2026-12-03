@@ -15,10 +15,11 @@
     "% off", "flat off", "sale", "mega sale", "offer", "discount", "cashback",
     "coupon", "voucher", "deal", "shop now", "buy now", "order now", "hurry",
     "limited period", "last day", "last chance", "pre-approved", "apply now",
-    "lowest price", "free gift", "exclusive offer", "use code", "recharge now"
+    "lowest price", "free gift", "exclusive offer", "use code"
   ],
   "promotional": [
     "win", "won", "free", "gift", "exclusive", "click", "unsubscribe", "t&c",
+    "recharge now",
     "terms apply", "bit.ly", "tinyurl", "cutt.ly", "rb.gy", "upgrade now",
     "install now", "download now", "refer", "cashless", "sign up now"
   ],

@@ -21,3 +21,25 @@ BIGBAZ,"Your order id 55512 has been shipped and will be delivered tomorrow.",TR
 AD-TELCO-P,"Win a free gift! Click bit.ly/bbbb to claim. T&C apply.",PROMOTIONAL,
 +919876543212,"Arre kal milte hain?
 Mera naya number save kar lo",PERSONAL,
+AX-HDFCBK-T,"Salary of Rs 85,000.00 credited to a/c XX1234 on 01-12-26. Avl bal Rs 92,340.50",TRANSACTIONAL,
+AX-ICICIB-T,"Your credit card bill of Rs 12,450 is due on 15-Dec-26. Pay now to avoid charges.",TRANSACTIONAL,
+VM-LICIND-S,"Premium of Rs 7,200 for policy 123456789 is due on 20 Dec. Pay to keep cover active.",TRANSACTIONAL,
+VM-INDIGO-S,"PNR ABC123 confirmed. 6E 234 DEL-BLR departs 14:25, boarding gate 22A.",TRANSACTIONAL,
+VM-SWIGGY-S,"Your order is out for delivery and will arrive in 12 minutes.",TRANSACTIONAL,
+JD-CBSEIN-G,"Class 12 results are out. Check your marksheet on the official portal with your roll number.",TRANSACTIONAL,
+VM-BSESDL-S,"Your electricity bill of Rs 1,842 for Nov is ready. Due date 12-Dec-26.",TRANSACTIONAL,
++919812345670,"Your trip OTP is 4321. Share it with your driver.",TRANSACTIONAL,4321
+AD-SHOPNO-P,"Bank-grade EMI offer! Rs 0 down payment, apply now for your new phone.",PROMOTIONAL,
+AX-SBIMF-T,"Your SIP of Rs 5,000 for Dec has been processed. Units will be allotted in 2 days.",TRANSACTIONAL,
+VM-JIO-S,"Your plan expires on 08-Dec-26. Recharge now to avoid interruption.",TRANSACTIONAL,
+AD-AMZN-P,"Great Indian Festival is live! Up to 80% off across categories. Shop now.",PROMOTIONAL,
+AX-AXISBK-T,"Netbanking login detected from a new device. Not you? Call 18001234567 immediately.",TRANSACTIONAL,
+VM-AMAZON-S,"Your delivery passcode is 7781. Share it with the delivery agent.",TRANSACTIONAL,7781
++919812345671,"Kal subah 7 baje nikalna hai, alarm laga lo",PERSONAL,
+AD-LOANAP-P,"Instant personal loan up to Rs 10 lakh. Pre-approved. Apply now, no documents.",PROMOTIONAL,
+HDFCBK,"Your OTP for netbanking login is 903412. Valid for 3 minutes.",TRANSACTIONAL,903412
+VM-IRCTC-S,"Train 12951 is running 45 minutes late. Revised departure 17:10.",TRANSACTIONAL,
+56161,"Flat 50% off on your next 3 rides. Use code RIDE50 now.",PROMOTIONAL,
+AX-KOTAKB-T,"Rs 499 debited for autopay mandate towards a subscription. Avl bal Rs 2,310",TRANSACTIONAL,
+AD-BIGBAS-P,"Your order id 7781 has been delivered. Rate us and get Rs 50 off your next order!",PROMOTIONAL,
+PAYTMB,"Cashback of Rs 50 credited to your wallet",TRANSACTIONAL,

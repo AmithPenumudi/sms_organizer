@@ -108,6 +108,8 @@ Two keyword lists (kept in `core:classifier/src/main/resources/keywords.json` so
 - **`promotionalStrong`** — words that on their own mark a message as marketing (`sale`, `% off`, `shop now`, `use code`, `pre-approved`, `recharge now`, …). Only these can move a `-S` service header into Promotional, because a service header is entitled to carry a bill, a reminder or an OTP and hiding one of those is the expensive mistake.
 - **`promotional`** — weaker signals (`win`, `free`, `gift`, `click`, a URL shortener, …) that count towards the content score but never override a service header on their own.
 
+  `recharge now` lives in the weak list deliberately. An operator's own "your plan expires, recharge now" is a service message, and treating the phrase as strong filed it as marketing — the user would miss their phone being cut off (TC-CL-21). A phrase that appears in both genuine notices and upsells is not a strong signal.
+
 Both lists count equally in the content score; the split only gates the `-S` branch.
 
 Scores count **distinct signals**, and the larger wins. A matched entry that is contained in a longer matched entry is the same signal seen twice, so only the longest form counts: "Exclusive offer" matches `offer`, `exclusive offer` and `exclusive` but scores 1, not 3. Counting the raw matches let one marketing phrase outscore a real transactional word and filed a bill as Promotional (TC-CL-19). For the same reason the two promotional lists are scored as one list, since a strong entry and a weak one often nest.
@@ -143,7 +145,7 @@ Prior art for on-device SMS categorisation at this scale: *On-Device Information
 
 ## 9. Measuring accuracy
 
-- `core/classifier/src/test/resources/corpus/sample-anonymised.csv`: a small *synthetic* corpus committed to the repo (no real data), columns `address,body,expected_category,expected_otp`.
+- `core/classifier/src/test/resources/corpus/sample-anonymised.csv`: a *synthetic* corpus committed to the repo (no real data), columns `address,body,expected_category,expected_otp`. Every expectation is derived from the rules in this document, not from what the code currently returns, which is the only way a row can catch anything. Rows cover all four DLT suffixes, suffixless brands, short codes, phone numbers, OTPs in several phrasings, and a multi-line body.
   It lives in `core:classifier`'s own test resources, not in `core:testing`, because `core:testing` depends on `core:classifier` and the reverse dependency would be a cycle (docs/03 §1). The loader is `GoldenCorpus` in the same source set.
 - Real labelled corpus stays **outside git** (e.g. `~/sms-corpus/labelled.csv`) and is passed to an accuracy test via a Gradle property: `./gradlew :core:classifier:accuracyTest -Pcorpus=~/sms-corpus/labelled.csv`.
 - Report: overall accuracy, confusion matrix, per-reason breakdown, list of misclassified rows.
