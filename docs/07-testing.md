@@ -195,6 +195,26 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-04 | New row inserted by test → list updates within 1 s (ContentObserver) | ✓ |
 | TC-READ-05 | MMS `date` in seconds and SMS `date` in ms sort correctly together | ✓ |
 
+**Covered at repository level in step 1.2a (Robolectric).** The catalog puts
+these on an emulator with a seeded provider, which is where TC-READ-01..04 end
+up once there is a list to look at (1.2b). Step 1.2a runs the same assertions
+through a real `ContentResolver` against fake Telephony and Contacts providers,
+so they fail in CI on every push rather than only on a nightly emulator run:
+
+| ID | Where it runs now | Test |
+|---|---|---|
+| TC-READ-01 | `:core:data` unit tests | `conversations arrive newest first with their snippet and unread flag` |
+| TC-READ-02 | `:core:data` unit tests | the `isRead` assertions in the same test |
+| TC-READ-03 | `:core:data` unit tests | `PhoneLookupContactRepositoryTest`, 9 cases |
+| TC-READ-04 | `:core:data` unit tests | `a provider change re-emits`, plus the debounce case |
+| TC-READ-05 | not yet | needs an MMS row; step 1.2 reads SMS only |
+
+The repository-level TC-READ-03 goes further than the catalog line: the cache is
+load-bearing (one IPC round trip per name, for every row the inbox draws), so
+there are tests for a hit, a cached miss, invalidation on a contacts change, the
+skipped lookup for a DLT sender with no digits, and a revoked `READ_CONTACTS`
+returning no contact without poisoning the cache.
+
 ### 3.7 Receive (TC-RX) — instrumented / emulator console
 
 | ID | Case | v1 |
