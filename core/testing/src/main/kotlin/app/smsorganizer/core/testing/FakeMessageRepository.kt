@@ -9,8 +9,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class FakeMessageRepository : MessageRepository {
     val conversations = MutableStateFlow<List<Conversation>>(emptyList())
 
+    /** One thread's messages. The id asked for is recorded in [requestedThreadIds]. */
+    val messages = MutableStateFlow<List<Message>>(emptyList())
+
+    val requestedThreadIds = mutableListOf<Long>()
+
     override fun observeConversations(): Flow<List<Conversation>> = conversations
 
-    override fun observeMessages(threadId: Long): Flow<List<Message>> =
-        throw UnsupportedOperationException("the inbox does not read a thread's messages")
+    override fun observeMessages(threadId: Long): Flow<List<Message>> {
+        requestedThreadIds += threadId
+        return messages
+    }
 }
