@@ -71,6 +71,18 @@ jobs:
       - name: Resolve what the benchmarks would install
         run: ./gradlew :benchmark:connectedBenchmarkAndroidTest --dry-run --stacktrace
 
+      # An unsigned APK builds and resolves perfectly and then fails at
+      # `adb install` with INSTALL_PARSE_FAILED_NO_CERTIFICATES -- on a device,
+      # which CI does not have. A test module does not debug-sign a build type
+      # it did not define itself, so this is easy to get wrong and invisible
+      # until someone plugs a phone in. apksigner answers it here.
+      - name: Check the benchmark APKs are signed
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS#*;}/apksigner"
+          "$APKSIGNER" verify --print-certs benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/benchmark/app-benchmark.apk
+
       # docs/06 §0.1: a debug APK on every push to main, ready to sideload.
       - name: Upload debug APK
         if: github.ref == 'refs/heads/main'

@@ -45,6 +45,13 @@ android {
             // non-debuggable and profileable, which is what gives real numbers.
             isDebuggable = true
 
+            // An unsigned APK cannot be installed: adb rejects it with
+            // INSTALL_PARSE_FAILED_NO_CERTIFICATES. A `com.android.test` module
+            // does not debug-sign a build type it did not define itself, so
+            // this has to be said out loud -- the app says the same thing for
+            // its own benchmark variant.
+            signingConfig = signingConfigs.getByName("debug")
+
             // Resolving the app to install drags in its library modules, and
             // none of them has a `benchmark` build type -- only debug and
             // release. Without this, every `:core:*` and `:feature:*` fails to
