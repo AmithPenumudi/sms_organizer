@@ -235,7 +235,18 @@ class DefaultSmsRoleTest {
     private companion object {
         const val ROLE_SMS = "android.app.role.SMS"
 
-        /** The `holders=` line of the `name=android.app.role.SMS` block of `dumpsys role`. */
-        val HOLDERS_OF_SMS_ROLE = Regex("""name=\Qandroid.app.role.SMS\E\s*\n\s*holders=(\S*)""")
+        /**
+         * The `holders=` line of the `name=android.app.role.SMS` block of
+         * `dumpsys role`.
+         *
+         * The two lines are not adjacent on every release -- API 36 puts
+         * `fallback_enabled=true` between them, and requiring adjacency made this
+         * read return null there, failing both tests. So any number of property
+         * lines may sit in between, but `[^\n}]` stops the match at the block's
+         * closing brace: without that bound, a release that omits `holders=`
+         * entirely would report the *next* role's holder as the SMS role's.
+         */
+        val HOLDERS_OF_SMS_ROLE =
+            Regex("""name=\Qandroid.app.role.SMS\E\s*\n(?:[^\n}]*\n)*?\s*holders=(\S*)""")
     }
 }

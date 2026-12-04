@@ -126,9 +126,11 @@ Notes on where these run, so the gaps are visible rather than assumed:
 - **TC-ROLE-02/03 need a real device or emulator and nothing else will do.** The
   role is granted with `cmd role`, and the point of them is the part a fake
   cannot have: that the role really changes hands in the platform and the UI
-  follows it across a real pause/resume. **Both ran and passed on 2026-12-03**,
-  twice in a row, on an API 30 `aosp_atd` x86_64 emulator (see docs/06 §1.1 for
-  how to raise one on a machine with no KVM).
+  follows it across a real pause/resume. **Both ran and passed on 2026-12-04**
+  on an API 30 `aosp_atd` x86_64 emulator (twice in a row) and on an API 36
+  `aosp_atd` x86_64 emulator, so both ends of the range the `@SdkSuppress` allows
+  are covered. See docs/06 §1.1 for how to raise either on a machine with no KVM,
+  and why `sys.boot_completed` is not a usable ready signal there.
 - **What TC-ROLE-02/03 no longer assert, and why.** They were specified to assert
   that Android grants the SMS permissions with the role and revokes them without
   it. That cannot be asserted from an instrumented test, and the first run of
