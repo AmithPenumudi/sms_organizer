@@ -2,6 +2,7 @@ package app.smsorganizer.core.data
 
 import android.content.Context
 import android.provider.Telephony
+import android.provider.Telephony.ThreadsColumns.RECIPIENT_IDS
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import app.smsorganizer.core.model.Message
@@ -163,12 +164,13 @@ class TelephonyMessageRepositoryTest {
 
             repository().observeConversations().test {
                 awaitItem()
-                val queriesSoFar = provider.queriedUris.size
+                // Conversation reads, not queries: one read now resolves addresses too.
+                val readsSoFar = provider.conversationReads()
 
                 repeat(times = 5) { contentResolver().notifyChange(Telephony.MmsSms.CONTENT_URI, null) }
                 awaitItem()
 
-                assertThat(provider.queriedUris.size - queriesSoFar).isEqualTo(1)
+                assertThat(provider.conversationReads() - readsSoFar).isEqualTo(1)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -177,6 +179,66 @@ class TelephonyMessageRepositoryTest {
      * The dispatcher has to share the test's scheduler, or the debounce in
      * `observe` waits on a clock `runTest` never advances and the test hangs.
      */
+    @Test
+    fun `a conversation's addresses are resolved through the canonical-addresses table`() =
+        runTest {
+            provider.conversations =
+                listOf(conversationRow(threadId = 7, date = 1L) + (Telephony.ThreadsColumns.RECIPIENT_IDS to "4 9"))
+            provider.canonicalAddresses = mapOf(4L to "+919876500000", 9L to "AX-HDFCBK-T")
+
+            repository().observeConversations().test {
+                assertThat(awaitItem().single().addresses)
+                    .containsExactly("+919876500000", "AX-HDFCBK-T")
+                    .inOrder()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** A thread whose recipient row has gone shows what is left, not a blank. */
+    @Test
+    fun `a recipient id with no canonical address is left out`() =
+        runTest {
+            provider.conversations =
+                listOf(conversationRow(threadId = 7, date = 1L) + (Telephony.ThreadsColumns.RECIPIENT_IDS to "4 9"))
+            provider.canonicalAddresses = mapOf(9L to "AX-HDFCBK-T")
+
+            repository().observeConversations().test {
+                assertThat(awaitItem().single().addresses).containsExactly("AX-HDFCBK-T")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * The table is read once for the whole list. Reading it per thread would be
+     * the N+1 query that makes an inbox of 200 threads 201 IPC round trips.
+     */
+    @Test
+    fun `the canonical-addresses table is read once for the whole list`() =
+        runTest {
+            provider.conversations =
+                (1L..5L).map { conversationRow(threadId = it, date = it) + (RECIPIENT_IDS to "$it") }
+            provider.canonicalAddresses = (1L..5L).associateWith { "+91987650000$it" }
+
+            repository().observeConversations().test {
+                awaitItem()
+
+                assertThat(provider.canonicalAddressReads()).isEqualTo(1)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** An empty inbox has no recipient ids, so there is nothing to resolve. */
+    @Test
+    fun `an empty conversation list reads no addresses`() =
+        runTest {
+            repository().observeConversations().test {
+                assertThat(awaitItem()).isEmpty()
+
+                assertThat(provider.canonicalAddressReads()).isEqualTo(0)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun TestScope.repository() =
         TelephonyMessageRepository(
             ApplicationProvider.getApplicationContext<Context>().contentResolver,

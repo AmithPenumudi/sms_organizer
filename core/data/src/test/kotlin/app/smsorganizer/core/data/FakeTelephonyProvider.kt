@@ -21,8 +21,17 @@ class FakeTelephonyProvider : ContentProvider() {
     var conversations: List<Map<String, Any?>> = emptyList()
     var messages: List<Map<String, Any?>> = emptyList()
 
+    /** The `canonical-addresses` table: recipient id to address. */
+    var canonicalAddresses: Map<Long, String> = emptyMap()
+
     /** Every `query` this provider has served, so a test can count re-queries. */
     val queriedUris = mutableListOf<Uri>()
+
+    /** How many times the `canonical-addresses` table has been read. */
+    fun canonicalAddressReads() = queriedUris.count { it.pathSegments.firstOrNull() == "canonical-addresses" }
+
+    /** How many times the conversation list itself has been read. */
+    fun conversationReads() = queriedUris.count { it.pathSegments.firstOrNull() == "conversations" }
 
     override fun onCreate(): Boolean = true
 
@@ -35,13 +44,24 @@ class FakeTelephonyProvider : ContentProvider() {
     ): Cursor {
         queriedUris += uri
         val rows =
-            if (uri.pathSegments.firstOrNull() == "conversations") {
-                conversations
-            } else {
-                // Honouring the thread filter rather than ignoring it is the only
-                // way a test can tell whether the repository passes the right
-                // selection; a fake that returns everything would pass either way.
-                messages.filterByThreadId(selection, selectionArgs)
+            when {
+                uri.pathSegments.firstOrNull() == "conversations" -> {
+                    conversations
+                }
+
+                uri.pathSegments.firstOrNull() == "canonical-addresses" -> {
+                    canonicalAddresses.map { (id, address) ->
+                        mapOf(CANONICAL_ID to id, CANONICAL_ADDRESS to address)
+                    }
+                }
+
+                else -> {
+                    // Honouring the thread filter rather than ignoring it is the
+                    // only way a test can tell whether the repository passes the
+                    // right selection; a fake that returns everything would pass
+                    // either way.
+                    messages.filterByThreadId(selection, selectionArgs)
+                }
             }
         val columns = projection ?: rows.firstOrNull()?.keys?.toTypedArray() ?: emptyArray()
         return MatrixCursor(columns).apply {
@@ -62,6 +82,8 @@ class FakeTelephonyProvider : ContentProvider() {
 
     private companion object {
         const val THREAD_ID = "thread_id"
+        const val CANONICAL_ID = "_id"
+        const val CANONICAL_ADDRESS = "address"
     }
 
     override fun insert(

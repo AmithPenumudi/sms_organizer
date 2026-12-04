@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every string the inbox shows lives here, ready for Hindi later (docs/03 §4). -->
+<resources>
+    <string name="inbox_title">Messages</string>
+    <string name="inbox_loading">Loading messages</string>
+    <string name="inbox_empty">No messages yet</string>
+    <string name="inbox_empty_explanation">Messages you send and receive will appear here.</string>
+    <!-- Shown when a thread has no recipient left to name. -->
+    <string name="inbox_unknown_sender">Unknown sender</string>
+    <!-- Read out by TalkBack for the unread dot, which has no text of its own. -->
+    <string name="inbox_unread">Unread</string>
+</resources>
