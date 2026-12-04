@@ -29,6 +29,13 @@
     <!-- Sending, including the quick reply HeadlessSmsSendService is started for
          (FR-M3, FR-M9, first used in step 1.4). -->
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Showing a saved contact's name and photo instead of a bare number
+         (FR-M14), and the CONTACT branch of the classifier, which calls anything
+         from a saved contact PERSONAL (docs/05 §2). Not in the SMS permission
+         group, so the role does not grant it: it is requested separately, after
+         the role is held, and a lookup survives it being refused or revoked
+         (PhoneLookupContactRepository, first used in step 1.2). -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <!--
       The SMS permissions above imply telephony hardware, so it has to be declared
