@@ -333,7 +333,7 @@ to grow before the screens can use it:
 |---|---|---|---|
 | 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers | **implemented 2026-12-04** |
 | 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 | **implemented 2026-12-04** |
-| 1.2c | Conversation screen: bubbles, date separators, SIM badge | TC-UI-02 | |
+| 1.2c | Conversation screen: bubbles, date separators, and the navigation graph the inbox needed a destination for. The SIM badge moves to 1.4 -- see below | TC-UI-02 | **implemented 2026-12-04** |
 | 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget | |
 
 The design system is deliberately **not** its own first step. `core:designsystem`
@@ -406,6 +406,36 @@ Two decisions worth keeping:
 - **The canonical-addresses table is read once per inbox read, not once per
   thread.** Thread rows carry recipient *ids*; resolving them per thread is the
   N+1 that turns 200 threads into 201 IPC round trips.
+
+#### What 1.2c actually built
+
+`ObserveConversation` (the use case docs/02 §3.2 names), `ConversationViewModel`,
+`ConversationScreen` with its bubbles, day separators, and empty and loading
+states, and `SmsOrganizerNavHost` -- the type-safe navigation graph docs/03 §3.4
+specifies, with the two destinations that exist. Tapping an inbox row now opens
+the thread instead of logging it, and the back arrow returns to the list.
+
+**The SIM badge this row originally listed is not here, and has moved to 1.4.**
+It needs `SimRepository` and the subscription id on a message, both of which 1.4
+owns. A badge built now could only ever say "SIM 1", which is worse than no
+badge: it would read as a fact about the message rather than a placeholder.
+TC-UI-02 also lists a *delivered* state, which needs the delivery reports
+`SmsStatusReceiver` brings in 1.4 for the same reason; the baseline covers
+sent and failed today and gains delivered there (docs/07 §3.12).
+
+Three decisions worth keeping:
+
+- **`now` and `zone` are both parameters of `ConversationScreen`.** `now` for
+  the same reason as the inbox, and `zone` because which calendar day a message
+  falls in is the one thing on this screen that depends on it -- the tests pin
+  it to UTC, so a day separator cannot pass in one time zone and fail in
+  another.
+- **A failed send stays on the user's side of the thread.** It loses the
+  outgoing colour so it is findable in a long thread, but showing it on the left
+  would read as a message *from* the other person.
+- **No ViewModel key per thread.** Each `NavBackStackEntry` is its own
+  `ViewModelStoreOwner`, so two threads opened one after the other get a
+  ViewModel each without one.
 
 ### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
 - `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.

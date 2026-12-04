@@ -5,6 +5,7 @@ import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
 import kotlinx.coroutines.Dispatchers
@@ -54,4 +55,8 @@ class AppContainer(
      * than a test needs to swap it.
      */
     val observeInbox: ObserveInbox by lazy { ObserveInbox(messageRepository, contactRepository) }
+
+    val observeConversation: ObserveConversation by lazy {
+        ObserveConversation(messageRepository, contactRepository)
+    }
 }

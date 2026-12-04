@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every string this screen shows, ready for Hindi later (docs/03 §4). -->
+<resources>
+    <string name="conversation_back">Back</string>
+    <string name="conversation_today">Today</string>
+    <string name="conversation_yesterday">Yesterday</string>
+    <string name="conversation_unknown_sender">Unknown sender</string>
+    <string name="conversation_empty">No messages in this conversation</string>
+    <!-- Read out while the thread is still being read; not the same as empty. -->
+    <string name="conversation_loading">Loading messages</string>
+    <!-- Shown on a message that never left the phone. -->
+    <string name="conversation_not_sent">Not sent</string>
+    <!-- TalkBack cannot see which side a bubble is on, so it is said out loud. -->
+    <string name="conversation_sent_by_you">You</string>
+    <string name="conversation_received">Received</string>
+    <string name="conversation_message_description">%1$s: %2$s, %3$s</string>
+</resources>
