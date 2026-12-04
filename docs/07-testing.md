@@ -11,7 +11,7 @@ Status: draft v1 (2026-12-02).
 | **Integration (instrumented)** | Real Telephony provider, real SQLCipher DB, role, end-to-end receive/send on emulator | AndroidX Test, `UiAutomator`, Gradle Managed Devices | CI nightly + before merge to `main` | Minutes |
 | **UI** | Compose screens | `compose-ui-test`; screenshot tests with Roborazzi (JVM) | CI on every push (Roborazzi) | ~1 min |
 | **Regression** | Golden SMS corpus, screenshot baselines, migration tests, every past bug | All of the above | Every push | — |
-| **Performance** | Cold start, scroll, first scan | Macrobenchmark + Baseline Profiles | Manual / weekly | Minutes |
+| **Performance** | Scroll with 10,000 messages (TC-PERF, step 1.2d); cold start and first scan later | Macrobenchmark on a real phone | Manual, never in CI: an emulator's frame timings measure the host | Minutes |
 | **Manual** | Real SIMs, dual SIM, MMS, OEM battery killers | Checklist in §6 | Before each release to the phone | — |
 
 Coverage target: ≥ 90 % lines for `core:classifier`, `core:domain`; ≥ 70 % overall (Kover). Coverage is a guide, not a goal; every requirement ID must have at least one test.
@@ -524,6 +524,102 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-THEME-02 | The choice survives a restart | ✓ |
 | TC-THEME-03 | Follow system flips with the system setting while the app is open | ✓ |
 | TC-THEME-04 | A dark screenshot baseline taken from the *setting*, not from the system theme (docs/07 §3.12) | ✓ |
+
+### 3.23 Performance (TC-PERF) — step 1.2d
+
+The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
+
+| ID | Case | v1 | Measured |
+|---|---|---|---|
+| TC-PERF-01 | Inbox: 10,000 conversations, fling down and back up, frame durations inside the 16.7 ms budget at P90 and P99 | ✓ | **pass** (2026-12-04) |
+| TC-PERF-02 | Conversation: one thread of 10,000 messages, the same | ✓ | **pass**, re-run pending (2026-12-04) |
+
+Both live in `:benchmark`, a `com.android.test` module, and run with:
+
+```
+./gradlew :benchmark:connectedBenchmarkAndroidTest
+```
+
+#### Measured, 2026-12-04
+
+Pixel 9 Pro, Android 17, 5 iterations per benchmark, 4 flings each, release-like
+`benchmark` build (R8, non-debuggable, profileable). Fixture at commit `3a80a2e`.
+
+| Benchmark | `frameDurationCpuMs` P50 / P90 / P95 / P99 | `frameOverrunMs` P50 / P90 / P95 / P99 |
+|---|---|---|
+| `inbox` | 3.75 / 5.23 / 5.79 / **7.08** | −11.47 / −9.95 / −9.35 / **−7.84** |
+| `conversation` | 3.60 / 5.05 / 5.65 / **7.02** | −11.53 / −10.01 / −9.31 / **−8.02** |
+
+**The budget holds.** `frameOverrunMs` is how far a frame missed its deadline,
+so negative is time to spare: every percentile is negative, including P99. Not
+one frame in a hundred came close to the 16.7 ms deadline while flinging 10,000
+items, with CPU work at 7 ms at P99 -- under half the budget.
+
+Three things to keep straight about what these figures do and do not say.
+
+- **They are a 60 Hz result.** A frame's total duration is
+  `deadline + frameOverrunMs` and cannot be negative, so the deadline was at
+  least 11.5 ms: that rules out 120 Hz (8.33 ms) and 90 Hz (11.1 ms), leaving
+  60 Hz (16.7 ms). The phone presented at 60 Hz throughout, which is exactly the
+  rate `docs/06` §1.2 states the budget for, so the measurement answers the
+  question asked -- but it is not evidence about 120 Hz, which the same phone can
+  run. The figures suggest 120 Hz would be *marginal*: P99 total frame duration
+  works out at 8.8 ms (inbox) and 8.7 ms (conversation) against an 8.33 ms
+  deadline, so roughly one frame in a hundred would drop. Proving or fixing that
+  is a separate measurement on a build that forces the high refresh rate.
+- **TC-PERF-02's fixture has since changed.** These figures were measured before
+  the conversation generator was corrected: it had been cycling seven senders
+  through the messages of a single thread, which titled the screen with all
+  seven and put identical bodies on both sides. The fix gives the thread one
+  correspondent and draws outgoing bodies from a shorter pool, which changes the
+  text layout work on half the bubbles. TC-PERF-02 wants one re-run on the
+  current fixture before its number is final. TC-PERF-01 is unaffected -- the
+  inbox generator was not touched -- so its figure stands.
+- **The run prints nothing.** `connectedBenchmarkAndroidTest` writes
+  `app.smsorganizer.macrobenchmark-benchmarkData.json` under
+  `benchmark/build/outputs/connected_android_test_additional_output/benchmark/connected/<device>/`
+  and echoes the metrics to the console only under `--info`. A silent
+  `BUILD SUCCESSFUL` is not evidence that anything was measured; the JSON is.
+  Five `.perfetto-trace` files land beside it, one per iteration, for when a
+  number needs explaining rather than reporting.
+
+Four things to know before trusting -- or asking for -- a number here.
+
+- **It needs a phone on USB.** Macrobenchmark frame timings from an emulator
+  measure the host machine's scheduler, so an emulator run cannot support a
+  60 fps claim. There is no CI job for this and `check` does not run it. CI does
+  run everything short of the device: both APKs are built, and
+  `connectedBenchmarkAndroidTest --dry-run` resolves what would be installed.
+  That second step exists because building the APKs passes while the run is
+  broken -- it never resolves `benchmarkTestedApks`, where a missing build-type
+  fallback made every library module fail to resolve the first time this was run
+  on a real machine.
+- **The 10,000 messages are fabricated in memory, not seeded into the phone's
+  SMS provider** (ADR-0006). The app's `benchmark` build type is handed
+  in-memory repositories holding 10,000 of each, generated from a fixed seed so
+  one run is comparable with the last. Nothing is read from or written to the
+  provider, and that build never asks for the SMS role.
+- **So this measures the UI, not the data layer.** Compose layout,
+  recomposition and scrolling under 10,000 items. The cost of querying the
+  provider and resolving 10,000 canonical addresses is *not* in these numbers.
+  §3.6's TC-READ-01..04 cover that path's correctness; nothing covers its speed
+  under load, and a green TC-PERF run is not evidence about it.
+- **Read the result as percentiles, not as fps.** 60 fps is a 16.7 ms budget per
+  frame. What matters is `frameDurationCpuMs` and `frameOverrunMs` at P90 and
+  P99, because a scroll that misses one frame in fifty is a scroll that visibly
+  stutters, and a median will not show it.
+
+The benchmark build carries its own `applicationId`
+(`app.smsorganizer.benchmark`), so it installs beside the real app rather than
+over it, and cannot be mistaken for it. That the fabricating code is in that APK
+and in no other is checked rather than assumed: a distinctive string from the
+generator is present in the benchmark APK's dex and absent from the release and
+debug APKs'.
+
+**Cold start is not measured here.** It would be measured on this same build,
+which skips the first provider query -- a real part of the app's startup -- so
+the number would be flattering and wrong. It waits for a build that reads real
+data (docs/08 §9, ADR-0006).
 
 ## 4. Regression strategy
 

@@ -40,6 +40,13 @@ androidxTestRunner = "1.7.0"
 # runs on.
 robolectric = "4.17"
 roborazzi = "1.81.0"            # screenshot tests on the JVM (docs/07 §3.12)
+# Macrobenchmark, added in step 1.2d: the first step with a frame budget to
+# prove (docs/07 §3.23). uiautomator drives the app from outside its process.
+benchmark = "1.5.0"
+uiautomator = "2.4.1"
+# Not a test library: the app itself needs it so a benchmark can ask for a
+# compilation mode instead of measuring whatever ART happened to have cached.
+profileinstaller = "1.4.1"
 
 # --- Quality ---
 detekt = "1.23.8"
@@ -85,6 +92,9 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 
 # Referenced from build-logic so convention plugins can apply these plugins by id
 agp-gradle-plugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
@@ -101,3 +111,6 @@ detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
+# The benchmark module is a com.android.test project: it builds no library of
+# its own, it builds an APK that drives another one.
+android-test = { id = "com.android.test", version.ref = "agp" }

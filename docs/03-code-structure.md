@@ -26,6 +26,7 @@ sms_organizer/
 │   ├── compose/                New message / contact picker
 │   ├── onboarding/             Default-app request, permissions, first scan progress
 │   └── settings/               Settings, blocked senders, auto-clean
+├── benchmark/                  (step 1.2d) com.android.test - Macrobenchmark: drives the app from outside its process
 ├── ml/                         (phase 2.4) LiteRT/MediaPipe implementation of MlClassifierPort
 ├── tools/
 │   ├── corpus/                 (phase 0.3) Scripts to anonymise and label SMS exports (never committed with real data)
