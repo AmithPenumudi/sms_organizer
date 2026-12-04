@@ -1,6 +1,8 @@
 plugins {
     id("smsorganizer.android.application")
     id("smsorganizer.android.compose")
+    // Navigation Compose's type-safe routes are @Serializable (docs/03 §3.4).
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -56,6 +58,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
 
     // Robolectric parses this module's *merged* manifest, which is the only place
     // the four role components and the permission list exist as one unit. That is

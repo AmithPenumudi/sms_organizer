@@ -12,9 +12,13 @@ import java.util.Locale
 /** A row of the conversation: a day heading, or a message. */
 internal sealed interface ConversationItem {
     /** The date itself, not a label: the screen holds the words (docs/03 §4). */
-    data class Day(val date: LocalDate) : ConversationItem
+    data class Day(
+        val date: LocalDate,
+    ) : ConversationItem
 
-    data class Bubble(val message: Message) : ConversationItem
+    data class Bubble(
+        val message: Message,
+    ) : ConversationItem
 }
 
 /**
@@ -51,6 +55,22 @@ internal fun bubbleTime(
         .ofLocalizedTime(FormatStyle.SHORT)
         .withLocale(locale)
         .format(Instant.ofEpochMilli(timestamp).atZone(zone))
+
+/**
+ * The date in a day heading, for a day that is neither today nor yesterday.
+ *
+ * Medium rather than short, so that November is a word: "28/11/26" is read in a
+ * different order in different countries, and a thread is one of the places a
+ * reader scans for a date without stopping to work out the format.
+ */
+internal fun dayDate(
+    date: LocalDate,
+    locale: Locale = Locale.getDefault(),
+): String =
+    DateTimeFormatter
+        .ofLocalizedDate(FormatStyle.MEDIUM)
+        .withLocale(locale)
+        .format(date)
 
 /**
  * Which side a bubble sits on. Anything this phone produced is "ours", including

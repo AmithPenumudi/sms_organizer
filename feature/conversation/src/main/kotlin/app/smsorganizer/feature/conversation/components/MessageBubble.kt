@@ -97,7 +97,9 @@ private fun bubbleColour(
     // A failed send keeps our side but loses our colour: it has to be findable
     // in a long thread without reading every bubble.
     failed -> MaterialTheme.colorScheme.errorContainer
+
     isOutgoing -> MaterialTheme.colorScheme.primaryContainer
+
     else -> MaterialTheme.colorScheme.surfaceVariant
 }
 
