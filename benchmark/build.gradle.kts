@@ -44,6 +44,14 @@ android {
             // The instrumentation APK itself; the app under test stays
             // non-debuggable and profileable, which is what gives real numbers.
             isDebuggable = true
+
+            // Resolving the app to install drags in its library modules, and
+            // none of them has a `benchmark` build type -- only debug and
+            // release. Without this, every `:core:*` and `:feature:*` fails to
+            // resolve with "No matching variant". The app declares the same
+            // fallback for its own dependencies; this one is for the graph this
+            // module resolves.
+            matchingFallbacks += listOf("release")
         }
     }
 
