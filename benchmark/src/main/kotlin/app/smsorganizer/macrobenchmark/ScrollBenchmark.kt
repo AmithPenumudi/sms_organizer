@@ -1,4 +1,4 @@
-package app.smsorganizer.benchmark
+package app.smsorganizer.macrobenchmark
 
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
