@@ -132,7 +132,7 @@ Only used when rules are unsure: business sender, no DLT suffix, no OTP, and `|p
 |---|---|
 | Runtime | MediaPipe Tasks Text (`com.google.mediapipe:tasks-text`) running a LiteRT (`.tflite`) model; fallback option: plain LiteRT interpreter |
 | Model | Start with MediaPipe Model Maker *average word embedding* classifier (small, ~1 MB, fast); try MobileBERT only if accuracy needs it |
-| Training data | Naruto's own SMS export, anonymised by `tools/corpus` (numbers → `<NUM>`, names → `<NAME>`, amounts kept as `<AMT>`), labelled ~5,000 |
+| Training data | Naruto's own SMS export, anonymised by `tools/corpus` (numbers → `<NUM>`, names → `<NAME>`, amounts kept as `<AMT>`), labelled ~5,000. The summary in this row is deliberately loose — see **`tools/corpus/README.md`** for the real scheme, which keeps an OTP, a currency marker, a masked account and a sender's shape, because a blanket digit replacement would delete the very signals §6 scores on. |
 | Output | 3 classes + confidence; used only if confidence ≥ 0.7, else rules result stands |
 | Budget | < 50 ms per message, 200 ms hard timeout |
 | Interface | `MlClassifierPort.classify(body): Pair<Category, Float>?` so tests use a fake |
@@ -148,7 +148,9 @@ Prior art for on-device SMS categorisation at this scale: *On-Device Information
 - `core/classifier/src/test/resources/corpus/sample-anonymised.csv`: a *synthetic* corpus committed to the repo (no real data), columns `address,body,expected_category,expected_otp`. Every expectation is derived from the rules in this document, not from what the code currently returns, which is the only way a row can catch anything. Rows cover all four DLT suffixes, suffixless brands, short codes, phone numbers, OTPs in several phrasings, and a multi-line body.
   It lives in `core:classifier`'s own test resources, not in `core:testing`, because `core:testing` depends on `core:classifier` and the reverse dependency would be a cycle (docs/03 §1). The loader is `GoldenCorpus` in the same source set.
 - Real labelled corpus stays **outside git** (e.g. `~/sms-corpus/labelled.csv`) and is passed to an accuracy test via a Gradle property: `./gradlew :core:classifier:accuracyTest -Pcorpus=~/sms-corpus/labelled.csv`.
-- Report: overall accuracy, confusion matrix, per-reason breakdown, list of misclassified rows.
+- Report: overall accuracy, confusion matrix, per-reason breakdown, and the misclassified rows **by number** — the report prints counts, row numbers and sender *kinds* only, never a body, an address or an extracted code, because it is meant to be pasted into a pull request and an anonymised body is still derived from a real message (CLAUDE.md). You find a row by its number in your local corpus.
+- The gate lives in one place, `Accuracy.RULES_ONLY_GATE`, so the number in this document and the number the build enforces cannot drift apart.
+- `accuracyTest` is deliberately **not** part of `check`, and `test` excludes its class: without `-Pcorpus` it skips, and a permanent skip in the ordinary suite teaches people to ignore skips.
 - Gate: rules-only accuracy ≥ 80 % (phase 0), rules + ML ≥ 95 % (phase 2). The committed synthetic corpus must stay at 100 % (it is a regression suite).
 
 ## 10. Versioning
