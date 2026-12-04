@@ -80,7 +80,7 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-CL-13 | `AX-HDFCBK-T` | any | override PROMOTIONAL | PROMOTIONAL, USER_OVERRIDE | ✓ |
 | TC-CL-14 | `56767` | "Recharge now and get 2GB free" | — | PROMOTIONAL | ✓ |
 | TC-CL-15 | corpus | all rows in `sample-anonymised.csv` | — | 100 % match (regression gate) | ✓ |
-| TC-CL-16 | corpus | real labelled corpus | — | ≥ 80 % rules-only, ≥ 95 % with ML | ✓ |
+| TC-CL-16 | corpus | real labelled corpus via `accuracyTest -Pcorpus=…` | — | ≥ 80 % rules-only, ≥ 95 % with ML | ✓ |
 | TC-CL-17 | perf | 10,000 messages | — | < 2 s total on JVM | ✓ |
 | TC-CL-18 | FR-S1 | `SBIBANKING` (10 chars, so UNKNOWN) + "123456 is your OTP" | TRANSACTIONAL, otp extracted — an OTP outranks every sender shape | ✓ |
 | TC-CL-19 | FR-S1 | `BIGBAZ` + "Exclusive offer! Your bill is ready." | TRANSACTIONAL — one phrase is one signal, even when shorter keywords nest in it | ✓ |
@@ -194,10 +194,37 @@ Alphanumeric senders cannot be injected through the emulator console. For those,
 | TC-ML-02 | Port timeout → rules result kept within 200 ms | ✓ |
 | TC-ML-03 | Real model loads from assets and classifies 100 messages < 5 s on device | ✓ |
 
+### 3.14 Corpus reader (TC-COR) — unit
+
+`CorpusCsv` is shared by the committed synthetic corpus and by the real corpus `accuracyTest` reads from a path. A second, slightly different reader is how an accuracy figure ends up measuring the reader instead of the classifier.
+
+| ID | Req | Input | Expectation | Auto |
+|---|---|---|---|---|
+| TC-COR-01 | corpus | the four documented columns | address, body, category and OTP parsed; a blank OTP is null | ✓ |
+| TC-COR-02 | corpus | a quoted body holding a comma and a newline | one row, body intact — the shape `anonymise.py` emits | ✓ |
+| TC-COR-03 | corpus | a doubled quote inside a quoted field | one literal quote | ✓ |
+| TC-COR-04 | corpus | two data rows | numbered 2 and 3, as a spreadsheet shows them | ✓ |
+| TC-COR-05 | corpus | a category outside the three | error names the row number and **not** the body | ✓ |
+| TC-COR-06 | corpus | a corpus at a file path | reads the same as from a resource | ✓ |
+
+### 3.15 Accuracy report (TC-ACC) — unit
+
+The real corpus lives outside git, so what is tested in the ordinary suite is the measuring instrument: the arithmetic, the breakdowns and the privacy of the output. A corpus with a known number of deliberate mistakes stands in for it, which is why TC-CL-16 needs a corpus to get a *number*, not to know the instrument works.
+
+| ID | Req | Input | Expectation | Auto |
+|---|---|---|---|---|
+| TC-ACC-01 | corpus | 5 rows, 1 unclassifiable | 4/5 correct, accuracy 0.8 | ✓ |
+| TC-ACC-02 | corpus | accuracy exactly 0.8, and 0.75 | 0.8 meets the gate (it is ≥), 0.75 does not | ✓ |
+| TC-ACC-03 | corpus | one mismatch | reported by row number, sender **kind**, expected, actual and reason | ✓ |
+| TC-ACC-04 | NFR-2 | the printed report | contains no message body, no address and no extracted code; still names the row | ✓ |
+| TC-ACC-05 | corpus | mixed categories | confusion matrix counts labelled against classified | ✓ |
+| TC-ACC-06 | corpus | rows decided by different signals | per-reason breakdown shows which signal is failing | ✓ |
+| TC-ACC-07 | FR-S4 | an OTP row and a false positive | OTP counted separately from category accuracy | ✓ |
+
 ## 4. Regression strategy
 
 1. **Golden corpus** (TC-CL-15): synthetic CSV in the repo; must stay 100 %. Every misclassification Naruto reports becomes an anonymised row here.
-2. **Accuracy trend** (TC-CL-16): CI cannot see the real corpus, so Naruto runs `accuracyTest` locally before merging classifier changes; the result is pasted into the PR description. A drop of more than 0.5 points blocks the merge.
+2. **Accuracy trend** (TC-CL-16): CI cannot see the real corpus, so Naruto runs `accuracyTest` locally before merging classifier changes; the result is pasted into the PR description. The report is safe to paste by construction — it prints counts, row numbers and sender *kinds* only, never a body, an address or an extracted code (TC-ACC-04), so a misclassified row is looked up by number in the local corpus. A drop of more than 0.5 points blocks the merge.
 3. **Screenshot baselines** (TC-UI): Roborazzi compares against committed images; intended UI changes update the baseline in the same PR.
 4. **Migration tests** (TC-DB-02) for every schema version ever shipped.
 5. **Bug = test.** No bug fix merges without a test that failed before the fix.
