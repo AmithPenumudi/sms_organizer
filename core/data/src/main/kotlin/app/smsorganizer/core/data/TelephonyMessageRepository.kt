@@ -3,6 +3,7 @@ package app.smsorganizer.core.data
 import android.content.ContentResolver
 import android.database.ContentObserver
 import android.net.Uri
+import android.provider.BaseColumns
 import android.provider.Telephony
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
@@ -67,7 +68,48 @@ class TelephonyMessageRepository(
             .map { read() }
             .flowOn(io)
 
-    private fun readConversations(): List<Conversation> =
+    /**
+     * Conversations, each with its recipients' addresses filled in.
+     *
+     * The thread rows carry recipient *ids*; the addresses behind them live in a
+     * second table (docs/04 §2). It is read once for the whole list, because
+     * reading it per thread is the N+1 query that turns an inbox of 200 threads
+     * into 201 IPC round trips.
+     */
+    private fun readConversations(): List<Conversation> {
+        val conversations = queryConversations()
+        val addresses = canonicalAddresses(conversations.flatMapTo(mutableSetOf()) { it.recipientIds })
+        return conversations.map { conversation ->
+            // mapNotNull, not a placeholder: a recipient row that has gone leaves
+            // the other names in a group thread readable.
+            conversation.copy(addresses = conversation.recipientIds.mapNotNull(addresses::get))
+        }
+    }
+
+    /**
+     * The whole `canonical-addresses` table, or nothing when there is nothing to
+     * resolve, so an empty inbox costs no second query.
+     *
+     * The table holds one row per address the phone has ever messaged -- small
+     * enough to read whole, and much cheaper than building an `IN (...)` clause
+     * of a few hundred ids.
+     */
+    private fun canonicalAddresses(ids: Set<Long>): Map<Long, String> {
+        if (ids.isEmpty()) return emptyMap()
+        return contentResolver
+            .query(CANONICAL_ADDRESSES_URI, CANONICAL_ADDRESS_COLUMNS, null, null, null)
+            ?.use { cursor ->
+                val id = cursor.getColumnIndexOrThrow(BaseColumns._ID)
+                val address = cursor.getColumnIndexOrThrow(Telephony.CanonicalAddressesColumns.ADDRESS)
+                buildMap {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(address)?.let { put(cursor.getLong(id), it) }
+                    }
+                }
+            }.orEmpty()
+    }
+
+    private fun queryConversations(): List<Conversation> =
         contentResolver
             .query(
                 CONVERSATIONS_URI,
@@ -138,6 +180,15 @@ class TelephonyMessageRepository(
         const val REQUERY_DEBOUNCE_MS = 150L
 
         /** `simple=true` is what gives the snippet and message count in one query. */
+        val CANONICAL_ADDRESSES_URI: Uri =
+            Telephony.MmsSms.CONTENT_URI
+                .buildUpon()
+                .appendPath("canonical-addresses")
+                .build()
+
+        val CANONICAL_ADDRESS_COLUMNS =
+            arrayOf(BaseColumns._ID, Telephony.CanonicalAddressesColumns.ADDRESS)
+
         val CONVERSATIONS_URI: Uri =
             Telephony.MmsSms.CONTENT_CONVERSATIONS_URI
                 .buildUpon()

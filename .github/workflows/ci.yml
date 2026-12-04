@@ -84,6 +84,21 @@ jobs:
       - name: Unit tests
         run: ./gradlew test --stacktrace
 
+      # Separate from `test` because it is the same test task run with
+      # Roborazzi's verify flag: `test` alone runs the screenshot tests without
+      # comparing anything (docs/07 §3.12).
+      - name: Screenshot baselines
+        run: ./gradlew verifyRoborazziDebug --stacktrace
+
+      - name: Upload screenshot differences
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-diffs
+          path: '**/build/outputs/roborazzi/'
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

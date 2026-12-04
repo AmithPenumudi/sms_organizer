@@ -281,6 +281,35 @@ Alphanumeric senders cannot be injected through the emulator console. For those,
 | TC-UI-02 | Conversation screenshot with sent/failed/delivered states | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
+**TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
+`:feature:inbox` unit tests:
+
+| Baseline | What it covers |
+|---|---|
+| `inbox_light.png` | The seeded inbox: a DLT transactional sender, a promotional one, a saved contact, an unread OTP, and a thread with no recipient left |
+| `inbox_dark.png` | The same, dark |
+| `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row |
+| `inbox_empty.png` | The empty state, which must not be confused with loading |
+
+They live in `feature/inbox/src/test/screenshots/` and are committed, so a diff
+in a PR shows the UI change as a picture. Dynamic colour is off in all four:
+otherwise the baseline would carry the host's wallpaper palette and the
+comparison would depend on the machine that recorded it.
+
+Two things to know before trusting a green run:
+
+- **`./gradlew test` runs the screenshot tests and compares nothing.** Only
+  `verifyRoborazziDebug` compares, and `recordRoborazziDebug` rewrites the
+  baselines. CI runs the verify task as a step of its own for that reason.
+- **Font scale 2.0 squeezes the snippet**, because the time column keeps its
+  width. Nothing overlaps or clips, which is the accessibility floor, but the
+  baseline is a starting point rather than a design we are happy with.
+
+TC-UI-03 is the unread dot: it is the one thing in a row with no text of its
+own, so it carries the content description TalkBack reads. The avatar
+deliberately has none -- the name is the next thing in the row, and describing
+it would make a screen reader say the sender twice.
+
 ### 3.13 ML (TC-ML), phase 2b
 
 | ID | Case | v1 |

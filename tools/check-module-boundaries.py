@@ -38,6 +38,13 @@ ALLOWED: dict[str, set[str] | str] = {
     ":app": "*",
 }
 
+# `:core:testing` holds the fakes and fixtures (docs/03 section 1), so every
+# module's *test* code may use it. Naming it on a production configuration is
+# still a violation, which is why this check reads the configuration too.
+TEST_ONLY = ":core:testing"
+
+DEPENDENCY_LINE = re.compile(r"^\s*(?P<configuration>[A-Za-z][A-Za-z0-9]*)\s*\(")
+
 TYPESAFE = re.compile(r"\bprojects\.((?:[A-Za-z][A-Za-z0-9]*)(?:\.[A-Za-z][A-Za-z0-9]*)+)")
 EXPLICIT = re.compile(r"""project\(\s*["'](:[^"']+)["']\s*\)""")
 
@@ -46,6 +53,26 @@ def camel_to_path(accessor: str) -> str:
     """`core.model` -> `:core:model`; `feature.inbox` -> `:feature:inbox`."""
     parts = [re.sub(r"(?<!^)(?=[A-Z])", "-", p).lower() for p in accessor.split(".")]
     return ":" + ":".join(parts)
+
+
+def references(text: str) -> list[tuple[str, bool]]:
+    """Every project a build file names, paired with "this is test-only code".
+
+    Read a line at a time because that is where the configuration is: a
+    `testImplementation(projects.core.testing)` and an
+    `implementation(projects.core.testing)` are the same reference to the regexes
+    and very different to the architecture.
+    """
+    found: list[tuple[str, bool]] = []
+    for line in text.splitlines():
+        deps = {camel_to_path(m) for m in TYPESAFE.findall(line)} | set(EXPLICIT.findall(line))
+        if not deps:
+            continue
+        match = DEPENDENCY_LINE.match(line)
+        configuration = match.group("configuration") if match else ""
+        test_only = configuration.startswith(("test", "androidTest", "integrationTest", "accuracyTest"))
+        found += [(dep, test_only) for dep in sorted(deps)]
+    return found
 
 
 def main() -> int:
@@ -61,15 +88,20 @@ def main() -> int:
         checked += 1
         text = build_file.read_text(encoding="utf-8")
 
-        found = {camel_to_path(m) for m in TYPESAFE.findall(text)}
-        found |= set(EXPLICIT.findall(text))
-
         if allowed == "*":
             continue
-        for dep in sorted(found - set(allowed)):
+        for dep, test_only in references(text):
+            if dep == TEST_ONLY and test_only:
+                continue  # fakes, in test code: what the module is for
+            if dep in allowed:
+                continue
+            reason = (
+                f"{TEST_ONLY} holds test fakes, so only a test configuration may name it"
+                if dep == TEST_ONLY
+                else f"allowed: {', '.join(sorted(allowed)) or 'nothing'}"
+            )
             violations.append(
-                f"{module} must not depend on {dep} "
-                f"(allowed: {', '.join(sorted(allowed)) or 'nothing'}) "
+                f"{module} must not depend on {dep} ({reason}) "
                 f"-- see docs/03-code-structure.md section 1"
             )
 

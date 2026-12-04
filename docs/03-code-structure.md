@@ -62,6 +62,13 @@ Android-side fakes get their own module when phase 1 needs them.
 
 `core:testing` may depend on `model`, `domain` and `classifier`; `core:notifications` on `model` and `domain` (it implements the `Notifier` interface).
 
+**Any module's *test* code may depend on `core:testing`.** That is what the
+module is for, and it is why `tools/check-module-boundaries.py` reads the
+configuration a dependency is declared on: `testImplementation(projects.core.testing)`
+is allowed anywhere, `implementation(projects.core.testing)` is a violation
+anywhere. The fakes for `MessageRepository` and `ContactRepository` live there
+from step 1.2b, because `core:domain` and `feature:inbox` both test against them.
+
 Enforcement is in two parts:
 
 1. **Gradle itself.** `core:model`, `core:classifier`, `core:domain` and `core:testing` are plain JVM modules, so an `import android.*` in them does not compile. This needs no checking.

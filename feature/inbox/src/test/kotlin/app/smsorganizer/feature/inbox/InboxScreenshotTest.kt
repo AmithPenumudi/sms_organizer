@@ -1,0 +1,125 @@
+package app.smsorganizer.feature.inbox
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.model.ConversationSummary
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * TC-UI-01 (docs/07 §3.12): the inbox in light, in dark, and at font scale 2.0,
+ * against baselines committed next to this test.
+ *
+ * Font scale 2.0 is not vanity. NFR-7 asks for dynamic font size, and a
+ * conversation row is where it breaks first: two lines of text, a time and a
+ * dot in one row. The baseline is what makes a regression there visible.
+ *
+ * Dynamic colour is off in all three. It would otherwise pull the host's wallpaper
+ * palette into the baseline and make the comparison depend on the machine.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class InboxScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun inboxInLightTheme() = capture("inbox_light") { Inbox(darkTheme = false) }
+
+    @Test
+    fun inboxInDarkTheme() = capture("inbox_dark") { Inbox(darkTheme = true) }
+
+    @Test
+    fun inboxAtDoubleFontScale() =
+        capture("inbox_font_scale_2") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = density.density, fontScale = 2f),
+            ) {
+                Inbox(darkTheme = false)
+            }
+        }
+
+    @Test
+    fun emptyInbox() = capture("inbox_empty") { Inbox(darkTheme = false, conversations = emptyList()) }
+
+    @Composable
+    private fun Inbox(
+        darkTheme: Boolean,
+        conversations: List<ConversationSummary> = SEEDED_CONVERSATIONS,
+    ) {
+        SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
+            InboxScreen(
+                state = InboxUiState(conversations = conversations, isLoading = false),
+                onEvent = {},
+                now = NOW,
+            )
+        }
+    }
+
+    private fun capture(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContent(content)
+        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+    }
+
+    private companion object {
+        /** 4 December 2026, 17:00 UTC. */
+        const val NOW = 1_796_490_000_000L
+
+        /**
+         * Synthetic rows (CLAUDE.md), chosen to cover what an Indian inbox looks
+         * like: a DLT transactional sender, a promotional one, a saved contact,
+         * an unread OTP, and a long snippet that has to wrap and truncate.
+         */
+        val SEEDED_CONVERSATIONS =
+            listOf(
+                ConversationSummary(
+                    threadId = 1,
+                    displayName = "AX-HDFCBK-T",
+                    snippet = "Rs.2,499.00 debited from a/c XX1234 on 04-12-26 to AMAZON. Not you? Call 18002586161.",
+                    timestamp = NOW - 20 * 60 * 1_000L,
+                    isRead = false,
+                ),
+                ConversationSummary(
+                    threadId = 2,
+                    displayName = "Sakura",
+                    snippet = "See you at 7",
+                    timestamp = NOW - 3 * 60 * 60 * 1_000L,
+                    isRead = true,
+                ),
+                ConversationSummary(
+                    threadId = 3,
+                    displayName = "JD-SWIGGY-P",
+                    snippet = "FLAT 60% OFF on your next 3 orders. Use code EAT60. T&C apply.",
+                    timestamp = NOW - 30 * 60 * 60 * 1_000L,
+                    isRead = true,
+                ),
+                ConversationSummary(
+                    threadId = 4,
+                    displayName = "VM-ICICIB-T",
+                    snippet = "123456 is your OTP for a transaction of Rs.1,000. Valid for 10 minutes. Do not share.",
+                    timestamp = NOW - 9 * 24 * 60 * 60 * 1_000L,
+                    isRead = false,
+                ),
+                ConversationSummary(
+                    threadId = 5,
+                    displayName = "",
+                    snippet = "Thanks!",
+                    timestamp = NOW - 400L * 24 * 60 * 60 * 1_000L,
+                    isRead = true,
+                ),
+            )
+    }
+}
