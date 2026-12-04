@@ -124,7 +124,7 @@ scheme; that edit is left to 0.3b to avoid colliding with the 0.2 work in that f
 
 ## Phase 1: Messaging core (~5 to 6 weeks)
 
-### 1.1 Default role and onboarding (`feature:onboarding`, `core:telephony`) — **implemented 2026-12-03, not yet done**
+### 1.1 Default role and onboarding (`feature:onboarding`, `core:telephony`) — **implemented 2026-12-03, one check outstanding**
 - Manifest with the four required components (stubs that log), `RoleManager` request, read-only mode, `DefaultSmsChangedReceiver`.
 - **Done when:** app appears in Settings → Default apps → SMS on an API 26 and an API 36 emulator; TC-ROLE-* pass.
 
@@ -214,13 +214,47 @@ What shipped, and where it differs from the design:
      `RoleManager.getRoleHolders` is a `@SystemApi` that will not compile.
   2. Losing the role kills the app process, and with it the test.
 
+- **API 36 checked by the instrumented tests.** TC-ROLE-02/03 pass there too, so
+  both ends of the supported range have now run on a device: API 26 by the manual
+  check above, API 36 by the instrumented tests, API 30 by both. API 36 found a
+  third bug the other two could not: `dumpsys role` puts `fallback_enabled=true`
+  between `name=` and `holders=` on Android 16, and the parse required them to be
+  adjacent, so the role read returned null and both tests failed. The regex now
+  tolerates intervening property lines while stopping at the block's closing
+  brace -- without that bound, a release omitting `holders=` would report the
+  next role's holder as the SMS role's. This is exactly the failure a review of
+  the previous commit predicted, and it surfaced as a loud failure rather than a
+  silent pass only because of the assertion added in response to it.
+
+  **Still outstanding, and the only thing left in *Done when*:** the Settings →
+  Default apps check on API 36. The ATD images carry no Settings app, so it
+  cannot be run on the image the tests use; it was done on the API 26 `default`
+  image, which does have one.
+
+  There is decent indirect evidence for API 36 already, short of the literal UI
+  check: a role cannot be granted to an app that does not qualify for it, and
+  TC-ROLE-02 asserts on API 36 that our package *became* the SMS role holder, so
+  the platform does regard the app as a qualifying SMS handler there. TC-ROLE-01
+  separately resolves all four required components on API 36. Whether that
+  substitutes for seeing the app in the picker is a judgement call, not something
+  the tests settle, so the step stays open until either it is accepted or a
+  non-ATD API 36 image is raised to check it directly.
+
   **Raising the emulator on a machine with no KVM**, since this is not obvious
   and cost most of the time here: `aosp_atd` images are the lightest, and the
   emulator refuses software rendering unless asked in its own words —
   `ANDROID_I_WANT_MY_TCG=yes` with `-accel off -no-window -no-audio
-  -no-boot-anim -gpu swiftshader_indirect`. Boot takes about three minutes;
-  `-accel off` alone fails with `Software CPU emulation (-accel off) is not
-  supported`.
+  -no-boot-anim -gpu swiftshader_indirect`. `-accel off` alone fails with
+  `Software CPU emulation (-accel off) is not supported`.
+
+  Boot takes about three minutes on API 30 and ten on API 36, and **`sys.boot_completed`
+  is not a usable ready signal** on the slower image: with it already `1`, API 36
+  returned zero packages from `pm list packages` and its activity manager was
+  still throwing binder exceptions, which made a Gradle run report
+  `Process crashed` and another report `No compatible devices` for a device adb
+  listed. Gate on the package manager answering and `service check activity`
+  returning `found` instead. `cmd activity --help` is not a health probe -- it
+  exits non-zero on a healthy device.
 
   **Manual check of the permission contract**, which the automated tests
   deliberately no longer make (`07-testing.md` §3.5). Two preconditions, or the
