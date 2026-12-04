@@ -117,6 +117,14 @@ adb logcat | grep -E "SmsOrg|AndroidRuntime"           # with crashes
   timings measure the host machine. It drives the `benchmark` build of the app,
   which generates its messages in memory and reads nothing from the phone
   (ADR-0006), so it measures the UI and not the provider.
+- **That task prints no results.** It writes
+  `app.smsorganizer.macrobenchmark-benchmarkData.json` under
+  `benchmark/build/outputs/connected_android_test_additional_output/benchmark/connected/<device>/`,
+  and echoes the metrics to the console only with `--info`. A silent
+  `BUILD SUCCESSFUL` says nothing about whether anything was measured -- it
+  prints that even when the install failed. Read the JSON. Five
+  `.perfetto-trace` files land beside it, one per iteration; open one in
+  <https://ui.perfetto.dev> to see where a slow frame went.
 - **Cold start is not measured yet.** It would be measured on that same build,
   which skips the first provider query -- a real part of startup -- so the
   number would be flattering and wrong. It waits for a build that reads real

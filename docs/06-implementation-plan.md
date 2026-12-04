@@ -334,7 +334,7 @@ to grow before the screens can use it:
 | 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers | **implemented 2026-12-04** |
 | 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 | **implemented 2026-12-04** |
 | 1.2c | Conversation screen: bubbles, date separators, and the navigation graph the inbox needed a destination for. The SIM badge moves to 1.4 -- see below | TC-UI-02 | **implemented 2026-12-04** |
-| 1.2d | Macrobenchmark: 10,000 messages at 60 fps. The 10,000 are generated in memory in a `benchmark` build type, not seeded into the device's provider -- ADR-0006 | TC-PERF-01/02 | **written 2026-12-04, not yet run** |
+| 1.2d | Macrobenchmark: 10,000 messages at 60 fps. The 10,000 are generated in memory in a `benchmark` build type, not seeded into the device's provider -- ADR-0006 | TC-PERF-01/02 | implemented, measured 2026-12-04 |
 
 The design system is deliberately **not** its own first step. `core:designsystem`
 holds "colours, typography, shared components" (`03-code-structure.md` §1), but
@@ -448,13 +448,22 @@ deleting them again by a marker, is a destructive operation with no undo.
 ADR-0006 has the full reasoning and the three things that keep the generator out
 of every shipping APK.
 
-**This step is not finished.** The code is written and both APKs build, and the
-generator is verified present in the benchmark APK's dex and absent from the
-release and debug ones. But a Macrobenchmark produces no number without a phone
-on USB, and an emulator's frame timings measure the host machine rather than a
-phone, so there is no measurement yet. The step closes when
-`./gradlew :benchmark:connectedBenchmarkAndroidTest` has run on hardware and
-TC-PERF-01/02 have figures in docs/07 §3.23.
+**The budget holds.** Run on a Pixel 9 Pro (Android 17) on 2026-12-04:
+`frameOverrunMs` is negative at every percentile including P99, so flinging
+10,000 items missed no frame deadline at all, with CPU work at 7 ms at P99
+against a 16.7 ms budget. Full figures and their caveats are in docs/07 §3.23.
+Two of those caveats matter enough to repeat: it is a **60 Hz** result, which is
+the rate this plan states the budget for but not the 120 Hz the same phone can
+run; and TC-PERF-02 wants one re-run, because the conversation generator was
+corrected after the measurement (it had been cycling seven senders through the
+messages of a single thread -- the app titled the screen with all seven, which
+was correct behaviour on absurd data). TC-PERF-01 is unaffected.
+
+Running it needs a phone on USB. An emulator's frame timings measure the host
+machine rather than a phone, so there is no CI job for this; what CI does
+instead is build both APKs, resolve what the run would install
+(`--dry-run`, which catches the build-type fallback bug that broke the first
+real run) and check both APKs are signed.
 
 Two things it deliberately does not measure, so nobody reads more into a green
 run than is there:

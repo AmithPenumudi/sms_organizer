@@ -455,14 +455,57 @@ The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
 
 | ID | Case | v1 | Measured |
 |---|---|---|---|
-| TC-PERF-01 | Inbox: 10,000 conversations, fling down and back up, frame durations inside the 16.7 ms budget at P90 and P99 | ✓ | not yet |
-| TC-PERF-02 | Conversation: one thread of 10,000 messages, the same | ✓ | not yet |
+| TC-PERF-01 | Inbox: 10,000 conversations, fling down and back up, frame durations inside the 16.7 ms budget at P90 and P99 | ✓ | **pass** (2026-12-04) |
+| TC-PERF-02 | Conversation: one thread of 10,000 messages, the same | ✓ | **pass**, re-run pending (2026-12-04) |
 
 Both live in `:benchmark`, a `com.android.test` module, and run with:
 
 ```
 ./gradlew :benchmark:connectedBenchmarkAndroidTest
 ```
+
+#### Measured, 2026-12-04
+
+Pixel 9 Pro, Android 17, 5 iterations per benchmark, 4 flings each, release-like
+`benchmark` build (R8, non-debuggable, profileable). Fixture at commit `3a80a2e`.
+
+| Benchmark | `frameDurationCpuMs` P50 / P90 / P95 / P99 | `frameOverrunMs` P50 / P90 / P95 / P99 |
+|---|---|---|
+| `inbox` | 3.75 / 5.23 / 5.79 / **7.08** | −11.47 / −9.95 / −9.35 / **−7.84** |
+| `conversation` | 3.60 / 5.05 / 5.65 / **7.02** | −11.53 / −10.01 / −9.31 / **−8.02** |
+
+**The budget holds.** `frameOverrunMs` is how far a frame missed its deadline,
+so negative is time to spare: every percentile is negative, including P99. Not
+one frame in a hundred came close to the 16.7 ms deadline while flinging 10,000
+items, with CPU work at 7 ms at P99 -- under half the budget.
+
+Three things to keep straight about what these figures do and do not say.
+
+- **They are a 60 Hz result.** A frame's total duration is
+  `deadline + frameOverrunMs` and cannot be negative, so the deadline was at
+  least 11.5 ms: that rules out 120 Hz (8.33 ms) and 90 Hz (11.1 ms), leaving
+  60 Hz (16.7 ms). The phone presented at 60 Hz throughout, which is exactly the
+  rate `docs/06` §1.2 states the budget for, so the measurement answers the
+  question asked -- but it is not evidence about 120 Hz, which the same phone can
+  run. The figures suggest 120 Hz would be *marginal*: P99 total frame duration
+  works out at 8.8 ms (inbox) and 8.7 ms (conversation) against an 8.33 ms
+  deadline, so roughly one frame in a hundred would drop. Proving or fixing that
+  is a separate measurement on a build that forces the high refresh rate.
+- **TC-PERF-02's fixture has since changed.** These figures were measured before
+  the conversation generator was corrected: it had been cycling seven senders
+  through the messages of a single thread, which titled the screen with all
+  seven and put identical bodies on both sides. The fix gives the thread one
+  correspondent and draws outgoing bodies from a shorter pool, which changes the
+  text layout work on half the bubbles. TC-PERF-02 wants one re-run on the
+  current fixture before its number is final. TC-PERF-01 is unaffected -- the
+  inbox generator was not touched -- so its figure stands.
+- **The run prints nothing.** `connectedBenchmarkAndroidTest` writes
+  `app.smsorganizer.macrobenchmark-benchmarkData.json` under
+  `benchmark/build/outputs/connected_android_test_additional_output/benchmark/connected/<device>/`
+  and echoes the metrics to the console only under `--info`. A silent
+  `BUILD SUCCESSFUL` is not evidence that anything was measured; the JSON is.
+  Five `.perfetto-trace` files land beside it, one per iteration, for when a
+  number needs explaining rather than reporting.
 
 Four things to know before trusting -- or asking for -- a number here.
 
