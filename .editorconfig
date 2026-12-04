@@ -16,6 +16,14 @@ indent_size = 4
 ktlint_code_style = ktlint_official
 max_line_length = 120
 
+# @Composable functions are PascalCase by Compose convention, and the one-public-
+# class-per-file rule (docs/03 §4) does not apply to them. detekt already exempts
+# them (config/detekt/detekt.yml, naming > FunctionNaming); ktlint has no such
+# default, so without this line every Composable in the project is a style
+# violation that cannot be auto-corrected. Phase 0.1 had no Composables, which is
+# why phase 1.1 is where it first bites.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
 [*.{yml,yaml,json,toml}]
 indent_size = 2
 
