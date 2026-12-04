@@ -8,6 +8,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0002](0002-telephony-provider-is-source-of-truth.md) | Messages stay in the Android SMS provider; app DB holds only metadata | Accepted |
 | [0003](0003-manual-dependency-injection.md) | Manual DI with an AppContainer | Accepted |
 | [0004](0004-rules-first-classification.md) | Rules (DLT header + keywords) first, on-device ML second | Accepted |
+| [0005](0005-local-export-instead-of-cloud-backup.md) | A local export and import in v1, in SMS Backup & Restore's format, instead of waiting for cloud backup | Accepted |
 
 Template:
 

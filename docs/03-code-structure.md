@@ -17,6 +17,7 @@ sms_organizer/
 │   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, SimRepository
 │   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
 │   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
+│   ├── datastore/              (step 1.8) Android - DataStore: theme, app lock, auto-clean settings
 │   ├── designsystem/           Android - Compose theme, colours, typography, shared components
 │   └── testing/                JVM/Android - fakes, test fixtures, golden SMS corpus loader
 ├── feature/
@@ -42,8 +43,10 @@ sms_organizer/
         └── JvmLibraryConventionPlugin.kt          smsorganizer.jvm.library
 ```
 
-Created in phase 0.1: every module above except `ml/` (phase 2.4) and
-`tools/corpus/` (phase 0.3, Python, not a Gradle module). `core:testing` is a
+Created in phase 0.1: every module above except `core:datastore` (step 1.8),
+`ml/` (phase 2.4) and `tools/corpus/` (phase 0.3, Python, not a Gradle module).
+`tools/check-module-boundaries.py` gets `core:datastore`'s rule when the module
+is created, not before: a rule for a module that does not exist fails the check. `core:testing` is a
 JVM module for now because the only fakes it holds are for JVM interfaces; the
 Android-side fakes get their own module when phase 1 needs them.
 
@@ -57,7 +60,8 @@ Android-side fakes get their own module when phase 1 needs them.
 | `core:database` | `model` | `telephony`, features |
 | `core:telephony` | `model`, `domain` | features, `database` |
 | `core:data` | `domain`, `database`, `telephony` | features |
-| `feature:*` | `domain`, `model`, `designsystem` | other features, `data`, `database`, `telephony` |
+| `core:datastore` | `model` | `data`, `database`, `telephony`, features |
+| `feature:*` | `domain`, `model`, `designsystem`, `datastore` | other features, `data`, `database`, `telephony` |
 | `app` | everything | (it is the composition root) |
 
 `core:testing` may depend on `model`, `domain` and `classifier`; `core:notifications` on `model` and `domain` (it implements the `Notifier` interface).
