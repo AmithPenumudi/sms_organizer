@@ -329,12 +329,12 @@ What shipped, and where it differs from the design:
 written is a data layer, two screens and a benchmark, and the design system has
 to grow before the screens can use it:
 
-| Step | Scope | Tests |
-|---|---|---|
-| 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers |
-| 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 |
-| 1.2c | Conversation screen: bubbles, date separators, SIM badge | TC-UI-02 |
-| 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget |
+| Step | Scope | Tests | Status |
+|---|---|---|---|
+| 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers | **implemented 2026-12-04** |
+| 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 | **implemented 2026-12-04** |
+| 1.2c | Conversation screen: bubbles, date separators, SIM badge | TC-UI-02 | |
+| 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget | |
 
 The design system is deliberately **not** its own first step. `core:designsystem`
 holds "colours, typography, shared components" (`03-code-structure.md` §1), but
@@ -376,6 +376,37 @@ for 1.2b, where there is a screen to re-render. Two behaviours in
   granting the permission later needs no restart. Hits *and* misses are cached;
   a miss is the common case in an Indian inbox and worth remembering.
 
+#### What 1.2b actually built
+
+`ObserveInbox` (the use case docs/02 §3.2 names), `InboxViewModel`,
+`InboxScreen` with its row and empty and loading states, `ContactAvatar` in
+`core:designsystem`, and the Roborazzi harness with four committed baselines.
+`MainActivity` now shows the inbox when the app holds the role and onboarding
+when it does not.
+
+Three things it does **not** do, so nobody looks for them:
+
+- **Tapping a conversation does nothing but log.** The conversation screen is
+  1.2c; the row is already wired and tested, so 1.2c only supplies the
+  destination.
+- **A contact's photo is not shown.** The other half of FR-M14 needs an image
+  loader, and Coil arrives with MMS images in 1.5. `ConversationSummary.photoUri`
+  already carries it and `ObserveInbox` already resolves it.
+- **The avatar shows the first letter of the sender, so every `AX-…` DLT sender
+  shows `A`.** The brand letter (`H` for `AX-HDFCBK-T`) needs `SenderParser`,
+  which lives in `core:classifier`; `core:domain` can see it, so the natural home
+  is `ObserveInbox` when the classifier is wired into the inbox in phase 2.1.
+
+Two decisions worth keeping:
+
+- **`now` is a parameter of `InboxScreen`.** A screen that reads the clock
+  cannot be photographed: the baseline would change at midnight. The `Clock`
+  interface docs/03 §3.1 sketches arrives when something outside the UI needs
+  time.
+- **The canonical-addresses table is read once per inbox read, not once per
+  thread.** Thread rows carry recipient *ids*; resolving them per thread is the
+  N+1 that turns 200 threads into 201 IPC round trips.
+
 ### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
 - `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.
 - **Done when:** `adb emu sms send` messages appear within 1 s with notification; TC-RX-* pass; app killed → still receives.
@@ -393,6 +424,16 @@ for 1.2b, where there is a screen to re-render. Two behaviours in
 - Search screen, delete with undo, block sender (`sender_profile.blocked`, in-memory until 2.1 adds the DB).
 - **Done when:** TC-SRCH-*, TC-DEL-*, TC-BLK-* pass.
 
+### 1.7 Message actions and contacts
+- Forward, copy, select several conversations or messages for delete / mark read, mark everything read, message details, add an unsaved number to contacts (FR-M17, FR-M18, FR-M20).
+- Nothing here needs the app database: every one of these actions reads or writes the provider, or opens the contacts app with an intent. That is why they come before phase 2 and archive does not.
+- **Done when:** TC-FWD-*, TC-SEL-*, TC-DET-*, TC-CONT-* pass.
+
+### 1.8 Settings and theme (`feature:settings`, `core:datastore`)
+- The Settings screen, DataStore, and the first preference in it: Light / Dark / follow the system (FR-U1), read by `SmsOrganizerTheme`, which today only follows the system.
+- Small on purpose, and early on purpose: it is the screen every later preference needs somewhere to live (auto-clean in 2.3, app lock in 2.8), and it is the cheapest thing in the backlog that the user sees.
+- **Done when:** TC-THEME-* pass, including a dark screenshot baseline taken with the setting rather than the system.
+
 **Phase 1 exit:** Naruto uses the app as the default for 7 days without losing a message.
 
 ## Phase 2: Smart inbox (MVP, ~4 weeks + 2 weeks daily use)
@@ -406,15 +447,42 @@ for 1.2b, where there is a screen to re-render. Two behaviours in
 - `ScanInbox` + `InboxScanWorker` with progress; three tabs with unread counts; "Move to…" with undo; "Why this category?" sheet.
 - **Done when:** first scan of 10,000 SMS < 60 s on a mid-range device; TC-SCAN-*, TC-MOVE-* pass.
 
-### 2.3 OTP actions and auto-clean
+### 2.3 OTP actions, auto-clean, and the call warning
 - Copy OTP notification action + OTP chip; `AutoCleanWorker` + settings.
-- **Done when:** TC-OTPUI-*, TC-CLEAN-* pass.
+- FR-S10/FR-S11: a `CallStateRepository` in `core:telephony` exposing `Flow<Boolean>`, and the warning banner above the message list, the conversation and the OTP chip.
+  - **`AudioManager.getMode()`, not `TelephonyManager`.** `MODE_IN_CALL` or `MODE_IN_COMMUNICATION` needs **no permission** and is true for app-based calls as well, which is where much of this fraud actually happens. `TelephonyCallback.CallStateListener` needs `READ_PHONE_STATE` and sees cellular calls only.
+  - `addOnModeChangedListener` exists from API 31; below that the mode is re-read on resume and on each incoming message, which is enough for a banner.
+  - The honest limit, which the wording has to respect: the app knows a call is in progress, not who is calling or whether they are a fraud. The banner is advice, never an accusation.
+- **Done when:** TC-OTPUI-*, TC-CLEAN-*, TC-CALL-* pass.
 
 ### 2.4 ML fallback (2b)
 - Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
 
-### 2.5 Hardening
+### 2.5 Organise: archive, pin, mute
+- Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.1.
+- A new message in an archived thread un-archives it and notifies: an archive that silently swallowed messages would be indistinguishable from losing them (NFR-3).
+- Swipe to archive, with undo, matching the delete undo from 1.6.
+- **Done when:** TC-ARCH-*, TC-PIN-*, TC-MUTE-* pass.
+
+### 2.6 Scheduled send
+- Pick a time, store the message in `SCHEDULED_MESSAGE`, fire with `AlarmManager`, re-arm on boot (`BOOT_COMPLETED`), edit or cancel before it fires, say so plainly when it fails (FR-M21).
+- The row is **not** written to the provider until it is sent (docs/04 §3): a future-dated row in `content://sms` reads as already sent to every other app on the phone.
+- Exact alarms need a justification on Android 12+; a scheduled message is one of the categories Google names, but check the policy before shipping.
+- **Done when:** TC-SCHED-* pass, including one that survives a reboot.
+
+### 2.7 Export and import (FR-B1..B4, ADR-0005)
+- Write and read the SMS Backup & Restore XML format through the Storage Access Framework, de-duplicating on (address, date, body) so importing the same file twice is harmless.
+- The warning before a plain export, and the passphrase-encrypted alternative (FR-B4).
+- Import needs the role, because only the default SMS app may write to the provider.
+- **Done when:** TC-BAK-* pass, including a round trip of 10,000 messages and an import of a file written by SMS Backup & Restore itself.
+
+### 2.8 App lock (FR-P1)
+- `BiometricPrompt` with device-credential fallback, a grace period, and the setting in the screen 1.8 built. Off by default.
+- Hidden conversations (FR-P2) are deliberately **not** here: they are only worth building on a lock that has been lived with, so they sit in phase 5.
+- **Done when:** TC-LOCK-* pass, including that the inbox is not in the recents screenshot while locked.
+
+### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
 
@@ -426,7 +494,7 @@ for 1.2b, where there is a screen to re-render. Two behaviours in
 - Extraction templates per type, `card`/`reminder` tables, reminder notifications via exact alarms (`SCHEDULE_EXACT_ALARM` justification) or WorkManager, signed rule pack download (adds `INTERNET`).
 
 ## Phase 5: Later
-- Encrypted Drive backup, spam tab, Hindi UI, finance summary, FTS search.
+- Encrypted Drive backup (FR-L4; the local export of FR-B1 ships in v1 instead -- ADR-0005), hidden conversations (FR-P2, on top of the 2.8 app lock), spam tab, Hindi UI, finance summary, FTS search.
 
 ## Definition of done (every PR)
 
