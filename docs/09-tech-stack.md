@@ -46,11 +46,13 @@ verified by a green `assembleDebug` + `test` + `lint` + `detekt` + `ktlintCheck`
 | ktlint | 1.8.0 via ktlint-gradle 14.2.0 | |
 | Kover | 0.9.11 | Applied to the JVM modules, where the ≥ 90 % gate applies (docs/07 §1). |
 | Robolectric / Roborazzi | 4.17 / 1.81.0 | Added in step 1.2b, the first step with a screen to photograph. Roborazzi needs its Gradle plugin: `./gradlew test` runs the screenshot tests but compares nothing. |
+| Macrobenchmark / UIAutomator | 1.5.0 / 2.4.1 | Added in step 1.2d, the first step with a frame budget to prove. `:benchmark` is a `com.android.test` module and needs a phone on USB; an emulator's frame timings measure the host. |
+| profileinstaller | 1.4.1 | Not a test library: in the app itself, so a benchmark can ask for a compilation mode instead of measuring whatever ART had cached. |
 
 Deliberately **not** pinned yet, so the catalog never claims a version we do not
-use: Room, SQLCipher, KSP, DataStore, WorkManager, Coil, MediaPipe,
-Macrobenchmark. Each arrives in the phase that first needs it. Robolectric and
-Roborazzi arrived in phase 1.2.
+use: Room, SQLCipher, KSP, DataStore, WorkManager, Coil, MediaPipe. Each arrives
+in the phase that first needs it. Robolectric and Roborazzi arrived in step
+1.2b, Macrobenchmark in 1.2d.
 
 ## 3. Libraries
 
