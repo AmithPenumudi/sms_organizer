@@ -325,6 +325,42 @@ What shipped, and where it differs from the design:
 - Inbox list (no tabs yet), conversation screen with bubbles, date separators, SIM badge.
 - **Done when:** existing inbox of the emulator (seeded via test fixtures) shows correctly; TC-READ-* pass; 10,000 seeded messages scroll at 60 fps (Macrobenchmark).
 
+**Split into four steps, one per PR**, the way 0.2 and 0.3 were. The step as
+written is a data layer, two screens and a benchmark, and the design system has
+to grow before the screens can use it:
+
+| Step | Scope | Tests |
+|---|---|---|
+| 1.2a | Reading data layer: `Conversation`/`Message` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and the contact cache in `core:data` | Robolectric against a seeded fake provider |
+| 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 |
+| 1.2c | Conversation screen: bubbles, date separators, SIM badge | TC-UI-02 |
+| 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget |
+
+The design system is deliberately **not** its own first step. `core:designsystem`
+holds "colours, typography, shared components" (`03-code-structure.md` §1), but
+the docs specify only Material 3, dynamic colour and a dark theme
+(`10-best-practices.md` §5.1) plus the accessibility floor in NFR-7 -- no brand
+palette, no component inventory. Building one before a screen needs it would be
+inventing a design and guessing at components. `SmsOrganizerTheme` already says
+the components arrive "with the inbox ... the first step that has a design to
+hold them to", so they arrive in 1.2b.
+
+Two naming notes, so the next reader does not think the docs disagree with the
+code. This file calls the use cases `ObserveConversations` and `ObserveMessages`;
+`02-architecture.md` §3.2 calls them `ObserveInbox(category)` and
+`ObserveConversation(threadId)`, and `03-code-structure.md` §3.1 uses
+`observeConversations()`/`observeMessages(threadId)` as the *repository* methods.
+The repository methods take the §3.1 names and the use cases take the §3.2 names,
+because §3.2 describes what they do -- `ObserveInbox` combines conversations with
+labels and contacts, which is more than the repository's method. The use cases
+themselves wait for 1.2b: there is nothing to combine until there is a screen,
+and labels do not exist before 2.1.
+
+`MessageRepository` in §3.1 is also declared there in full, with the write
+methods for sending and receiving. 1.2a implements the two read methods only.
+The rest arrive with the steps that implement them (1.3 receive, 1.4 send); a
+method stubbed years before its caller is a method nobody tests.
+
 ### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
 - `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.
 - **Done when:** `adb emu sms send` messages appear within 1 s with notification; TC-RX-* pass; app killed → still receives.
