@@ -19,7 +19,15 @@ env:
   # compiled by this JDK, so no second JDK is needed anywhere.
   JAVA_VERSION: "21"
   ANDROID_PLATFORM: "platforms;android-37.2"
-  ANDROID_BUILD_TOOLS: "build-tools;37.0.0"
+  # 36.0.0, not 37.0.0: this is AGP 9.5.3's own default build-tools version,
+  # and it is what the build actually invokes. CI named 37.0.0 until step
+  # 1.2d and passed anyway, because AGP quietly downloads the version it
+  # really wants when a licence has been accepted -- so the declared version
+  # was never the one in use. On a developer machine that auto-download does
+  # not always happen, and the build stops with "Failed to find Build Tools
+  # revision 36.0.0". Declaring the version in use keeps CI honest and makes
+  # this file a usable answer to "what do I need installed?".
+  ANDROID_BUILD_TOOLS: "build-tools;36.0.0"
 
 jobs:
   build:
