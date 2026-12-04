@@ -15,10 +15,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
-import app.smsorganizer.feature.inbox.InboxRoute
-import app.smsorganizer.feature.inbox.InboxViewModel
 import app.smsorganizer.feature.onboarding.OnboardingRoute
 import app.smsorganizer.feature.onboarding.OnboardingViewModel
+import app.smsorganizer.navigation.SmsOrganizerNavHost
 
 /**
  * Fourth of the four components Android requires before it offers this app as
@@ -68,23 +67,7 @@ class MainActivity : ComponentActivity() {
                     // broadcast still covers the case where the role is granted
                     // while this screen is open.
                     if (onboarding.isDefaultSmsApp) {
-                        val inboxViewModel: InboxViewModel =
-                            viewModel(
-                                factory =
-                                    viewModelFactory {
-                                        initializer { InboxViewModel(container.observeInbox) }
-                                    },
-                            )
-
-                        InboxRoute(
-                            viewModel = inboxViewModel,
-                            // The conversation screen arrives in step 1.2c. The
-                            // thread id is not a phone number, so logging it is
-                            // within what CLAUDE.md allows.
-                            onOpenConversation = { threadId ->
-                                Log.i(TAG, "conversation $threadId tapped; its screen arrives in step 1.2c")
-                            },
-                        )
+                        SmsOrganizerNavHost(container = container)
                     } else {
                         OnboardingRoute(
                             viewModel = viewModel,

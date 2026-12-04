@@ -280,7 +280,7 @@ Alphanumeric senders cannot be injected through the emulator console. For those,
 | ID | Case | v1 |
 |---|---|---|
 | TC-UI-01 | Inbox screenshot: light, dark, font scale 2.0 (Roborazzi baselines) | ✓ |
-| TC-UI-02 | Conversation screenshot with sent/failed/delivered states | ✓ |
+| TC-UI-02 | Conversation screenshot with sent/failed/delivered states. Sent and failed from step 1.2c; **delivered waits for 1.4**, which brings the delivery reports that make the state exist | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -311,6 +311,31 @@ TC-UI-03 is the unread dot: it is the one thing in a row with no text of its
 own, so it carries the content description TalkBack reads. The avatar
 deliberately has none -- the name is the next thing in the row, and describing
 it would make a screen reader say the sender twice.
+
+**TC-UI-02 runs from step 1.2c**, the same way, in `:feature:conversation`:
+
+| Baseline | What it covers |
+|---|---|
+| `conversation_light.png` | A seeded thread across two days: a received message long enough to wrap, a sent reply, and a failed send carrying "Not sent" |
+| `conversation_dark.png` | The same, dark |
+| `conversation_font_scale_2.png` | The same at font scale 2.0 (NFR-7). The list auto-scrolls to the newest message, so the baseline shows the bottom of the thread with nothing clipped |
+| `conversation_empty.png` | The empty state, which must not be confused with loading |
+
+They live in `feature/conversation/src/test/screenshots/`, with dynamic colour
+off for the same reason as the inbox. Both screens' zones are pinned to UTC in
+the tests, so a day separator cannot pass on one machine and fail on another.
+
+Two things worth knowing about these four:
+
+- **The delivered state is not in them.** A delivery report needs
+  `SmsStatusReceiver`, which step 1.4 owns. The baseline gains a delivered
+  bubble there; until then a thread shows sent and failed, which are the two
+  states the provider can already tell us apart.
+- **"Not sent" is drawn in `error` on `errorContainer`**, which is not the
+  canonical Material 3 pairing. It was measured from the baselines rather than
+  assumed: **5.30:1 in light and 5.34:1 in dark**, both above the 4.5:1 that
+  NFR-7 requires for body text. If the error colours are ever retuned, measure
+  it again rather than trusting the role names.
 
 ### 3.13 ML (TC-ML), phase 2b
 
