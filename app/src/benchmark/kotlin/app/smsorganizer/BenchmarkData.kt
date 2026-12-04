@@ -88,19 +88,39 @@ private fun generateConversations(): List<Conversation> {
     }
 }
 
+/**
+ * One thread, so **one** address on every message.
+ *
+ * Not `ADDRESSES[index % size]`, which is right for the inbox and wrong here: a
+ * thread is a conversation with somebody. Cycling senders inside one made
+ * `ObserveConversation` resolve seven distinct addresses and title the screen
+ * "AX-HDFCBK-T, VM-ICICIT-S, JD-AMA..." -- correct behaviour, absurd data.
+ */
 private fun generateMessages(): List<Message> {
     val random = Random(SEED)
+    val correspondent = ADDRESSES.first()
     return List(ITEM_COUNT) { index ->
+        // Alternating sides, so the scroll measures both bubble layouts rather
+        // than one of them 10,000 times.
+        val outgoing = index % 2 != 0
         Message(
             id = index + 1L,
             threadId = 1L,
-            address = ADDRESSES[index % ADDRESSES.size],
-            body = BODIES[random.nextInt(BODIES.size)],
+            // Ours carry the recipient's address too, as the provider stores
+            // them: a thread has one address, not one per direction.
+            address = correspondent,
+            // Different pools per direction. Nobody texts themselves an OTP,
+            // and a reply is short -- which is also what keeps the long
+            // wrapping bubbles on one side, where the layout cost actually is.
+            body =
+                if (outgoing) {
+                    REPLIES[random.nextInt(REPLIES.size)]
+                } else {
+                    BODIES[random.nextInt(BODIES.size)]
+                },
             // Ascending, as a conversation reads, oldest first.
             timestamp = START_MILLIS - (ITEM_COUNT - index) * MINUTE_MILLIS,
-            // Alternating sides, so the scroll measures both bubble layouts
-            // rather than one of them 10,000 times.
-            box = if (index % 2 == 0) MessageBox.INBOX else MessageBox.SENT,
+            box = if (outgoing) MessageBox.SENT else MessageBox.INBOX,
             isRead = true,
         )
     }
@@ -135,8 +155,9 @@ private val ADDRESSES =
     )
 
 /**
- * Bodies of varying length, because a list of identical rows measures nothing:
- * the two-line rows and the wrapping bubbles are where layout costs show up.
+ * What the other side sends: bodies of varying length, because a list of
+ * identical rows measures nothing -- the two-line rows and the wrapping bubbles
+ * are where layout costs show up.
  */
 private val BODIES =
     listOf(
@@ -148,4 +169,14 @@ private val BODIES =
         "Your order has been shipped and will arrive by Friday evening. Track it in the app.",
         "Thanks!",
         "Can you send the address again? I think I have the wrong one saved from last time.",
+    )
+
+/** What we send. Short, the way replies are. */
+private val REPLIES =
+    listOf(
+        "On my way",
+        "Yes, book it",
+        "Thanks!",
+        "Running late, start without me",
+        "Can you send the address again? I think I have the wrong one saved.",
     )
