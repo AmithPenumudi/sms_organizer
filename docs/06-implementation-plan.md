@@ -331,7 +331,7 @@ to grow before the screens can use it:
 
 | Step | Scope | Tests |
 |---|---|---|
-| 1.2a | Reading data layer: `Conversation`/`Message` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and the contact cache in `core:data` | Robolectric against a seeded fake provider |
+| 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers |
 | 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 |
 | 1.2c | Conversation screen: bubbles, date separators, SIM badge | TC-UI-02 |
 | 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget |
@@ -360,6 +360,21 @@ and labels do not exist before 2.1.
 methods for sending and receiving. 1.2a implements the two read methods only.
 The rest arrive with the steps that implement them (1.3 receive, 1.4 send); a
 method stubbed years before its caller is a method nobody tests.
+
+`ContactRepository` gets the same treatment: one `lookup(address)`, because the
+cache and its invalidation are the implementation's business, and the change
+signal the inbox will need to re-render when a number becomes a contact waits
+for 1.2b, where there is a screen to re-render. Two behaviours in
+`PhoneLookupContactRepository` are worth knowing about before reading it:
+
+- **A sender with no digits is never looked up.** Every Indian promotional and
+  transactional sender is a DLT header (`AX-HDFCBK-T`), which the contacts
+  provider cannot hold, so the query is skipped rather than spent.
+- **A refused lookup is not cached.** `READ_CONTACTS` sits outside the SMS
+  permission group, so the role does not grant it and the user can revoke it
+  alone. A `SecurityException` returns no contact and leaves the cache empty, so
+  granting the permission later needs no restart. Hits *and* misses are cached;
+  a miss is the common case in an Indian inbox and worth remembering.
 
 ### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
 - `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.
