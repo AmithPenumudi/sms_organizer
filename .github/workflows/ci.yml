@@ -49,12 +49,19 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       # The benchmarks themselves need a phone and never run in CI (docs/07
-      # §3.23). Building both APKs does not, and without this step nothing would
-      # notice the module stopped compiling until someone next plugged a phone
-      # in. It also builds the app's `benchmark` variant through R8, which is
-      # where the variant-only source set would break.
+      # §3.23). Everything short of the device does not, and without these steps
+      # nothing would notice the module broke until someone next plugged a phone
+      # in -- which is exactly how the `matchingFallbacks` bug reached a run.
       - name: Compile the benchmarks
         run: ./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark --stacktrace
+
+      # Assembling the APKs is NOT enough on its own: it never resolves
+      # `benchmarkTestedApks`, the configuration that picks which variant of each
+      # library module to install alongside the app. A missing build-type
+      # fallback there fails at task-graph time, which `--dry-run` reaches and a
+      # build of the APKs does not. No device is touched: the task is SKIPPED.
+      - name: Resolve what the benchmarks would install
+        run: ./gradlew :benchmark:connectedBenchmarkAndroidTest --dry-run --stacktrace
 
       # docs/06 §0.1: a debug APK on every push to main, ready to sideload.
       - name: Upload debug APK

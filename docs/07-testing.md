@@ -468,7 +468,13 @@ Four things to know before trusting -- or asking for -- a number here.
 
 - **It needs a phone on USB.** Macrobenchmark frame timings from an emulator
   measure the host machine's scheduler, so an emulator run cannot support a
-  60 fps claim. There is no CI job for this and `check` does not run it.
+  60 fps claim. There is no CI job for this and `check` does not run it. CI does
+  run everything short of the device: both APKs are built, and
+  `connectedBenchmarkAndroidTest --dry-run` resolves what would be installed.
+  That second step exists because building the APKs passes while the run is
+  broken -- it never resolves `benchmarkTestedApks`, where a missing build-type
+  fallback made every library module fail to resolve the first time this was run
+  on a real machine.
 - **The 10,000 messages are fabricated in memory, not seeded into the phone's
   SMS provider** (ADR-0006). The app's `benchmark` build type is handed
   in-memory repositories holding 10,000 of each, generated from a fixed seed so
