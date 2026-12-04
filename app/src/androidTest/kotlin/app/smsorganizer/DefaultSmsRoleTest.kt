@@ -51,9 +51,10 @@ import org.junit.runner.RunWith
  * half is a recorded manual check in docs/06 step 1.1 instead.
  *
  * The cost of that workaround is that these tests would not notice the app
- * touching an SMS API it had no permission for. That is a narrow gap: read-only
- * mode keys off the role, not off permissions (docs/02 §4.5), and TC-ROLE-04
- * covers the app never calling `requestPermissions` itself.
+ * touching an SMS API it had no permission for, and nothing else covers that
+ * either -- TC-ROLE-04 only asserts the manifest has no `INTERNET` permission.
+ * It is a real gap, narrowed only by read-only mode keying off the role rather
+ * than off permissions (docs/02 §4.5).
  *
  * `cmd role` arrived with the role framework in Android 10, so these are
  * suppressed below API 29. The API 26 end of the range (NFR-6) is covered by the
@@ -91,7 +92,20 @@ class DefaultSmsRoleTest {
         object : ExternalResource() {
             override fun before() {
                 originalRoleHolder = currentRoleHolder()
+
+                // This assumes the app does not already hold the role, which is
+                // true of the fresh install AGP makes for every connected run and
+                // of anything `after()` below has cleaned up. If it ever is not --
+                // a hand-run `am instrument` after an aborted run, say -- the
+                // removal here revokes the role's permissions and kills this
+                // process, and the only symptom is "Process crashed". There is no
+                // way around it: the permissions cannot be pinned while the role
+                // holds them, so leaving that state always costs one revocation.
                 shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
+                // Not undone afterwards: revoking is what kills the process, so
+                // the grants outlive the run and the app is left holding them
+                // until it is uninstalled. That is why the manual permission check
+                // in docs/06 §1.1 has to start from a fresh install.
                 dangerousPermissionsOfAppUnderTest().forEach {
                     shell("pm grant $targetPackage $it")
                 }
@@ -168,6 +182,12 @@ class DefaultSmsRoleTest {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
+
+        // Asserted before the removal as well as after, so that the assertion at
+        // the end cannot pass by reading nothing at all: `currentRoleHolder` is
+        // null both when no one holds the role and when its `dumpsys` parse
+        // breaks, and null satisfies "is not this package" either way.
+        assertThat(currentRoleHolder()).isEqualTo(targetPackage)
 
         shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()

@@ -18,6 +18,16 @@ Design rule from day one: **build as if it is going to Play.** That means defaul
 ## 3. Non-goals for v1
 
 - RCS chat (third-party apps cannot read or send RCS; only Google Messages can).
+  Not just unsupported: **while this app holds the default SMS role, RCS is off**,
+  because Google Messages only runs RCS while *it* holds that role. Every chat
+  falls back to SMS/MMS — no typing indicators, no read receipts, lower-quality
+  media, weaker group chats. For India that cuts both ways: brands sending RCS
+  Business Messaging fall back to SMS with their DLT headers intact, which is
+  exactly what §4 classifies, so the app sees messages it would otherwise never
+  get. The cost is person-to-person chat quality. RCS is a GSMA carrier standard
+  rather than a Google protocol, but Google runs the Jibe backend most carriers
+  use and exposes no API for it, so this is not a gap we can close — only one to
+  tell the user about.
 - Cloud sync, accounts, or a server that sees messages.
 - Offers or coupon lookup (SMS Organizer used Bing Offers; out of scope).
 - Languages other than English UI (Hindi and others are phase 5+).

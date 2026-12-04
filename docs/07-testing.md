@@ -160,8 +160,10 @@ Notes on where these run, so the gaps are visible rather than assumed:
   it costs the Compose test API.
 - `cmd role` arrived with Android 10, so TC-ROLE-02/03 are `@SdkSuppress`-ed
   below API 29. The API 26 end of the range is covered by TC-ROLE-01 and
-  TC-ROLE-06 (both run on API 26) plus the manual check in docs/06 §1.1 that the
-  app appears in Settings → Default apps on an API 26 emulator.
+  TC-ROLE-06 (both run on API 26) plus the manual check in docs/06 §1.1, which
+  has now been run on an API 26 emulator: the app is offered in Settings →
+  Default apps → SMS app, and read-only mode follows `getDefaultSmsPackage` both
+  ways.
 - TC-ROLE-03's "send disabled" cannot be asserted in step 1.1 because there is
   nothing to send yet. Step 1.4 asserts it off the same `isReadOnly` flag. "No
   SMS permission call made" is not observable from the test either, for the

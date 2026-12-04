@@ -10,7 +10,8 @@ Build a complete default SMS app (send, receive, MMS, notifications, quick reply
 ## Consequences
 - Much more work than a "sorter" next to Google Messages (MMS, dual SIM, OEM quirks).
 - No rebuild needed to go to Play.
-- No RCS: only Google Messages can use RCS.
+- No RCS: only Google Messages can use RCS, and taking the default SMS role
+  turns the user's RCS off rather than merely leaving it unsupported (`01-requirements.md` §3).
 
 ## Alternatives considered
 - Read-only companion app next to Google Messages: blocked by Play policy except narrow exceptions; cannot notify or act before the user sees the message.
