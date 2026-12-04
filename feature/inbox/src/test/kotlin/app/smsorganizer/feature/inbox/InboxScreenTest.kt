@@ -1,0 +1,123 @@
+package app.smsorganizer.feature.inbox
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.model.ConversationSummary
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * TC-UI-03 (docs/07 §3.12) and the inbox's three states.
+ *
+ * Robolectric rather than an emulator, so these run on every push. TC-UI-01 --
+ * the screenshots -- is `InboxScreenshotTest`.
+ */
+@RunWith(RobolectricTestRunner::class)
+class InboxScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun `a conversation shows who it is with, the last message and when`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        compose.onNodeWithText("Sakura").assertExists()
+        compose.onNodeWithText("See you at 7").assertExists()
+        // The formatter's output, not a literal: which string "9:41 am" is
+        // depends on the locale, and choosing the format is
+        // ConversationTimestampTest's job. What matters here is that the row
+        // shows it at all.
+        compose.onNodeWithText(formatConversationTimestamp(SENT, NOW)).assertExists()
+    }
+
+    /**
+     * TC-UI-03. The unread dot is the one thing in a row with no text, so it is
+     * the one thing that needs a description for TalkBack to mention it at all.
+     */
+    @Test
+    fun `an unread conversation is announced as unread`() {
+        showInbox(InboxUiState(conversations = listOf(conversation(isRead = false)), isLoading = false))
+
+        compose.onNodeWithContentDescription("Unread").assertExists()
+    }
+
+    @Test
+    fun `a read conversation has no unread marker`() {
+        showInbox(InboxUiState(conversations = listOf(conversation(isRead = true)), isLoading = false))
+
+        compose.onAllNodesWithContentDescription("Unread").assertCountEquals(0)
+    }
+
+    @Test
+    fun `a thread with no recipient left is shown as an unknown sender`() {
+        showInbox(InboxUiState(conversations = listOf(conversation(displayName = "")), isLoading = false))
+
+        compose.onNodeWithText("Unknown sender").assertExists()
+    }
+
+    @Test
+    fun `tapping a conversation opens that thread`() {
+        val opened = mutableListOf<Long>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            onEvent = { event -> opened += (event as InboxEvent.OpenConversation).threadId },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performClick()
+
+        assertThat(opened).containsExactly(7L)
+    }
+
+    @Test
+    fun `an inbox with no conversations says so`() {
+        showInbox(InboxUiState(conversations = emptyList(), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.EMPTY).assertExists()
+        compose.onNodeWithText("No messages yet").assertExists()
+    }
+
+    /** Loading is not the same as empty, and must not claim there are no messages. */
+    @Test
+    fun `a loading inbox shows progress rather than an empty state`() {
+        showInbox(InboxUiState(isLoading = true))
+
+        compose.onNodeWithTag(InboxTestTags.LOADING).assertExists()
+        compose.onAllNodesWithContentDescription("No messages yet").assertCountEquals(0)
+    }
+
+    private fun showInbox(
+        state: InboxUiState,
+        onEvent: (InboxEvent) -> Unit = {},
+    ) = compose.setContent {
+        SmsOrganizerTheme {
+            InboxScreen(state = state, onEvent = onEvent, now = NOW)
+        }
+    }
+
+    private fun conversation(
+        threadId: Long = 7,
+        displayName: String = "Sakura",
+        isRead: Boolean = true,
+    ) = ConversationSummary(
+        threadId = threadId,
+        displayName = displayName,
+        snippet = "See you at 7",
+        timestamp = SENT,
+        isRead = isRead,
+    )
+
+    private companion object {
+        /** 4 December 2026, 17:00 UTC, and a message sent at 09:41 the same day. */
+        const val NOW = 1_796_490_000_000L
+        const val SENT = 1_796_463_660_000L
+    }
+}

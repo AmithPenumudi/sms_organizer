@@ -72,8 +72,21 @@ erDiagram
     INTEGER thread_id PK
     TEXT category "cached category of the conversation"
     INTEGER pinned
+    INTEGER pinned_at "orders pinned threads among themselves"
     INTEGER archived
+    INTEGER archived_at "FR-M15; cleared when a new message arrives"
+    INTEGER muted "FR-M19, per conversation"
+    INTEGER hidden "FR-P2, behind the app lock"
     INTEGER last_sub_id "SIM used last time"
+  }
+  SCHEDULED_MESSAGE {
+    INTEGER id PK
+    TEXT address
+    TEXT body
+    INTEGER sub_id "SIM to send from"
+    INTEGER fire_at "epoch ms"
+    TEXT state "PENDING | SENT | CANCELLED | FAILED"
+    INTEGER created_at
   }
   SCAN_STATE {
     INTEGER id PK "always 1"
@@ -86,7 +99,25 @@ erDiagram
   CONVERSATION_META ||--o{ MESSAGE_LABEL : "thread_id"
 ```
 
-Indexes: `message_label(thread_id)`, `message_label(category, thread_id)`, `message_label(sender_key)`.
+Indexes: `message_label(thread_id)`, `message_label(category, thread_id)`, `message_label(sender_key)`, `scheduled_message(state, fire_at)`.
+
+**Archive, pin, mute and hide are ours, not the provider's.** The Telephony
+provider has no column for any of them (`Telephony.Threads` has `archived`, but
+it is not written by the platform and other apps do not agree on it), so they
+live in `CONVERSATION_META` and travel with this app only. The consequence is
+worth saying out loud, because ADR-0002 promises the opposite for *messages*:
+switching to another SMS app keeps every message and loses every pin. An export
+(FR-B1) carries messages, not this metadata, for the same reason -- the format
+has no place to put it.
+
+`SENDER_PROFILE.muted` and `CONVERSATION_META.muted` are different things on
+purpose: one silences a sender wherever it appears, the other silences one
+thread (FR-M19). Blocking is neither; it hides the messages (FR-M12).
+
+A scheduled message (FR-M21) is **not** written to the provider until it is
+sent. A row in `content://sms` with a future date would show up in the thread,
+be counted as a message, and be read by every other app on the phone as one
+that was already sent.
 
 Phase 4 adds: `card(id, kind, provider_id, type BILL|TXN|TRAVEL, fields JSON, due_at)`, `reminder(id, card_id, fire_at, state)`.
 
@@ -101,6 +132,14 @@ Phase 4 adds: `card(id, kind, provider_id, type BILL|TXN|TRAVEL, fields JSON, du
 | Restore from a backup made by another app | Provider ids change → reconcile treats them as new → full re-label (fast, rules only) |
 
 Provider ids can be reused after deletion on some devices, so labels also store `thread_id` and a hash of (`address`, `date`) is checked before trusting an old label. (Implementation detail: `label_fingerprint` column, added if testing shows reuse.)
+
+### Settings (DataStore, not the database)
+
+Preferences are not message data and do not belong behind SQLCipher's key: if
+the keystore key is ever lost, the user should lose their theme, not be unable
+to start the app. `core:datastore` holds `theme` (FR-U1: `SYSTEM | LIGHT |
+DARK`), `appLockEnabled` and `appLockGraceSeconds` (FR-P1), and the auto-clean
+settings of FR-S8.
 
 ## 4. Encryption and keys
 
