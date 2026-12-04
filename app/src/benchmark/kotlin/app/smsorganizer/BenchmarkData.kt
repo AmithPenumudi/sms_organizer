@@ -1,0 +1,182 @@
+package app.smsorganizer
+
+import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.model.Contact
+import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlin.random.Random
+
+/**
+ * The `benchmark` build type reads fabricated messages instead of the phone's.
+ *
+ * This file is compiled into no other variant (ADR-0006). The reason is the
+ * frame budget in `docs/06` §1.2: proving it needs a list of 10,000, and the
+ * only place this app can get 10,000 real messages is the phone's own SMS
+ * store. Writing them there would mix fabrications into someone's actual inbox,
+ * visible to every other SMS app on the phone, and deleting them again by a
+ * marker is a destructive operation that has to be exactly right. So the list
+ * is built in memory instead, and nothing is read from or written to the
+ * provider at all.
+ *
+ * What that costs, stated plainly so nobody reads more into the numbers than is
+ * there: these benchmarks measure the UI -- Compose list layout, recomposition
+ * and scrolling -- and not the cost of reading the provider. The provider read
+ * path has its own coverage in TC-READ-01..04 (docs/07 §3.6), and a measurement
+ * of it under load needs a real seeded provider, which is a decision for
+ * whoever wants that number (docs/07 §3.23).
+ */
+internal fun repositoryOverrides(): RepositoryOverrides? =
+    RepositoryOverrides(
+        messages = BenchmarkMessageRepository(),
+        contacts = BenchmarkContactRepository(),
+        // The whole point: the inbox has to render without the app being the
+        // phone's real SMS app.
+        showsInboxWithoutRole = true,
+    )
+
+/**
+ * 10,000 of everything, from a fixed seed.
+ *
+ * Both lists are the same size on purpose, so one generator covers both
+ * screens: the inbox gets 10,000 rows, and opening any thread gets 10,000
+ * bubbles. The seed is fixed because a benchmark whose data changes between
+ * runs cannot be compared with its own last result.
+ *
+ * `flowOf`, not a `StateFlow`: nothing changes while a benchmark runs, and an
+ * observer registered on a provider we are not reading would only add noise.
+ */
+private class BenchmarkMessageRepository : MessageRepository {
+    private val conversations: List<Conversation> by lazy { generateConversations() }
+    private val messages: List<Message> by lazy { generateMessages() }
+
+    override fun observeConversations(): Flow<List<Conversation>> = flowOf(conversations)
+
+    override fun observeMessages(threadId: Long): Flow<List<Message>> = flowOf(messages)
+}
+
+/**
+ * Nobody is saved.
+ *
+ * A real lookup would hit the contacts provider 10,000 times and make the
+ * measurement depend on how many contacts the phone has, which is a different
+ * thing to measure. Every row therefore shows its address, which is what an
+ * Indian inbox mostly shows anyway (docs/06 §1.2a).
+ */
+private class BenchmarkContactRepository : ContactRepository {
+    override suspend fun lookup(address: String): Contact? = null
+}
+
+private fun generateConversations(): List<Conversation> {
+    val random = Random(SEED)
+    return List(ITEM_COUNT) { index ->
+        Conversation(
+            threadId = index + 1L,
+            // Descending, like the provider's own ordering, so the list is not
+            // re-sorted on the way to the screen.
+            timestamp = START_MILLIS - index * MINUTE_MILLIS,
+            snippet = BODIES[random.nextInt(BODIES.size)],
+            messageCount = 1 + random.nextInt(MAX_MESSAGE_COUNT),
+            // Roughly one unread in four, so the unread styling is exercised and
+            // not measured on either extreme.
+            isRead = random.nextInt(UNREAD_IN) != 0,
+            addresses = listOf(ADDRESSES[index % ADDRESSES.size]),
+        )
+    }
+}
+
+/**
+ * One thread, so **one** address on every message.
+ *
+ * Not `ADDRESSES[index % size]`, which is right for the inbox and wrong here: a
+ * thread is a conversation with somebody. Cycling senders inside one made
+ * `ObserveConversation` resolve seven distinct addresses and title the screen
+ * "AX-HDFCBK-T, VM-ICICIT-S, JD-AMA..." -- correct behaviour, absurd data.
+ */
+private fun generateMessages(): List<Message> {
+    val random = Random(SEED)
+    val correspondent = ADDRESSES.first()
+    return List(ITEM_COUNT) { index ->
+        // Alternating sides, so the scroll measures both bubble layouts rather
+        // than one of them 10,000 times.
+        val outgoing = index % 2 != 0
+        Message(
+            id = index + 1L,
+            threadId = 1L,
+            // Ours carry the recipient's address too, as the provider stores
+            // them: a thread has one address, not one per direction.
+            address = correspondent,
+            // Different pools per direction. Nobody texts themselves an OTP,
+            // and a reply is short -- which is also what keeps the long
+            // wrapping bubbles on one side, where the layout cost actually is.
+            body =
+                if (outgoing) {
+                    REPLIES[random.nextInt(REPLIES.size)]
+                } else {
+                    BODIES[random.nextInt(BODIES.size)]
+                },
+            // Ascending, as a conversation reads, oldest first.
+            timestamp = START_MILLIS - (ITEM_COUNT - index) * MINUTE_MILLIS,
+            box = if (outgoing) MessageBox.SENT else MessageBox.INBOX,
+            isRead = true,
+        )
+    }
+}
+
+/** The frame budget in docs/06 §1.2 is stated for this many. */
+private const val ITEM_COUNT = 10_000
+
+private const val SEED = 1_202
+private const val MINUTE_MILLIS = 60_000L
+private const val MAX_MESSAGE_COUNT = 40
+private const val UNREAD_IN = 4
+
+/** 4 December 2026, 12:00 UTC. Fixed, so a run is comparable with the last. */
+private const val START_MILLIS = 1_796_472_000_000L
+
+/**
+ * Senders of the shapes an Indian inbox actually holds: DLT headers for
+ * transactional and promotional senders, and a few numbers. All fabricated --
+ * the numbers are in the 98765 0xxxx range the docs use for examples, and never
+ * a real subscriber (CLAUDE.md).
+ */
+private val ADDRESSES =
+    listOf(
+        "AX-HDFCBK-T",
+        "VM-ICICIT-S",
+        "JD-AMAZON-P",
+        "AD-SWIGGY-P",
+        "+919876500000",
+        "+919876500001",
+        "+919876500002",
+    )
+
+/**
+ * What the other side sends: bodies of varying length, because a list of
+ * identical rows measures nothing -- the two-line rows and the wrapping bubbles
+ * are where layout costs show up.
+ */
+private val BODIES =
+    listOf(
+        "See you at 7",
+        "On my way",
+        "123456 is your OTP. Valid for 10 minutes. Do not share it with anyone.",
+        "Rs.2,499.00 debited from a/c XX1234 to a merchant. Not you? Report it in the app.",
+        "FLAT 60% OFF on your next 3 orders. Use code SAVE60. T&C apply.",
+        "Your order has been shipped and will arrive by Friday evening. Track it in the app.",
+        "Thanks!",
+        "Can you send the address again? I think I have the wrong one saved from last time.",
+    )
+
+/** What we send. Short, the way replies are. */
+private val REPLIES =
+    listOf(
+        "On my way",
+        "Yes, book it",
+        "Thanks!",
+        "Running late, start without me",
+        "Can you send the address again? I think I have the wrong one saved.",
+    )

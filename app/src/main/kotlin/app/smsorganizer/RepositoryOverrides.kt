@@ -1,0 +1,30 @@
+package app.smsorganizer
+
+import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.MessageRepository
+
+/**
+ * Repositories that replace the real ones for a whole build type.
+ *
+ * It exists for exactly one caller: the `benchmark` build type, which needs a
+ * list long enough to measure and must not read or write anyone's real messages
+ * to get it (ADR-0006). [AppContainer] asks for it once and falls back to the
+ * provider-backed repositories when there is none, which is every build that
+ * ships.
+ *
+ * This holder is in `src/main` because it names only interfaces. The function
+ * that *supplies* one is deliberately not: it is declared once in
+ * `src/noBenchmarkData/` for the debug and release builds, where it returns
+ * null, and once in `src/benchmark/`, which is the only variant that compiles
+ * the code able to fabricate messages.
+ *
+ * @param showsInboxWithoutRole lets the inbox render in a build that does not
+ *   hold the SMS role. Needed because [MainActivity] gates the inbox on the
+ *   role, and a benchmark build must never ask for it: the role would make a
+ *   build full of fabricated messages the phone's real SMS app.
+ */
+internal class RepositoryOverrides(
+    val messages: MessageRepository,
+    val contacts: ContactRepository,
+    val showsInboxWithoutRole: Boolean,
+)

@@ -69,12 +69,19 @@ goto fail
 
 :execute
 @rem Setup the command line
+@rem
+@rem NOTE: Gradle generates this line with `-classpath "%CLASSPATH%"`, and
+@rem sets CLASSPATH empty just above. Some JDK launchers reject an empty
+@rem -classpath value outright ("-classpath requires class path
+@rem specification") and the flag is a no-op regardless: java ignores the
+@rem class path when -jar is given. It is removed below. If a `gradle
+@rem wrapper` upgrade puts it back, remove it again.
 
 set CLASSPATH=
 
 
 @rem Execute Gradle
-"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" -jar "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" %*
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -jar "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" %*
 
 :end
 @rem End local scope for the variables with windows NT shell

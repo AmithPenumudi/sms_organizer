@@ -66,7 +66,10 @@ class MainActivity : ComponentActivity() {
                     // onboarding on a fresh start rather than mid-screen. The
                     // broadcast still covers the case where the role is granted
                     // while this screen is open.
-                    if (onboarding.isDefaultSmsApp) {
+                    // `showsInboxWithoutRole` is false in every build that
+                    // ships. It is true in the benchmark build, which must not
+                    // hold the SMS role (ADR-0006).
+                    if (onboarding.isDefaultSmsApp || container.showsInboxWithoutRole) {
                         SmsOrganizerNavHost(container = container)
                     } else {
                         OnboardingRoute(

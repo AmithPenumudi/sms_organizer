@@ -36,6 +36,10 @@ ALLOWED: dict[str, set[str] | str] = {
     ":feature:onboarding": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:settings": {":core:model", ":core:domain", ":core:designsystem"},
     ":app": "*",
+    # Measures the app from outside its process, so it depends on the app and
+    # on nothing else: a benchmark that reached into :core or :feature would be
+    # measuring a library in isolation, which is a microbenchmark's job.
+    ":benchmark": {":app"},
 }
 
 # `:core:testing` holds the fakes and fixtures (docs/03 section 1), so every

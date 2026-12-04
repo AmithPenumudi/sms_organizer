@@ -19,7 +19,15 @@ env:
   # compiled by this JDK, so no second JDK is needed anywhere.
   JAVA_VERSION: "21"
   ANDROID_PLATFORM: "platforms;android-37.2"
-  ANDROID_BUILD_TOOLS: "build-tools;37.0.0"
+  # 36.0.0, not 37.0.0: this is AGP 9.5.3's own default build-tools version,
+  # and it is what the build actually invokes. CI named 37.0.0 until step
+  # 1.2d and passed anyway, because AGP quietly downloads the version it
+  # really wants when a licence has been accepted -- so the declared version
+  # was never the one in use. On a developer machine that auto-download does
+  # not always happen, and the build stops with "Failed to find Build Tools
+  # revision 36.0.0". Declaring the version in use keeps CI honest and makes
+  # this file a usable answer to "what do I need installed?".
+  ANDROID_BUILD_TOOLS: "build-tools;36.0.0"
 
 jobs:
   build:
@@ -47,6 +55,33 @@ jobs:
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      # The benchmarks themselves need a phone and never run in CI (docs/07
+      # §3.23). Everything short of the device does not, and without these steps
+      # nothing would notice the module broke until someone next plugged a phone
+      # in -- which is exactly how the `matchingFallbacks` bug reached a run.
+      - name: Compile the benchmarks
+        run: ./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark --stacktrace
+
+      # Assembling the APKs is NOT enough on its own: it never resolves
+      # `benchmarkTestedApks`, the configuration that picks which variant of each
+      # library module to install alongside the app. A missing build-type
+      # fallback there fails at task-graph time, which `--dry-run` reaches and a
+      # build of the APKs does not. No device is touched: the task is SKIPPED.
+      - name: Resolve what the benchmarks would install
+        run: ./gradlew :benchmark:connectedBenchmarkAndroidTest --dry-run --stacktrace
+
+      # An unsigned APK builds and resolves perfectly and then fails at
+      # `adb install` with INSTALL_PARSE_FAILED_NO_CERTIFICATES -- on a device,
+      # which CI does not have. A test module does not debug-sign a build type
+      # it did not define itself, so this is easy to get wrong and invisible
+      # until someone plugs a phone in. apksigner answers it here.
+      - name: Check the benchmark APKs are signed
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS#*;}/apksigner"
+          "$APKSIGNER" verify --print-certs benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/benchmark/app-benchmark.apk
 
       # docs/06 §0.1: a debug APK on every push to main, ready to sideload.
       - name: Upload debug APK
