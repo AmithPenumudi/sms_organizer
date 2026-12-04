@@ -1,7 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      Permissions. docs/10 §2.3: least privilege, and every one justified here.
+      Each is declared by the step that first uses it, so this list never claims
+      an access the code does not exercise.
+
+      There is deliberately NO android.permission.INTERNET (NFR-1, docs/10 §2.1):
+      v1 must be unable to send a message anywhere, whatever a future bug does.
+      TC-ROLE-04 fails the build if one ever appears.
+
+      Note that with the SMS role granted, Android grants the SMS permissions
+      below itself. The app never calls requestPermissions for them before the
+      role is held (docs/10 §1.2, a Play policy requirement).
+    -->
+    <!-- SmsDeliverReceiver: only the default SMS app receives SMS_DELIVER, and it
+         receives it instead of the system handler, so this is the permission that
+         makes receiving work at all (FR-M2). -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- MmsWapPushReceiver: an MMS arrives as a WAP push notification that only
+         the default SMS app is given (FR-M5, step 1.5). -->
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+    <!-- Reading the existing inbox and threads from the Telephony provider, which
+         is this app's source of truth for message content (FR-M6, FR-S6, ADR-0002,
+         first used in step 1.2). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Sending, including the quick reply HeadlessSmsSendService is started for
+         (FR-M3, FR-M9, first used in step 1.4). -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+
+    <!--
+      The SMS permissions above imply telephony hardware, so it has to be declared
+      or Android treats it as required and the app is hidden from every device
+      without it. required="false" on purpose: the app installs anywhere and, on a
+      device with no SMS role to give, stays in read-only mode and says so
+      (`isSmsRoleAvailable()` and the onboarding screen's explanation). Android
+      Lint's PermissionImpliesUnsupportedChromeOsHardware found this gap.
+    -->
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
+
     <application
+        android:name=".SmsOrganizerApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -10,6 +52,21 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.SmsOrganizer">
+
+        <!--
+          The four components below are what Android's android.app.role.SMS
+          definition requires (docs/02 §3.1). They are declared here, in one
+          place, rather than in core:telephony's library manifest, because the
+          role is an all-or-nothing contract: if any one of them is missing or
+          wrongly gated the app silently never appears in Settings → Default apps
+          (docs/08 §7), and that is far easier to review in a single file.
+
+          Each is exported because the system has to reach it, and each is gated
+          by the system-only permission that lets nothing else reach it
+          (docs/10 §2.7). TC-ROLE-01 asserts all of this.
+        -->
+
+        <!-- Role component 4 of 4: SENDTO from other apps. Also the launcher. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -18,7 +75,64 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
         </activity>
+
+        <!-- Role component 1 of 4. -->
+        <receiver
+            android:name="app.smsorganizer.core.telephony.SmsDeliverReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Role component 2 of 4. -->
+        <receiver
+            android:name="app.smsorganizer.core.telephony.MmsWapPushReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_WAP_PUSH">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Role component 3 of 4. -->
+        <service
+            android:name="app.smsorganizer.core.telephony.HeadlessSmsSendService"
+            android:exported="true"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
+
+        <!--
+          Not required by the role, but needed for FR-M13: learn that the default
+          SMS app changed even with no screen open (docs/02 §3.1, §4.5). Not
+          exported - only the system sends this broadcast.
+        -->
+        <receiver
+            android:name="app.smsorganizer.core.telephony.DefaultSmsChangedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

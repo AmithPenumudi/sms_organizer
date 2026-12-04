@@ -1,6 +1,6 @@
 # 06. Phase-wise implementation plan
 
-Status: v1.2 (2026-12-03). Step 0.1 is done and step 0.3 has been split into 0.3a (done) and 0.3b (waiting on 0.2); the rest is unchanged from draft v1. Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
+Status: v1.3 (2026-12-03). Steps 0.1, 0.2 and 0.3a are done. Step 0.3b has its tooling built and verified but its accuracy gate cannot be met until a real corpus is labelled, and step 1.1 is implemented but not closed because its instrumented tests have never run on a device; both say so in their own entries. Step 0.3 was split into 0.3a and 0.3b. The rest is unchanged from draft v1. Each step is small enough for one pull request. A step is done only when its tests (IDs from `07-testing.md`) pass in CI.
 
 Time estimates assume one developer working with Claude, part-time; treat them as rough.
 
@@ -147,9 +147,178 @@ What was built and how it was verified:
 
 ## Phase 1: Messaging core (~5 to 6 weeks)
 
-### 1.1 Default role and onboarding (`feature:onboarding`, `core:telephony`)
+### 1.1 Default role and onboarding (`feature:onboarding`, `core:telephony`) — **implemented 2026-12-03, one check outstanding**
 - Manifest with the four required components (stubs that log), `RoleManager` request, read-only mode, `DefaultSmsChangedReceiver`.
 - **Done when:** app appears in Settings → Default apps → SMS on an API 26 and an API 36 emulator; TC-ROLE-* pass.
+
+**Implemented out of order, before 0.2 and 0.3.** The step order in this file is
+a dependency order, and 1.1 has no dependency on the classifier: nothing in it
+classifies anything, and step 1.3 — the first step that needs a classification —
+says itself that classification can be a stub returning PERSONAL. 1.1 touches
+`core:telephony`, `feature:onboarding`, `core:designsystem`, `app` and one new
+interface in `core:domain`; 0.2 touches `core:model` and `core:classifier`, and
+0.3 is Python under `tools/`. Disjoint. Doing it early buys the thing that gates
+all of phase 1: finding out whether the app really is offered as the default SMS
+app on a device, which is the one risk in phase 1 that cannot be unit-tested.
+
+What shipped, and where it differs from the design:
+
+- Four role components as logging stubs in `core:telephony`
+  (`SmsDeliverReceiver`, `MmsWapPushReceiver`, `HeadlessSmsSendService`) and
+  `app` (`MainActivity` with `SENDTO` on `sms`/`smsto`/`mms`/`mmsto`), all
+  declared in the app manifest — see `02-architecture.md` §3.1 for why in one
+  file. Receivers already take `goAsync()`, so step 1.3 changes their bodies and
+  not their shape.
+- `DefaultSmsAppRepository` (interface, `core:domain`) +
+  `PlatformDefaultSmsAppRepository` (`core:telephony`): the API-level split in
+  FR-M1 in one place. The interface has to be in `core:domain` because that is
+  the only module both `core:telephony` and `feature:onboarding` may see
+  (`03-code-structure.md` §1).
+- `feature:onboarding`: `OnboardingScreen` / `Route` / `ViewModel` / `UiState`
+  plus a `ReadOnlyBanner`, and read-only mode (FR-M13).
+- `AppContainer` + `SmsOrganizerApp`, with exactly one dependency in it
+  (ADR-0003). The rest of the graph arrives with the steps that need it.
+- A minimal `SmsOrganizerTheme` in `core:designsystem` — Material 3, dynamic
+  colour, dark theme — because 1.1 is the first step with a screen to render.
+  Brand colours, typography and shared components still belong to 1.2.
+- Permissions in the app manifest, each justified in a comment: `RECEIVE_SMS`,
+  `RECEIVE_MMS`, `RECEIVE_WAP_PUSH`, `READ_SMS`, `SEND_SMS`. No `INTERNET`
+  (NFR-1), asserted by TC-ROLE-04. `POST_NOTIFICATIONS`, `READ_CONTACTS` and
+  `READ_PHONE_STATE` are deliberately left to the steps that first use them
+  (1.3, 1.2, 1.4), so the list never claims access the code does not exercise.
+- **Deviation from `08-debugging.md` §5:** that section puts the one `Log`
+  wrapper in `core:model`, which cannot work — `core:model` is a pure JVM module
+  (`03-code-structure.md` §1) and `android.util.Log` is Android, so a wrapper
+  over it does not compile there. Step 1.1 uses an `internal TelephonyLog` in
+  `core:telephony` with the same `SmsOrg/<Component>` tags. The shared logger
+  needs a home that both JVM and Android modules can use (an interface in
+  `core:model` with an Android implementation elsewhere is the obvious shape);
+  deciding that belongs with step 1.3, which is the first step that really logs.
+  `08-debugging.md` §5 is left alone until then rather than rewritten twice.
+- `<uses-feature android:name="android.hardware.telephony" android:required="false" />`
+  in the app manifest. The SMS permissions imply telephony hardware, and without
+  the tag Android treats it as *required*. `required="false"` matches what the UI
+  already does on a device with no SMS role: stay in read-only mode and say so.
+  Android Lint's `PermissionImpliesUnsupportedChromeOsHardware` found this gap.
+- **No `@Preview` composables.** detekt's `UnusedPrivateMember` (on, by
+  `config/detekt/detekt.yml`) flags every one of them, and the fix is a shared
+  config change -- `ignoreAnnotated: ['Preview']`, next to the `Composable`
+  exemptions already there -- which belongs to the step that first wants
+  previews, most likely 1.2 with the design system and the Roborazzi baselines
+  (`07-testing.md` §3.12). Not worked around with per-function suppressions.
+- `.editorconfig` added, with one property:
+  `ktlint_function_naming_ignore_when_annotated_with = Composable`. detekt
+  already exempts `@Composable` from `FunctionNaming`; ktlint has no such
+  default, so without it every Composable in the project is an uncorrectable
+  style violation. Phase 0.1 had no Composables, so 1.1 is where it first bit.
+- **Robolectric** (4.17) added to the catalog, so TC-ROLE-01 runs in CI on every
+  push instead of only on an emulator. The Android convention plugin now also
+  passes `--add-opens=java.base/java.io` and
+  `--add-exports=java.base/jdk.internal.access` to unit tests, without which
+  every Robolectric test configured for API 36 dies in test-environment setup. `07-testing.md` §3.5 records which
+  TC-ROLE tests run where, and which level each runs at.
+- **TC-ROLE-02/03 have now run.** Both passed on 2026-12-03, twice in a row, on
+  a headless API 30 `aosp_atd` x86_64 emulator, together with the *Done when*
+  check that the app is offered in Settings → Default apps → SMS app, where it
+  appears as "SMS Organizer" alongside `com.android.fakesystemapp`.
+
+  Two bugs in the test had to be fixed first, both of which only a real device
+  could show; `07-testing.md` §3.5 records the second and what the tests assert
+  now instead.
+
+  1. `cmd role get-role-holders`, used to remember and restore the previous role
+     holder, **does not exist** — `cmd role` can add, remove and clear holders
+     and nothing else. It returned the string `Unknown command:
+     get-role-holders`, which passed the test's `startsWith("Error")` guard and
+     was then handed to `cmd role add-role-holder` as a package name. The holder
+     is now read out of `dumpsys role`, which is the only reader there is:
+     `settings get secure sms_default_application` is the pre-Q mechanism and
+     reads `null` on API 29+ even while a holder is set, and
+     `RoleManager.getRoleHolders` is a `@SystemApi` that will not compile.
+  2. Losing the role kills the app process, and with it the test.
+
+- **API 36 checked by the instrumented tests.** TC-ROLE-02/03 pass there too, so
+  both ends of the supported range have now run on a device: API 26 by the manual
+  check above, API 36 by the instrumented tests, API 30 by both. API 36 found a
+  third bug the other two could not: `dumpsys role` puts `fallback_enabled=true`
+  between `name=` and `holders=` on Android 16, and the parse required them to be
+  adjacent, so the role read returned null and both tests failed. The regex now
+  tolerates intervening property lines while stopping at the block's closing
+  brace -- without that bound, a release omitting `holders=` would report the
+  next role's holder as the SMS role's. This is exactly the failure a review of
+  the previous commit predicted, and it surfaced as a loud failure rather than a
+  silent pass only because of the assertion added in response to it.
+
+  **Still outstanding, and the only thing left in *Done when*:** the Settings →
+  Default apps check on API 36. The ATD images carry no Settings app, so it
+  cannot be run on the image the tests use; it was done on the API 26 `default`
+  image, which does have one.
+
+  There is decent indirect evidence for API 36 already, short of the literal UI
+  check: a role cannot be granted to an app that does not qualify for it, and
+  TC-ROLE-02 asserts on API 36 that our package *became* the SMS role holder, so
+  the platform does regard the app as a qualifying SMS handler there. TC-ROLE-01
+  separately resolves all four required components on API 36. Whether that
+  substitutes for seeing the app in the picker is a judgement call, not something
+  the tests settle, so the step stays open until it is either accepted or checked
+  on hardware.
+
+  Raising a non-ATD API 36 image to check it directly was tried twice and does
+  not work in a container without KVM. Android 16 does not stay up under software
+  emulation: `system-images;android-36;default;x86_64` reaches a healthy window
+  of a few seconds (181 packages, `service check activity` found, Settings
+  present) and then loses `system_server` -- `Service activity: not found`,
+  `Can't find service: settings`, `pm list packages` empty, `uiautomator dump`
+  silent, `adb install` failing without a message. Scripting the check to fire
+  the instant the device reported healthy still lost the race. The API 36
+  instrumented run that did pass took 3m28s and evidently fitted inside such a
+  window, which makes it lucky rather than repeatable here.
+
+  So this check wants hardware: an emulator on a machine with KVM, or the phone
+  the app is being built for, where it is ten seconds of Settings → Default apps
+  → SMS app. It is not worth more container time.
+
+  **Raising the emulator on a machine with no KVM**, since this is not obvious
+  and cost most of the time here: `aosp_atd` images are the lightest, and the
+  emulator refuses software rendering unless asked in its own words —
+  `ANDROID_I_WANT_MY_TCG=yes` with `-accel off -no-window -no-audio
+  -no-boot-anim -gpu swiftshader_indirect`. `-accel off` alone fails with
+  `Software CPU emulation (-accel off) is not supported`.
+
+  Boot takes about three minutes on API 30 and ten on API 36, and **`sys.boot_completed`
+  is not a usable ready signal** on the slower image: with it already `1`, API 36
+  returned zero packages from `pm list packages` and its activity manager was
+  still throwing binder exceptions, which made a Gradle run report
+  `Process crashed` and another report `No compatible devices` for a device adb
+  listed. Gate on the package manager answering and `service check activity`
+  returning `found` instead. `cmd activity --help` is not a health probe -- it
+  exits non-zero on a healthy device.
+
+  **Manual check of the permission contract**, which the automated tests
+  deliberately no longer make (`07-testing.md` §3.5). Two preconditions, or the
+  table cannot be reproduced: install *without* `adb install -g` (which is how
+  AGP installs the app under test — it passes `-g` only to the test APK), and
+  start from a fresh install on a device where TC-ROLE-02/03 have not run, since
+  those tests pin the permissions and never unpin them:
+
+  | State | `RECEIVE_SMS` | `READ_SMS` | Permission flags |
+  |---|---|---|---|
+  | installed, no role | false | false | — |
+  | after `cmd role add-role-holder` | **true** | **true** | `GRANTED_BY_ROLE` |
+  | after `cmd role remove-role-holder` | **false** | **false** | — |
+
+  So FR-M1's premise holds on a real system: the app is handed the SMS
+  permissions with the role and loses them with it, without ever asking. The
+  `GRANTED_BY_ROLE` flag is what drives the revocation, and pinning the
+  permissions before the role is taken is what lets the tests survive it.
+
+- **API 26 checked, on a real device for the first time.** The app is offered in
+  Settings → Default apps → SMS app as "SMS Organizer" next to "Messaging", and
+  both sides of the FR-M1 pre-Q branch behave as designed: with another app
+  default the screen shows "Read-only mode" and "Set as default SMS app", and
+  with `sms_default_application` pointing at us it shows "This is your default
+  SMS app." and drops the banner. That path is `getDefaultSmsPackage` with no
+  role framework at all, and until now only Robolectric (TC-ROLE-06) had run it.
 
 ### 1.2 Reading conversations and threads (`core:data`, `feature:inbox`, `feature:conversation`)
 - `TelephonySmsDataSource` (SMS only), `ContactRepository`, `ObserveConversations`, `ObserveMessages`.

@@ -56,4 +56,16 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+
+    // Robolectric parses this module's *merged* manifest, which is the only place
+    // the four role components and the permission list exist as one unit. That is
+    // what TC-ROLE-01 checks, so it has to be an app-module test (docs/07 §3.5).
+    testImplementation(libs.robolectric)
+
+    // TC-ROLE-02/03 need a real device: the SMS role can only be granted and
+    // revoked by `cmd role`, which has no Robolectric equivalent (docs/07 §3.5).
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.truth)
 }
