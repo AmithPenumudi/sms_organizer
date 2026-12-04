@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.map
  * three tabs and their unread counts (FR-S2) join here when there is something
  * to join.
  *
- * This is the only place that decides what a row is called, which is why the
- * naming rules are tested here and not in a screenshot.
+ * What a row is called comes from [nameFor], shared with `ObserveConversation`
+ * so a thread cannot be called one thing in the list and another inside it.
  */
 class ObserveInbox(
     private val messages: MessageRepository,
@@ -24,19 +24,14 @@ class ObserveInbox(
     operator fun invoke(): Flow<List<ConversationSummary>> =
         messages.observeConversations().map { conversations -> conversations.map { it.summarise() } }
 
-    private suspend fun Conversation.summarise(): ConversationSummary {
-        val recipients = addresses.map { address -> address to contacts.lookup(address) }
-        return ConversationSummary(
+    private suspend fun Conversation.summarise() =
+        ConversationSummary(
             threadId = threadId,
-            // An unsaved sender shows the address it arrived from: for an Indian
-            // inbox that is usually a DLT header like AX-HDFCBK-T, which says
-            // more than a number would.
-            displayName = recipients.joinToString { (address, contact) -> contact?.name ?: address },
+            displayName = contacts.nameFor(addresses),
             snippet = snippet,
             timestamp = timestamp,
             isRead = isRead,
             // Whose face would a group row show? Groups get initials instead.
-            photoUri = recipients.singleOrNull()?.second?.photoUri,
+            photoUri = addresses.singleOrNull()?.let { contacts.lookup(it) }?.photoUri,
         )
-    }
 }
