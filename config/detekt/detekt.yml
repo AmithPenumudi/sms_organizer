@@ -31,6 +31,10 @@ style:
     active: false
   UnusedPrivateMember:
     active: true
+    # A @Preview composable is called by the IDE's preview pane, never by code,
+    # so the rule is right about the facts and wrong about the conclusion.
+    # Added in step 1.2b, the first step with a screen worth previewing.
+    ignoreAnnotated: ['Preview']
 
 exceptions:
   TooGenericExceptionCaught:

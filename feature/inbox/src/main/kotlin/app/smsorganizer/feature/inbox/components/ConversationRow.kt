@@ -1,0 +1,114 @@
+package app.smsorganizer.feature.inbox.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.components.ContactAvatar
+import app.smsorganizer.core.model.ConversationSummary
+import app.smsorganizer.feature.inbox.R
+
+/**
+ * One conversation in the inbox: who it is with, the last thing said, when, and
+ * whether it has been read (FR-M6).
+ *
+ * @param timeLabel already formatted, so this stays a pure drawing function and
+ *   a screenshot of it does not change with the clock.
+ */
+@Composable
+fun ConversationRow(
+    conversation: ConversationSummary,
+    timeLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                // docs/10 §5.2: 48 dp is the floor for anything tappable. A row
+                // with two lines of text at a large font scale needs more than
+                // that, which is why this is heightIn and not height.
+                .heightIn(min = 72.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val name = conversation.displayName.ifBlank { stringResource(R.string.inbox_unknown_sender) }
+
+        ContactAvatar(name = name)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (conversation.isRead) FontWeight.Normal else FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = conversation.snippet,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Two lines, not one: an OTP message's useful part is often at
+                // the end of a long sentence.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = timeLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!conversation.isRead) {
+                UnreadDot()
+            }
+        }
+    }
+}
+
+/**
+ * The unread marker. It is the one thing in the row with no text of its own, so
+ * it carries the content description TalkBack reads (NFR-7, TC-UI-03).
+ */
+@Composable
+private fun UnreadDot(modifier: Modifier = Modifier) {
+    val unread = stringResource(R.string.inbox_unread)
+    Box(
+        modifier =
+            modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .semantics { contentDescription = unread },
+    )
+}
