@@ -237,8 +237,23 @@ What shipped, and where it differs from the design:
   the platform does regard the app as a qualifying SMS handler there. TC-ROLE-01
   separately resolves all four required components on API 36. Whether that
   substitutes for seeing the app in the picker is a judgement call, not something
-  the tests settle, so the step stays open until either it is accepted or a
-  non-ATD API 36 image is raised to check it directly.
+  the tests settle, so the step stays open until it is either accepted or checked
+  on hardware.
+
+  Raising a non-ATD API 36 image to check it directly was tried twice and does
+  not work in a container without KVM. Android 16 does not stay up under software
+  emulation: `system-images;android-36;default;x86_64` reaches a healthy window
+  of a few seconds (181 packages, `service check activity` found, Settings
+  present) and then loses `system_server` -- `Service activity: not found`,
+  `Can't find service: settings`, `pm list packages` empty, `uiautomator dump`
+  silent, `adb install` failing without a message. Scripting the check to fire
+  the instant the device reported healthy still lost the race. The API 36
+  instrumented run that did pass took 3m28s and evidently fitted inside such a
+  window, which makes it lucky rather than repeatable here.
+
+  So this check wants hardware: an emulator on a machine with KVM, or the phone
+  the app is being built for, where it is ten seconds of Settings → Default apps
+  → SMS app. It is not worth more container time.
 
   **Raising the emulator on a machine with no KVM**, since this is not obvious
   and cost most of the time here: `aosp_atd` images are the lightest, and the
