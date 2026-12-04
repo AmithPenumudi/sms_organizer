@@ -334,7 +334,7 @@ to grow before the screens can use it:
 | 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers | **implemented 2026-12-04** |
 | 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 | **implemented 2026-12-04** |
 | 1.2c | Conversation screen: bubbles, date separators, and the navigation graph the inbox needed a destination for. The SIM badge moves to 1.4 -- see below | TC-UI-02 | **implemented 2026-12-04** |
-| 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget | |
+| 1.2d | Macrobenchmark: 10,000 messages at 60 fps. The 10,000 are generated in memory in a `benchmark` build type, not seeded into the device's provider -- ADR-0006 | TC-PERF-01/02 | **written 2026-12-04, not yet run** |
 
 The design system is deliberately **not** its own first step. `core:designsystem`
 holds "colours, typography, shared components" (`03-code-structure.md` §1), but
@@ -436,6 +436,36 @@ Three decisions worth keeping:
 - **No ViewModel key per thread.** Each `NavBackStackEntry` is its own
   `ViewModelStoreOwner`, so two threads opened one after the other get a
   ViewModel each without one.
+
+#### What 1.2d actually built
+
+A `:benchmark` module (`com.android.test`) with two scroll benchmarks, and a
+`benchmark` build type of the app for it to drive. The 10,000 messages the frame
+budget is stated for are **generated in memory from a fixed seed**, not seeded
+into the device's SMS provider: the device this app is developed against is a
+real phone with real messages in it, and writing 10,000 fabrications there, then
+deleting them again by a marker, is a destructive operation with no undo.
+ADR-0006 has the full reasoning and the three things that keep the generator out
+of every shipping APK.
+
+**This step is not finished.** The code is written and both APKs build, and the
+generator is verified present in the benchmark APK's dex and absent from the
+release and debug ones. But a Macrobenchmark produces no number without a phone
+on USB, and an emulator's frame timings measure the host machine rather than a
+phone, so there is no measurement yet. The step closes when
+`./gradlew :benchmark:connectedBenchmarkAndroidTest` has run on hardware and
+TC-PERF-01/02 have figures in docs/07 §3.23.
+
+Two things it deliberately does not measure, so nobody reads more into a green
+run than is there:
+
+- **The provider read path.** These benchmarks measure Compose layout,
+  recomposition and scrolling. The cost of querying the provider and resolving
+  10,000 canonical addresses is not in them; TC-READ-01..04 cover that path's
+  correctness, and nothing covers its speed under load yet.
+- **Cold start.** It would be measured on a build that skips the first provider
+  query, so the number would flatter the app. docs/08 §9 now says so instead of
+  implying this module covers it.
 
 ### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
 - `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.

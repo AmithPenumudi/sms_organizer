@@ -44,4 +44,8 @@ include(":feature:compose")
 include(":feature:onboarding")
 include(":feature:settings")
 
+// Not a library and not shipped: a com.android.test project that drives the
+// app from outside its process to measure it (docs/07 §3.23).
+include(":benchmark")
+
 // :ml is created in phase 2.4, :tools/corpus is Python (phase 0.3) and not a Gradle module.
