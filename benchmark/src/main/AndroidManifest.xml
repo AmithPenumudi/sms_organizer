@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A com.android.test module's manifest. Deliberately almost empty: AGP generates
+  the <instrumentation> tag, so writing one here would be a second source of
+  truth that can drift.
+
+  Its `targetPackage` names this APK itself, not the app. That is what
+  `android.experimental.self-instrumenting` means and it is correct: the
+  instrumentation runs in its own process and drives the app from outside, which
+  is the only way to measure a process it did not start inside. The app it
+  measures is named by `packageName` in the benchmark code instead.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Macrobenchmark drives the app from outside its process with UIAutomator,
+      which needs to see what other packages are installed. Without this the
+      benchmark cannot find the app it is supposed to measure on API 30+.
+    -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+</manifest>

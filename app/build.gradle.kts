@@ -34,6 +34,35 @@ android {
             // produce an installable APK signed with a throwaway key, which a
             // properly signed build could then never upgrade.
         }
+
+        // What :benchmark drives (docs/07 §3.23, ADR-0006). Release-like, so the
+        // numbers mean something, but with three deliberate differences:
+        //
+        //  - its own applicationId, because this build serves fabricated
+        //    messages and must never be mistaken for the real app or hold the
+        //    SMS role;
+        //  - the debug key, because an unsigned APK cannot be installed and the
+        //    release key is deliberately absent from the repo;
+        //  - profileable, which is what lets Macrobenchmark read frame timings
+        //    out of a non-debuggable process.
+        create("benchmark") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".benchmark"
+            signingConfig = signingConfigs.getByName("debug")
+            isProfileable = true
+            // A library module has no `benchmark` build type of its own, so tell
+            // AGP which of theirs to use.
+            matchingFallbacks += listOf("release")
+        }
+    }
+
+    // One copy of the "no fake data here" stubs for the two real build types,
+    // rather than an identical file in each. The `benchmark` build type gets its
+    // own src/benchmark/ copy instead, so the generator that fabricates 10,000
+    // messages is compiled into that APK and no other (ADR-0006).
+    sourceSets {
+        getByName("debug").kotlin.directories.add("src/noBenchmarkData/kotlin")
+        getByName("release").kotlin.directories.add("src/noBenchmarkData/kotlin")
     }
 }
 
@@ -59,6 +88,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+
+    // Lets a benchmark ask for a compilation mode rather than measuring
+    // whatever ART had cached from the last run (docs/07 §3.23).
+    implementation(libs.androidx.profileinstaller)
 
     // Robolectric parses this module's *merged* manifest, which is the only place
     // the four role components and the permission list exist as one unit. That is
