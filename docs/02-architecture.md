@@ -127,6 +127,10 @@ Supporting (not required by the role, but needed):
 | `ObserveConversation(threadId)` | Messages of one thread + labels + OTP chips. |
 | `MoveConversation` | Write a sender override and re-label that sender's messages. |
 | `ScanInbox` | Classify every message without a label (or with an old `classifierVersion`). |
+| `ArchiveConversation`, `PinConversation`, `MuteConversation` | Write `CONVERSATION_META` (FR-M15, FR-M16, FR-M19). Archiving is undone by an incoming message, not only by the user. |
+| `ForwardMessage`, `DeleteMessages`, `MarkRead` | The bulk and single message actions of FR-M18, taking a list so the UI's selection mode has one call rather than a loop. |
+| `ScheduleMessage` | Store a pending send, arm the alarm, re-arm after boot, cancel or edit before it fires (FR-M21). |
+| `ExportMessages`, `ImportMessages` | Read or write the SMS Backup & Restore XML through a `Uri` the user picked, de-duplicating on import (FR-B1..B4, ADR-0005). |
 
 ### 3.3 Data (`:core:data`, `:core:database`)
 
@@ -141,7 +145,9 @@ Supporting (not required by the role, but needed):
 | `KeyManager` | Creates and unwraps the database passphrase with Android Keystore. |
 | `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. |
 | `LabelRepository` | Facade over `AppDatabase` for labels and sender overrides. |
-| `SettingsRepository` | Jetpack DataStore (Proto or Preferences) for user settings. |
+| `SettingsRepository` | Jetpack DataStore (Proto or Preferences) for user settings: theme (FR-U1), app lock (FR-P1), auto-clean (FR-S8). Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. |
+| `CallStateRepository` | `Flow<Boolean>`: is a call in progress (FR-S10). Reads `AudioManager.getMode()`, which needs **no permission** and is also true for app-based calls; `TelephonyManager` would need `READ_PHONE_STATE` and see cellular calls only. It can say that a call is happening, never who is calling. |
+| `BackupRepository` | Serialises to and parses the SMS Backup & Restore XML; the file itself is a SAF `Uri`, so no storage permission (ADR-0005). |
 
 ### 3.4 Notifications (`:core:notifications`)
 

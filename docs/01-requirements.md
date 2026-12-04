@@ -52,9 +52,16 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | FR-M9 | Quick reply from the incoming-call screen (`RESPOND_VIA_MESSAGE`). |
 | FR-M10 | Mark read/unread, delete message, delete conversation (with undo snackbar). |
 | FR-M11 | Search across all messages (body and sender). |
-| FR-M12 | Block a sender; blocked messages go to a Blocked folder, no notification. |
+| FR-M12 | Block a sender **by number or by DLT/alphanumeric header** (`AX-HDFCBK-T`); blocked messages go to a Blocked folder, no notification. Blocking a header blocks the brand, not one operator route: `AX-HDFCBK-T` and `VM-HDFCBK-T` are the same sender to the user. |
 | FR-M13 | If the app stops being default, it switches to read-only mode and shows a banner to make it default again. |
 | FR-M14 | Contact names and photos shown where the sender is a saved contact. |
+| FR-M15 | Archive a conversation. Archived threads leave the inbox and live in an Archived folder; a new message in an archived thread brings it back to the inbox and notifies normally. |
+| FR-M16 | Pin a conversation. Pinned threads sort above the rest, newest-first among themselves, in every tab. |
+| FR-M17 | Add an unsaved number to contacts, or open the existing contact, from a conversation and from the inbox row. |
+| FR-M18 | Select several conversations or messages for delete, mark read or archive; mark everything read; forward a message to another conversation; copy a message's text. |
+| FR-M19 | Mute a conversation: no notification and no sound, while it stays in the list and keeps its unread count. Distinct from blocking, which hides the messages. |
+| FR-M20 | Message details: exact sent and received time, which SIM carried it, delivery status, and the sender address as it arrived. |
+| FR-M21 | Schedule a message for a chosen time. Scheduled messages survive a reboot, can be edited or cancelled before they fire, and say plainly when sending failed. |
 
 ### 4.2 Smart inbox
 
@@ -69,15 +76,38 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | FR-S7 | Promotional notifications are silent by default (own notification channel the user can change). |
 | FR-S8 | Optional auto-clean: delete OTPs older than N days and promotions older than N days (off by default). |
 | FR-S9 | Each message can show *why* it was categorised (e.g. "Sender header ends in -P"). |
+| FR-S10 | While a call is in progress, every screen that can show an OTP shows a warning above it: no genuine bank, delivery service or company asks for an OTP on a call. The warning appears for any call the phone is in, cellular or app-based. |
+| FR-S11 | Optional (Settings, off by default): while a call is in progress, OTP codes are masked until tapped, and the Copy OTP notification action asks for confirmation. |
 
-### 4.3 Later phases (designed for, not built in v1)
+### 4.3 Data ownership (FR-B)
+
+Microsoft is retiring SMS Organizer without a migration tool, which is a fair
+warning about what happens to messages that live only inside one app. These
+requirements exist so this app never puts a user in that position.
+
+| ID | Requirement |
+|---|---|
+| FR-B1 | Export every message to a file the user picks, in the XML format SMS Backup & Restore uses, so other apps can read it. |
+| FR-B2 | Import that same format, writing messages into the system provider. An import never duplicates a message that is already there. |
+| FR-B3 | Export and import are local: a file on the device, no account, no network. The app still has no `INTERNET` permission (NFR-1). |
+| FR-B4 | A plain export is readable by anything that can open the file, so the app says so before writing one, and offers a passphrase-encrypted export instead. |
+
+### 4.4 Privacy and appearance (FR-P, FR-U)
+
+| ID | Requirement |
+|---|---|
+| FR-P1 | Optional app lock, off by default, in Settings: biometric or device credential, with a configurable grace period after leaving the app. |
+| FR-P2 | Optional hidden conversations (needs FR-P1): a thread can be moved behind the lock. No notification preview, not in search while locked. |
+| FR-U1 | Theme: Light, Dark, or follow the system (the default). The choice persists across restarts. |
+
+### 4.5 Later phases (designed for, not built in v1)
 
 | ID | Requirement | Phase |
 |---|---|---|
 | FR-L1 | Cards: bill due date, bank balance/transaction, flight/train PNR | 4 |
 | FR-L2 | Reminders for bills and travel | 4 |
 | FR-L3 | Signed downloadable rule pack (new bank formats without app update) | 4 |
-| FR-L4 | Encrypted backup to Google Drive with a user-held key | 5 |
+| FR-L4 | Encrypted backup to Google Drive with a user-held key (the *local* export of FR-B1 is v1 instead; see ADR-0005) | 5 |
 | FR-L5 | Spam detection for 10-digit senders with links | 5 |
 
 ## 5. Non-functional requirements

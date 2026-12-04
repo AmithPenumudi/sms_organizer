@@ -272,6 +272,8 @@ Alphanumeric senders cannot be injected through the emulator console. For those,
 | TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
 | TC-DEL-01 | Delete conversation with undo; undo restores | ✓ |
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
+| TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
+| TC-BLK-03 | Blocking a 10-digit number does not block a DLT sender that happens to contain those digits | ✓ |
 
 ### 3.12 UI / screenshot (TC-UI)
 
@@ -344,6 +346,83 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-ACC-05 | corpus | mixed categories | confusion matrix counts labelled against classified | ✓ |
 | TC-ACC-06 | corpus | rows decided by different signals | per-reason breakdown shows which signal is failing | ✓ |
 | TC-ACC-07 | FR-S4 | an OTP row and a false positive | OTP counted separately from category accuracy | ✓ |
+
+### 3.16 Message actions (TC-FWD, TC-SEL, TC-DET, TC-CONT) — step 1.7
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-FWD-01 | Forward a message: the composer opens with the body, no recipient, and the original thread is unchanged | ✓ |
+| TC-FWD-02 | Copy a message puts exactly its body on the clipboard; a message holding an OTP is marked sensitive (Android 13+) | ✓ |
+| TC-SEL-01 | Select three conversations, delete: all three go, one undo restores all three | ✓ |
+| TC-SEL-02 | Select several messages in a thread, mark read: unread count drops by that many | ✓ |
+| TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
+| TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
+| TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
+| TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
+| TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+
+### 3.17 Organise (TC-ARCH, TC-PIN, TC-MUTE) — step 2.5
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-ARCH-01 | Archive a conversation: it leaves the inbox, appears in Archived, survives a restart | ✓ |
+| TC-ARCH-02 | **A new message in an archived thread un-archives it and notifies.** An archive that silently swallows messages is indistinguishable from losing them (NFR-3) | ✓ |
+| TC-ARCH-03 | Swipe to archive shows an undo that puts it back where it was | ✓ |
+| TC-PIN-01 | Pinned threads sort above the rest, newest-first among themselves, in every tab | ✓ |
+| TC-PIN-02 | Pinning survives a restart and an app update | ✓ |
+| TC-MUTE-01 | A muted conversation produces no notification and no sound, and still counts its unread messages | ✓ |
+| TC-MUTE-02 | Muting a conversation does not mute the sender's other threads; blocking the sender is a different thing (FR-M12) | ✓ |
+
+### 3.18 Scheduled send (TC-SCHED) — step 2.6
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-SCHED-01 | A message scheduled for +2 min sends at that time and appears in the thread once, with the right SIM | ✓ |
+| TC-SCHED-02 | **A scheduled message is not in `content://sms` before it fires**, so no other app reads it as sent | ✓ |
+| TC-SCHED-03 | It survives a reboot: the alarm is re-armed from `BOOT_COMPLETED` | ✓ |
+| TC-SCHED-04 | Cancelling before it fires removes it; editing changes body, time or SIM | ✓ |
+| TC-SCHED-05 | A send that fails (no service) is shown as failed and can be retried, not silently dropped | ✓ |
+
+### 3.19 Export and import (TC-BAK) — step 2.7, ADR-0005
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-BAK-01 | Export 10,000 messages, import into an empty provider, every message comes back with its address, body, date and box | ✓ |
+| TC-BAK-02 | Importing the same file twice adds nothing the second time (de-duplicated on address, date, body) | ✓ |
+| TC-BAK-03 | A file written by SMS Backup & Restore itself imports correctly — the point of using its format | ✓ |
+| TC-BAK-04 | A plain export warns before writing; the encrypted export cannot be read without the passphrase | ✓ |
+| TC-BAK-05 | Import is refused with an explanation when the app is not the default SMS app | ✓ |
+| TC-BAK-06 | A truncated or corrupt file fails with a message, imports nothing, and leaves the provider as it was | ✓ |
+
+### 3.20 App lock (TC-LOCK) — step 2.8
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-LOCK-01 | Off by default: a fresh install never asks for biometrics | ✓ |
+| TC-LOCK-02 | With the lock on, leaving for longer than the grace period requires biometric or device credential | ✓ |
+| TC-LOCK-03 | A device with no biometrics enrolled falls back to the device credential rather than locking the user out | ✓ |
+| TC-LOCK-04 | While locked, the recents screenshot does not show the inbox (`FLAG_SECURE`) | ✓ |
+| TC-LOCK-05 | An incoming message still arrives and is stored while locked; only reading it needs the unlock (NFR-3) | ✓ |
+
+### 3.21 Call-aware OTP warning (TC-CALL) — step 2.3
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-CALL-01 | With a call in progress, the inbox and the conversation show the warning above the messages | ✓ |
+| TC-CALL-02 | The warning appears for an app-based call too (`MODE_IN_COMMUNICATION`), not only a cellular one | ✓ |
+| TC-CALL-03 | It disappears when the call ends, without reopening the screen | ✓ |
+| TC-CALL-04 | No call, no warning: it never shows on a quiet phone | ✓ |
+| TC-CALL-05 | With FR-S11 on, OTP codes are masked during a call and revealed by a tap; with it off, nothing is hidden | ✓ |
+| TC-CALL-06 | The warning needs no permission: it still works with `READ_PHONE_STATE` denied | ✓ |
+
+### 3.22 Theme (TC-THEME) — step 1.8
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-THEME-01 | Light, Dark and Follow system each apply immediately, without restarting the app | ✓ |
+| TC-THEME-02 | The choice survives a restart | ✓ |
+| TC-THEME-03 | Follow system flips with the system setting while the app is open | ✓ |
+| TC-THEME-04 | A dark screenshot baseline taken from the *setting*, not from the system theme (docs/07 §3.12) | ✓ |
 
 ## 4. Regression strategy
 
