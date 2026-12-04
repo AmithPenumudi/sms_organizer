@@ -39,6 +39,7 @@ androidxTestRunner = "1.7.0"
 # covers API 26 (minSdk) through API 36 (targetSdk), which is what TC-ROLE-01
 # runs on.
 robolectric = "4.17"
+roborazzi = "1.81.0"            # screenshot tests on the JVM (docs/07 §3.12)
 
 # --- Quality ---
 detekt = "1.23.8"
@@ -79,6 +80,9 @@ androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
+roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
 
 # Referenced from build-logic so convention plugins can apply these plugins by id
 agp-gradle-plugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
@@ -94,3 +98,4 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }

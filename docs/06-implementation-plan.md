@@ -329,12 +329,12 @@ What shipped, and where it differs from the design:
 written is a data layer, two screens and a benchmark, and the design system has
 to grow before the screens can use it:
 
-| Step | Scope | Tests |
-|---|---|---|
-| 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers |
-| 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 |
-| 1.2c | Conversation screen: bubbles, date separators, SIM badge | TC-UI-02 |
-| 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget |
+| Step | Scope | Tests | Status |
+|---|---|---|---|
+| 1.2a | Reading data layer: `Conversation`/`Message`/`Contact` in `core:model`, `MessageRepository` and `ContactRepository` in `core:domain`, `TelephonyMessageRepository` and `PhoneLookupContactRepository` (with its cache) in `core:data`, and the `READ_CONTACTS` declaration step 1.1 deferred to here | Robolectric against seeded fake Telephony and Contacts providers | **implemented 2026-12-04** |
+| 1.2b | Inbox screen, and the design-system growth it needs: real components, the detekt `Preview` exemption and the Roborazzi harness 1.1 deferred | TC-READ-01..04, TC-UI-01, TC-UI-03 | **implemented 2026-12-04** |
+| 1.2c | Conversation screen: bubbles, date separators, SIM badge | TC-UI-02 | |
+| 1.2d | Macrobenchmark: 10,000 seeded messages at 60 fps | the *Done when* frame budget | |
 
 The design system is deliberately **not** its own first step. `core:designsystem`
 holds "colours, typography, shared components" (`03-code-structure.md` §1), but
@@ -375,6 +375,37 @@ for 1.2b, where there is a screen to re-render. Two behaviours in
   alone. A `SecurityException` returns no contact and leaves the cache empty, so
   granting the permission later needs no restart. Hits *and* misses are cached;
   a miss is the common case in an Indian inbox and worth remembering.
+
+#### What 1.2b actually built
+
+`ObserveInbox` (the use case docs/02 §3.2 names), `InboxViewModel`,
+`InboxScreen` with its row and empty and loading states, `ContactAvatar` in
+`core:designsystem`, and the Roborazzi harness with four committed baselines.
+`MainActivity` now shows the inbox when the app holds the role and onboarding
+when it does not.
+
+Three things it does **not** do, so nobody looks for them:
+
+- **Tapping a conversation does nothing but log.** The conversation screen is
+  1.2c; the row is already wired and tested, so 1.2c only supplies the
+  destination.
+- **A contact's photo is not shown.** The other half of FR-M14 needs an image
+  loader, and Coil arrives with MMS images in 1.5. `ConversationSummary.photoUri`
+  already carries it and `ObserveInbox` already resolves it.
+- **The avatar shows the first letter of the sender, so every `AX-…` DLT sender
+  shows `A`.** The brand letter (`H` for `AX-HDFCBK-T`) needs `SenderParser`,
+  which lives in `core:classifier`; `core:domain` can see it, so the natural home
+  is `ObserveInbox` when the classifier is wired into the inbox in phase 2.1.
+
+Two decisions worth keeping:
+
+- **`now` is a parameter of `InboxScreen`.** A screen that reads the clock
+  cannot be photographed: the baseline would change at midnight. The `Clock`
+  interface docs/03 §3.1 sketches arrives when something outside the UI needs
+  time.
+- **The canonical-addresses table is read once per inbox read, not once per
+  thread.** Thread rows carry recipient *ids*; resolving them per thread is the
+  N+1 that turns 200 threads into 201 IPC round trips.
 
 ### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
 - `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.

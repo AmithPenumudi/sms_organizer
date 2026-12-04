@@ -45,10 +45,12 @@ verified by a green `assembleDebug` + `test` + `lint` + `detekt` + `ktlintCheck`
 | detekt | 1.23.8 | Latest **stable**. `dev.detekt` 2.0.0 is still alpha, so not yet. |
 | ktlint | 1.8.0 via ktlint-gradle 14.2.0 | |
 | Kover | 0.9.11 | Applied to the JVM modules, where the ≥ 90 % gate applies (docs/07 §1). |
+| Robolectric / Roborazzi | 4.17 / 1.81.0 | Added in step 1.2b, the first step with a screen to photograph. Roborazzi needs its Gradle plugin: `./gradlew test` runs the screenshot tests but compares nothing. |
 
 Deliberately **not** pinned yet, so the catalog never claims a version we do not
-use: Room, SQLCipher, KSP, DataStore, WorkManager, Coil, MediaPipe, Robolectric,
-Roborazzi, Macrobenchmark. Each arrives in the phase that first needs it.
+use: Room, SQLCipher, KSP, DataStore, WorkManager, Coil, MediaPipe,
+Macrobenchmark. Each arrives in the phase that first needs it. Robolectric and
+Roborazzi arrived in phase 1.2.
 
 ## 3. Libraries
 
