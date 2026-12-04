@@ -215,6 +215,37 @@ there are tests for a hit, a cached miss, invalidation on a contacts change, the
 skipped lookup for a DLT sender with no digits, and a revoked `READ_CONTACTS`
 returning no contact without poisoning the cache.
 
+#### Step 1.3a: the provider write path (Robolectric)
+
+Storing a received message is tested at the same level and for the same reason as
+reading one: the job is column names, `ContentValues` and one SQL selection, so
+the test goes through a real `ContentResolver` against `FakeTelephonyProvider`
+rather than through a fake repository, which would test nothing.
+
+| Test | What it pins down |
+|---|---|
+| `an incoming message is written to the inbox, unread and unseen` | The columns, both date fields, and `read`/`seen` together rather than either alone |
+| `the id and thread id come back from the provider, not from us` | Neither column is sent; threading is the provider's decision (docs/04 §2) |
+| `a redelivery of the same message reuses the row already there` | **TC-UC-03, provider half**: one row, not two |
+| `the same body from a different sender is a different message` | The check is not on body alone |
+| `an identical message timestamped seconds later is a different message` | The far edge of the ±2 s window: two "Rs.500 debited" alerts are two debits |
+| `an identical message from more than five minutes ago is a different message` | The far edge of the 5-minute window |
+| `marking a thread read sets read and seen, and touches only unread rows` | One update, filtered on `read = 0`, so opening a 10,000-message thread does not rewrite 10,000 rows |
+
+Four of the seven are de-duplication, which is deliberate: the provider has no
+unique key for a message, so this selection is the only thing standing between a
+redelivered `SMS_DELIVER` and the user seeing the message twice -- or, if it is
+too eager, not seeing a message they were sent. Both edges of both windows are
+therefore tested, not just the middle.
+
+`FakeTelephonyProvider` evaluates `selection` and assigns `_id` and `thread_id`
+itself, and throws on a selection it cannot parse rather than matching
+everything. A fake that ignored the `WHERE` clause would pass all seven of these
+whatever the repository sent.
+
+The other half of TC-UC-03 -- *one notification* -- is 1.3b's, where there is a
+use case to count notifications in.
+
 ### 3.7 Receive (TC-RX) — instrumented / emulator console
 
 | ID | Case | v1 |
@@ -226,6 +257,13 @@ returning no contact without poisoning the cache.
 | TC-RX-05 | Receiver work completes < 10 s even with ML enabled | ✓ |
 | TC-RX-06 | Promotional message → notification is silent | ✓ |
 | TC-RX-07 | OTP message → notification shows Copy OTP; tapping it puts OTP on clipboard | ✓ |
+
+Which of these step 1.3 can actually close: **TC-RX-01..06**. TC-RX-07 needs the
+Copy OTP action, which `06-implementation-plan.md` puts in 2.3 with the rest of
+the OTP work -- 1.3 gets an OTP message onto the `otp` channel, and 2.3 puts the
+action on it. TC-RX-05's "even with ML enabled" cannot be measured before the ML
+port exists (2b); 1.3 measures the rules path, which is the floor that number
+has to clear anyway.
 
 Alphanumeric senders cannot be injected through the emulator console. For those, the **debug build** has a hidden "Simulate incoming SMS" screen that calls the same `ProcessIncomingSms` path (only the `SmsDeliverReceiver` PDU parsing is skipped; that part is covered by TC-RX-01/02).
 
