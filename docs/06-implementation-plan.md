@@ -193,7 +193,7 @@ What shipped, and where it differs from the design:
   passes `--add-opens=java.base/java.io` and
   `--add-exports=java.base/jdk.internal.access` to unit tests, without which
   every Robolectric test configured for API 36 dies in test-environment setup. `07-testing.md` §3.5 records which
-  TC-ROLE tests run where, and which do not run at all yet.
+  TC-ROLE tests run where, and which level each runs at.
 - **TC-ROLE-02/03 have now run.** Both passed on 2026-12-03, twice in a row, on
   a headless API 30 `aosp_atd` x86_64 emulator, together with the *Done when*
   check that the app is offered in Settings → Default apps → SMS app, where it
@@ -223,9 +223,11 @@ What shipped, and where it differs from the design:
   supported`.
 
   **Manual check of the permission contract**, which the automated tests
-  deliberately no longer make (`07-testing.md` §3.5). Run by hand against an
-  install *without* `adb install -g`, which is how AGP installs the app under
-  test — it passes `-g` only to the test APK:
+  deliberately no longer make (`07-testing.md` §3.5). Two preconditions, or the
+  table cannot be reproduced: install *without* `adb install -g` (which is how
+  AGP installs the app under test — it passes `-g` only to the test APK), and
+  start from a fresh install on a device where TC-ROLE-02/03 have not run, since
+  those tests pin the permissions and never unpin them:
 
   | State | `RECEIVE_SMS` | `READ_SMS` | Permission flags |
   |---|---|---|---|
@@ -238,11 +240,13 @@ What shipped, and where it differs from the design:
   `GRANTED_BY_ROLE` flag is what drives the revocation, and pinning the
   permissions before the role is taken is what lets the tests survive it.
 
-- **Still not done:** the *Done when* check names an API 26 **and** an API 36
-  emulator; only API 30 has been exercised. API 26 is the one that matters,
-  because it is the other side of the FR-M1 API split
-  (`getDefaultSmsPackage`, no role framework) and only TC-ROLE-06 on Robolectric
-  covers it today.
+- **API 26 checked, on a real device for the first time.** The app is offered in
+  Settings → Default apps → SMS app as "SMS Organizer" next to "Messaging", and
+  both sides of the FR-M1 pre-Q branch behave as designed: with another app
+  default the screen shows "Read-only mode" and "Set as default SMS app", and
+  with `sms_default_application` pointing at us it shows "This is your default
+  SMS app." and drops the banner. That path is `getDefaultSmsPackage` with no
+  role framework at all, and until now only Robolectric (TC-ROLE-06) had run it.
 
 ### 1.2 Reading conversations and threads (`core:data`, `feature:inbox`, `feature:conversation`)
 - `TelephonySmsDataSource` (SMS only), `ContactRepository`, `ObserveConversations`, `ObserveMessages`.
