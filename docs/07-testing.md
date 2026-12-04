@@ -158,6 +158,18 @@ Notes on where these run, so the gaps are visible rather than assumed:
   through UI Automator would see all of this from outside a process that cannot be
   killed; that is the honest fix if the permission assertions are ever needed, and
   it costs the Compose test API.
+- **A crashed instrumentation run can exit 0, so CI must read the XML.** Observed
+  on 2026-12-04: `connectedDebugAndroidTest` printed `BUILD SUCCESSFUL` and wrote
+  `test-result-exit-code.txt` as `0`, while the result XML for the same run
+  recorded `tests="1" failures="1"` with `Test run failed to complete.
+  Instrumentation run failed due to Process crashed.` There was no "There were
+  failing tests" line. A run-level failure is not always a build failure, so any
+  CI job that runs these tests has to assert on
+  `app/build/outputs/androidTest-results/connected/debug/*.xml` -- that the
+  expected tests are present and that `failures` and `errors` are zero -- and not
+  trust the Gradle exit code alone. The same applies to reading a result by hand:
+  check the XML, and check its mtime.
+
 - `cmd role` arrived with Android 10, so TC-ROLE-02/03 are `@SdkSuppress`-ed
   below API 29. The API 26 end of the range is covered by TC-ROLE-01 and
   TC-ROLE-06 (both run on API 26) plus the manual check in docs/06 §1.1, which
