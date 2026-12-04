@@ -34,3 +34,7 @@ tools/corpus/*.xml
 
 # Worktrees that background agents create for parallel work; never part of the repo.
 .claude/worktrees/
+
+# Python bytecode from the tools/ scripts the CI boundary check runs
+__pycache__/
+*.pyc
