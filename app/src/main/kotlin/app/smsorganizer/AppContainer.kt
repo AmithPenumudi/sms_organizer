@@ -36,12 +36,22 @@ class AppContainer(
         PlatformDefaultSmsAppRepository(application)
     }
 
+    /**
+     * Null in every build that ships. The `benchmark` build type supplies
+     * in-memory repositories here so it can measure a list of 10,000 without
+     * writing anything into the phone's real SMS store (ADR-0006).
+     */
+    private val overrides: RepositoryOverrides? by lazy { repositoryOverrides() }
+
+    /** True only in the benchmark build; see [RepositoryOverrides]. */
+    val showsInboxWithoutRole: Boolean get() = overrides?.showsInboxWithoutRole == true
+
     private val messageRepository: MessageRepository by lazy {
-        TelephonyMessageRepository(application.contentResolver, Dispatchers.IO)
+        overrides?.messages ?: TelephonyMessageRepository(application.contentResolver, Dispatchers.IO)
     }
 
     private val contactRepository: ContactRepository by lazy {
-        PhoneLookupContactRepository(application.contentResolver, Dispatchers.IO)
+        overrides?.contacts ?: PhoneLookupContactRepository(application.contentResolver, Dispatchers.IO)
     }
 
     /**

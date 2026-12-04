@@ -48,6 +48,14 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --stacktrace
 
+      # The benchmarks themselves need a phone and never run in CI (docs/07
+      # §3.23). Building both APKs does not, and without this step nothing would
+      # notice the module stopped compiling until someone next plugged a phone
+      # in. It also builds the app's `benchmark` variant through R8, which is
+      # where the variant-only source set would break.
+      - name: Compile the benchmarks
+        run: ./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark --stacktrace
+
       # docs/06 §0.1: a debug APK on every push to main, ready to sideload.
       - name: Upload debug APK
         if: github.ref == 'refs/heads/main'
