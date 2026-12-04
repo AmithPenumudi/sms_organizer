@@ -5,7 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "app.smsorganizer.benchmark"
+    // NOT `app.smsorganizer.benchmark`: that is the applicationId of the app
+    // variant this module drives, and a test APK takes its own applicationId
+    // from the namespace. Two APKs cannot share one -- installing the second
+    // replaces the first, and the benchmark then has nothing to measure.
+    namespace = "app.smsorganizer.macrobenchmark"
     compileSdk =
         libs.versions.compileSdk
             .get()
