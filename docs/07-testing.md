@@ -102,6 +102,44 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-UC-09 | `ScanInbox` with version bump | re-labels stale rows, keeps USER_OVERRIDE rows | ✓ |
 | TC-UC-10 | `ObserveInbox(PROMOTIONAL)` | emits only conversations whose category is PROMOTIONAL, sorted by date desc | ✓ |
 
+
+#### Step 1.3b: the receive use case (JVM)
+
+`ProcessIncomingSms` is store, classify, notify, and every one of its tests is
+about what survives when the middle step misbehaves.
+
+| Test | What it pins down |
+|---|---|
+| `a received message is stored, then notified once` | **TC-UC-01**: one row, one notification, in that order |
+| `an unsaved sender is shown by the address it arrived from` | The DLT header is the title when there is no contact |
+| `a saved contact is shown by name, and makes the message personal` | The name reaches the notifier, and `isContact` reaches the classifier -- a promotional body from a contact is still Personal |
+| `a classifier that throws costs the verdict, not the message` | **TC-UC-02**: the message is stored, the fallback is PERSONAL/DEFAULT at confidence 0, and the failure is reported once |
+| `a redelivered message is not notified a second time` | **TC-UC-03, notification half**: `isNew = false` stops at the notifier |
+| `nothing is notified when the message could not be stored` | A failed write raises; it does not notify about a message that is not there |
+
+TC-UC-01 and TC-UC-02 are covered **except for the label**: "label saved" and
+"no label" need `LabelRepository`, which 2.1 builds. 1.3b classifies and lets
+the verdict pick a channel; persisting it is 2.1's row to close, and until then
+the v1 expectation in the table above is only partly met.
+
+TC-UC-04, the blocked sender, is not 1.3b's either, for the same reason: the
+block list is stored data.
+
+These tests were written after the implementation rather than before it, so
+passing proved nothing on its own. Each was therefore checked by breaking the
+code it guards -- the redelivery guard, the `reportFailure` call, the contact
+name, the `isContact` flag, and the `runCatching` that swallows a classifier
+failure. All five mutations were caught, each by the test meant to catch it.
+
+That check is what found the real problem. The six tests had been **running
+zero times**: `core:domain` is a JVM module on `useJUnitPlatform()`, Truth drags
+JUnit 4 onto the test classpath, and `org.junit.Test` therefore compiles there
+and is then ignored by the Jupiter engine -- no failure, no skip, no entry in
+the XML report, and a green build. `JvmLibraryConventionPlugin` now drops
+`junit:junit` from `testCompileClasspath` in the four JVM modules, which turns
+that import into a compile error. The Android modules keep JUnit 4, which
+Robolectric needs. See `08-debugging.md` §11.
+
 ### 3.5 Default role (TC-ROLE)
 
 Written in step 1.1. The level column matters here: only TC-ROLE-02/03 actually
