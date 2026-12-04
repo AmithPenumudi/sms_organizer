@@ -41,7 +41,11 @@ class FakeMessageRepository : MessageRepository {
     /** One thread per address by default, which is what the provider does. */
     var threadIdFor: (String) -> Long = { address -> address.hashCode().toLong() and 0xFFFF }
 
+    /** Set it to make the provider refuse the write, as a full disk or a revoked role would. */
+    var insertFailure: Throwable? = null
+
     override suspend fun insertIncoming(sms: IncomingSms): StoredMessage {
+        insertFailure?.let { throw it }
         inserted += sms
         return StoredMessage(
             message =
