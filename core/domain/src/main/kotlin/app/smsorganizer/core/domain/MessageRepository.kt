@@ -3,6 +3,8 @@ package app.smsorganizer.core.domain
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.OutgoingSms
+import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 
@@ -11,9 +13,9 @@ import kotlinx.coroutines.flow.Flow
  * (`03-code-structure.md` §3.1, §3.3).
  *
  * §3.1 declares this interface with the write methods too -- insert, mark sent,
- * mark delivered, delete. They arrive with the steps that implement them: the
- * two below with 1.3 for receiving, the sending ones with 1.4. A method declared
- * years before its caller is a method nobody tests.
+ * mark delivered, delete. They arrive with the steps that implement them:
+ * receiving's with 1.3, sending's with 1.4, and delete with 1.6. A method
+ * declared years before its caller is a method nobody tests.
  */
 interface MessageRepository {
     fun observeConversations(): Flow<List<Conversation>>
@@ -35,6 +37,32 @@ interface MessageRepository {
      * happened.
      */
     suspend fun insertIncoming(sms: IncomingSms): StoredMessage
+
+    /**
+     * Writes a message the user has composed into the outbox, and returns it
+     * with the `_id` and `thread_id` the provider assigned
+     * (`02-architecture.md` §4.2).
+     *
+     * Insert first, send second, for the same reason receiving writes first: the
+     * row is what the conversation screen draws, so the message appears the
+     * moment the user presses send rather than when the radio gets round to it.
+     * The id it comes back with is also what every later status write needs --
+     * `SmsManager` reports per part, and the report has to find its row.
+     */
+    suspend fun insertOutgoing(sms: OutgoingSms): Message
+
+    /**
+     * Records what became of a send (`02-architecture.md` §4.2).
+     *
+     * One method for all four outcomes because they differ only in which column
+     * they touch, and which column that is belongs to the data layer, not to the
+     * caller. See [SendOutcome] for why "did it leave" and "did it arrive" are
+     * two separate facts.
+     */
+    suspend fun recordSendOutcome(
+        messageId: Long,
+        outcome: SendOutcome,
+    )
 
     /**
      * Marks one message `seen`, without touching `read`.

@@ -8,6 +8,8 @@ import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.OutgoingSms
+import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.FlowPreview
@@ -70,6 +72,32 @@ class TelephonyMessageRepository(
                 isNew = true,
             )
         }
+
+    /**
+     * Insert first, send second (`02-architecture.md` §4.2).
+     *
+     * Read back rather than assembled, for the reason [insertIncoming] gives:
+     * `_id` and `thread_id` are the provider's to assign, and the id is what the
+     * send and every status report that follows it depend on.
+     */
+    override suspend fun insertOutgoing(sms: OutgoingSms): Message =
+        withContext(io) {
+            val uri =
+                source.insert(sms)
+                    // Nothing was stored, so there is no id. Inventing one would
+                    // hand `SmsManager` a row that does not exist and have the
+                    // status receiver write the result onto whatever row did.
+                    ?: error("The Telephony provider refused the insert")
+
+            source.readMessage(uri) ?: error("Inserted row could not be read back")
+        }
+
+    override suspend fun recordSendOutcome(
+        messageId: Long,
+        outcome: SendOutcome,
+    ) {
+        withContext(io) { source.recordSendOutcome(messageId, outcome) }
+    }
 
     override suspend fun markSeen(messageId: Long) {
         withContext(io) { source.markSeen(messageId) }
