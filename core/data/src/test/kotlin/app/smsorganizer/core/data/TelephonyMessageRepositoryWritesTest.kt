@@ -150,6 +150,23 @@ class TelephonyMessageRepositoryWritesTest {
             assertThat(update.args).containsExactly(stored.message.threadId.toString(), "0").inOrder()
         }
 
+    @Test
+    fun `marking a message seen sets seen alone, on that row alone`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertIncoming(arrived())
+
+            repository.markSeen(stored.message.id)
+
+            // `read` must not be touched: docs/10 §4 wants the system's own
+            // notification suppressed, not the message shown as read in an
+            // inbox the user has not opened.
+            val update = provider.updates.single()
+            assertThat(update.values.getAsInteger(Telephony.Sms.SEEN)).isEqualTo(1)
+            assertThat(update.values.containsKey(Telephony.Sms.READ)).isFalse()
+            assertThat(update.args).containsExactly(stored.message.id.toString(), "0").inOrder()
+        }
+
     private fun TestScope.repository() =
         TelephonyMessageRepository(
             ApplicationProvider.getApplicationContext<Context>().contentResolver,

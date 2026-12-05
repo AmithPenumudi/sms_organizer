@@ -126,6 +126,21 @@ internal class TelephonySmsDataSource(
     }
 
     /**
+     * Sets `seen` on one row and leaves `read` alone (docs/10 §4).
+     *
+     * Filtered on `seen = 0` for the same reason [markThreadRead] filters on
+     * `read`: a no-op update still notifies the `ContentObserver`, and every
+     * open query would re-run for a write that changed nothing.
+     */
+    fun markSeen(messageId: Long): Int =
+        contentResolver.update(
+            Telephony.Sms.CONTENT_URI,
+            ContentValues().apply { put(Telephony.Sms.SEEN, 1) },
+            "${Telephony.Sms._ID} = ? AND ${Telephony.Sms.SEEN} = ?",
+            arrayOf(messageId.toString(), UNSEEN),
+        )
+
+    /**
      * The whole `canonical-addresses` table, or nothing when there is nothing to
      * resolve, so an empty inbox costs no second query.
      *
@@ -216,6 +231,7 @@ internal class TelephonySmsDataSource(
 
         /** As a selection argument; `read` is an integer column, not a boolean. */
         const val UNREAD = "0"
+        const val UNSEEN = "0"
 
         val DUPLICATE_SELECTION =
             "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.BODY} = ? AND " +

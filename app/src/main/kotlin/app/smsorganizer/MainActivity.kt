@@ -1,5 +1,7 @@
 package app.smsorganizer
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -9,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -24,18 +27,31 @@ import app.smsorganizer.navigation.SmsOrganizerNavHost
  * the default SMS app (docs/02 §3.1): an activity that handles `SENDTO` on the
  * `sms`, `smsto`, `mms` and `mmsto` schemes. The filters are in the manifest.
  *
+ * It is also what a notification tap opens (docs/03 §3.4, ADR-0007): the thread
+ * id rides in on an extra, and [threadToOpen] is the only place that reads it.
+ *
  * It shows the inbox once the app holds the SMS role, and onboarding until then
  * (FR-M13: without the role there are no SMS permissions, so there is nothing to
  * read). Opening the composer pre-filled from a `SENDTO` (FR-M8) is step 1.4, so
  * for now a `SENDTO` is logged and the normal screen is shown.
  */
 class MainActivity : ComponentActivity() {
+    /**
+     * The conversation a notification tap asked for, until the nav graph has
+     * opened it. `singleTop` (manifest) means a tap with the app already open
+     * arrives at [onNewIntent] rather than in a second copy of this activity,
+     * so this has to be state the composition can see change.
+     */
+    private val pendingThread = mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // The scheme only. The intent's data holds the recipient's number, which
         // CLAUDE.md forbids logging.
         Log.i(TAG, "started with action=${intent?.action} scheme=${intent?.data?.scheme}")
+
+        pendingThread.value = threadToOpen(intent)
 
         val container = (application as SmsOrganizerApp).container
 
@@ -76,7 +92,11 @@ class MainActivity : ComponentActivity() {
                         // drops every notification silently: nothing to see and
                         // nothing in the log.
                         RequestNotificationPermission()
-                        SmsOrganizerNavHost(container = container)
+                        SmsOrganizerNavHost(
+                            container = container,
+                            openConversation = pendingThread.value,
+                            onConversationOpened = ::conversationOpened,
+                        )
                     } else {
                         OnboardingRoute(
                             viewModel = viewModel,
@@ -92,8 +112,49 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // So that getIntent() and this screen agree about which intent is
+        // current: a configuration change re-runs onCreate against it.
+        setIntent(intent)
+        pendingThread.value = threadToOpen(intent)
+    }
+
+    /**
+     * Clears the request, including from the intent itself -- a configuration
+     * change re-reads the intent in `onCreate`, and without this a rotation
+     * after backing out of the conversation would open it again.
+     */
+    private fun conversationOpened() {
+        pendingThread.value = null
+        intent?.removeExtra(EXTRA_THREAD_ID)
+    }
+
+    companion object {
         // docs/08 §5: SmsOrg/<Component> tags.
-        const val TAG = "SmsOrg/Ui"
+        private const val TAG = "SmsOrg/Ui"
+
+        private const val EXTRA_THREAD_ID = "app.smsorganizer.extra.THREAD_ID"
+
+        /** Nothing a thread id can be, so a missing extra is distinguishable. */
+        private const val NO_THREAD = -1L
+
+        /**
+         * The explicit intent a notification carries (docs/02 §4.2 wants the
+         * component set), built here rather than in `core:notifications` because
+         * that module cannot name this class (docs/03 §1).
+         */
+        fun conversationIntent(
+            context: Context,
+            threadId: Long,
+        ): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_THREAD_ID, threadId)
+
+        /** The thread [conversationIntent] asked for, or null for any other intent. */
+        fun threadToOpen(intent: Intent?): Long? =
+            intent
+                ?.getLongExtra(EXTRA_THREAD_ID, NO_THREAD)
+                ?.takeIf { threadId -> threadId != NO_THREAD }
     }
 }
