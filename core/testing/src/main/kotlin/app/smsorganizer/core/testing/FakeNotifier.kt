@@ -21,4 +21,11 @@ class FakeNotifier : Notifier {
     ) {
         shown += Shown(message, displayName, classification)
     }
+
+    /** Thread ids this was asked to take down, in order. */
+    val cancelled = mutableListOf<Long>()
+
+    override fun cancel(threadId: Long) {
+        cancelled += threadId
+    }
 }

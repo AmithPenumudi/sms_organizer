@@ -32,4 +32,22 @@ internal object TelephonyLog {
     ) {
         Log.i("SmsOrg/$component", message)
     }
+
+    /**
+     * For something that went wrong and the user may notice: a message that
+     * could not be stored, a broadcast that carried nothing. docs/08 §5 keeps
+     * release builds at WARN and above, so this is the level that survives
+     * there.
+     */
+    fun warn(
+        component: String,
+        message: String,
+        failure: Throwable? = null,
+    ) {
+        if (failure == null) {
+            Log.w("SmsOrg/$component", message)
+        } else {
+            Log.w("SmsOrg/$component", message, failure)
+        }
+    }
 }

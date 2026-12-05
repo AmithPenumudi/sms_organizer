@@ -69,7 +69,7 @@ Settings DataStore: `adb shell run-as app.smsorganizer.debug ls files/datastore`
 
 ## 5. Logs
 
-- Logging goes through one `Log` wrapper (`core:model/Logger`) with tags `SmsOrg/<Component>`, e.g. `SmsOrg/Rx`, `SmsOrg/Tx`, `SmsOrg/Classifier`, `SmsOrg/Scan`.
+- Logging goes through one `Log` wrapper (`core:model/Logger`) with tags `SmsOrg/<Component>`, e.g. `SmsOrg/Rx`, `SmsOrg/Tx`, `SmsOrg/Notify`, `SmsOrg/Classifier`, `SmsOrg/Scan`.
 - **Release builds:** WARN and above only; message bodies and addresses are never logged, only ids and categories (`smsId=812 cat=TRANSACTIONAL reason=DLT_SUFFIX`).
 - **Debug builds:** DEBUG level; bodies are logged truncated to 20 characters.
 
@@ -101,6 +101,10 @@ adb logcat | grep -E "SmsOrg|AndroidRuntime"           # with crashes
 | MMS never downloads | Mobile data off, APN, or download PendingIntent not handled | `SmsOrg/Mms`; carrier APN settings |
 | Everything in one tab | DLT header not parsed (unusual format) | *Why this category?*; add the header to TC-SP tests |
 | Crash on open after phone restore | Keystore key missing | TC-KEY-03 path should recreate DB |
+| Message arrives but no notification | `POST_NOTIFICATIONS` refused, notifications switched off, or the channel was never created | `SmsOrg/Notify` logs the first two with the thread id; `adb shell dumpsys notification --noredact` lists the channels |
+| Mark read does nothing | Receiver not declared in the manifest, or the `PendingIntent` went to the wrong thread | `SmsOrg/Notify`; the receiver and its intent are pinned by `DefaultSmsRoleManifestTest` and `SystemNotifierTest` |
+| Tapping a notification opens the inbox, not the conversation | The thread extra was not read: the activity is not `singleTop`, so the tap started a second copy instead of reaching `onNewIntent`, or the extra's name changed on one side only | `SmsOrg/Ui` logs the action of every intent the activity is started with; `ConversationIntentTest` pins the round trip and `DefaultSmsRoleManifestTest` pins `singleTop` |
+| A received message appears but nothing is notified, with no log line | The `Application` does not implement `SmsReceiveHost` -- a manifest receiver gets its dependencies through that cast and nothing else | `SmsOrg/Rx` logs `SMS_DELIVER with no host application`; `SmsDeliverReceiverTest` covers the wiring it stands for |
 
 ## 8. Debugging a misclassified message (the most common task)
 

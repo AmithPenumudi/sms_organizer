@@ -22,6 +22,12 @@
          the default SMS app is given (FR-M5, step 1.5). -->
     <uses-permission android:name="android.permission.RECEIVE_MMS" />
     <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+    <!-- Showing the notification for a received message (FR-M2, docs/02 §3.4,
+         first used in step 1.3c). Android 13+ makes this a runtime permission
+         and silently drops every notification until it is granted, so it is
+         requested once the app holds the SMS role, in the order docs/02 §4.3
+         sets out. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Reading the existing inbox and threads from the Telephony provider, which
          is this app's source of truth for message content (FR-M6, FR-S6, ADR-0002,
          first used in step 1.2). -->
@@ -74,9 +80,14 @@
         -->
 
         <!-- Role component 4 of 4: SENDTO from other apps. Also the launcher. -->
+        <!-- singleTop because this is also what a notification tap opens
+             (step 1.3d): without it a tap while the app is already open would
+             start a second copy of the one activity, and the thread id, which
+             arrives at onNewIntent, would never be read. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.SmsOrganizer">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -140,6 +151,18 @@
                 <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!--
+          The actions on a notification (docs/02 §3.4). Mark read is the only
+          one in step 1.3c; Reply arrives with 1.4 and Copy OTP with 2.3.
+
+          Not exported: the only things that can reach it are the
+          `PendingIntent`s this app's own notifications carry, which the system
+          delivers without the receiver being reachable by anything else.
+        -->
+        <receiver
+            android:name="app.smsorganizer.core.notifications.NotificationActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

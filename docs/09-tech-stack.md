@@ -59,7 +59,7 @@ in the phase that first needs it. Robolectric and Roborazzi arrived in step
 | Purpose | Library | Why this one |
 |---|---|---|
 | UI | Jetpack Compose (BOM) + Material 3 | Modern, declarative, less code than Views |
-| Navigation | Navigation Compose (type-safe routes) | Official, works with deep links from notifications |
+| Navigation | Navigation Compose (type-safe routes) | Official; URI deep links available if a public entry point is ever wanted, though the notification tap deliberately does not use one (ADR-0007) |
 | Lifecycle | `lifecycle-viewmodel-compose`, `lifecycle-runtime-compose` | `collectAsStateWithLifecycle` |
 | Async | kotlinx-coroutines + Flow | Standard |
 | App DB | **Room** (KSP) | Official ORM, Flow support, migration tooling. Room 3 when stable. |

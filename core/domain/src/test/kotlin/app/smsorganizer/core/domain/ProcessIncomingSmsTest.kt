@@ -133,6 +133,41 @@ class ProcessIncomingSmsTest {
         reportFailure = { component, failure -> failures += component to failure },
     )
 
+    @Test
+    fun `a notified message is marked seen`() =
+        runTest {
+            process()(arrived())
+
+            // docs/10 §4: `seen` is what stops some Android versions posting
+            // their own "new message" notification beside ours. `read` stays
+            // 0 -- the user has been told, not shown.
+            assertThat(messages.markedSeen).containsExactly(messages.nextId - 1)
+        }
+
+    @Test
+    fun `a redelivered message is not marked seen a second time`() =
+        runTest {
+            messages.duplicateAddresses = setOf("AX-HDFCBK-T")
+
+            process()(arrived(address = "AX-HDFCBK-T"))
+
+            assertThat(messages.markedSeen).isEmpty()
+        }
+
+    @Test
+    fun `a seen flag that cannot be written costs the flag, not the message`() =
+        runTest {
+            messages.markSeenFailure = IllegalStateException("provider refused")
+
+            process()(arrived())
+
+            // The message is stored and the user has been notified. The only
+            // cost of this failing is that Android may add a notification of
+            // its own, which is not worth losing either of those over.
+            assertThat(notifier.shown).hasSize(1)
+            assertThat(failures.single().first).isEqualTo("markSeen")
+        }
+
     private fun arrived(
         address: String = "AX-HDFCBK-T",
         body: String = "123456 is your OTP",
