@@ -104,9 +104,8 @@ interface MessageRepository {
     fun observeConversations(): Flow<List<Conversation>>
     fun observeMessages(threadId: Long): Flow<List<Message>>
     suspend fun insertIncoming(sms: IncomingSms): StoredMessage   // returns smsId, threadId
-    suspend fun insertOutgoing(address: String, body: String, subId: Int): StoredMessage
-    suspend fun markSent(smsId: Long, ok: Boolean, errorCode: Int?)
-    suspend fun markDelivered(smsId: Long, ok: Boolean)
+    suspend fun insertOutgoing(sms: OutgoingSms): Message
+    suspend fun recordSendOutcome(messageId: Long, outcome: SendOutcome)
     suspend fun markThreadRead(threadId: Long)
     suspend fun delete(smsIds: List<Long>)
     fun pageAll(afterId: Long, limit: Int): List<Message>          // for ScanInbox
@@ -142,6 +141,29 @@ ways decided while writing it:
 - **`cancel(threadId)` arrived in 1.3c**, with the Mark read action that calls
   it. It is keyed on `threadId` because that is the notification id: one
   notification per conversation (§3.4).
+
+The two sending methods differ from the sketch this section carried before 1.4a,
+in three ways decided while writing them:
+
+- **`insertOutgoing` takes an `OutgoingSms`, not three loose parameters.** The
+  sketch's `(address, body, subId)` left no room for the one field that turned
+  out to matter: `createdAt`. It becomes the row's `date`, which the inbox sorts
+  on, and taking it from an argument rather than reading a clock inside the data
+  layer is what `03-code-structure.md` §4 already requires of every other
+  timestamp.
+- **It returns `Message`, not `StoredMessage`.** `StoredMessage` exists to carry
+  `isNew`, which answers "has Android redelivered this?" -- a question that
+  cannot arise for a message this phone composed. Returning it would hand every
+  caller a flag that is always true.
+- **One `recordSendOutcome` in place of `markSent` and `markDelivered`.** The
+  sketch's pair took a boolean each, and `markSent(id, ok = false, errorCode)`
+  is three ways of saying one thing. A sealed `SendOutcome` -- `Sent`,
+  `Failed(errorCode)`, `Delivered`, `NotDelivered` -- makes the illegal
+  combinations unrepresentable, and keeps the knowledge that "did it leave" is
+  the `type` column while "did it arrive" is `status` inside the data source,
+  where every other column name already lives. It also leaves the interface room
+  to grow: 1.6's `delete` and `ScanInbox`'s `pageAll` would have pushed this
+  class past detekt's function limit otherwise.
 
 Implementations live in `core:data` / `core:telephony` / `core:notifications`. Use cases only see interfaces, so every use case is unit-tested with fakes from `core:testing`.
 

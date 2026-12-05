@@ -574,6 +574,31 @@ And three decided while building 1.3d:
 - `SendMessage`, `SmsSender`, `SmsStatusReceiver`, `SimRepository`, SIM picker in composer, failed-message retry, `HeadlessSmsSendService`, `SENDTO` handling.
 - **Done when:** TC-TX-* pass on emulator; manual test on Naruto's phone with both SIMs.
 
+Split for the same reason 1.2 and 1.3 were: five PRs that can each be read in one
+sitting, in an order where every one of them is shippable on its own.
+
+| Step | What | Tests | Status |
+|---|---|---|---|
+| 1.4a | Provider writes for sending: `OutgoingSms` and `SendOutcome` in `core:model`, `insertOutgoing` and `recordSendOutcome` on `MessageRepository`, and the `TelephonySmsDataSource` half of both | TC-TX-01/02/03, provider half | **implemented 2026-12-05** |
+| 1.4b | `SmsSender` (wraps `SmsManager` per subscription: divide, send multipart, attach the status `PendingIntent`s) and `SendMessage` (validate, insert to the outbox, send) | TC-TX-03, TC-TX-04 unit half | |
+| 1.4c | `SmsStatusReceiver`: per-part sent and delivered results, the request-code scheme, `SENT`/`FAILED` with `error_code`, the `send_failed` notification, and `RetrySend` | TC-TX-02 | |
+| 1.4d | `SimRepository` and sending from the conversation screen, with the SIM picker | TC-TX-04 | |
+| 1.4e | `feature:compose`: the new-message screen, `SENDTO`/`SEND` pre-fill, and `HeadlessSmsSendService` | TC-TX-05, TC-TX-06 | |
+
+Two things this step cannot do as written, decided before starting it:
+
+- **"Remember the last SIM per conversation" (FR-M4) cannot land in 1.4.** It
+  needs somewhere to persist a per-thread choice, and the app has no store until
+  `core:datastore` (1.8) or the encrypted database (2.1). The SIM picker in 1.4d
+  defaults to the SIM the thread's last message used, which is readable straight
+  from `sub_id` on that row and is the right answer in almost every case; the
+  remembered-choice half moves to **1.8**. The difference shows only where the
+  user deliberately replies on the other SIM and then comes back later.
+- **Sending MMS is not here and is not v1** (FR-M5: receiving only, sending is
+  v1.1), so a message too long for SMS stays a multipart SMS rather than becoming
+  an MMS the way some phones' stock apps do. That is the documented behaviour,
+  not a gap.
+
 ### 1.5 MMS receive and display
 - `MmsWapPushReceiver`, download via `SmsManager.downloadMultimediaMessage`, PDU parsing, persist to `content://mms`, show images/text.
 - Highest-risk component. Study Fossify Messages / QKSMS MMS code first; check licences before copying (QKSMS is GPL-3.0, so do not copy its code into a non-GPL app; read it for understanding only).

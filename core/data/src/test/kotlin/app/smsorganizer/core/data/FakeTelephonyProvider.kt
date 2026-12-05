@@ -37,6 +37,13 @@ class FakeTelephonyProvider : ContentProvider() {
     /** Every `insert`, as (uri, values). */
     val inserts = mutableListOf<Pair<Uri, ContentValues>>()
 
+    /**
+     * Makes every insert return null, the way the real provider does when it
+     * rejects a row. There is no way to provoke that from the outside, and the
+     * caller's behaviour when it happens is worth a test of its own.
+     */
+    var refuseInserts = false
+
     /** Every `update`, as (uri, values, selection, args). */
     val updates = mutableListOf<Update>()
 
@@ -98,8 +105,11 @@ class FakeTelephonyProvider : ContentProvider() {
         uri: Uri,
         values: ContentValues?,
     ): Uri? {
-        val provided = values ?: return null
-        inserts += uri to ContentValues(provided)
+        values?.let { inserts += uri to ContentValues(it) }
+        // One exit for both, because detekt allows a function two and the row
+        // below needs one of them.
+        if (values == null || refuseInserts) return null
+        val provided = values
         val address = provided.getAsString(Telephony.Sms.ADDRESS).orEmpty()
         val id = nextRowId++
         val row =
@@ -213,9 +223,16 @@ class FakeTelephonyProvider : ContentProvider() {
 
         val CLAUSE = Regex("""(\w+)\s*(>=|<=|=|>|<)\s*\?""")
 
+        /**
+         * `content://sms/outbox` has one path segment, not two: this read
+         * `getOrNull(1)` until step 1.4, so every insert defaulted to the inbox
+         * and the `sent` branch below had never once matched.
+         */
         fun typeFor(uri: Uri): Int =
-            when (uri.pathSegments.getOrNull(1)) {
+            when (uri.pathSegments.firstOrNull()) {
                 "sent" -> Telephony.Sms.MESSAGE_TYPE_SENT
+                "outbox" -> Telephony.Sms.MESSAGE_TYPE_OUTBOX
+                "queued" -> Telephony.Sms.MESSAGE_TYPE_QUEUED
                 else -> Telephony.Sms.MESSAGE_TYPE_INBOX
             }
     }

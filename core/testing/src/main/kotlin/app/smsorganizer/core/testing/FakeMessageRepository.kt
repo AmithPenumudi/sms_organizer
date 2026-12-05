@@ -5,6 +5,8 @@ import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.OutgoingSms
+import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +63,43 @@ class FakeMessageRepository : MessageRepository {
                 ),
             isNew = sms.address !in duplicateAddresses,
         )
+    }
+
+    /** Every message handed to [insertOutgoing], in order. */
+    val sent = mutableListOf<OutgoingSms>()
+
+    /** Set it to make the outbox write fail, as a revoked SMS role would. */
+    var insertOutgoingFailure: Throwable? = null
+
+    override suspend fun insertOutgoing(sms: OutgoingSms): Message {
+        insertOutgoingFailure?.let { throw it }
+        sent += sms
+        return Message(
+            id = nextId++,
+            threadId = threadIdFor(sms.address),
+            address = sms.address,
+            body = sms.body,
+            timestamp = sms.createdAt,
+            box = MessageBox.OUTBOX,
+            // The user wrote it, so it is read on the way in, the same as the
+            // real repository writes it.
+            isRead = true,
+            subscriptionId = sms.subscriptionId,
+        )
+    }
+
+    /** Outcomes recorded, in order, as (messageId, outcome). */
+    val outcomes = mutableListOf<Pair<Long, SendOutcome>>()
+
+    /** Set it to make recording an outcome fail while the send itself succeeded. */
+    var recordSendOutcomeFailure: Throwable? = null
+
+    override suspend fun recordSendOutcome(
+        messageId: Long,
+        outcome: SendOutcome,
+    ) {
+        recordSendOutcomeFailure?.let { throw it }
+        outcomes += messageId to outcome
     }
 
     /** Message ids marked seen, in order. */

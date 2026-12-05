@@ -4,12 +4,13 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
-import android.provider.BaseColumns
 import android.provider.Telephony
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.OutgoingSms
+import app.smsorganizer.core.model.SendOutcome
 
 /**
  * All reads and writes of `content://sms` and `content://mms-sms/conversations`,
@@ -37,8 +38,8 @@ internal class TelephonySmsDataSource(
      * into 201 IPC round trips.
      */
     fun readConversations(): List<Conversation> {
-        val conversations = queryConversations()
-        val addresses = canonicalAddresses(conversations.flatMapTo(mutableSetOf()) { it.recipientIds })
+        val conversations = contentResolver.queryConversations()
+        val addresses = contentResolver.canonicalAddresses(conversations.flatMapTo(mutableSetOf()) { it.recipientIds })
         return conversations.map { conversation ->
             // mapNotNull, not a placeholder: a recipient row that has gone leaves
             // the other names in a group thread readable.
@@ -66,6 +67,18 @@ internal class TelephonySmsDataSource(
      * table that decides which conversation an address belongs to.
      */
     fun insert(sms: IncomingSms): Uri? = contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, sms.toContentValues())
+
+    /**
+     * Writes the message the user composed into the outbox and returns its URI,
+     * or null if the provider refused it.
+     *
+     * `Sms.Outbox.CONTENT_URI` rather than `Sms.CONTENT_URI` with an explicit
+     * `type`: the provider sets `type` from the table the URI names, which is
+     * the same reason [insert] uses `Sms.Inbox.CONTENT_URI`. One documented
+     * column fewer to send also matters on the MIUI builds that reject unknown
+     * columns on insert (docs/04 §2).
+     */
+    fun insert(sms: OutgoingSms): Uri? = contentResolver.insert(Telephony.Sms.Outbox.CONTENT_URI, sms.toContentValues())
 
     fun readMessage(uri: Uri): Message? =
         contentResolver
@@ -141,58 +154,24 @@ internal class TelephonySmsDataSource(
         )
 
     /**
-     * The whole `canonical-addresses` table, or nothing when there is nothing to
-     * resolve, so an empty inbox costs no second query.
+     * Records a send outcome against one row, and returns how many rows changed.
      *
-     * The table holds one row per address the phone has ever messaged -- small
-     * enough to read whole, and much cheaper than building an `IN (...)` clause
-     * of a few hundred ids.
+     * Which column each outcome touches is decided here, because column names
+     * live in this class and nowhere else (docs/02 §3.3). `_id = ?` and nothing
+     * else: every part of a multipart message reports separately and several
+     * messages can be in flight at once, so anything wider would mark a message
+     * sent that nothing sent.
      */
-    private fun canonicalAddresses(ids: Set<Long>): Map<Long, String> {
-        if (ids.isEmpty()) return emptyMap()
-        return contentResolver
-            .query(CANONICAL_ADDRESSES_URI, CANONICAL_ADDRESS_COLUMNS, null, null, null)
-            ?.use { cursor ->
-                val id = cursor.getColumnIndexOrThrow(BaseColumns._ID)
-                val address = cursor.getColumnIndexOrThrow(Telephony.CanonicalAddressesColumns.ADDRESS)
-                buildMap {
-                    while (cursor.moveToNext()) {
-                        cursor.getString(address)?.let { put(cursor.getLong(id), it) }
-                    }
-                }
-            }.orEmpty()
-    }
-
-    private fun queryConversations(): List<Conversation> =
-        contentResolver
-            .query(
-                CONVERSATIONS_URI,
-                CONVERSATION_COLUMNS,
-                null,
-                null,
-                "${Telephony.ThreadsColumns.DATE} DESC",
-            )?.use { cursor ->
-                val threadId = cursor.getColumnIndexOrThrow(Telephony.ThreadsColumns._ID)
-                val date = cursor.getColumnIndexOrThrow(Telephony.ThreadsColumns.DATE)
-                val snippet = cursor.getColumnIndexOrThrow(Telephony.ThreadsColumns.SNIPPET)
-                val count = cursor.getColumnIndexOrThrow(Telephony.ThreadsColumns.MESSAGE_COUNT)
-                val read = cursor.getColumnIndexOrThrow(Telephony.ThreadsColumns.READ)
-                val recipients = cursor.getColumnIndexOrThrow(Telephony.ThreadsColumns.RECIPIENT_IDS)
-                buildList {
-                    while (cursor.moveToNext()) {
-                        add(
-                            Conversation(
-                                threadId = cursor.getLong(threadId),
-                                timestamp = cursor.getLong(date),
-                                snippet = cursor.getString(snippet).orEmpty(),
-                                messageCount = cursor.getInt(count),
-                                isRead = cursor.getInt(read) != 0,
-                                recipientIds = cursor.getString(recipients).toRecipientIds(),
-                            ),
-                        )
-                    }
-                }
-            }.orEmpty()
+    fun recordSendOutcome(
+        messageId: Long,
+        outcome: SendOutcome,
+    ): Int =
+        contentResolver.update(
+            Telephony.Sms.CONTENT_URI,
+            outcome.toContentValues(),
+            "${Telephony.Sms._ID} = ?",
+            arrayOf(messageId.toString()),
+        )
 
     /** Shared by the thread query, the read-back after an insert and the duplicate check. */
     private fun Cursor.readMessages(): List<Message> {
@@ -233,36 +212,13 @@ internal class TelephonySmsDataSource(
         const val UNREAD = "0"
         const val UNSEEN = "0"
 
+        /** `error_code` 0 is the provider's "nothing went wrong". */
+        const val NO_ERROR = 0
+
         val DUPLICATE_SELECTION =
             "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.BODY} = ? AND " +
                 "${Telephony.Sms.DATE_SENT} >= ? AND ${Telephony.Sms.DATE_SENT} <= ? AND " +
                 "${Telephony.Sms.DATE} >= ?"
-
-        val CANONICAL_ADDRESSES_URI: Uri =
-            Telephony.MmsSms.CONTENT_URI
-                .buildUpon()
-                .appendPath("canonical-addresses")
-                .build()
-
-        val CANONICAL_ADDRESS_COLUMNS =
-            arrayOf(BaseColumns._ID, Telephony.CanonicalAddressesColumns.ADDRESS)
-
-        /** `simple=true` is what gives the snippet and message count in one query. */
-        val CONVERSATIONS_URI: Uri =
-            Telephony.MmsSms.CONTENT_CONVERSATIONS_URI
-                .buildUpon()
-                .appendQueryParameter("simple", "true")
-                .build()
-
-        val CONVERSATION_COLUMNS =
-            arrayOf(
-                Telephony.ThreadsColumns._ID,
-                Telephony.ThreadsColumns.DATE,
-                Telephony.ThreadsColumns.SNIPPET,
-                Telephony.ThreadsColumns.MESSAGE_COUNT,
-                Telephony.ThreadsColumns.READ,
-                Telephony.ThreadsColumns.RECIPIENT_IDS,
-            )
 
         val MESSAGE_COLUMNS =
             arrayOf(
@@ -290,8 +246,50 @@ internal class TelephonySmsDataSource(
                 put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
             }
 
-        /** `recipient_ids` is a space-separated list, even when it holds one id. */
-        fun String?.toRecipientIds(): List<Long> = orEmpty().split(" ").mapNotNull { it.trim().toLongOrNull() }
+        fun OutgoingSms.toContentValues() =
+            ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, address)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, createdAt)
+                // Read and seen on the way in: the user wrote it, so there is
+                // nothing to tell them about. An unread outgoing row would put
+                // its own thread in bold (docs/04 §2).
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
+                // `date_sent` is deliberately absent. It is the network's claim
+                // about when a message was sent, nothing has sent this one, and
+                // the de-duplication check for incoming messages reads it.
+            }
+
+        fun SendOutcome.toContentValues() =
+            ContentValues().apply {
+                when (this@toContentValues) {
+                    SendOutcome.Sent -> {
+                        put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+                        // A retry that succeeds would otherwise keep the old
+                        // error on the row, and the UI offers Retry off exactly
+                        // that (docs/02 §4.2).
+                        put(Telephony.Sms.ERROR_CODE, NO_ERROR)
+                    }
+
+                    is SendOutcome.Failed -> {
+                        put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_FAILED)
+                        put(Telephony.Sms.ERROR_CODE, errorCode)
+                    }
+
+                    // `type` is untouched by both of these: the message did
+                    // leave the phone, whatever the report says about its
+                    // arrival.
+                    SendOutcome.Delivered -> {
+                        put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
+                    }
+
+                    SendOutcome.NotDelivered -> {
+                        put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_FAILED)
+                    }
+                }
+            }
 
         fun Int.toMessageBox(): MessageBox =
             when (this) {

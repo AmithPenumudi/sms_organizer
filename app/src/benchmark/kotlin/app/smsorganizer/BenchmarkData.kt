@@ -7,6 +7,8 @@ import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.OutgoingSms
+import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -68,6 +70,13 @@ private class BenchmarkMessageRepository : MessageRepository {
     override suspend fun markSeen(messageId: Long) = error("The benchmark does not receive messages")
 
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
+
+    override suspend fun insertOutgoing(sms: OutgoingSms): Message = error("The benchmark does not send")
+
+    override suspend fun recordSendOutcome(
+        messageId: Long,
+        outcome: SendOutcome,
+    ) = error("The benchmark does not send")
 }
 
 /**
