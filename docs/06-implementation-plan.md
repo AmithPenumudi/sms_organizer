@@ -580,7 +580,7 @@ sitting, in an order where every one of them is shippable on its own.
 | Step | What | Tests | Status |
 |---|---|---|---|
 | 1.4a | Provider writes for sending: `OutgoingSms` and `SendOutcome` in `core:model`, `insertOutgoing` and `recordSendOutcome` on `MessageRepository`, and the `TelephonySmsDataSource` half of both | TC-TX-01/02/03, provider half | **implemented 2026-12-05** |
-| 1.4b | `SmsSender` (wraps `SmsManager` per subscription: divide, send multipart, attach the status `PendingIntent`s) and `SendMessage` (validate, insert to the outbox, send) | TC-TX-03, TC-TX-04 unit half | |
+| 1.4b | `SmsSender` (wraps `SmsManager` per subscription: divide, send multipart, attach the status `PendingIntent`s) and `SendMessage` (validate, insert to the outbox, send) | TC-TX-03, TC-TX-04 unit half | **implemented 2026-12-05** |
 | 1.4c | `SmsStatusReceiver`: per-part sent and delivered results, the request-code scheme, `SENT`/`FAILED` with `error_code`, the `send_failed` notification, and `RetrySend` | TC-TX-02 | |
 | 1.4d | `SimRepository` and sending from the conversation screen, with the SIM picker | TC-TX-04 | |
 | 1.4e | `feature:compose`: the new-message screen, `SENDTO`/`SEND` pre-fill, and `HeadlessSmsSendService` | TC-TX-05, TC-TX-06 | |
@@ -598,6 +598,36 @@ Two things this step cannot do as written, decided before starting it:
   v1.1), so a message too long for SMS stays a multipart SMS rather than becoming
   an MMS the way some phones' stock apps do. That is the documented behaviour,
   not a gap.
+
+Decided while building 1.4b:
+
+- **Nothing is wired into `AppContainer` yet, on purpose.** `SmsSender` needs the
+  two status `PendingIntent`s, and the receiver that answers them -- with the
+  request-code scheme that keeps one part's result from overwriting another's --
+  is 1.4c. Rather than point them at a component that does not exist, the sender
+  takes them as constructor parameters, the same way `SystemNotifier` takes
+  `conversationIntent`. 1.4c supplies the real ones and adds the graph wiring;
+  nothing calls `SendMessage` until the conversation screen does in 1.4d, so no
+  user-facing behaviour is waiting on that.
+- **Delivery reports are always requested.** docs/02 §4.2 writes the delivered
+  step as "if report requested", which implies a user preference, and there is
+  nowhere to keep one until `core:datastore` (1.8). Asking for the report always
+  is the behaviour FR-M3 and FR-M20 describe; making it optional moves to **1.8**
+  with the rest of the settings.
+- **Getting hold of an `SmsManager` is an API-level split**, the second one in
+  `core:telephony` after `PlatformDefaultSmsAppRepository`'s. Android 12
+  registered `SmsManager` as a system service and added
+  `createForSubscriptionId`; below that the only way in is the deprecated
+  `getDefault` / `getSmsManagerForSubscriptionId` pair. The first version used
+  the modern call unguarded, which lint caught -- it compiles and then throws
+  `NoSuchMethodError` on every phone below Android 12, half the range NFR-6
+  commits to. Both sender tests now run on API 26 and 36.
+- **A blank body or recipient is refused by `SendMessage`, not by the sender.**
+  Android divides an empty body into zero parts, so a row would be written that
+  no status report could ever arrive about, and the bubble would sit on "sending"
+  for ever. The conversation screen keeps its send button disabled anyway, but
+  `HeadlessSmsSendService` (1.4e) is handed its text by whichever app drew the
+  call screen, so the guard has a real caller.
 
 ### 1.5 MMS receive and display
 - `MmsWapPushReceiver`, download via `SmsManager.downloadMultimediaMessage`, PDU parsing, persist to `content://mms`, show images/text.
