@@ -677,6 +677,15 @@ Decided while building 1.4c:
   `SmsOrganizerApp` implements `SmsStatusHost` as well as the two hosts it
   already did. Nothing calls `sendMessage` until the conversation screen does in
   1.4d.
+- **CI caught what the local gate could not see.** `MessageRepository` gained
+  `message(messageId)`, and `BenchmarkMessageRepository` in the `benchmark`
+  source set implements that interface too -- but
+  `testDebugUnitTest ... lintDebug` compiles no `benchmark` variant, so the
+  local run was green and `:app:compileBenchmarkKotlin` failed in CI. docs/07 §5
+  now lists what CI really runs, after years of describing a `check` job that
+  was never built, with the commands to run before pushing. Adding a method to a
+  repository interface is the change most likely to hit this, because ADR-0006
+  gives every repository a second implementation only that variant can see.
 - **One refactor lint forced back.** Two posts now need the POST_NOTIFICATIONS
   check, and extracting it into one helper made lint report every `notify` as
   unguarded: `MissingPermission` reads one function at a time. The four lines are
