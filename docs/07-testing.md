@@ -990,12 +990,40 @@ data (docs/08 §9, ADR-0006).
 
 ## 5. CI pipeline (GitHub Actions)
 
+What `.github/workflows/ci.yml` actually runs, as of step 1.4c. The single
+`check` job this section described until then was never built that way; three
+jobs were, so that they fail independently and in parallel.
+
 | Job | Trigger | Steps |
 |---|---|---|
-| `check` | every push / PR | `./gradlew ktlintCheck detekt lint testDebugUnitTest verifyRoborazziDebug koverVerify` |
-| `build` | every push / PR | `./gradlew assembleDebug`, upload APK artifact |
-| `instrumented` | nightly + PR label `run-device-tests` | Gradle Managed Device (`pixel6Api35`, `pixel2Api26`), `./gradlew allDevicesDebugAndroidTest` |
-| `release` | tag `v*` | `assembleRelease`, sign with keystore from repo secrets, attach APK to GitHub Release |
+| `build` | every push / PR | `assembleDebug`; then **`:benchmark:assembleBenchmark :app:assembleBenchmark`**; then `:benchmark:connectedBenchmarkAndroidTest --dry-run` (resolves `benchmarkTestedApks`, which assembling does not); then `apksigner` on both benchmark APKs |
+| `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
+| `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
+| `instrumented` | **not built.** Nightly Gradle Managed Devices are still the plan; §7 is the queue that stands in for them | |
+| `release` | **not built.** Arrives with the first tag | |
+
+**A local gate that is not this list is not a gate.** Step 1.4c added
+`message(messageId)` to `MessageRepository` and ran
+`testDebugUnitTest test detekt ktlintCheck lintDebug` -- all green, 321 tests --
+and CI's `build` job then failed to compile, because
+`app/src/benchmark/.../BenchmarkData.kt` implements that interface too and
+**nothing in that command compiles the `benchmark` variant**. The same hole
+swallows `lintDebug` in place of `lint`, which is every variant, and
+`verifyRoborazziDebug`, which is the only step that compares a screenshot. So
+before pushing, run what CI runs:
+
+```bash
+./gradlew assembleDebug
+./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark
+./gradlew :benchmark:connectedBenchmarkAndroidTest --dry-run
+./gradlew test verifyRoborazziDebug
+./gradlew ktlintCheck detekt lint
+python3 tools/check-module-boundaries.py && python3 -I tools/corpus/test_anonymise.py
+```
+
+Adding a method to a repository interface is the change most likely to land
+here, because `RepositoryOverrides` (ADR-0006) gives every one of them a second
+implementation that only the `benchmark` variant can see.
 
 ## 6. Manual release checklist (real phone, before each install)
 
