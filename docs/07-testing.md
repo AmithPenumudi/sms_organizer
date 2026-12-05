@@ -16,6 +16,10 @@ Status: draft v1 (2026-12-02).
 
 Coverage target: ≥ 90 % lines for `core:classifier`, `core:domain`; ≥ 70 % overall (Kover). Coverage is a guide, not a goal; every requirement ID must have at least one test.
 
+Anything that cannot be answered without a phone on USB is queued in **§7**,
+with the command to run it and the reason a JVM test cannot stand in. A step that
+defers something to a device adds a row there in the same PR.
+
 ## 2. Conventions
 
 - Test names describe behaviour: `` `P suffix header is promotional even with transactional words`() ``.
@@ -429,7 +433,8 @@ only that the line is there. And the nav host's `popUpTo<Inbox>` has no test: it
 is one navigation option, and a Compose navigation test to pin it would cost more
 than reading it.
 
-**What is left for the phone:** TC-RX-01..05. That Android really delivers
+**What is left for the phone:** TC-RX-01..05, queued in §7 with everything else
+that needs one. That Android really delivers
 `SMS_DELIVER` to this receiver, that it does so with the process killed and in
 Doze, and that the work finishes inside the window `goAsync()` allows are not
 things a JVM test can answer -- which is the whole reason those five are marked
@@ -705,7 +710,7 @@ Three things to keep straight about what these figures do and do not say.
   seven and put identical bodies on both sides. The fix gives the thread one
   correspondent and draws outgoing bodies from a shorter pool, which changes the
   text layout work on half the bubbles. TC-PERF-02 wants one re-run on the
-  current fixture before its number is final. TC-PERF-01 is unaffected -- the
+  current fixture before its number is final (§7, row 11). TC-PERF-01 is unaffected -- the
   inbox generator was not touched -- so its figure stands.
 - **The run prints nothing.** `connectedBenchmarkAndroidTest` writes
   `app.smsorganizer.macrobenchmark-benchmarkData.json` under
@@ -780,3 +785,74 @@ data (docs/08 §9, ADR-0006).
 - [ ] Phone restarted → first SMS after boot received.
 - [ ] Battery: Settings → Battery → app usage normal after 24 h.
 - [ ] On Xiaomi/Oppo-type phones: app allowed in autostart / no battery restriction (document the steps on the settings screen).
+
+## 7. Device test queue -- what is waiting for a phone
+
+Everything in this repository that cannot be answered by a JVM or Robolectric
+test, collected so one session with a phone on USB can clear it. It is a
+**living list**: a step that defers something to a device adds a row here in the
+same PR, and whoever runs it records the date and the result in the step's own
+section above rather than only ticking the box.
+
+Why a list at all: each of these needs a phone, a cable and twenty minutes of
+attention, and that is a worse fit for "at the end of every step" than for one
+sitting. The cost of deferring is that the rows below are the only part of this
+app whose behaviour is **unverified**, so the list is kept short and visible on
+purpose.
+
+### 7.1 Setup, once per session
+
+```bash
+adb devices                      # one device, "device" not "unauthorized"
+./gradlew :app:installDebug
+adb shell cmd role add-role-holder android.app.role.SMS app.smsorganizer.debug
+adb shell dumpsys role | grep -A2 'android.app.role.SMS'   # confirm the holder
+adb logcat -c && adb logcat -s SmsOrg/Rx SmsOrg/Notify SmsOrg/Ui
+```
+
+The debug build carries `applicationIdSuffix .debug`, so it can hold the role
+while the user's real SMS app is a release build of something else -- but only
+one app at a time holds it, so **the phone stops delivering SMS to its normal
+app for the duration**. Hand the role back when finished:
+
+```bash
+adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debug
+```
+
+### 7.2 Open rows
+
+| # | Test | Step | What to do | Why it needs the phone |
+|---|---|---|---|---|
+| 1 | **TC-RX-01** | 1.3d | Send an SMS to the phone; a row appears in the inbox and a notification on the `personal` channel, within ~1 s | That Android delivers `SMS_DELIVER` to this receiver at all. Nothing below the platform can be faked into proving it |
+| 2 | **TC-RX-02** | 1.3d | Send a >160-character message (≈500 is the catalog's case); **one** row, whole body, one notification | The JVM half (the join) is covered by `IncomingSmsFromIntentTest`; what is open is that the platform really hands over the parts in order, concatenated by the network the phone is on |
+| 3 | **TC-RX-03** | 1.3d | `adb shell am kill app.smsorganizer.debug`, then send an SMS | A manifest receiver starting a dead process is platform behaviour, and the most common real-world failure (OEM battery killers) |
+| 4 | **TC-RX-04** | 1.3d | `adb shell dumpsys deviceidle force-idle`, send an SMS, then `unforce` | Doze does not exist off-device |
+| 5 | **TC-RX-05** | 1.3d | With `SmsOrg/Rx` logging, time insert → classify → notify; well inside the ~10 s `goAsync()` allows | `pendingResult.finish()` and the window it belongs to are observable only in a real broadcast. docs/07 §3.7 says why no JVM test pretends otherwise. The "even with ML enabled" half waits for phase 2b |
+| 6 | **TC-RX-06**, device half | 1.3c | A promotional message arrives: the notification is **silent** (no sound, no heads-up) | The channel's `IMPORTANCE_LOW` is asserted off-device; that the phone then stays quiet is an observation |
+| 7 | **Notification tap** | 1.3d | Tap the notification with the app closed, and again with it open on another thread: the right conversation opens both times, and Back goes to the inbox | `singleTop` + `onNewIntent` + `PendingIntent` delivery is three platform behaviours in a row (ADR-0007). `ConversationIntentTest` pins the intent's contents and nothing more |
+| 8 | **Mark read action** | 1.3c | Tap *Mark read*: the notification goes away, the thread stops being bold, and no screen has to be open for it to work | The receiver runs with no activity alive, which is the case a Robolectric test cannot set up |
+| 9 | **`POST_NOTIFICATIONS` flow** | 1.3c | Fresh install on Android 13+: grant the role, see the permission prompt, grant it, receive a message. Then revoke it in Settings and confirm `SmsOrg/Notify` logs the refusal | Android 13+ drops every notification until this is granted, with no exception and nothing in the log -- the exact failure that looks like a broken receive path (docs/08 §7) |
+| 10 | **`seen = 1`** | 1.3d | After a message arrives, check no *second* "new message" notification appears from the system, and `adb shell content query --uri content://sms --projection _id:seen --where "seen=0"` returns nothing for it | docs/10 §4's reason for the flag is the behaviour of some Android builds, which is only visible on one |
+| 11 | **TC-PERF-02 re-run** | 1.2d | `./gradlew :benchmark:connectedBenchmarkAndroidTest`, read the JSON (not the exit code) and update §3.23 | The conversation fixture changed after the 2026-12-04 measurement, so that figure is stale. An emulator's frame timings measure the host machine, so there is no substitute |
+| 12 | **DLT sender, end to end** | 1.3d | A real message from an Indian DLT header (`AX-HDFCBK-T`) lands as transactional, and an OTP message on the `otp` channel | *Blocked on tooling.* The emulator console can only inject numeric senders, and `cmd role` cannot fabricate an SMS. docs/07 §3.7 assumes a debug "Simulate incoming SMS" screen that **does not exist yet**; until it does, this row needs a genuine bank message |
+| 13 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
+
+### 7.3 Already cleared, for the record
+
+| Test | Step | Result |
+|---|---|---|
+| TC-ROLE-02/03 | 1.1 | **pass**, 2026-12-04, API 30 and API 36 `aosp_atd` emulators (§3.5) |
+| Role offered in Settings on API 26 | 1.1 | **pass**, manual, API 26 emulator (docs/06 §1.1) |
+| SMS permissions granted with the role and revoked without it | 1.1 | **pass**, manual; not assertable from an instrumented test, for the reason in §3.5 |
+| TC-PERF-01 | 1.2d | **pass**, 2026-12-04, Pixel 9 Pro (§3.23); unaffected by the fixture change |
+
+### 7.4 Reading a run, not trusting it
+
+Two traps, both observed in this repository (§3.5, §3.23):
+
+- **`BUILD SUCCESSFUL` can hide a crashed instrumentation run.** Read
+  `app/build/outputs/androidTest-results/connected/debug/*.xml`: the expected
+  tests present, `failures` and `errors` zero, and the file's mtime from this
+  run.
+- **A benchmark that prints nothing may have measured nothing.** Read
+  `benchmark/build/outputs/connected_android_test_additional_output/.../*-benchmarkData.json`.
