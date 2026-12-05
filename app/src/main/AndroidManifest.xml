@@ -153,8 +153,9 @@
         </receiver>
 
         <!--
-          The actions on a notification (docs/02 §3.4). Mark read is the only
-          one in step 1.3c; Reply arrives with 1.4 and Copy OTP with 2.3.
+          The actions on a notification (docs/02 §3.4). Mark read came with step
+          1.3c and Retry, on a send-failure notification, with 1.4c; Reply
+          arrives with 1.4e and Copy OTP with 2.3.
 
           Not exported: the only things that can reach it are the
           `PendingIntent`s this app's own notifications carry, which the system
@@ -162,6 +163,19 @@
         -->
         <receiver
             android:name="app.smsorganizer.core.notifications.NotificationActionReceiver"
+            android:exported="false" />
+
+        <!--
+          What the radio reports a sent message's fate back to (docs/02 §4.2,
+          step 1.4c). No intent-filter: the `PendingIntent`s SmsSender hands to
+          `SmsManager` name this class outright.
+
+          Not exported. The platform's own SMS stack is the only holder of those
+          `PendingIntent`s, and it sends them with this app's identity, so the
+          receiver does not need to be reachable by anything else.
+        -->
+        <receiver
+            android:name="app.smsorganizer.core.telephony.SmsStatusReceiver"
             android:exported="false" />
     </application>
 

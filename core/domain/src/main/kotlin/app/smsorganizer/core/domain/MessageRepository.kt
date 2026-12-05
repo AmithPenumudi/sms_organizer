@@ -52,6 +52,16 @@ interface MessageRepository {
     suspend fun insertOutgoing(sms: OutgoingSms): Message
 
     /**
+     * One message by id, or null if the row is gone.
+     *
+     * A status report arrives with an id and nothing else, so the send path has
+     * to look the rest up: which conversation a failure belongs to, and what a
+     * retry is going to send again (`02-architecture.md` §4.2). Null is a real
+     * answer -- the user can delete a message while it is in flight.
+     */
+    suspend fun message(messageId: Long): Message?
+
+    /**
      * Records what became of a send (`02-architecture.md` §4.2).
      *
      * One method for all four outcomes because they differ only in which column

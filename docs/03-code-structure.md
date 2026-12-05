@@ -141,6 +141,15 @@ ways decided while writing it:
 - **`cancel(threadId)` arrived in 1.3c**, with the Mark read action that calls
   it. It is keyed on `threadId` because that is the notification id: one
   notification per conversation (§3.4).
+- **`notifySendFailed(message, displayName)` and `cancelSendFailed(messageId)`
+  arrived in 1.4c**, with the `send_failed` channel (§3.4) and the Retry action
+  that calls the second one. They are keyed on the *message*, not the thread,
+  because the thing that failed is one message and Retry has to name it -- and
+  because a multipart message whose parts fail separately would otherwise stack
+  up one notification per part. Keying on a message id alongside notifications
+  keyed on a thread id needs more than a number: `_id` and `thread_id` are both
+  SQLite rowids counted from 1, so `SystemNotifier` posts these under a
+  `send_failed` tag and Android keys a notification on the (tag, id) pair.
 
 The two sending methods differ from the sketch this section carried before 1.4a,
 in three ways decided while writing them:
@@ -177,6 +186,12 @@ in three ways decided while writing them:
   binder call that returns at once; the result arrives later as a broadcast, not
   as a return value. `suspend` would suggest the caller can await the send, and
   nothing can.
+
+`MessageRepository` gained one read in 1.4c: **`message(messageId): Message?`**.
+A status report and a Retry tap both arrive carrying an id and nothing else --
+they are broadcasts, often into a process started for them alone -- so there is
+nowhere to pass a row in from. `null` is a real answer, not an error: the user
+may have deleted the conversation while the radio was still trying.
 
 `Clock` is still unbuilt. `SendMessage` is the first use case that needs the
 time, and it takes `now: () -> Long` -- the same bargain `ProcessIncomingSms`

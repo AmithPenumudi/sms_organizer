@@ -138,6 +138,26 @@ class DefaultSmsRoleManifestTest {
     }
 
     /**
+     * Step 1.4c, and the same failure mode again: `SmsManager` holds the status
+     * `PendingIntent`s and sends them to a component by name, so an undeclared
+     * receiver means every sent message stays in the outbox for ever with no
+     * error anywhere -- the row never moves and nothing says why.
+     */
+    @Test
+    fun `the send status receiver is declared, and not exported`() {
+        val receiver =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_RECEIVERS)
+                .receivers
+                .orEmpty()
+                .single { it.name == SMS_STATUS_RECEIVER }
+
+        // The platform's SMS stack is the only holder of those `PendingIntent`s
+        // and sends them with this app's identity (docs/10 §2.7).
+        assertThat(receiver.exported).isFalse()
+    }
+
+    /**
      * Step 1.3c. Android 13+ drops every notification until this is granted,
      * with no exception and nothing in the log, so a missing declaration looks
      * exactly like a broken receive path (docs/08 §7).
@@ -198,6 +218,7 @@ class DefaultSmsRoleManifestTest {
         const val NOTIFICATION_ACTION_RECEIVER =
             "app.smsorganizer.core.notifications.NotificationActionReceiver"
         const val DEFAULT_SMS_CHANGED_RECEIVER = "$TELEPHONY_PACKAGE.DefaultSmsChangedReceiver"
+        const val SMS_STATUS_RECEIVER = "$TELEPHONY_PACKAGE.SmsStatusReceiver"
         const val MAIN_ACTIVITY = "app.smsorganizer.MainActivity"
         val MESSAGING_SCHEMES = listOf("sms", "smsto", "mms", "mmsto")
     }
