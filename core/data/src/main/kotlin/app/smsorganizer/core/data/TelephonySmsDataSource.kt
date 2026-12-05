@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -208,6 +209,7 @@ internal class TelephonySmsDataSource(
         val type = getColumnIndexOrThrow(Telephony.Sms.TYPE)
         val read = getColumnIndexOrThrow(Telephony.Sms.READ)
         val subId = getColumnIndexOrThrow(Telephony.Sms.SUBSCRIPTION_ID)
+        val status = getColumnIndexOrThrow(Telephony.Sms.STATUS)
         return buildList {
             while (moveToNext()) {
                 add(
@@ -220,6 +222,7 @@ internal class TelephonySmsDataSource(
                         box = getInt(type).toMessageBox(),
                         isRead = getInt(read) != 0,
                         subscriptionId = getInt(subId),
+                        delivery = deliveryStatusAt(status),
                     ),
                 )
             }
@@ -255,7 +258,35 @@ internal class TelephonySmsDataSource(
                 Telephony.Sms.TYPE,
                 Telephony.Sms.READ,
                 Telephony.Sms.SUBSCRIPTION_ID,
+                Telephony.Sms.STATUS,
             )
+
+        /**
+         * The `status` column as a [DeliveryStatus].
+         *
+         * Read by range, not by equality, and that is not defensiveness: the
+         * column holds a 3GPP TS 23.040 TP-Status, and `STATUS_COMPLETE`,
+         * `STATUS_PENDING` and `STATUS_FAILED` are the first value of three
+         * ranges rather than the only values in them. The platform writes the
+         * raw status when another app sends a message, `SmsStatusReceiver` maps
+         * the same ranges on the way in, and both have to agree.
+         *
+         * A null column reads as [DeliveryStatus.NONE], which is the one case
+         * worth stating: `getInt` on a null returns 0, and 0 is
+         * `STATUS_COMPLETE`, so the obvious reading would put "Delivered" under
+         * every message that never asked for a report -- the whole inbox
+         * included.
+         */
+        fun Cursor.deliveryStatusAt(column: Int): DeliveryStatus =
+            if (isNull(column)) DeliveryStatus.NONE else getInt(column).toDeliveryStatus()
+
+        fun Int.toDeliveryStatus(): DeliveryStatus =
+            when {
+                this < Telephony.Sms.STATUS_COMPLETE -> DeliveryStatus.NONE
+                this < Telephony.Sms.STATUS_PENDING -> DeliveryStatus.DELIVERED
+                this < Telephony.Sms.STATUS_FAILED -> DeliveryStatus.PENDING
+                else -> DeliveryStatus.NOT_DELIVERED
+            }
 
         fun IncomingSms.toContentValues() =
             ContentValues().apply {

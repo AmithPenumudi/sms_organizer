@@ -2,11 +2,18 @@ package app.smsorganizer.feature.conversation
 
 import app.cash.turbine.test
 import app.smsorganizer.core.domain.ObserveConversation
+import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.SendOutcome
+import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeSimRepository
+import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +28,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationViewModelTest {
     private val messages = FakeMessageRepository()
+    private val gateway = FakeSmsGateway()
+    private val sims = FakeSimRepository()
 
     @Before
     fun setMainDispatcher() {
@@ -116,29 +125,369 @@ class ConversationViewModelTest {
             }
         }
 
+    // --- Sending (step 1.4d, TC-TX-04) ---
+
+    @Test
+    fun `an empty draft cannot be sent, a typed one can`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                assertThat(awaitItem().canSend).isFalse()
+
+                model.onDraftChange("On my way")
+
+                val typed = awaitItem()
+                assertThat(typed.draft).isEqualTo("On my way")
+                assertThat(typed.canSend).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** Whitespace is not a message, and the platform divides it into zero parts. */
+    @Test
+    fun `a draft of spaces cannot be sent`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("   ")
+
+                assertThat(awaitItem().canSend).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * A thread with nothing in it has nobody to reply to -- the address comes
+     * from the messages, and writing to a new recipient is the compose screen
+     * (step 1.4e). The button stays disabled rather than sending to "".
+     */
+    @Test
+    fun `a thread with no messages has nobody to send to`() =
+        runTest {
+            messages.messages.value = emptyList()
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("Hello?")
+
+                assertThat(awaitItem().canSend).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `sending hands the radio the draft, addressed to the thread`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("On my way")
+                awaitItem()
+                model.onSend()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            val sent = gateway.sent.single()
+            assertThat(sent.body).isEqualTo("On my way")
+            assertThat(sent.address).isEqualTo("+919876500000")
+            assertThat(sent.box).isEqualTo(MessageBox.OUTBOX)
+        }
+
+    /** The bubble is what shows the message now; leaving the text behind would send it twice. */
+    @Test
+    fun `the draft is cleared once it has been sent`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("On my way")
+                awaitItem()
+                model.onSend()
+
+                assertThat(awaitItem().draft).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `nothing is sent for an empty draft, however hard the button is pressed`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onSend()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(gateway.sent).isEmpty()
+        }
+
+    /**
+     * The words are the only thing the user would lose. `SendMessage` refuses a
+     * blank body or a missing recipient itself, so nothing goes out either way
+     * -- but the draft is cleared on the way, and clearing it for a send that
+     * never happened would throw away what they typed with nothing to show for
+     * it and nowhere to get it back from.
+     */
+    @Test
+    fun `a send that cannot happen leaves the typed words where they are`() =
+        runTest {
+            messages.messages.value = emptyList()
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("Hello?")
+                awaitItem()
+                model.onSend()
+
+                assertThat(model.uiState.value.draft).isEqualTo("Hello?")
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(gateway.sent).isEmpty()
+        }
+
+    /**
+     * `SendMessage` rethrows what the radio threw, because a receiver or a
+     * service has to log it. Here there is nobody above to catch it -- a
+     * `viewModelScope` coroutine that throws takes the process with it -- and
+     * the row is already marked failed, which is what the user sees.
+     */
+    @Test
+    fun `a send the platform refuses does not take the app down`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            gateway.failure = SecurityException("no SMS role")
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("On my way")
+                awaitItem()
+                model.onSend()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(messages.outcomes.map { it.second })
+                .contains(SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+        }
+
+    // --- The SIM picker (FR-M4) ---
+
+    @Test
+    fun `a single-SIM phone is offered no choice and sends on the platform default`() =
+        runTest {
+            sims.sims = listOf(JIO)
+            messages.messages.value = listOf(message())
+
+            viewModel().uiState.test {
+                val loaded = awaitItem()
+
+                assertThat(loaded.offersSimChoice).isFalse()
+                assertThat(loaded.sendingSubscriptionId).isEqualTo(Message.UNKNOWN_SUBSCRIPTION)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * FR-M4's default: the SIM this conversation last used, read from `sub_id`
+     * on its newest message. Remembering a choice the user made and then left
+     * needs somewhere to persist it, which is step 1.8.
+     */
+    @Test
+    fun `the picker starts on the SIM the thread last used`() =
+        runTest {
+            sims.sims = listOf(JIO, AIRTEL)
+            messages.messages.value = listOf(message(subscriptionId = AIRTEL.subscriptionId))
+
+            viewModel().uiState.test {
+                val loaded = awaitItem()
+
+                assertThat(loaded.offersSimChoice).isTrue()
+                assertThat(loaded.sendingSubscriptionId).isEqualTo(AIRTEL.subscriptionId)
+                assertThat(loaded.sendingSim?.displayName).isEqualTo("Airtel")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * A thread whose last message came on a SIM that is no longer in the phone,
+     * and a thread that never carried one at all (`sub_id` is -1 on a phone that
+     * was single-SIM at the time). Either way the picker has to name a SIM that
+     * exists, or it would say nothing while claiming to offer a choice.
+     */
+    @Test
+    fun `a SIM the phone no longer has falls back to the first one`() =
+        runTest {
+            sims.sims = listOf(JIO, AIRTEL)
+            messages.messages.value = listOf(message(subscriptionId = 99))
+
+            viewModel().uiState.test {
+                assertThat(awaitItem().sendingSubscriptionId).isEqualTo(JIO.subscriptionId)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `the message goes out on the SIM the user picked`() =
+        runTest {
+            sims.sims = listOf(JIO, AIRTEL)
+            messages.messages.value = listOf(message(subscriptionId = JIO.subscriptionId))
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onSelectSim(AIRTEL.subscriptionId)
+                assertThat(awaitItem().sendingSubscriptionId).isEqualTo(AIRTEL.subscriptionId)
+
+                model.onDraftChange("On my way")
+                awaitItem()
+                model.onSend()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(gateway.sent.single().subscriptionId).isEqualTo(AIRTEL.subscriptionId)
+        }
+
+    /**
+     * The choice is the user's until they change it. Deriving it from the thread
+     * on every emission would undo it the moment a message arrived -- including
+     * the one they just sent, and including an incoming one on the other SIM.
+     */
+    @Test
+    fun `a message arriving does not move the picker off the user's choice`() =
+        runTest {
+            sims.sims = listOf(JIO, AIRTEL)
+            messages.messages.value = listOf(message(subscriptionId = JIO.subscriptionId))
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onSelectSim(AIRTEL.subscriptionId)
+                awaitItem()
+
+                messages.messages.value =
+                    listOf(
+                        message(subscriptionId = JIO.subscriptionId),
+                        message(id = 2, body = "Where are you?", subscriptionId = JIO.subscriptionId),
+                    )
+
+                assertThat(awaitItem().sendingSubscriptionId).isEqualTo(AIRTEL.subscriptionId)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** One binder call into the phone process per open thread, not one per emission. */
+    @Test
+    fun `the SIM list is read once for the whole conversation`() =
+        runTest {
+            sims.sims = listOf(JIO, AIRTEL)
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                messages.messages.value = listOf(message(), message(id = 2))
+                awaitItem()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(sims.reads).isEqualTo(1)
+        }
+
+    // --- Retry (step 1.4c's RetrySend, reached from the bubble) ---
+
+    @Test
+    fun `retrying a failed message puts it back in the outbox and sends it again`() =
+        runTest {
+            val failed = message(box = MessageBox.FAILED)
+            messages.messages.value = listOf(failed)
+            messages.rows[1] = failed
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onRetry(1)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(messages.outcomes).contains(1L to SendOutcome.Sending)
+            assertThat(gateway.sent.single().id).isEqualTo(1L)
+        }
+
+    @Test
+    fun `a retry the platform refuses does not take the app down`() =
+        runTest {
+            val failed = message(box = MessageBox.FAILED)
+            messages.messages.value = listOf(failed)
+            messages.rows[1] = failed
+            gateway.failure = SecurityException("no SMS role")
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onRetry(1)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(messages.outcomes.map { it.second })
+                .contains(SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+        }
+
     private fun viewModel(
         threadId: Long = 7,
         saved: Map<String, Contact> = emptyMap(),
     ) = ConversationViewModel(
         observeConversation = ObserveConversation(messages, FakeContactRepository(saved)),
+        sendMessage = SendMessage(messages, gateway) { NOW },
+        retrySend = RetrySend(messages, gateway, FakeNotifier()),
+        simRepository = sims,
         threadId = threadId,
     )
 
     private fun message(
         id: Long = 1,
         body: String = "See you at 7",
+        box: MessageBox = MessageBox.INBOX,
+        subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
     ) = Message(
         id = id,
         threadId = 7,
         address = "+919876500000",
         body = body,
         timestamp = SENT,
-        box = MessageBox.INBOX,
+        box = box,
         isRead = true,
+        subscriptionId = subscriptionId,
     )
 
     private companion object {
         /** 5 December 2026, 09:41 UTC. */
         const val SENT = 1_796_463_660_000L
+
+        /** The clock `SendMessage` is given, so a sent row's time is predictable. */
+        const val NOW = 1_796_490_000_000L
+
+        val JIO = sim(id = 3, slot = 0, name = "Jio")
+        val AIRTEL = sim(id = 8, slot = 1, name = "Airtel")
+
+        private fun sim(
+            id: Int,
+            slot: Int,
+            name: String,
+        ) = Sim(subscriptionId = id, displayName = name, slotIndex = slot)
     }
 }
