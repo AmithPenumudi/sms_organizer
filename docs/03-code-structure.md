@@ -18,12 +18,12 @@ sms_organizer/
 │   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
 │   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
 │   ├── datastore/              (step 1.8) Android - DataStore: theme, app lock, auto-clean settings
-│   ├── designsystem/           Android - Compose theme, colours, typography, shared components
+│   ├── designsystem/           Android - Compose theme, colours, typography, shared components (MessageComposer, ContactAvatar)
 │   └── testing/                JVM/Android - fakes, test fixtures, golden SMS corpus loader
 ├── feature/
 │   ├── inbox/                  Inbox screen + InboxViewModel
 │   ├── conversation/           Conversation screen + ViewModel
-│   ├── compose/                New message / contact picker
+│   ├── compose/                New message screen + ComposeViewModel (contact picker: step 1.6)
 │   ├── onboarding/             Default-app request, permissions, first scan progress
 │   └── settings/               Settings, blocked senders, auto-clean
 ├── benchmark/                  (step 1.2d) com.android.test - Macrobenchmark: drives the app from outside its process
@@ -61,11 +61,20 @@ Android-side fakes get their own module when phase 1 needs them.
 | `core:database` | `model` | `telephony`, features |
 | `core:telephony` | `model`, `domain` | features, `database` |
 | `core:data` | `domain`, `database`, `telephony` | features |
+| `core:designsystem` | `model` | `domain`, `data`, `database`, `telephony`, features |
 | `core:datastore` | `model` | `data`, `database`, `telephony`, features |
 | `feature:*` | `domain`, `model`, `designsystem`, `datastore` | other features, `data`, `database`, `telephony` |
 | `app` | everything | (it is the composition root) |
 
 `core:testing` may depend on `model`, `domain` and `classifier`; `core:notifications` on `model` and `domain` (it implements the `Notifier` interface).
+
+`core:designsystem` gained its `core:model` rule in step 1.4e, when the message
+composer moved there: two features draw one now, and a feature may not import
+another feature, so the component is shared. It takes a `Sim` rather than a
+shape of its own that each screen would map to -- `core:model` is data classes
+with no dependencies, so nothing travels with it. The design system still may
+not see `core:domain`: a component that could reach a repository would be a
+screen.
 
 **Any module's *test* code may depend on `core:testing`.** That is what the
 module is for, and it is why `tools/check-module-boundaries.py` reads the
@@ -263,9 +272,18 @@ Single activity, Navigation Compose with type-safe routes:
 |---|---|---|
 | `Inbox` | `tab: Category = PERSONAL` | Inbox |
 | `Conversation` | `threadId: Long` | Conversation |
-| `Compose` | `address: String? , body: String?` | New message (also used for `SENDTO`) |
+| `Compose` | `address: String?`, `body: String?` | New message (also used for `SENDTO` and shared text) |
 | `Search` | `query: String?` | Search |
 | `Settings`, `Blocked`, `Onboarding` | — | — |
+
+`Compose` is reached three ways: the new-message button on the inbox, a
+`SENDTO` from another app, and a `SEND` of shared text. The last two arrive at
+`MainActivity` as intents, are read by `ComposeRequestFromIntent` and are
+handed to the graph the same way a notification tap is -- as state the
+composition can see change, because `singleTop` means a second one arrives at
+`onNewIntent`. Sending from it navigates to `Conversation(threadId)` with the
+composer popped: only the provider can say which thread a number belongs to, so
+where to go next is not known until the message has been written.
 
 A notification tap opens `Conversation(threadId)`, through an **explicit intent**
 at `MainActivity` carrying the thread id as an extra -- not a Navigation Compose

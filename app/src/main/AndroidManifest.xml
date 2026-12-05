@@ -88,7 +88,8 @@
           (docs/10 §2.7). TC-ROLE-01 asserts all of this.
         -->
 
-        <!-- Role component 4 of 4: SENDTO from other apps. Also the launcher. -->
+        <!-- Role component 4 of 4: SENDTO from other apps, and shared text. Also
+             the launcher. -->
         <!-- singleTop because this is also what a notification tap opens
              (step 1.3d): without it a tap while the app is already open would
              start a second copy of the one activity, and the thread id, which
@@ -109,6 +110,20 @@
                 <data android:scheme="smsto" />
                 <data android:scheme="mms" />
                 <data android:scheme="mmsto" />
+            </intent-filter>
+            <!--
+              Shared text (FR-M8, step 1.4e): the Share sheet's "Message" entry.
+              A separate filter and not another action on the one above, because
+              a filter matches an intent only if BOTH its action and its data
+              match, and a SEND of text/plain carries a MIME type and no data
+              URI. Merged into one filter, SEND would only ever match an intent
+              that also had an sms: URI, which nothing sends, and the app would
+              silently never appear in the Share sheet.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
@@ -164,7 +179,7 @@
         <!--
           The actions on a notification (docs/02 §3.4). Mark read came with step
           1.3c and Retry, on a send-failure notification, with 1.4c; Reply
-          arrives with 1.4e and Copy OTP with 2.3.
+          arrives with 1.4f and Copy OTP with 2.3.
 
           Not exported: the only things that can reach it are the
           `PendingIntent`s this app's own notifications carry, which the system

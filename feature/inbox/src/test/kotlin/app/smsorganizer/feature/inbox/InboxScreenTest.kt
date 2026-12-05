@@ -94,6 +94,39 @@ class InboxScreenTest {
         compose.onAllNodesWithContentDescription("No messages yet").assertCountEquals(0)
     }
 
+    /**
+     * The only way into the new-message screen from inside the app (FR-M8,
+     * step 1.4e); the other way in is a `SENDTO` from another app.
+     */
+    @Test
+    fun `tapping the button asks for a new message`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false)) { events += it }
+
+        compose.onNodeWithTag(InboxTestTags.COMPOSE).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.ComposeNew)
+    }
+
+    /**
+     * An inbox with nothing in it is exactly where a user wants to start their
+     * first message, so the button is drawn there too.
+     */
+    @Test
+    fun `an empty inbox still offers a new message`() {
+        showInbox(InboxUiState(conversations = emptyList(), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.COMPOSE).assertExists()
+    }
+
+    /** NFR-7: an icon with no words of its own. */
+    @Test
+    fun `the new-message button is reachable by name`() {
+        showInbox(InboxUiState(conversations = emptyList(), isLoading = false))
+
+        compose.onNodeWithContentDescription("New message").assertExists()
+    }
+
     private fun showInbox(
         state: InboxUiState,
         onEvent: (InboxEvent) -> Unit = {},

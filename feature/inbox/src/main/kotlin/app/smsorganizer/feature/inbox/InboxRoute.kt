@@ -9,12 +9,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * Wires [InboxViewModel] to [InboxScreen] (docs/03 §2).
  *
  * @param onOpenConversation navigation, which is the composition root's job.
- *   The conversation screen itself arrives in step 1.2c.
+ * @param onComposeNew the same, for a message to somebody who is not already a
+ *   thread (step 1.4e).
  */
 @Composable
 fun InboxRoute(
     viewModel: InboxViewModel,
     onOpenConversation: (Long) -> Unit,
+    onComposeNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -24,6 +26,7 @@ fun InboxRoute(
         onEvent = { event ->
             when (event) {
                 is InboxEvent.OpenConversation -> onOpenConversation(event.threadId)
+                InboxEvent.ComposeNew -> onComposeNew()
             }
         },
         modifier = modifier,

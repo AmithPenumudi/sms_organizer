@@ -450,8 +450,8 @@ Alphanumeric senders cannot be injected through the emulator console. The plan f
 | TC-TX-02 | Airplane mode → row ends FAILED with retry button; retry works after | ✓ |
 | TC-TX-03 | Long message split in parts; status SENT only when all parts OK | ✓ |
 | TC-TX-04 | Dual SIM picker uses chosen `subId` (manual on device; unit tests that the picker reports the subscription it would send on, that the ViewModel passes it through, and that `SmsSender` asks `SmsManager` for that subscription) | ✓ |
-| TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled | ✓ |
-| TC-TX-06 | Respond-via-message intent sends without UI | ✓ |
+| TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled (unit: the intent parser, which intents the activity opens a composer for, and the screen that draws the result; on a handset, tapping a `tel:`/`sms:` link in another app) | ✓ |
+| TC-TX-06 | Respond-via-message intent sends without UI (unit: the service against a real `Service` lifecycle; on a handset, an actual incoming call -- §7 row 18) | ✓ |
 
 #### Step 1.4a: the provider write path for sending (Robolectric)
 
@@ -753,6 +753,109 @@ slot counted from 0, and the secondary line's alpha put back where it failed the
 contrast floor -- that last one caught by the screenshot baselines, which is
 what makes them more than a picture.
 
+#### Step 1.4e: writing to somebody new, and the quick reply
+
+The step adds the two ways into sending that are not a thread the user already
+has open, and they are tested at the level each one can actually be wrong:
+reading another app's intent, the state behind a screen with no thread behind
+it, and a service that has to finish its work and then get out of the way.
+
+`ComposeRequestFromIntentTest`, 19 tests on Robolectric, because `Uri` and
+`Intent` **are** what is under test -- stubbing them would assert our own idea
+of how a `smsto:` URI splits, which is exactly the thing that gets this wrong:
+
+| Test | What it pins down |
+|---|---|
+| `a sendto URI carries the recipient and the body` | TC-TX-05's input, `smsto:123?body=hi` |
+| `every scheme the manifest filters on is read the same way` | `sms`, `smsto`, `mms`, `mmsto`; a scheme the manifest claims and the parser cannot read is a crash on somebody else's tap |
+| `the platform's own query parsing cannot read a smsto body` | The first trap, and the reason this class exists. `smsto:` is an **opaque** URI, and `getQueryParameter` does not return null on one -- it **throws** |
+| `a decoded scheme-specific part would cut this body in half` | The second trap. `schemeSpecificPart` decodes before handing the string over, so a `%26` is a `&` before the query is split on `&`: "tea & biscuits" arrived as "tea". Found by a test that failed, not by reading the code |
+| `an encoded separator in a recipient does not split it` | The same rule on the other half, after a mutation showed only one of the two was pinned |
+| `a parameter that merely starts with body is not the body` | `?bodyguard=no&body=hi`. Matched by prefix, another app's bookkeeping goes out as the user's message. **A mutation found this** |
+| `a body is decoded, spaces and ampersands included` | |
+| `a percent-encoded recipient is decoded` | |
+| `the URI's own body wins over an extra`, `the sms_body extra is read`, `shared text with no recipient is a message waiting for one` | The three places a body can arrive, and which wins |
+| `shared text that is not a String is still read` | `EXTRA_TEXT` is a `CharSequence`; a selection shared out of a browser is a `Spanned`, and `getStringExtra` answers null for those |
+| `the first of several recipients is taken` | An SMS URI may name several. One message to several people is group MMS, after v1 (FR-M5); the composer shows which one it kept |
+| `surrounding whitespace is not part of a phone number` | |
+| `an intent with neither a recipient nor a message is nothing to compose`, `a launch is not a compose request`, `no intent at all is nothing to compose` | |
+| `a respond-via-message intent is read like any other` | One parser for all three actions (FR-M9) |
+
+`HeadlessSmsSendServiceTest`, 11 tests, driving a **real `Service`** through
+Robolectric rather than calling `onStartCommand` as a function: the two things
+most likely to be wrong are whether the work survives the start returning and
+whether the service ever stops itself, and neither is visible to a plain call.
+A twelfth lives in `HeadlessSmsSendServiceNoHostTest`, which needs a different
+`Application` for the whole class.
+
+| Test | What it pins down |
+|---|---|
+| `a quick reply from the call screen is sent` | TC-TX-06 |
+| `the reply is stored, so it is in the thread whatever the radio does` | The same `SendMessage` the composer uses, so a quick reply is an ordinary message below this file |
+| `the reply goes out on the platform's default SIM` | The call screen has no picker and the intent names no subscription. Choosing one would bill the user for a SIM they did not pick |
+| `a reply with no text is not sent`, `a reply with no recipient is not sent` | An empty quick reply is a thing the call screen can legitimately produce |
+| `the service stops itself once the reply has gone` | Android keeps the process alive for a started service |
+| `the service stops itself when the words turned out to be empty` | |
+| `the service stops itself when the intent carried nothing` | A different exit: this one never reaches the send, so the stop in the coroutine's `finally` cannot be what stops it. **A mutation found this** -- the earlier pair of tests both left by the other door |
+| `a radio that refuses the reply does not take the process down` | This process is also the one receiving the user's messages |
+| `an application that is not a host is logged and survived` | The failure docs/08 §7 records for the other two components, in the one place the user cannot see it |
+
+`ComposeViewModelTest`, 18 tests, over the real `SendMessage` and fake
+repositories -- a fake use case would record whatever it was handed without any
+of the rules that make those values wrong:
+
+| Test | What it pins down |
+|---|---|
+| `an address and a body from the intent are already in the boxes` | TC-TX-05's output |
+| `a recipient with nothing written to them cannot be sent`, `a message with nobody to send it to cannot be sent`, `a recipient of spaces is nobody` | |
+| `sending hands the radio the recipient and the text` | |
+| `the words are cleared once they have been sent` | The row is what shows the message from then on |
+| `a send that cannot happen leaves the typed words where they are` | The same gap a mutation found in 1.4d, tested here before it could reappear |
+| `once sent, the thread the message landed in is reported`, `the thread is reported once` | The user ends up in the thread they started, not back where they were with no sign of it |
+| `a refused send does not report a thread` | The row exists and is marked failed, but opening the thread while the box still holds the words would show the message twice |
+| `a dual-SIM phone starts on the first SIM` | No thread means no history to default to |
+| `the message goes out on the SIM the user picked`, `the SIM list is read once for the whole screen` | |
+
+`ComposeScreenTest` (13) covers what is drawn: the pre-filled boxes, the button
+enabled only with both, typing reported, back reachable by name, the picker
+hidden on a single-SIM phone, and an unnamed SIM named by its slot counted from
+1 -- through the **shared** `simLabel`, so the badge under a sent bubble and the
+picker cannot drift apart.
+
+`ComposeRouteTest` (2) is the seam between the two: "navigate once, and only
+once" is a property of neither side alone, and a one-shot event read as state is
+the classic way to open the same screen twice.
+
+In `:app`, `MainActivityComposeIntentTest` (7) pins which intents open the
+composer -- and which must not: a notification tap carries a thread id on the
+same activity, and `RESPOND_VIA_MESSAGE` belongs to the service, because an
+activity claiming it too would make Android ask the user to choose between two
+of our own components **on the incoming-call screen**.
+`DefaultSmsRoleManifestTest` gained `shared text resolves to the same activity`:
+the `SEND` filter is separate from the `SENDTO` one, because a filter matches
+only when its action and its data both match, and folded together the app would
+never appear in the Share sheet with nothing to see in a log.
+
+`InboxScreenTest` gained 3, for the new-message button: it reports, it is drawn
+on an empty inbox too, and it is reachable by name.
+
+**29 mutations, 27 caught.** Four of them drove real changes rather than being
+explained away: the body-prefix match above, the second exit from the service,
+the recipient's own encoded-delimiter rule, and -- the one that was a design
+fix rather than a missing test -- the address and the body each reading the URI
+for themselves, which is now one split shared by both.
+
+The two left uncaught are recorded rather than papered over, because both mutate
+a branch with no observable behaviour behind it:
+
+- `sendMessage(...)?.threadId` cannot see a null from this screen.
+  `ComposeUiState.canSend` is the exact complement of `SendMessage`'s own guard,
+  so the null branch is unreachable, and the `?.` is only how a nullable return
+  is handled without a `!!` (docs/03 §4).
+- In `ComposeRoute`, clearing the one-shot event before or after navigating
+  makes no difference: nothing between the two calls suspends. A test for it
+  would assert nothing.
+
 ### 3.9 MMS (TC-MMS) — mostly manual on a real phone
 
 | ID | Case | v1 |
@@ -794,6 +897,7 @@ what makes them more than a picture.
 |---|---|---|
 | TC-UI-01 | Inbox screenshot: light, dark, font scale 2.0 (Roborazzi baselines) | ✓ |
 | TC-UI-02 | Conversation screenshot with sent/failed/delivered states. Sent and failed from step 1.2c; delivered, the SIM badge and the composer arrived in **1.4d**, which brought the delivery reports and the SIM list that make them exist | ✓ |
+| TC-UI-04 | New-message screenshot: light, dark, font scale 2.0, and empty. Step **1.4e** | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -861,6 +965,30 @@ Three things worth knowing about these four:
   mid-token -- "12:32 P / M". A `FlowRow` wraps whole labels instead. Nothing
   clipped either way, which is the accessibility floor, but the baseline is what
   showed it.
+
+**TC-UI-04 runs from step 1.4e**, in `:feature:compose`:
+
+| Baseline | What it covers |
+|---|---|
+| `compose_light.png` | A `SENDTO` that has just landed on a dual-SIM phone: both boxes filled, the send button enabled, the picker drawn |
+| `compose_dark.png` | The same, dark |
+| `compose_font_scale_2.png` | The same at font scale 2.0. This screen breaks differently from the conversation: the composer holds a SIM chooser, a growing box and a button on one line, and above it the recipient field has to keep its label and its value apart |
+| `compose_empty.png` | What the user sees having tapped the new-message button, with the send button disabled |
+
+They live in `feature/compose/src/test/screenshots/`, dynamic colour off. No
+clock is pinned here -- unlike the conversation, nothing on this screen is a
+time.
+
+The inbox baselines were **re-recorded in 1.4e** for the new-message button.
+That re-recording is what showed the button covering the last conversation's
+timestamp, with no way to scroll it clear on a list that exactly fills the
+screen; the list now carries bottom padding the height of the button. Nothing
+else about the four changed.
+
+The conversation baselines were **not** re-recorded, and that is the point:
+1.4e moved the composer out of `feature:conversation` into
+`core:designsystem`, and the four baselines verifying untouched is what says
+the move was only a move.
 
 ### 3.13 ML (TC-ML), phase 2b
 
@@ -1179,7 +1307,9 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 14 | **Delivery report, failed** | 1.4c | Send to a number that will not accept the message, with a delivery report: the row's `status` ends FAILED, not COMPLETE | **ADR-0008's only real check.** Whether the platform's fill-in reaches the receiver -- and so whether the status-report PDU is readable at all -- cannot be observed off-device: a test builds the broadcast with the `pdu` extra already on it |
 | 15 | **TC-TX-04, both SIMs** | 1.4d | On a dual-SIM phone: the picker lists both SIMs with the system's own names and colours, opening a thread starts on the SIM its last message used, choosing the other one sends on it, and the badge under each bubble names the SIM that really carried it | The whole feature is `SubscriptionManager` answering truthfully, which no emulator does: Robolectric's shadow serves whatever the test seeded, and a single-SIM emulator reports one subscription whatever is asked. It is also the only way to see that the carrier's name and tint are the ones the phone's own Settings show |
 | 16 | **`READ_PHONE_STATE` refused** | 1.4d | Deny the permission in Settings and reopen a thread: no picker, no badges, and a message still sends on the default SIM | The refusal path is unit-tested, but what it costs the user is a judgement only visible on a phone |
-| 17 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
+| 17 | **TC-TX-05, from another app** | 1.4e | Tap an `sms:` link in a browser, and share text to this app from the Share sheet: the composer opens with the number and the text already in it, and Back reaches the inbox rather than the other app's screen | The unit tests pin the parser and which intents are let through; whether Android actually offers this app in the Share sheet, and what the other app really puts in the intent, is only visible between two real apps |
+| 18 | **TC-TX-06, a real call** | 1.4e | Reject an incoming call with a quick reply: it is sent, appears in the thread, and no screen of ours ever appears | The call screen is the system's, and it is the one component whose failures the user cannot see. A Robolectric `Service` proves the lifecycle, not that the dialer starts it |
+| 19 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
 
 ### 7.3 Already cleared, for the record
 
