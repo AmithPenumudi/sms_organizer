@@ -1,6 +1,7 @@
 package app.smsorganizer
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Telephony
@@ -151,6 +152,24 @@ class DefaultSmsRoleManifestTest {
                 .toList()
 
         assertThat(requested).contains("android.permission.POST_NOTIFICATIONS")
+    }
+
+    /**
+     * Step 1.3d. The one activity is the launcher, the `SENDTO` target and what
+     * a notification tap opens, so without `singleTop` a tap while the app is
+     * already open starts a second copy of it: two inboxes on the back stack,
+     * and `onNewIntent` -- which is what carries the thread id -- never called.
+     */
+    @Test
+    fun `the activity is singleTop, so a notification tap reuses the one that is open`() {
+        val activity =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_ACTIVITIES)
+                .activities
+                .orEmpty()
+                .single { it.name == MAIN_ACTIVITY }
+
+        assertThat(activity.launchMode).isEqualTo(ActivityInfo.LAUNCH_SINGLE_TOP)
     }
 
     /**

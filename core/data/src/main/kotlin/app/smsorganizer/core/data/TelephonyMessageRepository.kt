@@ -71,6 +71,10 @@ class TelephonyMessageRepository(
             )
         }
 
+    override suspend fun markSeen(messageId: Long) {
+        withContext(io) { source.markSeen(messageId) }
+    }
+
     override suspend fun markThreadRead(threadId: Long) {
         withContext(io) { source.markThreadRead(threadId) }
     }

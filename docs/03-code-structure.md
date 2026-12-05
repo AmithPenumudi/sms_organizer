@@ -191,7 +191,14 @@ Single activity, Navigation Compose with type-safe routes:
 | `Search` | `query: String?` | Search |
 | `Settings`, `Blocked`, `Onboarding` | — | — |
 
-Deep links from notifications open `Conversation(threadId)`.
+A notification tap opens `Conversation(threadId)`, through an **explicit intent**
+at `MainActivity` carrying the thread id as an extra -- not a Navigation Compose
+URI deep link, which would mean an exported `<intent-filter>` any app could fire
+(ADR-0007). `MainActivity.conversationIntent` builds it and
+`MainActivity.threadToOpen` reads it; `SystemNotifier` is handed the builder as a
+constructor parameter, because `core:notifications` cannot name `MainActivity`.
+The activity is `singleTop`, so a tap while the app is open reaches
+`onNewIntent`.
 
 ## 4. Naming and code conventions
 

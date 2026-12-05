@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.model.Category
@@ -31,7 +32,16 @@ import org.robolectric.Shadows.shadowOf
 class SystemNotifierTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)
-    private val notifier = SystemNotifier(context)
+    private val notifier = SystemNotifier(context, conversationIntent = ::openConversation)
+
+    /**
+     * Stands in for what `:app` passes in. This module cannot name
+     * `MainActivity` (docs/03 §1), so the intent that opens a conversation
+     * arrives from the composition root, and what these tests can check is that
+     * the notifier asks for the right thread and hangs the answer on the
+     * notification.
+     */
+    private fun openConversation(threadId: Long): Intent = Intent(OPEN_CONVERSATION).putExtra(EXTRA_THREAD, threadId)
 
     /**
      * Robolectric denies runtime permissions until a test grants them, which is
@@ -205,6 +215,44 @@ class SystemNotifierTest {
         assertThat(manager.notificationChannels.map { it.id }).contains("personal")
     }
 
+    @Test
+    fun `tapping the notification opens the conversation it is about`() {
+        notifier.notifyIncoming(message(threadId = 77L), "Asha", verdict(Category.PERSONAL))
+
+        val tapped = shadowOf(posted().contentIntent).savedIntent
+
+        assertThat(tapped.action).isEqualTo(OPEN_CONVERSATION)
+        assertThat(tapped.getLongExtra(EXTRA_THREAD, NO_THREAD)).isEqualTo(77L)
+    }
+
+    @Test
+    fun `two conversations do not share one tap target`() {
+        val verdict = verdict(Category.PERSONAL)
+        notifier.notifyIncoming(message(id = 1L, threadId = 77L), "Asha", verdict)
+        notifier.notifyIncoming(message(id = 2L, threadId = 78L), "Ravi", verdict)
+
+        // `PendingIntent` compares intents without their extras, so one request
+        // code shared by every conversation would open whichever thread was
+        // posted last, from either notification.
+        val tapped =
+            manager.activeNotifications.map { posted ->
+                shadowOf(posted.notification.contentIntent)
+                    .savedIntent
+                    .getLongExtra(EXTRA_THREAD, NO_THREAD)
+            }
+
+        assertThat(tapped).containsExactly(77L, 78L)
+    }
+
+    @Test
+    fun `the notification goes away when it is tapped`() {
+        notifier.notifyIncoming(message(threadId = 77L), "Asha", verdict(Category.PERSONAL))
+
+        // The tap opens the conversation, which marks it read; leaving the
+        // notification up would be a second thing to dismiss by hand.
+        assertThat(posted().flags and Notification.FLAG_AUTO_CANCEL).isNotEqualTo(0)
+    }
+
     private fun message(
         id: Long = 1L,
         threadId: Long = 77L,
@@ -221,4 +269,11 @@ class SystemNotifierTest {
     )
 
     private fun verdict(category: Category) = Classification(category, Reason.DEFAULT, confidence = 1f)
+
+    private companion object {
+        /** Any action at all: `:app` picks the real one, and these prove it is carried. */
+        const val OPEN_CONVERSATION = "test.OPEN_CONVERSATION"
+        const val EXTRA_THREAD = "test.THREAD"
+        const val NO_THREAD = -1L
+    }
 }
