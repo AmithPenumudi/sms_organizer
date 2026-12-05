@@ -487,8 +487,8 @@ in one sitting, in an order where every one of them is shippable on its own.
 |---|---|---|---|
 | 1.3a | Provider writes: `IncomingSms` and `StoredMessage` in `core:model`, `insertIncoming` with the §4.1 de-duplication and `markThreadRead` on `MessageRepository`, and the `TelephonySmsDataSource` that §3.3 always specified | TC-UC-03, provider half | **implemented 2026-12-04** |
 | 1.3b | `ProcessIncomingSms` and the `Notifier` interface it calls | TC-UC-01..03 | **implemented 2026-12-04** |
-| 1.3c | `core:notifications`: the five channels, `MessagingStyle`, the Mark read action | TC-RX-06 | |
-| 1.3d | `SmsDeliverReceiver` for real: PDUs, multipart join, `goAsync`, and the wiring that makes a received SMS appear | TC-RX-01..05 | |
+| 1.3c | `core:notifications`: the five channels, `MessagingStyle`, the Mark read action | TC-RX-06 | **implemented 2026-12-05** |
+| 1.3d | `SmsDeliverReceiver` for real: PDUs, multipart join, `goAsync`, and the wiring that makes a received SMS appear | TC-RX-01..05 | **implemented 2026-12-05**; TC-RX-01..05 queued in docs/07 §7 |
 
 Three places where this step does not do what the lines above say, decided
 before writing any of it:
@@ -513,6 +513,62 @@ before writing any of it:
 - **TC-RX-07 (Copy OTP) is already 2.3** in this plan, with the rest of the OTP
   actions. 1.3 routes an OTP message to the `otp` channel; the action on it is
   2.3's.
+
+Two more, decided while building 1.3c:
+
+- **`POST_NOTIFICATIONS` is both declared and requested here.** Declaring it is
+  what §1.1 left to this step. Requesting it had to come too: Android 13+ drops
+  every notification until it is granted, with no exception and nothing in the
+  log, so a declared-but-never-requested permission would make TC-RX-01 fail in
+  a way that looks exactly like a broken receive path. It is requested once the
+  app holds the SMS role, which is the order docs/02 §4.3 sets out.
+  `READ_CONTACTS` and `READ_PHONE_STATE`, which that flow groups with it, still
+  belong to their own steps.
+- **Tapping the notification does nothing yet.** Opening the conversation needs
+  a deep link into the nav graph, and that is navigation work in `:app` and
+  `feature:conversation`, not notification work. 1.3d owns the wiring step and
+  takes it. Until then the notification shows and its Mark read action works.
+  *(Done in 1.3d -- as an explicit intent at `MainActivity` rather than a URI
+  deep link, because a deep link means an exported `<intent-filter>` any app on
+  the phone could fire to choose which of the user's conversations is on screen.
+  ADR-0007.)*
+
+And one thing 1.3d has to pick up, found while reading docs/10 for this step:
+
+- **Nothing marks `seen=1` after notifying.** docs/10 §4 requires it, so that
+  some Android versions do not show their own "new message" notification beside
+  ours. 1.3a inserts with `seen=0` and `markThreadRead` sets both flags, so the
+  piece that is missing is a `seen`-only write after the notification is posted.
+  It belongs in 1.3d, where `ProcessIncomingSms` is wired to the receiver and
+  the whole path can be tested end to end on a device -- in 1.3c it would be a
+  data-layer write with nothing exercising it.
+
+  *(Done in 1.3d: `MessageRepository.markSeen`, written after the notification
+  is posted and reported rather than thrown if it fails -- the flag is worth
+  less than the message.)*
+
+And three decided while building 1.3d:
+
+- **A manifest receiver cannot be given anything.** Android instantiates it
+  reflectively, with no arguments, so it has to reach the graph through the
+  `Application` -- and `core:telephony` may depend on `core:model` and
+  `core:domain` and nothing else (docs/03 §1), so it cannot name
+  `SmsOrganizerApp`. The dependency is inverted instead: `core:telephony`
+  declares `SmsReceiveHost`, `:app` implements it, and the receiver casts
+  `applicationContext` to it. `core:notifications` already does the same thing
+  with `NotificationActionHost`.
+- **The PDU parsing is tested on the JVM, not only on a phone.** Robolectric has
+  no shadow for `SmsMessage`, so `getMessagesFromIntent` runs the framework's own
+  GSM decoder: a test can hand the receiver the same bytes a phone would. That is
+  what makes TC-RX-02's multipart join -- the most error-prone part of this step
+  -- testable in CI rather than only by sending a 500-character SMS by hand. It
+  does not replace TC-RX-01..05, which are about Android delivering the broadcast
+  at all, in Doze and with the process dead.
+- **`MainActivity` becomes `singleTop`.** Required by the notification tap, and
+  it changes `SENDTO` too: a `SENDTO` arriving while the app is in the foreground
+  now reaches `onNewIntent` instead of starting a second copy of the activity.
+  1.4 has to handle it there when it builds the composer; today it is logged and
+  ignored either way.
 
 ### 1.4 Sending SMS + status + dual SIM
 - `SendMessage`, `SmsSender`, `SmsStatusReceiver`, `SimRepository`, SIM picker in composer, failed-message retry, `HeadlessSmsSendService`, `SENDTO` handling.

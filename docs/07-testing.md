@@ -16,6 +16,10 @@ Status: draft v1 (2026-12-02).
 
 Coverage target: ≥ 90 % lines for `core:classifier`, `core:domain`; ≥ 70 % overall (Kover). Coverage is a guide, not a goal; every requirement ID must have at least one test.
 
+Anything that cannot be answered without a phone on USB is queued in **§7**,
+with the command to run it and the reason a JVM test cannot stand in. A step that
+defers something to a device adds a row there in the same PR.
+
 ## 2. Conventions
 
 - Test names describe behaviour: `` `P suffix header is promotional even with transactional words`() ``.
@@ -303,6 +307,139 @@ action on it. TC-RX-05's "even with ML enabled" cannot be measured before the ML
 port exists (2b); 1.3 measures the rules path, which is the floor that number
 has to clear anyway.
 
+#### Step 1.3c: channels, the notification, and Mark read (Robolectric)
+
+A notification is not something a fake can check: the channel it lands on, the
+style it is built with and the intent its action carries are all recorded by the
+platform and only *asked for* by this module. So these tests post real
+notifications into Robolectric's shade and read them back out.
+
+**The channels** (`MessageChannelTest`, 8 tests)
+
+| Test | What it pins down |
+|---|---|
+| `every channel in the design is created, with the importance it specifies` | All five of docs/02 §3.4, and the importance each starts at |
+| `every channel is created with a name the user can read in Settings` | A channel with no name is a blank row in the user's Settings |
+| `creating the channels twice leaves five, not ten` | Safe to call on every process start, which is what it is for |
+| `a personal message goes to the personal channel`, and the same for transactional and promotional | The mapping from verdict to channel |
+| `an OTP outranks the category it came in on` | `Category` has no OTP value (docs/05 §1), so the channel is where that distinction gets made |
+| `send_failed is not something an incoming message can land on` | It exists for 1.4; no incoming verdict reaches it |
+
+**The notification** (`SystemNotifierTest`, 16 tests -- three of them added in
+1.3d) covers one notification per
+conversation keyed on `threadId`, a second message replacing rather than stacking,
+`MessagingStyle` for Personal carrying the sender and the text, `BigTextStyle`
+and a plain title for everything else, the channel a promotional and an OTP
+message land on, the Mark read action's explicit intent and its per-thread
+`PendingIntent`, `cancel` both when a notification is showing and when it is not,
+and the two ways a post can be silently discarded -- permission refused, or
+notifications switched off.
+
+**TC-RX-06** ("promotional message → notification is silent") is closed as far as
+a JVM test can close it: the silence lives in the channel's importance, so
+`a promotional message is posted on the silent channel` plus the importance
+assertion in `MessageChannelTest` is the whole of what is checkable off-device.
+That a phone then actually stays quiet is a device observation, and it rides
+along with TC-RX-01..05 in 1.3d.
+
+**The action** (`NotificationActionReceiverTest`, 4 tests) covers Mark read doing
+both halves of its job, an intent for another action being ignored, a missing
+thread id being refused rather than read as thread 0, and a failed provider write
+still taking the notification down. `MarkConversationReadTest` (3 tests, JVM)
+covers the ordering underneath: the cancel is in a `finally`, so a provider write
+that fails still clears the notification, and the failure still reaches the
+caller.
+
+Two manifest facts moved into `DefaultSmsRoleManifestTest`, because that is where
+Robolectric parses the merged manifest: the action receiver is declared and not
+exported, and `POST_NOTIFICATIONS` is requested. Both fail the same way when
+wrong -- a Mark read that silently does nothing, and a notification that silently
+never appears.
+
+All 28 were mutation-checked, the same way 1.3b's were. Eleven breakages of the
+notification code and three of `MarkConversationRead` were each caught by the
+test meant to catch them. One mutation was *not* caught on the first pass:
+removing the action guard from the receiver, because the wrong-action test sent
+an intent with no thread id and the missing-extra guard stopped it either way.
+The test now carries a valid thread id, so the action is the only thing that can
+reject it.
+
+#### Step 1.3d: the receiver, real PDUs, and the tap (Robolectric)
+
+Robolectric has no shadow for `SmsMessage`, so `Telephony.Sms.Intents.getMessagesFromIntent`
+runs the framework's **own GSM decoder** in a JVM test. That turns what looked
+like an on-device-only step into a testable one: `Pdu` (test source,
+`core:telephony`) builds real `SMS-DELIVER` PDUs -- 3GPP TS 23.040 §9.2.2.1, with
+the §9.2.3.24.1 concatenation header -- and the parsing under test is the real
+parsing, not a fake joining strings. Every sender and body in it is synthetic
+(CLAUDE.md).
+
+**Parsing** (`IncomingSmsFromIntentTest`, 9 tests)
+
+| Test | What it pins down |
+|---|---|
+| `a message that arrives whole carries its sender, body and both timestamps` | The mapping to `IncomingSms` |
+| `a DLT header survives as the sender it arrived as` | The Indian case: `AX-HDFCBK-T` arrives alphanumeric-encoded and must not be normalised, because docs/05 §2 specifies the classifier against that raw form |
+| `a multipart message becomes one body, in order` | TC-RX-02's off-device half, and the reason this class exists |
+| `a three-part message is joined whole` | 300 characters over three parts, so the join is not a two-part special case |
+| `a multipart message is timestamped by its first part` | One message, one timestamp; the last part's would reorder the inbox |
+| `the SIM that received it is carried, from the modern extra`, and `from the older extra some devices still send` | FR-M4 on OEM builds that still use the pre-API-22 key |
+| `a single-SIM phone sends no subscription and that is not an error` | `UNKNOWN_SUBSCRIPTION`, not a crash |
+| `an intent with no PDUs yields nothing rather than an empty message` | A blank row in the user's inbox is worse than a dropped broadcast |
+
+**The receiver** (`SmsDeliverReceiverTest`, 6 tests) runs the real
+`ProcessIncomingSms` behind the real receiver with real PDUs in front, so only
+the provider, contacts and the notifier are fakes: a delivered SMS is stored and
+notified, a multipart one becomes a single row with the whole body, `receivedAt`
+comes from this phone's clock and not the sender's, an intent for any other
+action -- `SMS_RECEIVED` above all, which every app gets -- is ignored even when
+it carries good PDUs, a broadcast with no PDUs stores nothing, and a provider
+write that fails neither notifies nor reaches the application scope, where an
+exception would take the process down and lose every later message too.
+
+**The tap** (`ConversationIntentTest`, 3 tests, `:app`) tests the round trip
+either end of the notification: the intent names this app's own activity and
+carries the thread, an ordinary launch or `SENDTO` asks for no conversation, and
+neither does a null intent. Both halves live in `MainActivity` (ADR-0007) and the
+extra is untyped, so a mismatch between them cannot fail to compile -- it shows
+up as a tap that lands on the inbox. `SystemNotifierTest` gained the other end:
+the content intent carries the right thread, two conversations do not share one
+tap target, and the notification auto-cancels when tapped.
+`DefaultSmsRoleManifestTest` gained the manifest fact behind it -- the activity
+is `singleTop`, without which a tap while the app is open starts a second copy
+of it and `onNewIntent` is never called.
+
+**`seen`** is the gap docs/06 §1.3 found in docs/10 §4 and assigned here:
+`marking a message seen sets seen alone, on that row alone`
+(`TelephonyMessageRepositoryWritesTest`) pins the column and the `seen = 0`
+filter, and three tests in `ProcessIncomingSmsTest` pin when it happens -- after
+notifying, not before; not again for a redelivery that was de-duplicated; and a
+write that fails costs the flag and not the message.
+
+All 26 were mutation-checked, the same way 1.3b's and 1.3c's were, and all 15
+breakages were caught: the multipart parts left unjoined, `sentAt` taken from the
+last part, `receivedAt` taken from the sender's clock, the legacy SIM extra
+dropped, the `SMS_DELIVER` guard removed, a use-case failure rethrown into the
+application scope, the `seen` write removed, rethrown, widened to every row and
+widened to also set `read`, one tap target shared by every conversation, the
+content intent removed, auto-cancel turned off, a missing thread extra read as
+thread -1, and the notification intent made implicit. Nothing had to be
+strengthened afterwards this time.
+
+Two things the tests here deliberately do **not** cover. `pendingResult.finish()`
+cannot be observed off-device -- whether the work fits in the window `goAsync()`
+allows is TC-RX-05, and a JVM test that asserts `finish()` was called asserts
+only that the line is there. And the nav host's `popUpTo<Inbox>` has no test: it
+is one navigation option, and a Compose navigation test to pin it would cost more
+than reading it.
+
+**What is left for the phone:** TC-RX-01..05, queued in §7 with everything else
+that needs one. That Android really delivers
+`SMS_DELIVER` to this receiver, that it does so with the process killed and in
+Doze, and that the work finishes inside the window `goAsync()` allows are not
+things a JVM test can answer -- which is the whole reason those five are marked
+instrumented.
+
 Alphanumeric senders cannot be injected through the emulator console. For those, the **debug build** has a hidden "Simulate incoming SMS" screen that calls the same `ProcessIncomingSms` path (only the `SmsDeliverReceiver` PDU parsing is skipped; that part is covered by TC-RX-01/02).
 
 ### 3.8 Send (TC-TX)
@@ -573,7 +710,7 @@ Three things to keep straight about what these figures do and do not say.
   seven and put identical bodies on both sides. The fix gives the thread one
   correspondent and draws outgoing bodies from a shorter pool, which changes the
   text layout work on half the bubbles. TC-PERF-02 wants one re-run on the
-  current fixture before its number is final. TC-PERF-01 is unaffected -- the
+  current fixture before its number is final (§7, row 11). TC-PERF-01 is unaffected -- the
   inbox generator was not touched -- so its figure stands.
 - **The run prints nothing.** `connectedBenchmarkAndroidTest` writes
   `app.smsorganizer.macrobenchmark-benchmarkData.json` under
@@ -648,3 +785,74 @@ data (docs/08 §9, ADR-0006).
 - [ ] Phone restarted → first SMS after boot received.
 - [ ] Battery: Settings → Battery → app usage normal after 24 h.
 - [ ] On Xiaomi/Oppo-type phones: app allowed in autostart / no battery restriction (document the steps on the settings screen).
+
+## 7. Device test queue -- what is waiting for a phone
+
+Everything in this repository that cannot be answered by a JVM or Robolectric
+test, collected so one session with a phone on USB can clear it. It is a
+**living list**: a step that defers something to a device adds a row here in the
+same PR, and whoever runs it records the date and the result in the step's own
+section above rather than only ticking the box.
+
+Why a list at all: each of these needs a phone, a cable and twenty minutes of
+attention, and that is a worse fit for "at the end of every step" than for one
+sitting. The cost of deferring is that the rows below are the only part of this
+app whose behaviour is **unverified**, so the list is kept short and visible on
+purpose.
+
+### 7.1 Setup, once per session
+
+```bash
+adb devices                      # one device, "device" not "unauthorized"
+./gradlew :app:installDebug
+adb shell cmd role add-role-holder android.app.role.SMS app.smsorganizer.debug
+adb shell dumpsys role | grep -A2 'android.app.role.SMS'   # confirm the holder
+adb logcat -c && adb logcat -s SmsOrg/Rx SmsOrg/Notify SmsOrg/Ui
+```
+
+The debug build carries `applicationIdSuffix .debug`, so it can hold the role
+while the user's real SMS app is a release build of something else -- but only
+one app at a time holds it, so **the phone stops delivering SMS to its normal
+app for the duration**. Hand the role back when finished:
+
+```bash
+adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debug
+```
+
+### 7.2 Open rows
+
+| # | Test | Step | What to do | Why it needs the phone |
+|---|---|---|---|---|
+| 1 | **TC-RX-01** | 1.3d | Send an SMS to the phone; a row appears in the inbox and a notification on the `personal` channel, within ~1 s | That Android delivers `SMS_DELIVER` to this receiver at all. Nothing below the platform can be faked into proving it |
+| 2 | **TC-RX-02** | 1.3d | Send a >160-character message (≈500 is the catalog's case); **one** row, whole body, one notification | The JVM half (the join) is covered by `IncomingSmsFromIntentTest`; what is open is that the platform really hands over the parts in order, concatenated by the network the phone is on |
+| 3 | **TC-RX-03** | 1.3d | `adb shell am kill app.smsorganizer.debug`, then send an SMS | A manifest receiver starting a dead process is platform behaviour, and the most common real-world failure (OEM battery killers) |
+| 4 | **TC-RX-04** | 1.3d | `adb shell dumpsys deviceidle force-idle`, send an SMS, then `unforce` | Doze does not exist off-device |
+| 5 | **TC-RX-05** | 1.3d | With `SmsOrg/Rx` logging, time insert → classify → notify; well inside the ~10 s `goAsync()` allows | `pendingResult.finish()` and the window it belongs to are observable only in a real broadcast. docs/07 §3.7 says why no JVM test pretends otherwise. The "even with ML enabled" half waits for phase 2b |
+| 6 | **TC-RX-06**, device half | 1.3c | A promotional message arrives: the notification is **silent** (no sound, no heads-up) | The channel's `IMPORTANCE_LOW` is asserted off-device; that the phone then stays quiet is an observation |
+| 7 | **Notification tap** | 1.3d | Tap the notification with the app closed, and again with it open on another thread: the right conversation opens both times, and Back goes to the inbox | `singleTop` + `onNewIntent` + `PendingIntent` delivery is three platform behaviours in a row (ADR-0007). `ConversationIntentTest` pins the intent's contents and nothing more |
+| 8 | **Mark read action** | 1.3c | Tap *Mark read*: the notification goes away, the thread stops being bold, and no screen has to be open for it to work | The receiver runs with no activity alive, which is the case a Robolectric test cannot set up |
+| 9 | **`POST_NOTIFICATIONS` flow** | 1.3c | Fresh install on Android 13+: grant the role, see the permission prompt, grant it, receive a message. Then revoke it in Settings and confirm `SmsOrg/Notify` logs the refusal | Android 13+ drops every notification until this is granted, with no exception and nothing in the log -- the exact failure that looks like a broken receive path (docs/08 §7) |
+| 10 | **`seen = 1`** | 1.3d | After a message arrives, check no *second* "new message" notification appears from the system, and `adb shell content query --uri content://sms --projection _id:seen --where "seen=0"` returns nothing for it | docs/10 §4's reason for the flag is the behaviour of some Android builds, which is only visible on one |
+| 11 | **TC-PERF-02 re-run** | 1.2d | `./gradlew :benchmark:connectedBenchmarkAndroidTest`, read the JSON (not the exit code) and update §3.23 | The conversation fixture changed after the 2026-12-04 measurement, so that figure is stale. An emulator's frame timings measure the host machine, so there is no substitute |
+| 12 | **DLT sender, end to end** | 1.3d | A real message from an Indian DLT header (`AX-HDFCBK-T`) lands as transactional, and an OTP message on the `otp` channel | *Blocked on tooling.* The emulator console can only inject numeric senders, and `cmd role` cannot fabricate an SMS. docs/07 §3.7 assumes a debug "Simulate incoming SMS" screen that **does not exist yet**; until it does, this row needs a genuine bank message |
+| 13 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
+
+### 7.3 Already cleared, for the record
+
+| Test | Step | Result |
+|---|---|---|
+| TC-ROLE-02/03 | 1.1 | **pass**, 2026-12-04, API 30 and API 36 `aosp_atd` emulators (§3.5) |
+| Role offered in Settings on API 26 | 1.1 | **pass**, manual, API 26 emulator (docs/06 §1.1) |
+| SMS permissions granted with the role and revoked without it | 1.1 | **pass**, manual; not assertable from an instrumented test, for the reason in §3.5 |
+| TC-PERF-01 | 1.2d | **pass**, 2026-12-04, Pixel 9 Pro (§3.23); unaffected by the fixture change |
+
+### 7.4 Reading a run, not trusting it
+
+Two traps, both observed in this repository (§3.5, §3.23):
+
+- **`BUILD SUCCESSFUL` can hide a crashed instrumentation run.** Read
+  `app/build/outputs/androidTest-results/connected/debug/*.xml`: the expected
+  tests present, `failures` and `errors` zero, and the file's mtime from this
+  run.
+- **A benchmark that prints nothing may have measured nothing.** Read
+  `benchmark/build/outputs/connected_android_test_additional_output/.../*-benchmarkData.json`.

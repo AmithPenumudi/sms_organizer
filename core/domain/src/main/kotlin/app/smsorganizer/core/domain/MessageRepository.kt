@@ -37,6 +37,17 @@ interface MessageRepository {
     suspend fun insertIncoming(sms: IncomingSms): StoredMessage
 
     /**
+     * Marks one message `seen`, without touching `read`.
+     *
+     * Two different facts (docs/04 §2): `read` is what the inbox shows in bold,
+     * `seen` is what suppresses the system's own "new message" notification.
+     * docs/10 §4 requires `seen` to be set once we have notified about a
+     * message -- the user has been told about it, which is not the same as
+     * having read it.
+     */
+    suspend fun markSeen(messageId: Long)
+
+    /**
      * Marks every message in a thread read and seen.
      *
      * `read` is what the inbox shows in bold; `seen` is what suppresses the
