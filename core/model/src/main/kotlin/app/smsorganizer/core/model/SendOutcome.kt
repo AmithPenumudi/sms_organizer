@@ -50,6 +50,16 @@ sealed interface SendOutcome {
         }
     }
 
+    /**
+     * It is on its way, or on its way again.
+     *
+     * Back to the outbox with no error. Written by a retry rather than by a
+     * first send -- the insert already lands in the outbox -- and it is what
+     * makes [Sent]'s rule safe: a success never overwrites a [Failed] row, so a
+     * message that failed has to be put back here before it can be sent again.
+     */
+    data object Sending : SendOutcome
+
     /** A delivery report said it arrived. */
     data object Delivered : SendOutcome
 

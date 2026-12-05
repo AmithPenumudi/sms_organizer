@@ -582,6 +582,99 @@ before it could test anything:
   claim it could not check. It now asserts the consequence that *is* visible
   here -- zero parts, so no status intent is ever asked for.
 
+#### Step 1.4c: the status reports, the failure notification, and Retry
+
+Four classes, three levels. The two use cases are pure JVM against fakes; the
+status receiver and the notification go through Robolectric, because what they
+have to get right is a broadcast's result code, a PDU and a notification tag;
+and the manifest declaration is asserted against the merged manifest.
+
+`RecordSendStatusTest`, 6 tests:
+
+| Test | What it pins down |
+|---|---|
+| `a part that reached the network is recorded, and the user is left alone` | A notification per message that went out normally would be the app narrating itself |
+| `a part that did not go out is recorded with its code, and the user is told` | The code, and the row read back -- the notification opens the conversation, which needs the `thread_id` only the provider knows |
+| `a saved recipient is named, not numbered` | The same naming rule the inbox and the incoming notifications use (FR-M14), so one person is not three names |
+| `a failure for a message that is no longer there is recorded and not announced` | A deleted conversation is not an error: the guarded write matches nothing and there is nothing left to open or retry |
+| `a delivery report is recorded without disturbing anyone` | `status` only |
+| `a delivery that failed is not announced as a send failure` | The message did leave this phone. A Retry button for it would send a second copy of something the recipient's network merely never confirmed -- and the row is not even read |
+
+`RetrySendTest`, 5 tests:
+
+| Test | What it pins down |
+|---|---|
+| `a failed message goes back to the outbox and out again` | `Sending` written, the **stored** row handed to the radio, and the failure notification taken down |
+| `the row is back in the outbox before the radio is asked` | Not sequencing for its own sake: a report arriving while the row still read FAILED is dropped by the guard in `recordSendOutcome`, so the bubble would stay failed after a retry that worked |
+| `a message that has not failed is not sent a second time` | Retry tapped twice, or a notification left in the shade after the retry behind it succeeded |
+| `a message that is no longer there is not retried` | |
+| `a retry the radio refuses goes back to failed and still reports the failure` | The row is in the outbox by then and no report will ever arrive for a refused send, so the bubble would say "sending" for ever |
+
+`SmsStatusReceiverTest`, 10 tests. **Delivered as an ordered broadcast with an
+initial result code**, which is how the platform delivers a status
+`PendingIntent`: the sent result is the result code, and the result code is not
+in the intent. Calling `onReceive` directly leaves it 0 for every case, which
+would make the success path untestable and would silently turn each test into a
+test of the failure path.
+
+| Test | What it pins down |
+|---|---|
+| `a part that reached the network is recorded as sent` | |
+| `a part the radio refused is recorded with the code the radio gave` | The number, not just "failed": airplane mode and no service are the two the user can act on |
+| `a failure with no code of its own is still recorded as a failure` | `RESULT_CANCELED` is 0, and 0 in `error_code` means nothing went wrong -- so a failed row would claim nothing had failed |
+| `each part reports separately, against the one message` | Both reports land on the one row; the part index is in the URI to keep the `PendingIntent`s apart, not to be written |
+| `a delivery report that says the message arrived completes the status` | The TP-Status byte out of a real status-report PDU |
+| `a delivery report that says it never arrived is recorded as not delivered` | `status` to FAILED, `type` untouched, and no send-failure notification |
+| `a delivery report that is still being retried is not written down yet` | TP-Status 0x20-0x3F: the service centre is still trying and will report again. Writing FAILED now puts a failed tick on a message that is very likely about to arrive |
+| `a delivery report with no status report attached is taken at its word` | Some modems attach none, and the broadcast only happens because the network answered |
+| `a broadcast carrying no message id is ignored` | |
+| `a broadcast for an unknown kind of report is ignored` | Neither column: a report this version does not understand is no reason to guess at `type` or `status` |
+
+`SmsStatusIntentsTest`, 6 tests on API 26 and 36 (12 runs), over the
+`PendingIntent` factory:
+
+| Test | What it pins down |
+|---|---|
+| `each part of a message reports through its own intent` | The data URI and a request code derived from it. `PendingIntent` decides whether two intents are one without looking at extras, so two parts differing only in an extra would share one and part 1's result would be written as part 0's |
+| `two messages do not share one report intent` | |
+| `the two halves of one part's answer arrive separately` | One `PendingIntent` for both would have the delivery report overwrite the sent result |
+| `a report intent is explicit, so nothing else can answer for the radio` | Component and action both set |
+| `the sent intent is immutable, because the answer is not in the intent` | A result code is a parameter of `send`, not part of the intent |
+| `the delivered intent can take the status report the platform fills in` | **ADR-0008.** A fill-in on an immutable `PendingIntent` is ignored, so an immutable one turns every delivery report into "it arrived" -- including the ones saying it never did |
+
+`SystemNotifierSendFailedTest`, 10 tests. Separate from `SystemNotifierTest`
+because the key is different: an incoming notification is keyed on a
+conversation and these are keyed on a **message**, and the two id spaces overlap.
+
+| Test | What it pins down |
+|---|---|
+| `a message that did not go out becomes one notification, identified by the message` | And a second report for the same message replaces rather than stacks |
+| `a send failure and a conversation that share a number are two notifications, not one` | `_id` and `thread_id` are both SQLite rowids counted from 1, so message 42 and thread 42 both exist on any phone. Android keys a notification on (tag, id), and the tag is what separates the two spaces |
+| `the failure is posted on the channel the user can silence separately` | |
+| `the failure says who it was going to and what did not get there` | |
+| `the failure offers Retry, aimed at the message that failed` | Action, extra and an explicit component |
+| `two failed messages get two separate Retry intents` | The per-message request code, for the `filterEquals` reason again |
+| `tapping the failure opens the conversation it is in` | |
+| `cancelling a send failure leaves the conversation's notification alone` | Tag *and* id, or cancelling a retried message takes down the notification of whichever conversation shares its number |
+| `cancelling a send failure that is not showing is not an error` | |
+| `nothing is posted when the user has not permitted notifications` | |
+
+`NotificationActionReceiverTest` gained 3 tests for the Retry action, and
+`DefaultSmsRoleManifestTest` one: `the send status receiver is declared, and not
+exported`. That last one is the same failure mode as 1.3c's Mark read:
+`SmsManager` sends the status `PendingIntent`s to a component by name, so an
+undeclared receiver leaves every sent message in the outbox for ever with no
+error anywhere.
+
+**The one thing a test could not have found.** `FLAG_IMMUTABLE` discarding the
+delivery report's PDU is invisible to every test in this step, because a test
+constructs the broadcast with the `pdu` extra already on it -- the fill-in that
+immutability blocks only happens on a real platform. It came out of reading what
+`FLAG_IMMUTABLE` is documented to do while writing the intent factory, and the
+test that now exists (`the delivered intent can take the status report...`)
+asserts the flag rather than the behaviour, which is as close as a unit test can
+get. TC-TX-02 on a handset is what confirms the behaviour.
+
 ### 3.9 MMS (TC-MMS) — mostly manual on a real phone
 
 | ID | Case | v1 |
@@ -897,12 +990,40 @@ data (docs/08 §9, ADR-0006).
 
 ## 5. CI pipeline (GitHub Actions)
 
+What `.github/workflows/ci.yml` actually runs, as of step 1.4c. The single
+`check` job this section described until then was never built that way; three
+jobs were, so that they fail independently and in parallel.
+
 | Job | Trigger | Steps |
 |---|---|---|
-| `check` | every push / PR | `./gradlew ktlintCheck detekt lint testDebugUnitTest verifyRoborazziDebug koverVerify` |
-| `build` | every push / PR | `./gradlew assembleDebug`, upload APK artifact |
-| `instrumented` | nightly + PR label `run-device-tests` | Gradle Managed Device (`pixel6Api35`, `pixel2Api26`), `./gradlew allDevicesDebugAndroidTest` |
-| `release` | tag `v*` | `assembleRelease`, sign with keystore from repo secrets, attach APK to GitHub Release |
+| `build` | every push / PR | `assembleDebug`; then **`:benchmark:assembleBenchmark :app:assembleBenchmark`**; then `:benchmark:connectedBenchmarkAndroidTest --dry-run` (resolves `benchmarkTestedApks`, which assembling does not); then `apksigner` on both benchmark APKs |
+| `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
+| `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
+| `instrumented` | **not built.** Nightly Gradle Managed Devices are still the plan; §7 is the queue that stands in for them | |
+| `release` | **not built.** Arrives with the first tag | |
+
+**A local gate that is not this list is not a gate.** Step 1.4c added
+`message(messageId)` to `MessageRepository` and ran
+`testDebugUnitTest test detekt ktlintCheck lintDebug` -- all green, 321 tests --
+and CI's `build` job then failed to compile, because
+`app/src/benchmark/.../BenchmarkData.kt` implements that interface too and
+**nothing in that command compiles the `benchmark` variant**. The same hole
+swallows `lintDebug` in place of `lint`, which is every variant, and
+`verifyRoborazziDebug`, which is the only step that compares a screenshot. So
+before pushing, run what CI runs:
+
+```bash
+./gradlew assembleDebug
+./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark
+./gradlew :benchmark:connectedBenchmarkAndroidTest --dry-run
+./gradlew test verifyRoborazziDebug
+./gradlew ktlintCheck detekt lint
+python3 tools/check-module-boundaries.py && python3 -I tools/corpus/test_anonymise.py
+```
+
+Adding a method to a repository interface is the change most likely to land
+here, because `RepositoryOverrides` (ADR-0006) gives every one of them a second
+implementation that only the `benchmark` variant can see.
 
 ## 6. Manual release checklist (real phone, before each install)
 
@@ -964,7 +1085,9 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 10 | **`seen = 1`** | 1.3d | After a message arrives, check no *second* "new message" notification appears from the system, and `adb shell content query --uri content://sms --projection _id:seen --where "seen=0"` returns nothing for it | docs/10 §4's reason for the flag is the behaviour of some Android builds, which is only visible on one |
 | 11 | **TC-PERF-02 re-run** | 1.2d | `./gradlew :benchmark:connectedBenchmarkAndroidTest`, read the JSON (not the exit code) and update §3.23 | The conversation fixture changed after the 2026-12-04 measurement, so that figure is stale. An emulator's frame timings measure the host machine, so there is no substitute |
 | 12 | **DLT sender, end to end** | 1.3d | A real message from an Indian DLT header (`AX-HDFCBK-T`) lands as transactional, and an OTP message on the `otp` channel | *Blocked on tooling.* The emulator console can only inject numeric senders, and `cmd role` cannot fabricate an SMS. the "Simulate incoming SMS" screen docs/08 §6 plans **does not exist** and no step owns it; until it does, this row needs a genuine bank message |
-| 13 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
+| 13 | **TC-TX-02** | 1.4c | Airplane mode on, send a message: the bubble goes to failed and a `send_failed` notification appears with Retry. Airplane mode off, tap Retry: the message goes out and the notification disappears. *Blocked until 1.4d gives the conversation screen a send button; `adb shell service call isms` is not a substitute, because it bypasses this app's `PendingIntent`s entirely* | The whole chain is platform behaviour: `SmsManager` really dividing and sending, the status `PendingIntent` really coming back to an unexported receiver, and the row really moving. The unit tests pin each link and none of the joins |
+| 14 | **Delivery report, failed** | 1.4c | Send to a number that will not accept the message, with a delivery report: the row's `status` ends FAILED, not COMPLETE | **ADR-0008's only real check.** Whether the platform's fill-in reaches the receiver -- and so whether the status-report PDU is readable at all -- cannot be observed off-device: a test builds the broadcast with the `pdu` extra already on it |
+| 15 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
 
 ### 7.3 Already cleared, for the record
 

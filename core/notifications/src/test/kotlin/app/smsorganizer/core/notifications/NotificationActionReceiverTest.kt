@@ -4,8 +4,13 @@ import android.app.Application
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
@@ -32,16 +37,19 @@ class NotificationActionReceiverTest {
         Application(),
         NotificationActionHost {
         override lateinit var markConversationRead: MarkConversationRead
+        override lateinit var retrySend: RetrySend
         override lateinit var applicationScope: CoroutineScope
     }
 
     private val app = ApplicationProvider.getApplicationContext<HostApplication>()
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
+    private val gateway = FakeSmsGateway()
     private val receiver = NotificationActionReceiver()
 
     private fun CoroutineScope.hostWith() {
         app.markConversationRead = MarkConversationRead(messages, notifier)
+        app.retrySend = RetrySend(messages, gateway, notifier)
         app.applicationScope = this
     }
 
@@ -97,6 +105,54 @@ class NotificationActionReceiverTest {
         }
 
     @Test
+    fun `Retry puts the message back in the outbox and sends it again`() =
+        runTest {
+            hostWith()
+            messages.rows[42L] = failed()
+
+            receiver.onReceive(app, retryIntent(messageId = 42L))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(messages.outcomes).containsExactly(42L to SendOutcome.Sending)
+            assertThat(gateway.sent).containsExactly(failed())
+            assertThat(notifier.cancelledSendFailures).containsExactly(42L)
+        }
+
+    @Test
+    fun `an intent with no message id does nothing rather than retrying message zero`() =
+        runTest {
+            hostWith()
+            messages.rows[0L] = failed()
+
+            receiver.onReceive(app, Intent(NotificationActionReceiver.ACTION_RETRY_SEND))
+            testScheduler.advanceUntilIdle()
+
+            // A missing extra reads as 0, and `_id` 0 is a row the provider can
+            // mint. Resending a message the user never pointed at would put a
+            // second copy of it on somebody's phone.
+            assertThat(gateway.sent).isEmpty()
+            assertThat(messages.outcomes).isEmpty()
+        }
+
+    @Test
+    fun `a retry the radio refuses does not take the app down with it`() =
+        runTest {
+            hostWith()
+            messages.rows[42L] = failed()
+            gateway.failure = IllegalStateException("no SIM")
+
+            receiver.onReceive(app, retryIntent(messageId = 42L))
+            testScheduler.advanceUntilIdle()
+
+            // `RetrySend` rethrows so its caller can log, and that caller is a
+            // coroutine on an application-scoped scope -- an exception escaping
+            // it reaches the scope's handler and ends the process. Tapping Retry
+            // must not be able to crash the app.
+            assertThat(messages.outcomes.last())
+                .isEqualTo(42L to SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+        }
+
+    @Test
     fun `a provider write that fails still takes the notification down`() =
         runTest {
             hostWith()
@@ -107,4 +163,19 @@ class NotificationActionReceiverTest {
 
             assertThat(notifier.cancelled).containsExactly(77L)
         }
+
+    private fun retryIntent(messageId: Long) =
+        Intent(NotificationActionReceiver.ACTION_RETRY_SEND)
+            .putExtra(NotificationActionReceiver.EXTRA_MESSAGE_ID, messageId)
+
+    private fun failed() =
+        Message(
+            id = 42L,
+            threadId = 500L,
+            address = "+919876500000",
+            body = "On my way",
+            timestamp = 1_700_000_000_000L,
+            box = MessageBox.FAILED,
+            isRead = true,
+        )
 }

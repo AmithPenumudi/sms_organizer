@@ -198,10 +198,15 @@ class FakeTelephonyProvider : ContentProvider() {
         val theirs = argument.toLongOrNull()
         if (mine == null || theirs == null) {
             // Not a number on at least one side, so only equality is meaningful.
-            return operator == "=" && this?.toString() == argument
+            return when (operator) {
+                "=" -> this?.toString() == argument
+                "!=" -> this?.toString() != argument
+                else -> false
+            }
         }
         return when (operator) {
             "=" -> mine == theirs
+            "!=" -> mine != theirs
             ">=" -> mine >= theirs
             "<=" -> mine <= theirs
             ">" -> mine > theirs
@@ -221,7 +226,10 @@ class FakeTelephonyProvider : ContentProvider() {
         const val FIRST_ROW_ID = 100L
         const val FIRST_THREAD_ID = 500L
 
-        val CLAUSE = Regex("""(\w+)\s*(>=|<=|=|>|<)\s*\?""")
+        // `!=` first, or the `=` alternative would match its tail and leave a
+        // stray `!` on the column name. Step 1.4c needed it: a success is
+        // written with `AND type != ?` so it cannot overwrite a failure.
+        val CLAUSE = Regex("""(\w+)\s*(!=|>=|<=|=|>|<)\s*\?""")
 
         /**
          * `content://sms/outbox` has one path segment, not two: this read

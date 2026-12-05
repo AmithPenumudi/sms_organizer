@@ -1,6 +1,7 @@
 package app.smsorganizer.core.notifications
 
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.RetrySend
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -20,6 +21,9 @@ import kotlinx.coroutines.CoroutineScope
  */
 interface NotificationActionHost {
     val markConversationRead: MarkConversationRead
+
+    /** Behind the Retry action on a send-failure notification (step 1.4c). */
+    val retrySend: RetrySend
 
     /**
      * A scope that outlives one broadcast. A receiver's own lifetime ends when
