@@ -883,7 +883,7 @@ which is the one planning decision in this step worth writing down.
 | Step | What | Tests | Status |
 |---|---|---|---|
 | 1.5a | Reading MMS: `TelephonyMmsDataSource`, `MessageKind` and attachments in `core:model`, one merged read per thread, and Mark read covering both tables | TC-READ-05 | **implemented 2026-12-05** |
-| 1.5b | Showing it: a text and image bubble in the conversation screen, who sent a group message, and the inbox snippet | TC-MMS-01 and TC-MMS-02, display halves | |
+| 1.5b | Showing it: a text and image bubble in the conversation screen, who sent a group message, and the inbox snippet | TC-MMS-01 and TC-MMS-02, display halves | **implemented 2026-12-05** |
 | 1.5c | Receiving it: the WAP push, the notification PDU, `downloadMultimediaMessage`, persisting the retrieve-conf, then classify and notify | TC-MMS-01 | |
 | 1.5d | "Tap to download": the deferred path when mobile data is off, and asking again | TC-MMS-03 | |
 
@@ -934,6 +934,47 @@ What 1.5a settled:
 - **Mark read has to write both tables**, or a thread whose last message was a
   photo stays bold after the user has read it: the thread's unread flag is the
   provider's own, computed from both.
+
+What 1.5b settled:
+
+- **Coil is pinned to 3.4.0, not the newest 3.6.3.** Coil 3.5 onwards depends on
+  `kotlin-stdlib` 2.4.x, whose metadata the Kotlin 2.2.10 compiler built into AGP
+  9.5.3 cannot read -- the build fails at the stdlib before it reaches a line of
+  our code. This is the second library to hit it (docs/09 §3 records the same
+  for kotlinx-serialization), and both unpin when AGP ships Kotlin 2.4.
+- **A thread is a group when more than one person has *sent* to it.** Counted
+  over the inbox rows only, because our own messages carry the address they were
+  sent *to*: counting every address would read a one-to-one thread that has
+  followed somebody through a change of number as a group and start naming them
+  over every bubble. Groups are the only place a bubble says who sent it -- in a
+  one-to-one thread the title and the side the bubble is on already answer it.
+- **The name is in the data, the decision is not in the screen.**
+  `ConversationDetail.senderNames` is empty for a one-to-one thread, so the
+  screen has one question to ask -- is there a name for this address? -- and the
+  rule it answers with lives in `ObserveConversation`, where a JVM test can get
+  at it. The names and the title come out of the same lookups: one per person.
+- **A picture is bounded, not stretched.** `heightIn(max = 240.dp)` with
+  `ContentScale.Fit` inside the bubble's own 280 dp. Stretching to the bubble
+  width instead puts bands of empty bubble down both sides of every portrait
+  photo, which is most of them; and left uncapped, one photo fills the screen
+  and pushes the message it answers off the bottom. 240 dp is asserted in dp by
+  a unit test rather than left to a screenshot, because it is a number.
+- **What cannot be shown is named, not hidden.** A video or an audio clip draws
+  the word "Attachment": phase 1 has nothing to open it with, and a bubble that
+  drew nothing at all would read as a message that failed to load. The same
+  thinking fills the inbox snippet for a text-less MMS, where the provider's
+  `snippet` column is simply empty. The inbox says "Attachment" and not "Photo"
+  because the conversation list does not read the part table and so does not
+  know which it is.
+- **TalkBack is given the picture in words.** The bubble replaces its children's
+  semantics with one description (step 1.2c), so an image cannot speak for
+  itself, and an image MMS usually has no text at all -- without a "Photo" in
+  that description the bubble reads out as a name, a comma and a time.
+
+What 1.5b did **not** do: nothing opens an attachment. Tapping a photo does not
+open a viewer, and there is no save or share -- FR-M5 asks for them to be
+*displayed* in v1, and an opener is a file-provider and a permission decision of
+its own. Sending an MMS is not in phase 1 at all (FR-M5, v1.1).
 
 ### 1.6 Search, delete, block
 - Search screen, delete with undo, block sender (`sender_profile.blocked`, in-memory until 2.1 adds the DB).

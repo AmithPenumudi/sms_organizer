@@ -19,6 +19,15 @@ coreKtx = "1.19.1"
 activityCompose = "1.13.0"
 lifecycle = "2.11.1"
 navigationCompose = "2.10.2"
+# Images in MMS (docs/09 §2). Added in step 1.5b, the first step that draws one;
+# `coil-test` serves a solid colour in place of a decoded image so the
+# screenshot baseline does not depend on a real file in a provider.
+#
+# 3.4.0 and not the newest 3.6.3: Coil 3.5 onwards depends on kotlin-stdlib
+# 2.4.x, whose metadata the Kotlin 2.2.10 compiler built into AGP 9.5.3 cannot
+# read ("binary version of its metadata is 2.4.0, expected 2.2.0"), so taking it
+# would mean an AGP bump. 3.4.0 brings stdlib 2.3.10, which it can read.
+coil = "3.4.0"
 
 # --- Kotlin libraries ---
 coroutines = "1.11.0"
@@ -72,6 +81,9 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
+
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil-test = { group = "io.coil-kt.coil3", name = "coil-test", version.ref = "coil" }
 
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

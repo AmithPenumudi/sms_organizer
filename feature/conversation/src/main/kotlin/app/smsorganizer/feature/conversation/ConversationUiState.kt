@@ -15,6 +15,9 @@ import app.smsorganizer.core.model.Sim
  *   clear it.
  * @param sims every SIM the phone can send on, in slot order, or empty on a
  *   phone with one SIM or with `READ_PHONE_STATE` refused (`SimRepository`).
+ * @param senderNames what to call the sender of each message, by address, in a
+ *   thread with more than one of them, and empty in a one-to-one thread --
+ *   `ConversationDetail.senderNames`, passed straight through.
  * @param sendingSubscriptionId the SIM the next message goes out on, or
  *   [Message.UNKNOWN_SUBSCRIPTION] to let the platform choose -- which is the
  *   answer whenever there is no choice to make.
@@ -26,6 +29,7 @@ data class ConversationUiState(
     val draft: String = "",
     val sims: List<Sim> = emptyList(),
     val sendingSubscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
+    val senderNames: Map<String, String> = emptyMap(),
 ) {
     val isEmpty: Boolean get() = !isLoading && messages.isEmpty()
 

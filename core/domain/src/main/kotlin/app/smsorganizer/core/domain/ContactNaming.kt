@@ -10,6 +10,25 @@ package app.smsorganizer.core.domain
  * `AX-HDFCBK-T` -- more use than a number would be.
  */
 internal suspend fun ContactRepository.nameFor(addresses: List<String>): String =
-    // map, then join: joinToString's transform is not inline, so a lookup
+    namesFor(addresses).titleFor(addresses)
+
+/**
+ * What to call each of [addresses], by the same rule, with one lookup per
+ * person however many times they appear.
+ *
+ * A group conversation needs the names one at a time as well as joined into a
+ * title -- a bubble has to say who sent it (FR-M6) -- and asking twice for a
+ * thread of forty messages from four people is four lookups wasted.
+ */
+internal suspend fun ContactRepository.namesFor(addresses: List<String>): Map<String, String> =
+    // map, then associate: associateWith's transform is not inline, so a lookup
     // cannot be suspended inside it.
-    addresses.map { address -> lookup(address)?.name ?: address }.joinToString()
+    addresses.distinct().map { address -> address to (lookup(address)?.name ?: address) }.toMap()
+
+/**
+ * Those names joined into a title, in the order the addresses were given and
+ * each person named once -- a thread of forty messages from one person is still
+ * called after them once.
+ */
+internal fun Map<String, String>.titleFor(addresses: List<String>): String =
+    addresses.distinct().joinToString { address -> getValue(address) }

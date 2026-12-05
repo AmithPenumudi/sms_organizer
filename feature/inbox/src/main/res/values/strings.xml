@@ -12,4 +12,10 @@
     <!-- The button that starts a message to somebody new (FR-M8). An icon with
          no text of its own, so this is what TalkBack reads. -->
     <string name="inbox_compose">New message</string>
+    <!-- Stands in for the preview line when the last message has no text: an
+         image MMS leaves the provider's `snippet` empty (docs/04 §2), and a
+         blank line reads as a row that failed to load. The word is deliberately
+         not "Photo": the inbox reads the conversation list, not the part table,
+         so it does not know what kind of attachment it is. -->
+    <string name="inbox_attachment">Attachment</string>
 </resources>

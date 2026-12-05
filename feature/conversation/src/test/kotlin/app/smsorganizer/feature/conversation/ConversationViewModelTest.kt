@@ -71,6 +71,39 @@ class ConversationViewModelTest {
             }
         }
 
+    /**
+     * The per-message sender names a group thread needs (step 1.5b). Worth its
+     * own case because the state has to carry them *as well as* the title: the
+     * two are built from the same lookups and a screen showing one without the
+     * other names everybody in the bar and nobody in the bubbles.
+     */
+    @Test
+    fun `the sender of each message in a group thread reaches the state`() =
+        runTest {
+            messages.messages.value =
+                listOf(message(), message(id = 2).copy(address = "+919876500001"))
+
+            viewModel(saved = mapOf("+919876500000" to Contact("Sakura"))).uiState.test {
+                val loaded = awaitItem()
+
+                assertThat(loaded.title).isEqualTo("Sakura, +919876500001")
+                assertThat(loaded.senderNames)
+                    .containsExactly("+919876500000", "Sakura", "+919876500001", "+919876500001")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a one-to-one thread reaches the state with no sender names`() =
+        runTest {
+            messages.messages.value = listOf(message())
+
+            viewModel(saved = mapOf("+919876500000" to Contact("Sakura"))).uiState.test {
+                assertThat(awaitItem().senderNames).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     /** An unsaved sender is named by the address the messages came from. */
     @Test
     fun `an unsaved sender is titled with their address`() =
