@@ -1,10 +1,12 @@
 package app.smsorganizer.core.data
 
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.Telephony
 
 /**
  * A stand-in for the system Telephony provider, serving rows this test put there.
@@ -15,6 +17,11 @@ import android.net.Uri
  * real `ContentResolver` and a real `Cursor` to touch any of it. The rows are
  * synthetic (CLAUDE.md), and the column list is the one `04-data-storage.md` §2
  * says we use.
+ *
+ * It evaluates `selection` rather than ignoring it, and assigns `_id` and
+ * `thread_id` on insert rather than letting the caller choose them, because both
+ * are things the repository must get right and a lenient fake would pass either
+ * way.
  */
 class FakeTelephonyProvider : ContentProvider() {
     /** Rows keyed by column name, in the order the provider should return them. */
@@ -26,6 +33,19 @@ class FakeTelephonyProvider : ContentProvider() {
 
     /** Every `query` this provider has served, so a test can count re-queries. */
     val queriedUris = mutableListOf<Uri>()
+
+    /** Every `insert`, as (uri, values). */
+    val inserts = mutableListOf<Pair<Uri, ContentValues>>()
+
+    /** Every `update`, as (uri, values, selection, args). */
+    val updates = mutableListOf<Update>()
+
+    data class Update(
+        val uri: Uri,
+        val values: ContentValues,
+        val selection: String?,
+        val args: List<String>,
+    )
 
     /** How many times the `canonical-addresses` table has been read. */
     fun canonicalAddressReads() = queriedUris.count { it.pathSegments.firstOrNull() == "canonical-addresses" }
@@ -44,23 +64,19 @@ class FakeTelephonyProvider : ContentProvider() {
     ): Cursor {
         queriedUris += uri
         val rows =
-            when {
-                uri.pathSegments.firstOrNull() == "conversations" -> {
+            when (uri.pathSegments.firstOrNull()) {
+                "conversations" -> {
                     conversations
                 }
 
-                uri.pathSegments.firstOrNull() == "canonical-addresses" -> {
+                "canonical-addresses" -> {
                     canonicalAddresses.map { (id, address) ->
                         mapOf(CANONICAL_ID to id, CANONICAL_ADDRESS to address)
                     }
                 }
 
                 else -> {
-                    // Honouring the thread filter rather than ignoring it is the
-                    // only way a test can tell whether the repository passes the
-                    // right selection; a fake that returns everything would pass
-                    // either way.
-                    messages.filterByThreadId(selection, selectionArgs)
+                    messages.withIdFrom(uri).matching(selection, selectionArgs)
                 }
             }
         val columns = projection ?: rows.firstOrNull()?.keys?.toTypedArray() ?: emptyArray()
@@ -69,27 +85,53 @@ class FakeTelephonyProvider : ContentProvider() {
         }
     }
 
-    override fun getType(uri: Uri): String? = null
-
-    private fun List<Map<String, Any?>>.filterByThreadId(
-        selection: String?,
-        selectionArgs: Array<out String>?,
-    ): List<Map<String, Any?>> {
-        val wanted = selectionArgs?.firstOrNull()?.toLongOrNull()
-        if (selection == null || !selection.contains(THREAD_ID) || wanted == null) return this
-        return filter { row -> (row[THREAD_ID] as? Long) == wanted }
-    }
-
-    private companion object {
-        const val THREAD_ID = "thread_id"
-        const val CANONICAL_ID = "_id"
-        const val CANONICAL_ADDRESS = "address"
-    }
-
+    /**
+     * Assigns `_id` and `thread_id`, the way the real provider does, and defaults
+     * `type` from the URI the row was inserted under.
+     *
+     * One thread per address, which is what the provider does for a one-to-one
+     * SMS conversation. Threads are minted in insert order from
+     * [FIRST_THREAD_ID], so a test can predict them without the hash of an
+     * address appearing in an assertion.
+     */
     override fun insert(
         uri: Uri,
         values: ContentValues?,
-    ): Uri? = null
+    ): Uri? {
+        val provided = values ?: return null
+        inserts += uri to ContentValues(provided)
+        val address = provided.getAsString(Telephony.Sms.ADDRESS).orEmpty()
+        val id = nextRowId++
+        val row =
+            buildMap<String, Any?> {
+                provided.keySet().forEach { key -> put(key, provided.get(key)) }
+                put(Telephony.Sms._ID, id)
+                put(Telephony.Sms.THREAD_ID, threadIds.getOrPut(address) { FIRST_THREAD_ID + threadIds.size })
+                if (!containsKey(Telephony.Sms.TYPE)) {
+                    put(Telephony.Sms.TYPE, typeFor(uri))
+                }
+            }
+        messages = messages + row
+        return ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id)
+    }
+
+    override fun update(
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): Int {
+        val provided = values ?: return 0
+        updates += Update(uri, ContentValues(provided), selection, selectionArgs?.toList().orEmpty())
+        val changes = provided.keySet().associateWith { key -> provided.get(key) }
+        // By index, not by value: two rows of a conversation can be equal maps,
+        // and updating "every row equal to this one" is not what a WHERE does.
+        val wanted = messages.indicesMatching(selection, selectionArgs).toSet()
+        messages = messages.mapIndexed { index, row -> if (index in wanted) row + changes else row }
+        return wanted.size
+    }
+
+    override fun getType(uri: Uri): String? = null
 
     override fun delete(
         uri: Uri,
@@ -97,10 +139,84 @@ class FakeTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
     ): Int = 0
 
-    override fun update(
-        uri: Uri,
-        values: ContentValues?,
+    /** `content://sms/7` addresses one row; `content://sms` and `content://sms/inbox` do not. */
+    private fun List<Map<String, Any?>>.withIdFrom(uri: Uri): List<Map<String, Any?>> {
+        val id = uri.lastPathSegment?.toLongOrNull() ?: return this
+        return filter { row -> (row[Telephony.Sms._ID] as? Long) == id }
+    }
+
+    /**
+     * Evaluates a `column <op> ?` selection, ANDed, against each row.
+     *
+     * Deliberately narrow: anything else throws rather than quietly matching
+     * everything, because a selection this fake cannot read is a selection the
+     * test is no longer checking. Widen it when a real query needs it.
+     */
+    private fun List<Map<String, Any?>>.matching(
         selection: String?,
         selectionArgs: Array<out String>?,
-    ): Int = 0
+    ): List<Map<String, Any?>> = indicesMatching(selection, selectionArgs).map { this[it] }
+
+    private fun List<Map<String, Any?>>.indicesMatching(
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): List<Int> {
+        if (selection.isNullOrBlank()) return indices.toList()
+        val args = selectionArgs?.toList().orEmpty()
+        val clauses =
+            selection.split(" AND ").mapIndexed { index, clause ->
+                val match =
+                    CLAUSE.matchEntire(clause.trim())
+                        ?: error("FakeTelephonyProvider cannot evaluate '${clause.trim()}' in: $selection")
+                val argument =
+                    args.getOrNull(index)
+                        ?: error("FakeTelephonyProvider: selection has more placeholders than arguments: $selection")
+                Triple(match.groupValues[1], match.groupValues[2], argument)
+            }
+        return indices.filter { index ->
+            clauses.all { (column, operator, argument) ->
+                this[index][column].satisfies(operator, argument)
+            }
+        }
+    }
+
+    private fun Any?.satisfies(
+        operator: String,
+        argument: String,
+    ): Boolean {
+        val mine = (this as? Number)?.toLong() ?: this?.toString()?.toLongOrNull()
+        val theirs = argument.toLongOrNull()
+        if (mine == null || theirs == null) {
+            // Not a number on at least one side, so only equality is meaningful.
+            return operator == "=" && this?.toString() == argument
+        }
+        return when (operator) {
+            "=" -> mine == theirs
+            ">=" -> mine >= theirs
+            "<=" -> mine <= theirs
+            ">" -> mine > theirs
+            "<" -> mine < theirs
+            else -> error("FakeTelephonyProvider cannot evaluate operator '$operator'")
+        }
+    }
+
+    private var nextRowId = FIRST_ROW_ID
+    private val threadIds = mutableMapOf<String, Long>()
+
+    private companion object {
+        const val CANONICAL_ID = "_id"
+        const val CANONICAL_ADDRESS = "address"
+
+        /** Not 1, so a test cannot pass by confusing an id with a thread id. */
+        const val FIRST_ROW_ID = 100L
+        const val FIRST_THREAD_ID = 500L
+
+        val CLAUSE = Regex("""(\w+)\s*(>=|<=|=|>|<)\s*\?""")
+
+        fun typeFor(uri: Uri): Int =
+            when (uri.pathSegments.getOrNull(1)) {
+                "sent" -> Telephony.Sms.MESSAGE_TYPE_SENT
+                else -> Telephony.Sms.MESSAGE_TYPE_INBOX
+            }
+    }
 }
