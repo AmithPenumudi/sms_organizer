@@ -877,6 +877,64 @@ What 1.4f settled, with the reasoning, since the code alone does not show it:
 - Highest-risk component. Study Fossify Messages / QKSMS MMS code first; check licences before copying (QKSMS is GPL-3.0, so do not copy its code into a non-GPL app; read it for understanding only).
 - **Done when:** group MMS and image MMS from another phone display correctly; TC-MMS-* pass.
 
+Split, for the reason 1.2, 1.3 and 1.4 were -- and in this order on purpose,
+which is the one planning decision in this step worth writing down.
+
+| Step | What | Tests | Status |
+|---|---|---|---|
+| 1.5a | Reading MMS: `TelephonyMmsDataSource`, `MessageKind` and attachments in `core:model`, one merged read per thread, and Mark read covering both tables | TC-READ-05 | **implemented 2026-12-05** |
+| 1.5b | Showing it: a text and image bubble in the conversation screen, who sent a group message, and the inbox snippet | TC-MMS-01 and TC-MMS-02, display halves | |
+| 1.5c | Receiving it: the WAP push, the notification PDU, `downloadMultimediaMessage`, persisting the retrieve-conf, then classify and notify | TC-MMS-01 | |
+| 1.5d | "Tap to download": the deferred path when mobile data is off, and asking again | TC-MMS-03 | |
+
+**Reading comes before receiving**, which is the opposite of the order the step
+is written in above. Two reasons, and the second is the stronger one:
+
+- Nothing in the download path can be *checked* without reading it back. The
+  download writes rows and parts to `content://mms`, and a test that asserts on
+  what it wrote would be asserting on its own `ContentValues` -- the same bargain
+  1.3a made before 1.3b, where the provider write path came first so the pipeline
+  above it had something real to land in.
+- It is worth shipping on its own. Every MMS already on the phone -- put there by
+  whatever app was the default before this one -- is **invisible** today: a thread
+  shows the SMS and silently drops the rest, and the inbox snippet for an
+  MMS-only conversation comes from the provider's own `snippet` column and so
+  looks fine, which makes the gap hard to see and easy to misread as data loss.
+  1.5a alone makes those messages appear.
+
+The receive path is still the risky part, and splitting it off means it arrives
+as its own PR with its own PDU tests rather than at the end of a change that has
+already touched the model, the data layer and a screen.
+
+What 1.5a settled:
+
+- **`MessageKind` is part of a message's identity**, not a detail of it. Both
+  provider tables count `_id` from 1, so a thread can hold an SMS 42 and an MMS
+  42 -- and the conversation list keys its rows on the id, where a duplicate is a
+  `LazyColumn` crash on opening the thread rather than a wrong pixel. docs/04 §3
+  already keyed the label table on (kind, provider_id); this is the same fact
+  arriving in the model.
+- **Two queries, not the provider's union view.**
+  `content://mms-sms/conversations/{id}` returns SMS and MMS in one cursor, which
+  looks like exactly what a merged thread read wants, but it serves only the
+  columns the two tables share -- so the part table is not in it and the body of
+  every MMS would be empty. The merge is in the repository instead, which is also
+  the only place that can sort the two together.
+- **The SMIL part is dropped.** It is the slideshow layout every phone-built MMS
+  carries. Kept, it is an attachment the user cannot open *and* its markup reads
+  as the body of the message.
+- **A sent MMS is read from its `to` address.** The platform writes
+  `insert-address-token` as the sender of our own messages, so "the from row" is
+  the wrong answer for half the rows in a thread.
+- **The parts of a thread are read in one query and the addresses are not.** The
+  part table takes a `mid IN (...)`; the addr table has no table-wide uri in the
+  provider's URI matcher, only `content://mms/{id}/addr`. So an MMS-heavy thread
+  costs one extra read per message, which is the price of knowing who sent which
+  message in a group thread, and is why the parts are not read the same way.
+- **Mark read has to write both tables**, or a thread whose last message was a
+  photo stays bold after the user has read it: the thread's unread flag is the
+  provider's own, computed from both.
+
 ### 1.6 Search, delete, block
 - Search screen, delete with undo, block sender (`sender_profile.blocked`, in-memory until 2.1 adds the DB).
 - **Done when:** TC-SRCH-*, TC-DEL-*, TC-BLK-* pass.

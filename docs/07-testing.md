@@ -249,7 +249,7 @@ so they fail in CI on every push rather than only on a nightly emulator run:
 | TC-READ-02 | `:core:data` unit tests | the `isRead` assertions in the same test |
 | TC-READ-03 | `:core:data` unit tests | `PhoneLookupContactRepositoryTest`, 9 cases |
 | TC-READ-04 | `:core:data` unit tests | `a provider change re-emits`, plus the debounce case |
-| TC-READ-05 | not yet | needs an MMS row; step 1.2 reads SMS only |
+| TC-READ-05 | `:core:data` unit tests | `an MMS date in seconds sorts correctly against an SMS date in milliseconds`, step 1.5a |
 
 The repository-level TC-READ-03 goes further than the catalog line: the cache is
 load-bearing (one IPC round trip per name, for every row the inbox draws), so
@@ -911,6 +911,38 @@ Widening a module boundary for that is a worse trade than the failed row.
 | TC-MMS-02 | Group MMS shows all participants, replies go to all (send in v1.1) | ✓ |
 | TC-MMS-03 | Mobile data off → MMS shows "Tap to download", downloads later | ✓ |
 
+#### Step 1.5a: reading MMS (Robolectric)
+
+An MMS is three tables where an SMS is one (docs/04 §2), and every assertion
+here is about a join or a unit the provider will not do for us. So these go
+through a real `ContentResolver` and real cursors with `FakeTelephonyProvider`
+standing in for the provider, exactly as 1.2a's reads do: a fake *repository*
+would be asserting on our own idea of the schema.
+
+`TelephonyMessageRepositoryMmsTest`, 17 tests. The ones worth naming:
+
+| Test | What it pins down |
+|---|---|
+| `an MMS date in seconds sorts correctly against an SMS date in milliseconds` | **TC-READ-05**, which 1.2a could not run for want of an MMS row. Read raw, every MMS is dated 1970 and sorts to the top of its thread |
+| `the SMIL layout part is not an attachment` | Every phone-built MMS carries one. As an attachment it is a file the user cannot open; read as text it *is* the body of the message, which is why the test asserts the body too |
+| `a sent MMS is addressed to whoever it went to` | The platform writes `insert-address-token` as the sender of our own messages, so "the from row" is the wrong answer half the time. `content://sms.address` is the other party in both directions and this has to read the same |
+| `an SMS and an MMS that share an id are two different messages` | Both tables count `_id` from 1 (docs/04 §3). This is why `MessageKind` exists |
+| `the parts of every MMS in a thread are read in one query` | A thread of photos is where an N+1 read costs most. The part table takes a `mid IN (...)`; the addr table has no table-wide uri, so those stay one per message |
+| `a thread with no MMS in it does not read the MMS tables at all` | Most threads are SMS only, and two empty queries per re-read is two IPC round trips for nothing |
+| `only unread MMS rows are touched` | Asserted on the selection *arguments*: `"thread_id = ?"` contains the string `"read"` -- it is in "th-read-_id" -- so a `contains` on the column name passes with the filter gone. A mutation had to point that out |
+
+`ConversationScreenTest` gained one, `an SMS and an MMS that share an id are both
+drawn`: a `LazyColumn` throws on a duplicate key, so the id alone in the key is a
+**crash** on opening such a thread rather than a wrong pixel. It failed with
+`Key "message:1" was already used` before the kind went into the key.
+
+`FakeTelephonyProvider` grew the three MMS tables and learned to evaluate
+`column IN (?, ?)` -- consuming its arguments by position rather than one per
+clause, because that is the selection the one-query part read actually sends.
+
+**20 mutations, all 20 caught**, one of them only after the assertion above was
+rewritten.
+
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
 | ID | Case | Level | v1 |
@@ -1357,7 +1389,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 17 | **TC-TX-05, from another app** | 1.4e | Tap an `sms:` link in a browser, and share text to this app from the Share sheet: the composer opens with the number and the text already in it, and Back reaches the inbox rather than the other app's screen | The unit tests pin the parser and which intents are let through; whether Android actually offers this app in the Share sheet, and what the other app really puts in the intent, is only visible between two real apps |
 | 18 | **TC-TX-06, a real call** | 1.4e | Reject an incoming call with a quick reply: it is sent, appears in the thread, and no screen of ours ever appears | The call screen is the system's, and it is the one component whose failures the user cannot see. A Robolectric `Service` proves the lifecycle, not that the dialer starts it |
 | 19 | **TC-RX-08, reply from the shade** | 1.4f | On a dual-SIM phone, with the phone locked: type a reply into the notification, send it, and watch the notification go while the message appears in the thread -- sent on the SIM the incoming message arrived on. Then do it again from a watch or Android Auto if one is to hand | The mutability of the `PendingIntent` is asserted off-device, but whether the platform's fill-in really carries the text is the same question ADR-0008 left open for delivery reports, and the answer is only visible on a phone. Replying while locked is also the case the `showsUserInterface` flag exists for |
-| 20 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
+| 20 | **TC-READ-05**, real provider | 1.5a | A thread holding both an SMS and an MMS from a real phone shows them in the right order | The unit half is closed in CI by 1.5a's `an MMS date in seconds sorts correctly against an SMS date in milliseconds`. What is left is that a real provider really does keep the two columns in different units -- docs/04 §2 says so from Fossify and QKSMS issue history, and a phone is the only thing that can confirm it. Rides along with TC-MMS-01 in 1.5c |
 
 ### 7.3 Already cleared, for the record
 
