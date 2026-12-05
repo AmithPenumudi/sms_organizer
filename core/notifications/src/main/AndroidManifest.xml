@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Declared here as well as in the app manifest, and neither is redundant.
+      This module cannot post a notification without it, so without this line
+      Lint's MissingPermission is right to fail the build on every notify. The
+      app manifest keeps it too, because that file is the reviewable inventory
+      of what this app asks for and why (docs/10 §2.3). Identical
+      uses-permission entries merge, so the APK asks once.
+
+      NotificationActionReceiver is NOT declared here. The app manifest declares
+      every component in one place, on purpose: that is where a reviewer can see
+      the whole surface at once (docs/02 §3.1).
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+</manifest>

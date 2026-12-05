@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Everything this module puts in front of the user: the channel names they see in
+  Android's own Settings, and the action label on a notification. docs/03 §4:
+  never hard-coded, so Hindi (phase 5) is a translation job and not a rewrite.
+
+  The channel names are the ones docs/02 §3.4 specifies. Renaming one here
+  renames it in Settings for existing users too, because the id is what Android
+  keys a channel on, not the name.
+-->
+<resources>
+    <string name="channel_personal">Personal</string>
+    <string name="channel_otp">OTPs</string>
+    <string name="channel_transactional">Transactional</string>
+    <string name="channel_promotional">Promotional</string>
+    <string name="channel_send_failed">Failed to send</string>
+
+    <string name="notification_action_mark_read">Mark read</string>
+
+    <!--
+      Who "we" are in a MessagingStyle conversation, so the style can tell our
+      messages from the other side's. Not shown for an incoming-only
+      notification; the alternative, the user's own profile name, would mean
+      reading contacts for a string nobody sees.
+    -->
+    <string name="notification_self_name">You</string>
+</resources>

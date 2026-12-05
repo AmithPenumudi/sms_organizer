@@ -66,7 +66,11 @@ class FakeMessageRepository : MessageRepository {
     /** Threads marked read, in order. */
     val markedRead = mutableListOf<Long>()
 
+    /** Set it to make the mark-read write fail, as a revoked role would. */
+    var markReadFailure: Throwable? = null
+
     override suspend fun markThreadRead(threadId: Long) {
+        markReadFailure?.let { throw it }
         markedRead += threadId
     }
 }
