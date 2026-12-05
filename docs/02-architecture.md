@@ -211,13 +211,38 @@ sequenceDiagram
   S->>X: send(stored row)
   X->>X: divideMessage, then sentPI/deliveredPI per part
   X-->>SR: SENT result per part
-  SR->>T: all parts OK then type=SENT, any error then type=FAILED + error_code
+  SR->>T: type=SENT (guarded), or type=FAILED + error_code
   X-->>SR: DELIVERED (if report requested)
-  SR->>T: status COMPLETE or FAILED
+  SR->>T: status COMPLETE or FAILED, from the report's TP-Status
   T-->>UI: ContentObserver, bubble shows sent/delivered/failed
 ```
 
-`PendingIntent` request codes are derived from `smsId` and part index so results never collide. All `PendingIntent`s are `FLAG_IMMUTABLE` and explicit (component set).
+Results never collide because **the message id, the part and which half of the
+answer it is are in the intent's data URI** --
+`smsorganizer://send-status/{sent|delivered}/{messageId}/{partIndex}` -- and the
+request code is derived from that same string. Extras would not do: a
+`PendingIntent` decides whether two intents are the same thing without looking at
+them (`Intent.filterEquals` compares action, data, type, package, component and
+categories), so two parts differing only in an extra would be one
+`PendingIntent` and part 1's result would be written as part 0's.
+
+Every status `PendingIntent` is explicit, with the component set to
+`SmsStatusReceiver`, which is declared `android:exported="false"`. The **sent**
+one is `FLAG_IMMUTABLE`. The **delivered** one is mutable, which ADR-0008
+explains and which 1.4c corrected here: a delivery result is a raw status-report
+PDU the platform attaches through the fill-in intent, and a fill-in on an
+immutable `PendingIntent` is ignored -- so an immutable one would report every
+delivery, including the ones that failed, as a success.
+
+**A status report is one guarded `UPDATE`, not an aggregation.** "All parts OK
+then `type=SENT`" above is the outcome, not the mechanism: the parts report in
+any order and a process can die between two of them, so nothing counts them. A
+failure is written unconditionally, and a success is written
+`WHERE _id = ? AND type != 5`, so it can never overwrite a row that has already
+failed; `SendOutcome.Delivered` carries the same guard on `status`. That is also
+why `SendOutcome.Sending` exists: `RetrySend` puts the row back to `OUTBOX` with
+no error *before* it asks the radio again, or the guard would throw away the
+result of the retry it is guarding.
 
 **Dividing and the `PendingIntent`s belong to `SmsSender`, not to `SendMessage`**
 (corrected in 1.4b; this diagram had them the other way round). `SendMessage`

@@ -106,8 +106,12 @@ class TelephonyMessageRepositorySendTest {
             // A retry of a failed message succeeds with the old error_code still
             // on the row, and docs/02 §4.2 has the UI key its retry button off
             // exactly that.
-            assertThat(update.values.getAsInteger(Telephony.Sms.ERROR_CODE)).isEqualTo(0)
-            assertThat(update.args).containsExactly(message.id.toString())
+            assertThat(update.values.getAsInteger(Telephony.Sms.ERROR_CODE)).isEqualTo(NO_ERROR)
+            // The row, and the guard 1.4c added: a success never overwrites a
+            // row that has already failed.
+            assertThat(update.args)
+                .containsExactly(message.id.toString(), Telephony.Sms.MESSAGE_TYPE_FAILED.toString())
+                .inOrder()
         }
 
     @Test
@@ -169,8 +173,76 @@ class TelephonyMessageRepositorySendTest {
             // messages can be in flight at once, so a selection any wider than
             // one row would mark a message sent that nothing has sent.
             val update = provider.updates.single()
-            assertThat(update.args).containsExactly(second.id.toString())
+            // The id, then the guard of the test below: a success is written to
+            // one row, and only while that row has not already failed.
+            assertThat(update.args)
+                .containsExactly(second.id.toString(), Telephony.Sms.MESSAGE_TYPE_FAILED.toString())
+                .inOrder()
             assertThat(update.args).doesNotContain(first.id.toString())
+        }
+
+    @Test
+    fun `a success does not overwrite a message that has already failed`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertOutgoing(outgoing())
+
+            // Part 0 failed; part 1, the last, then reported success. Every
+            // ordering of those two is possible, and this is the one where the
+            // naive write ends up claiming a message was sent that was not.
+            repository.recordSendOutcome(stored.id, SendOutcome.Failed(RADIO_OFF))
+            repository.recordSendOutcome(stored.id, SendOutcome.Sent)
+
+            val row = repository.message(stored.id)
+            assertThat(row?.box).isEqualTo(MessageBox.FAILED)
+            // And the reason is still on the row, which is what the UI draws
+            // Retry from (docs/02 §4.2).
+            assertThat(provider.messages.single()[Telephony.Sms.ERROR_CODE]).isEqualTo(RADIO_OFF)
+        }
+
+    @Test
+    fun `a delivery report does not overwrite a delivery that has already failed`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertOutgoing(outgoing())
+
+            repository.recordSendOutcome(stored.id, SendOutcome.NotDelivered)
+            repository.recordSendOutcome(stored.id, SendOutcome.Delivered)
+
+            // Same rule on the other column: one part that never arrived means
+            // the message did not arrive.
+            assertThat(provider.messages.single()[Telephony.Sms.STATUS])
+                .isEqualTo(Telephony.Sms.STATUS_FAILED)
+        }
+
+    @Test
+    fun `a retry puts the message back in the outbox and clears the error`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertOutgoing(outgoing())
+            repository.recordSendOutcome(stored.id, SendOutcome.Failed(RADIO_OFF))
+
+            repository.recordSendOutcome(stored.id, SendOutcome.Sending)
+
+            // Back to OUTBOX with no error, which is what makes the guard above
+            // safe: without this, a retried message could never be marked sent.
+            val row = repository.message(stored.id)
+            assertThat(row?.box).isEqualTo(MessageBox.OUTBOX)
+            assertThat(provider.messages.single()[Telephony.Sms.ERROR_CODE]).isEqualTo(NO_ERROR)
+        }
+
+    @Test
+    fun `one message is read back by its id`() =
+        runTest {
+            val repository = repository()
+            repository.insertOutgoing(outgoing(body = "First"))
+            val second = repository.insertOutgoing(outgoing(address = "+919876511111", body = "Second"))
+
+            val row = repository.message(second.id)
+
+            assertThat(row?.id).isEqualTo(second.id)
+            assertThat(row?.body).isEqualTo("Second")
+            assertThat(repository.message(NO_SUCH_ID)).isNull()
         }
 
     private fun TestScope.repository() =
@@ -193,5 +265,14 @@ class TelephonyMessageRepositorySendTest {
 
     private companion object {
         const val CREATED_AT = 1_700_000_000_000L
+
+        /** `SmsManager.RESULT_ERROR_RADIO_OFF`, a failure with a reason worth keeping. */
+        const val RADIO_OFF = 2
+
+        /** Above anything [FakeTelephonyProvider] mints. */
+        const val NO_SUCH_ID = 9_999L
+
+        /** `error_code` for "nothing went wrong". */
+        const val NO_ERROR = 0
     }
 }

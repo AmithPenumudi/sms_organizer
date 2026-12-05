@@ -59,7 +59,7 @@ class TelephonyMessageRepository(
         withContext(io) {
             source.duplicateOf(sms)?.let { return@withContext StoredMessage(it, isNew = false) }
 
-            val uri =
+            val id =
                 source.insert(sms)
                     // No row means nothing was stored, and a fabricated id would
                     // be a lie the notification then acts on. The receiver logs
@@ -68,7 +68,7 @@ class TelephonyMessageRepository(
                     ?: error("The Telephony provider refused the insert")
 
             StoredMessage(
-                message = source.readMessage(uri) ?: error("Inserted row could not be read back"),
+                message = source.readMessage(id) ?: error("Inserted row could not be read back"),
                 isNew = true,
             )
         }
@@ -82,15 +82,17 @@ class TelephonyMessageRepository(
      */
     override suspend fun insertOutgoing(sms: OutgoingSms): Message =
         withContext(io) {
-            val uri =
+            val id =
                 source.insert(sms)
                     // Nothing was stored, so there is no id. Inventing one would
                     // hand `SmsManager` a row that does not exist and have the
                     // status receiver write the result onto whatever row did.
                     ?: error("The Telephony provider refused the insert")
 
-            source.readMessage(uri) ?: error("Inserted row could not be read back")
+            source.readMessage(id) ?: error("Inserted row could not be read back")
         }
+
+    override suspend fun message(messageId: Long): Message? = withContext(io) { source.readMessage(messageId) }
 
     override suspend fun recordSendOutcome(
         messageId: Long,

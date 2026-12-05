@@ -1,6 +1,7 @@
 package app.smsorganizer.core.data
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
@@ -59,18 +60,21 @@ internal class TelephonySmsDataSource(
             .orEmpty()
 
     /**
-     * Writes the row and returns the URI the provider gave it, or null if it
+     * Writes the row and returns the `_id` the provider gave it, or null if it
      * refused.
      *
      * Neither `_id` nor `thread_id` is sent: the provider assigns both, and
      * threading in particular is its decision -- it owns the canonical-address
      * table that decides which conversation an address belongs to.
      */
-    fun insert(sms: IncomingSms): Uri? = contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, sms.toContentValues())
+    fun insert(sms: IncomingSms): Long? =
+        contentResolver
+            .insert(Telephony.Sms.Inbox.CONTENT_URI, sms.toContentValues())
+            .id()
 
     /**
-     * Writes the message the user composed into the outbox and returns its URI,
-     * or null if the provider refused it.
+     * Writes the message the user composed into the outbox and returns its
+     * `_id`, or null if the provider refused it.
      *
      * `Sms.Outbox.CONTENT_URI` rather than `Sms.CONTENT_URI` with an explicit
      * `type`: the provider sets `type` from the table the URI names, which is
@@ -78,11 +82,22 @@ internal class TelephonySmsDataSource(
      * column fewer to send also matters on the MIUI builds that reject unknown
      * columns on insert (docs/04 §2).
      */
-    fun insert(sms: OutgoingSms): Uri? = contentResolver.insert(Telephony.Sms.Outbox.CONTENT_URI, sms.toContentValues())
-
-    fun readMessage(uri: Uri): Message? =
+    fun insert(sms: OutgoingSms): Long? =
         contentResolver
-            .query(uri, MESSAGE_COLUMNS, null, null, null)
+            .insert(Telephony.Sms.Outbox.CONTENT_URI, sms.toContentValues())
+            .id()
+
+    /**
+     * One row by `_id`, or null if there is none.
+     *
+     * Used to read back what the provider assigned after an insert, and -- from
+     * 1.4c -- to answer a status report, which arrives with an id and nothing
+     * else: the conversation a failed send belongs to, and what a retry is
+     * going to send again (`02-architecture.md` §4.2).
+     */
+    fun readMessage(messageId: Long): Message? =
+        contentResolver
+            .query(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, messageId), MESSAGE_COLUMNS, null, null, null)
             ?.use { it.readMessages().firstOrNull() }
 
     /**
@@ -161,17 +176,27 @@ internal class TelephonySmsDataSource(
      * else: every part of a multipart message reports separately and several
      * messages can be in flight at once, so anything wider would mark a message
      * sent that nothing sent.
+     *
+     * A success carries a guard with it, in the `WHERE` rather than in a read
+     * beforehand: `_id = ? AND type != 5`. The parts report in any order, so
+     * "mark it sent once the last part is out" would otherwise claim a message
+     * was sent when an earlier part had already failed. As one statement there
+     * is no read-modify-write and no window between the two
+     * (`02-architecture.md` §4.2). [SendOutcome.Delivered] carries the same
+     * guard on `status`, for the same reason on the other column.
      */
     fun recordSendOutcome(
         messageId: Long,
         outcome: SendOutcome,
-    ): Int =
-        contentResolver.update(
+    ): Int {
+        val guard = outcome.guard()
+        return contentResolver.update(
             Telephony.Sms.CONTENT_URI,
             outcome.toContentValues(),
-            "${Telephony.Sms._ID} = ?",
-            arrayOf(messageId.toString()),
+            "${Telephony.Sms._ID} = ?" + guard?.let { " AND ${it.first} != ?" }.orEmpty(),
+            listOfNotNull(messageId.toString(), guard?.second?.toString()).toTypedArray(),
         )
+    }
 
     /** Shared by the thread query, the read-back after an insert and the duplicate check. */
     private fun Cursor.readMessages(): List<Message> {
@@ -278,6 +303,13 @@ internal class TelephonySmsDataSource(
                         put(Telephony.Sms.ERROR_CODE, errorCode)
                     }
 
+                    SendOutcome.Sending -> {
+                        put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_OUTBOX)
+                        // Cleared, or the Retry button the UI draws from this
+                        // would still be there while the message is in flight.
+                        put(Telephony.Sms.ERROR_CODE, NO_ERROR)
+                    }
+
                     // `type` is untouched by both of these: the message did
                     // leave the phone, whatever the report says about its
                     // arrival.
@@ -289,6 +321,30 @@ internal class TelephonySmsDataSource(
                         put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_FAILED)
                     }
                 }
+            }
+
+        /**
+         * The `_id` the provider put in the URI it returned from an insert, or
+         * null if it returned nothing usable.
+         *
+         * Callers get an id rather than a `Uri` so that provider URIs stay in
+         * this class, for the same reason column names do (docs/02 §3.3).
+         */
+        fun Uri?.id(): Long? = this?.lastPathSegment?.toLongOrNull()
+
+        /**
+         * The column this outcome must not overwrite, and the value that means
+         * "already failed" -- or null for an outcome that always wins.
+         *
+         * Only the two optimistic outcomes have one. A failure is written
+         * unconditionally: one part that did not go out means the message did
+         * not go out, whichever part reports first.
+         */
+        fun SendOutcome.guard(): Pair<String, Int>? =
+            when (this) {
+                SendOutcome.Sent -> Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_FAILED
+                SendOutcome.Delivered -> Telephony.Sms.STATUS to Telephony.Sms.STATUS_FAILED
+                is SendOutcome.Failed, SendOutcome.NotDelivered, SendOutcome.Sending -> null
             }
 
         fun Int.toMessageBox(): MessageBox =

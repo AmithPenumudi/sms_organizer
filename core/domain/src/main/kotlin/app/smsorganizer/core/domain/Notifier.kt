@@ -30,4 +30,34 @@ interface Notifier {
      * away before tapping anything, and the platform ignores the call.
      */
     fun cancel(threadId: Long)
+
+    /**
+     * Tells the user a message of theirs did not go out, with a Retry action
+     * (`02-architecture.md` §3.4, the `send_failed` channel).
+     *
+     * One notification per *message*, not per conversation and not per part: the
+     * thing that failed is one message, Retry has to name it, and a multipart
+     * message whose parts fail separately would otherwise stack up one
+     * notification per part.
+     *
+     * The failure is worth interrupting for because the user believes they have
+     * said something they have not -- which is the one case where the app knows
+     * something the conversation screen may not be open to show.
+     *
+     * @param displayName who it was going to: the contact's name if the number
+     *   is saved, the address otherwise, by the same rule as [notifyIncoming].
+     */
+    fun notifySendFailed(
+        message: Message,
+        displayName: String,
+    )
+
+    /**
+     * Takes down [notifySendFailed]'s notification, by message id.
+     *
+     * Called by [RetrySend] before it sends: the notification the user has just
+     * tapped has done its job, and one left showing offers Retry for a message
+     * that is already on its way again.
+     */
+    fun cancelSendFailed(messageId: Long)
 }

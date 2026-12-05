@@ -16,6 +16,14 @@
     <string name="channel_send_failed">Failed to send</string>
 
     <string name="notification_action_mark_read">Mark read</string>
+    <string name="notification_action_retry">Retry</string>
+
+    <!--
+      The send-failure notification's title. It names the recipient, because the
+      user may have several conversations and the useful question is which
+      message is sitting unsent.
+    -->
+    <string name="notification_send_failed_title">Not sent to %1$s</string>
 
     <!--
       Who "we" are in a MessagingStyle conversation, so the style can tell our

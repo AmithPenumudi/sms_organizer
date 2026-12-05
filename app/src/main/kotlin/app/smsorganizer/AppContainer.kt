@@ -12,8 +12,14 @@ import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ProcessIncomingSms
+import app.smsorganizer.core.domain.RecordSendStatus
+import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
+import app.smsorganizer.core.telephony.SmsSender
+import app.smsorganizer.core.telephony.SmsStatusReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -101,6 +107,39 @@ class AppContainer(
     val markConversationRead: MarkConversationRead by lazy {
         MarkConversationRead(messageRepository, notifier)
     }
+
+    /**
+     * The radio, and where it reports back to (docs/02 §4.2). Step 1.4b left
+     * this unwired on purpose, because the receiver that answers the status
+     * `PendingIntent`s did not exist until 1.4c; this is that wiring.
+     *
+     * The two intent factories come from `SmsStatusReceiver` rather than being
+     * built here, so the whole scheme that keeps one part's result off another
+     * part's row -- the data URI, the request code and the mutability -- stays in
+     * one file next to the receiver that reads it.
+     */
+    private val smsGateway: SmsGateway by lazy {
+        SmsSender(
+            context = application,
+            sentIntent = { messageId, part -> SmsStatusReceiver.sentIntent(application, messageId, part) },
+            deliveredIntent = { messageId, part -> SmsStatusReceiver.deliveredIntent(application, messageId, part) },
+        )
+    }
+
+    /**
+     * `System::currentTimeMillis` is named here for the reason `Dispatchers.IO`
+     * is: the composition root is the one place allowed to know the real clock,
+     * and the use case takes a function so a test can hand it a fixed one.
+     */
+    val sendMessage: SendMessage by lazy {
+        SendMessage(messageRepository, smsGateway, System::currentTimeMillis)
+    }
+
+    val recordSendStatus: RecordSendStatus by lazy {
+        RecordSendStatus(messageRepository, contactRepository, notifier)
+    }
+
+    val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier) }
 
     private val classifier: Classifier by lazy { Classifier() }
 

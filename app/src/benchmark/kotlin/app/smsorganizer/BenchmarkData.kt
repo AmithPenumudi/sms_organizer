@@ -77,6 +77,12 @@ private class BenchmarkMessageRepository : MessageRepository {
         messageId: Long,
         outcome: SendOutcome,
     ) = error("The benchmark does not send")
+
+    // Reading one row by id is the send path's: a status report and a Retry tap
+    // each arrive with an id and nothing else (step 1.4c). The benchmark scrolls
+    // lists and never sends, so this throws with the rest of them rather than
+    // searching 10,000 fabricated messages for one.
+    override suspend fun message(messageId: Long): Message? = error("The benchmark does not send")
 }
 
 /**
