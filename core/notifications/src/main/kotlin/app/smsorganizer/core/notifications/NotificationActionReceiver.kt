@@ -3,14 +3,16 @@ package app.smsorganizer.core.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.app.RemoteInput
+import app.smsorganizer.core.model.Message
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
  * The receiver behind the actions on a notification (`02-architecture.md` §3.4).
  *
- * Mark read came with 1.3c and Retry, on a send-failure notification, with 1.4c.
- * A `RemoteInput` reply waits for the compose path in 1.4e; Copy OTP arrives
+ * Mark read came with 1.3c, Retry, on a send-failure notification, with 1.4c,
+ * and Reply with 1.4f once there was a send path for it to use. Copy OTP arrives
  * with 2.3 (docs/06 §1.3).
  *
  * Not exported: only this app's own notifications hold `PendingIntent`s for it,
@@ -58,6 +60,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     ACTION_MARK_READ -> host.markConversationRead(id)
 
                     ACTION_RETRY_SEND -> host.retrySend(id)
+
+                    ACTION_REPLY -> reply(host, threadId = id, intent = intent)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -69,12 +73,69 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
+    /**
+     * The typed reply is not an extra this app put there: the platform writes it
+     * into the `PendingIntent`'s fill-in intent when the user sends from the
+     * reply field, which is the whole reason that one `PendingIntent` has to be
+     * mutable (ADR-0008, and `SystemNotifier.replyAction`).
+     *
+     * Both inputs are checked here rather than left to [ReplyToConversation],
+     * which guards them too: a reply that goes nowhere should leave a line
+     * saying so, instead of the action doing visibly nothing. Neither the
+     * address nor the text is logged (CLAUDE.md) -- which of the two went
+     * missing is what is useful, and it is all that is written.
+     */
+    private suspend fun reply(
+        host: NotificationActionHost,
+        threadId: Long,
+        intent: Intent,
+    ) {
+        val address = intent.getStringExtra(EXTRA_ADDRESS).orEmpty()
+        val body =
+            RemoteInput
+                .getResultsFromIntent(intent)
+                ?.getCharSequence(KEY_REPLY_TEXT)
+                ?.toString()
+                .orEmpty()
+
+        if (address.isBlank() || body.isBlank()) {
+            NotificationLog.warn(
+                "reply ignored for thread=$threadId " +
+                    "(address=${address.isNotBlank()}, text=${body.isNotBlank()})",
+            )
+            return
+        }
+
+        host.replyToConversation(
+            threadId = threadId,
+            address = address,
+            body = body,
+            // The SIM the message being replied to arrived on, so the reply
+            // leaves from the number it was sent to (docs/02 §4.2). Absent, the
+            // platform picks its own default, which is what a single-SIM phone
+            // reports anyway.
+            subscriptionId = intent.getIntExtra(EXTRA_SUBSCRIPTION_ID, Message.UNKNOWN_SUBSCRIPTION),
+        )
+    }
+
     companion object {
         const val ACTION_MARK_READ = "app.smsorganizer.action.MARK_READ"
         const val EXTRA_THREAD_ID = "app.smsorganizer.extra.THREAD_ID"
 
         const val ACTION_RETRY_SEND = "app.smsorganizer.action.RETRY_SEND"
         const val EXTRA_MESSAGE_ID = "app.smsorganizer.extra.MESSAGE_ID"
+
+        const val ACTION_REPLY = "app.smsorganizer.action.REPLY"
+
+        /**
+         * Who the reply goes to, and on which SIM, both taken from the message
+         * it answers: the shade has no recipient field and no SIM picker.
+         */
+        const val EXTRA_ADDRESS = "app.smsorganizer.extra.ADDRESS"
+        const val EXTRA_SUBSCRIPTION_ID = "app.smsorganizer.extra.SUBSCRIPTION_ID"
+
+        /** The `RemoteInput` result key the typed reply arrives under. */
+        const val KEY_REPLY_TEXT = "app.smsorganizer.key.REPLY_TEXT"
 
         /**
          * Which extra carries the id each action acts on. An action that is not
@@ -86,6 +147,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             mapOf(
                 ACTION_MARK_READ to EXTRA_THREAD_ID,
                 ACTION_RETRY_SEND to EXTRA_MESSAGE_ID,
+                ACTION_REPLY to EXTRA_THREAD_ID,
             )
 
         /**
