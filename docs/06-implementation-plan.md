@@ -488,7 +488,7 @@ in one sitting, in an order where every one of them is shippable on its own.
 | 1.3a | Provider writes: `IncomingSms` and `StoredMessage` in `core:model`, `insertIncoming` with the §4.1 de-duplication and `markThreadRead` on `MessageRepository`, and the `TelephonySmsDataSource` that §3.3 always specified | TC-UC-03, provider half | **implemented 2026-12-04** |
 | 1.3b | `ProcessIncomingSms` and the `Notifier` interface it calls | TC-UC-01..03 | **implemented 2026-12-04** |
 | 1.3c | `core:notifications`: the five channels, `MessagingStyle`, the Mark read action | TC-RX-06 | **implemented 2026-12-05** |
-| 1.3d | `SmsDeliverReceiver` for real: PDUs, multipart join, `goAsync`, and the wiring that makes a received SMS appear | TC-RX-01..05 | **implemented 2026-12-05**, TC-RX-01..05 await a phone |
+| 1.3d | `SmsDeliverReceiver` for real: PDUs, multipart join, `goAsync`, and the wiring that makes a received SMS appear | TC-RX-01..05 | **implemented 2026-12-05**; TC-RX-01..05 queued in docs/07 §7 |
 
 Three places where this step does not do what the lines above say, decided
 before writing any of it:
