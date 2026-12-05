@@ -46,9 +46,9 @@ adb shell dumpsys package app.smsorganizer.debug | grep -A3 -E "SMS_DELIVER|WAP_
 |---|---|
 | SMS from a phone number to the emulator | `adb emu sms send 9876543210 "Your OTP is 482913"` |
 | Long message | `adb emu sms send 9876543210 "$(python3 -c 'print("a"*500)')"` |
-| Alphanumeric sender (`AX-HDFCBK-T`) | Debug build → Settings → Developer → *Simulate incoming SMS* (the emulator console only supports numeric senders) |
+| Alphanumeric sender (`AX-HDFCBK-T`) | **No way to do this yet.** The emulator console only supports numeric senders, and the *Simulate incoming SMS* screen §6 plans is not built. Until it is, this needs a genuine DLT message to a real phone (docs/07 §7, row 12) |
 | Between two emulators | Emulator port is the phone number: send from emulator 5554 to `5556` |
-| Real phone | Send from another phone; for DLT senders, wait for real bank/brand SMS or use the simulate screen |
+| Real phone | Send from another phone; for DLT senders, wait for a real bank or brand SMS |
 
 ## 4. Inspecting data
 
@@ -78,16 +78,21 @@ adb logcat -s 'SmsOrg/Rx' 'SmsOrg/Tx' 'SmsOrg/Classifier'
 adb logcat | grep -E "SmsOrg|AndroidRuntime"           # with crashes
 ```
 
-## 6. Debug tools built into the debug build
+## 6. Debug tools for the debug build
 
-| Tool | Purpose |
-|---|---|
-| *Why this category?* sheet (also in release) | Shows reason, DLT parse result, OTP, scores |
-| Simulate incoming SMS | Runs `ProcessIncomingSms` with any sender/body |
-| Re-run scan | Forces `ScanInbox` for all messages |
-| Export decrypted DB | See §4 |
-| StrictMode | Flags disk/network on main thread (crashes in debug) |
-| LeakCanary | Memory leaks |
+**None of these exists yet.** The table is the design, not an inventory, and the
+heading used to claim otherwise -- which sent §3 and docs/07 §3.7 to a screen
+that is not there. Each row now says which step brings it, so a reader can tell
+"use this" from "this is planned".
+
+| Tool | Purpose | Arrives in |
+|---|---|---|
+| *Why this category?* sheet (also in release) | Shows reason, DLT parse result, OTP, scores | 2.2, with the labels it reads |
+| Simulate incoming SMS | Runs `ProcessIncomingSms` with any sender/body, which is the only way to test an alphanumeric DLT sender off a real phone | **unassigned** -- wanted by docs/07 §7 row 12 |
+| Re-run scan | Forces `ScanInbox` for all messages | 2.2, with `ScanInbox` |
+| Export decrypted DB | See §4 | 2.1, with the encrypted database |
+| StrictMode | Flags disk/network on main thread (crashes in debug) | **unassigned**; cheap, and `Application.onCreate` is the one place it goes |
+| LeakCanary | Memory leaks | **unassigned**; a dependency in the debug variant and nothing else |
 
 ## 7. Common problems and where to look
 

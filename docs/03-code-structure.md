@@ -217,5 +217,5 @@ The activity is `singleTop`, so a tap while the app is open reaches
 
 - Version catalog `gradle/libs.versions.toml`; no versions in module build files.
 - Convention plugins in `build-logic/` so every module gets the same compileSdk, Java target, lint and test setup.
-- Build types: `debug` (applicationIdSuffix `.debug`, debug menu, verbose logs, StrictMode) and `release` (R8 minify + shrink, no logs below WARN, signed with Naruto's keystore kept outside the repo).
+- Build types: `debug` (applicationIdSuffix `.debug`, verbose logs) and `release` (R8 minify + shrink, no logs below WARN, signed with Naruto's keystore kept outside the repo). The debug menu and StrictMode are planned and unbuilt; `08-debugging.md` §6 lists them with the step each waits for.
 - The debug build can be installed next to a release build because of the id suffix. Only one of them can be the default SMS app at a time.
