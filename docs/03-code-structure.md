@@ -165,6 +165,26 @@ in three ways decided while writing them:
   to grow: 1.6's `delete` and `ScanInbox`'s `pageAll` would have pushed this
   class past detekt's function limit otherwise.
 
+`SmsGateway` differs from the sketch above in two ways decided while writing
+1.4b:
+
+- **`send` takes the stored `Message`, not `(smsId, address, body, subId)`.**
+  Those four values always come from one place -- the row `insertOutgoing` just
+  returned -- and splitting them up invites the one mistake that matters here:
+  an id from one message with the body of another, which writes a delivery
+  report onto somebody else's bubble.
+- **It is not a `suspend` function.** Handing a message to `SmsManager` is a
+  binder call that returns at once; the result arrives later as a broadcast, not
+  as a return value. `suspend` would suggest the caller can await the send, and
+  nothing can.
+
+`Clock` is still unbuilt. `SendMessage` is the first use case that needs the
+time, and it takes `now: () -> Long` -- the same bargain `ProcessIncomingSms`
+makes with `classify`. One caller needing one timestamp does not pay for an
+interface plus an implementation of it plus a fake of it; when a second caller
+wants the `Instant` arithmetic the sketch implies, the interface arrives with
+it.
+
 Implementations live in `core:data` / `core:telephony` / `core:notifications`. Use cases only see interfaces, so every use case is unit-tested with fakes from `core:testing`.
 
 ### 3.2 Dependency injection

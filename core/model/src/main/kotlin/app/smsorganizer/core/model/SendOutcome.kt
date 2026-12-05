@@ -33,7 +33,22 @@ sealed interface SendOutcome {
      */
     data class Failed(
         val errorCode: Int,
-    ) : SendOutcome
+    ) : SendOutcome {
+        companion object {
+            /**
+             * `SmsManager.RESULT_ERROR_GENERIC_FAILURE`, for a send the platform
+             * refused outright -- it threw instead of accepting the message, so
+             * there is no per-part result to read a code from.
+             *
+             * Duplicated rather than referenced because this module is pure JVM
+             * and cannot see `android.telephony` (docs/03 §1). `SmsSenderTest`
+             * asserts the two are still the same number, and the platform's own
+             * code is used rather than one of our own so that the error-code
+             * column holds only values another SMS app would also write.
+             */
+            const val GENERIC_FAILURE = 1
+        }
+    }
 
     /** A delivery report said it arrived. */
     data object Delivered : SendOutcome
