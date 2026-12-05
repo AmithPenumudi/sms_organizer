@@ -416,6 +416,7 @@ specifies, with the two destinations that exist. Tapping an inbox row now opens
 the thread instead of logging it, and the back arrow returns to the list.
 
 **The SIM badge this row originally listed is not here, and has moved to 1.4.**
+*(Delivered in 1.4d, along with the delivered state below.)*
 It needs `SimRepository` and the subscription id on a message, both of which 1.4
 owns. A badge built now could only ever say "SIM 1", which is worse than no
 badge: it would read as a fact about the message rather than a placeholder.
@@ -582,7 +583,7 @@ sitting, in an order where every one of them is shippable on its own.
 | 1.4a | Provider writes for sending: `OutgoingSms` and `SendOutcome` in `core:model`, `insertOutgoing` and `recordSendOutcome` on `MessageRepository`, and the `TelephonySmsDataSource` half of both | TC-TX-01/02/03, provider half | **implemented 2026-12-05** |
 | 1.4b | `SmsSender` (wraps `SmsManager` per subscription: divide, send multipart, attach the status `PendingIntent`s) and `SendMessage` (validate, insert to the outbox, send) | TC-TX-03, TC-TX-04 unit half | **implemented 2026-12-05** |
 | 1.4c | `SmsStatusReceiver`: per-part sent and delivered results, the request-code scheme, `SENT`/`FAILED` with `error_code`, the `send_failed` notification, and `RetrySend` | TC-TX-02 | **implemented 2026-12-05** |
-| 1.4d | `SimRepository` and sending from the conversation screen, with the SIM picker | TC-TX-04 | |
+| 1.4d | `SimRepository` and sending from the conversation screen, with the SIM picker -- and the SIM badge and delivered state 1.2c deferred to here | TC-TX-04 | **implemented 2026-12-05** |
 | 1.4e | `feature:compose`: the new-message screen, `SENDTO`/`SEND` pre-fill, and `HeadlessSmsSendService` | TC-TX-05, TC-TX-06 | |
 
 Two things this step cannot do as written, decided before starting it:
@@ -692,6 +693,79 @@ Decided while building 1.4c:
   duplicated on purpose, with a comment saying so -- the static check is worth
   more than the duplication, and a silently dropped notification is exactly the
   failure docs/08 §7 describes.
+
+Decided while building 1.4d:
+
+- **`SimRepository` is a `suspend` read, not a `Flow`.** Every other repository
+  in docs/03 §3.1 observes, because what it reads changes while a screen is
+  open. A SIM does not: changing one means opening the tray, which cycles the
+  modem and takes the user out of the app. So the conversation screen reads the
+  list when it opens, and the API-level split in how
+  `SubscriptionManager`'s change listener is registered (an `Executor` overload
+  from API 30, the calling thread's `Looper` below it) is not carried for a case
+  that cannot happen while the screen is there.
+- **`READ_PHONE_STATE` is declared twice, deliberately.** The app manifest is
+  the one reviewable list of what this app asks for, with a justification
+  against each line (docs/10 §2.3), so it is declared there. `core:telephony`
+  declares it too, in a library manifest of its own -- the first one in the
+  project -- because that is the module that makes the call, and without it
+  lint reports `MissingPermission` on a requirement that really is met. The
+  merge makes the two one entry.
+- **The permission request became the group docs/02 §4.3 always described.**
+  1.3c shipped `RequestNotificationPermission`, asking for one of the three that
+  flow lists. 1.4d needs `READ_PHONE_STATE` asked for too -- declared but never
+  requested means the picker and the badge quietly never appear, with no crash
+  and nothing in the log -- and two composables each asking for one permission
+  would interrupt the user twice. It is now `RequestRuntimePermissions`, asking
+  for all three in one sequence. That also closes a gap: `READ_CONTACTS` was
+  declared in 1.2a and had never been requested at all, so contact names only
+  ever appeared for a user who had granted it in Settings by hand.
+- **The chosen SIM is state, not something derived from the thread.** FR-M4's
+  default is the SIM the thread's newest message used, which is readable from
+  `sub_id` -- but recomputing it on every emission undoes the user's choice the
+  moment any message arrives, including the one they just sent and including an
+  incoming one on the other SIM. So the ViewModel combines the thread with a
+  remembered choice, and the choice wins while the screen is open. Persisting it
+  across visits is still 1.8.
+- **A SIM the phone no longer has falls back to the first one.** A thread whose
+  last message came on a SIM that has since been swapped out, and a thread from
+  when the phone was single-SIM (`sub_id` -1), both name a subscription that is
+  not in the list. A picker that offers a choice has to be showing one of the
+  options, so the first SIM is the answer rather than "none".
+- **`Message` gained `delivery`, because a bubble cannot read `status` through
+  `type`.** 1.4a's `SendOutcome` already kept "did it leave" and "did it arrive"
+  apart on the way in; the read path had only ever carried the first. The column
+  is read by **range** rather than by equality -- it holds a TP-Status and
+  `STATUS_COMPLETE` is the first value of a range, not the only one -- and a
+  **null** column has to read as "nothing known", because `Cursor.getInt` on a
+  null returns 0 and 0 is `STATUS_COMPLETE`. Without that line, every message in
+  the inbox would have said "Delivered".
+- **A failed delivery is not a failed send, and the screen says so.** "Not
+  delivered" is drawn where "Not sent" would be but in the sent bubble's own
+  colour, and it offers no Retry: the message did leave this phone, so retrying
+  it puts a second copy on the recipient's phone for a report their network
+  merely never confirmed.
+- **The bubble's second line was failing the contrast floor, and had been since
+  1.2c.** The time is `labelSmall` -- 11sp, body text for NFR-7's 4.5:1 -- drawn
+  at 70% of the bubble's text colour, which measures **3.54:1 in light and
+  3.57:1 in dark** on a received bubble. The SIM badge this step adds sits on
+  the same line in the same style, so the alpha moved to 0.9, where the worst of
+  the six pairings is 4.77:1 (docs/07 §3.12). Found by measuring the new
+  pairings rather than by anything failing.
+- **At font scale 2.0 that line has to flow.** Three labels in a `Row` inside a
+  bubble of bounded width broke the time itself in half -- "12:32 P / M". A
+  `FlowRow` wraps whole labels. The screenshot baseline is what showed it;
+  nothing clipped either way.
+- **The Retry sits outside the bubble, not in it.** The bubble replaces its
+  children's semantics with one description so TalkBack reads a message as one
+  thing (NFR-7), and a control inside that would be unreachable. It is an icon
+  button beside the failed bubble, with its own name.
+- **A mutation found a guard worth keeping.** `onSend` checks `canSend` before
+  doing anything, which looks like duplicated validation -- `SendMessage`
+  refuses a blank body or a missing recipient anyway. Removing it broke no test.
+  It is not duplication: the draft is cleared on the way past, so without the
+  guard a send that could never happen throws the user's words away. The test
+  that says so is now there (docs/07 §3.8).
 
 ### 1.5 MMS receive and display
 - `MmsWapPushReceiver`, download via `SmsManager.downloadMultimediaMessage`, PDU parsing, persist to `content://mms`, show images/text.

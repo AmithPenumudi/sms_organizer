@@ -14,7 +14,7 @@ sms_organizer/
 │   ├── classifier/             JVM  - SenderParser, OtpExtractor, rules Classifier, MlClassifierPort
 │   ├── domain/                 JVM  - use cases + repository interfaces
 │   ├── database/               Android - Room entities, DAOs, AppDatabase, KeyManager (SQLCipher)
-│   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, SimRepository
+│   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, PlatformSimRepository
 │   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
 │   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
 │   ├── datastore/              (step 1.8) Android - DataStore: theme, app lock, auto-clean settings
@@ -124,6 +124,7 @@ interface Notifier {
     fun cancel(threadId: Long)                                     // notification id = threadId
 }
 interface SmsGateway { fun send(smsId: Long, address: String, body: String, subId: Int) }
+interface SimRepository { suspend fun activeSims(): List<Sim> }   // 1.4d
 interface Clock { fun now(): Instant }
 ```
 
@@ -192,6 +193,24 @@ A status report and a Retry tap both arrive carrying an id and nothing else --
 they are broadcasts, often into a process started for them alone -- so there is
 nowhere to pass a row in from. `null` is a real answer, not an error: the user
 may have deleted the conversation while the radio was still trying.
+
+`SimRepository` arrived in 1.4d and is the one repository here that is not a
+`Flow`. Everything else in this file reads something that changes while a screen
+is open -- messages arrive, contacts are renamed, the role is taken away -- and a
+SIM does not: changing one means opening the tray, which cycles the modem and
+takes the user out of the app. So the conversation screen reads the list when it
+opens, and the API-level split in how `SubscriptionManager`'s change listener is
+registered is not carried for a case that cannot happen while the screen is
+there. An empty list is a normal answer -- a single-SIM phone, a tablet, or a
+refused `READ_PHONE_STATE` -- and never an error.
+
+`Message` gained **`delivery: DeliveryStatus`** in 1.4d, beside the `box` it
+already had. The two answer different questions, which is why 1.4a's
+`SendOutcome` already kept them apart: `box` is the provider's `type` and says
+whether the message left this phone, `delivery` is its `status` and says whether
+it reached the other one. The conversation screen draws a different word for
+each, and collapsing them would put a Retry button under a message that is
+sitting on the recipient's phone.
 
 `Clock` is still unbuilt. `SendMessage` is the first use case that needs the
 time, and it takes `now: () -> Long` -- the same bargain `ProcessIncomingSms`

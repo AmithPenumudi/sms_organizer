@@ -88,7 +88,15 @@ internal fun SmsOrganizerNavHost(
                 viewModel(
                     factory =
                         viewModelFactory {
-                            initializer { ConversationViewModel(container.observeConversation, threadId) }
+                            initializer {
+                                ConversationViewModel(
+                                    observeConversation = container.observeConversation,
+                                    sendMessage = container.sendMessage,
+                                    retrySend = container.retrySend,
+                                    simRepository = container.simRepository,
+                                    threadId = threadId,
+                                )
+                            }
                         },
                 )
 

@@ -32,7 +32,7 @@ Columns we use from `Telephony.Sms` (exact names, accessed only in `TelephonySms
 | `date_sent` | Time the sender's phone/SMSC sent it (used for de-duplication) |
 | `type` | 1 inbox, 2 sent, 4 outbox, 5 failed, 6 queued |
 | `read`, `seen` | Unread badges; `seen` stops the system re-notifying |
-| `status` | Delivery report status |
+| `status` | Delivery report status: a 3GPP TS 23.040 TP-Status, or -1 for "none asked for or none back yet". Read by **range**, not by equality (`DeliveryStatus`, step 1.4d): `< 0` none, `0..31` delivered, `32..63` the service centre is still trying, `>= 64` not delivered. `STATUS_COMPLETE`, `STATUS_PENDING` and `STATUS_FAILED` are the first value of each range, not the only one. A **null** column reads as none, which has to be said out loud: `Cursor.getInt` on a null returns 0, and 0 is "delivered" |
 | `error_code` | Send failure reason |
 | `sub_id` | SIM subscription id (dual SIM) |
 

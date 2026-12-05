@@ -8,9 +8,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 /**
  * Wires [ConversationViewModel] to [ConversationScreen] (docs/03 §2).
  *
- * @param onBack navigation, which is the composition root's job. There is
- *   nothing else to hand out yet: sending is step 1.4 and deleting is 1.6, so
- *   leaving is the only thing the user can do from here.
+ * @param onBack navigation, which is the composition root's job. Everything
+ *   else the user can do here is the ViewModel's: sending, choosing a SIM and
+ *   retrying a message that failed. Deleting is step 1.6.
  */
 @Composable
 fun ConversationRoute(
@@ -23,6 +23,10 @@ fun ConversationRoute(
     ConversationScreen(
         state = state,
         onBack = onBack,
+        onDraftChange = viewModel::onDraftChange,
+        onSelectSim = viewModel::onSelectSim,
+        onSend = viewModel::onSend,
+        onRetry = viewModel::onRetry,
         modifier = modifier,
     )
 }

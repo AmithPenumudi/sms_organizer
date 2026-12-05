@@ -139,7 +139,7 @@ Supporting (not required by the role, but needed):
 | `TelephonySmsDataSource` | All reads/writes of `content://sms` and `content://mms-sms/conversations`. The only class that knows column names. |
 | `TelephonyMmsDataSource` | Reads MMS parts (`content://mms/part`), writes downloaded MMS. |
 | `SmsSender` | Wraps `SmsManager` per subscription: divide, send multipart, attach status `PendingIntent`s. |
-| `SimRepository` | Active SIMs from `SubscriptionManager` (name, slot, colour). |
+| `SimRepository` | Active SIMs from `SubscriptionManager` (name, slot, colour), as a `suspend` read rather than a `Flow`: changing a SIM means opening the tray, which takes the user out of the app, so the conversation screen reads the list when it opens. Implemented by `PlatformSimRepository` in `:core:telephony`. Needs `READ_PHONE_STATE`; a refusal is an empty list, never an exception. Reads the name, the slot and the colour and never the SIM's own number or ICCID (NFR-1). |
 | `ContactRepository` | Phone number → contact name/photo, cached in memory, invalidated by a contacts `ContentObserver`. |
 | `AppDatabase` (Room + SQLCipher) | Tables in `04-data-storage.md`. |
 | `KeyManager` | Creates and unwraps the database passphrase with Android Keystore. |
@@ -243,6 +243,15 @@ failed; `SendOutcome.Delivered` carries the same guard on `status`. That is also
 why `SendOutcome.Sending` exists: `RetrySend` puts the row back to `OUTBOX` with
 no error *before* it asks the radio again, or the guard would throw away the
 result of the retry it is guarding.
+
+**Where `subId` comes from** (step 1.4d). `ConversationViewModel` reads
+`SimRepository` once when the thread opens. With fewer than two SIMs there is no
+choice to offer and it sends `Message.UNKNOWN_SUBSCRIPTION`, which lets the
+platform use its own default -- the same answer a phone that refused
+`READ_PHONE_STATE` gets. With two or more, the picker starts on the SIM this
+thread's newest message used (`sub_id` on that row, FR-M4) and the user's own
+choice overrides it for as long as the screen is open. Remembering a choice
+across visits needs somewhere to persist it and is step 1.8.
 
 **Dividing and the `PendingIntent`s belong to `SmsSender`, not to `SendMessage`**
 (corrected in 1.4b; this diagram had them the other way round). `SendMessage`
