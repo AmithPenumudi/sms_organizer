@@ -10,6 +10,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0004](0004-rules-first-classification.md) | Rules (DLT header + keywords) first, on-device ML second | Accepted |
 | [0005](0005-local-export-instead-of-cloud-backup.md) | A local export and import in v1, in SMS Backup & Restore's format, instead of waiting for cloud backup | Accepted |
 | [0006](0006-benchmark-data-in-memory-not-in-the-provider.md) | The benchmark's 10,000 messages are generated in memory in a `benchmark` build type, instead of being seeded into the device's SMS provider | Accepted |
+| [0007](0007-notification-tap-is-an-explicit-intent.md) | A notification tap opens a conversation through an explicit intent at `MainActivity`, not a Navigation Compose URI deep link | Accepted |
 
 Template:
 

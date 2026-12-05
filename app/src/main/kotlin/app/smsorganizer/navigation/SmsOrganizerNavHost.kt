@@ -1,6 +1,7 @@
 package app.smsorganizer.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -20,7 +21,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 internal data object Inbox
 
-/** One open thread (docs/03 §3.4). Notification deep links land here in 1.5. */
+/** One open thread (docs/03 §3.4). A notification tap opens this (ADR-0007). */
 @Serializable
 internal data class Conversation(
     val threadId: Long,
@@ -30,6 +31,10 @@ internal data class Conversation(
  * The single activity's navigation graph (docs/03 §3.4), with the type-safe
  * routes that section specifies.
  *
+ * [openConversation] is the thread a notification tap asked for, which is a
+ * parameter rather than something read from the intent here so that the one
+ * place that knows the intent's shape is [app.smsorganizer.MainActivity].
+ *
  * Only the two destinations that exist are here. `Compose`, `Search`,
  * `Settings` and `Blocked` join as their steps build them, so this graph never
  * offers a route to a screen that has not been written.
@@ -37,9 +42,24 @@ internal data class Conversation(
 @Composable
 internal fun SmsOrganizerNavHost(
     container: AppContainer,
+    openConversation: Long?,
+    onConversationOpened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
+
+    LaunchedEffect(openConversation) {
+        if (openConversation != null) {
+            // `popUpTo` so the back stack is the same whether the conversation
+            // was reached from the inbox or from a notification: back goes to
+            // the inbox, never to whatever thread happened to be open before.
+            navController.navigate(Conversation(openConversation)) {
+                popUpTo<Inbox>()
+                launchSingleTop = true
+            }
+            onConversationOpened()
+        }
+    }
 
     NavHost(
         navController = navController,
