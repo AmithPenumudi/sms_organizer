@@ -42,6 +42,15 @@
          the role is held, and a lookup survives it being refused or revoked
          (PhoneLookupContactRepository, first used in step 1.2). -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Reading which SIMs are in the phone, so a dual-SIM user can choose which
+         one a message goes out on and see which one carried an incoming one
+         (FR-M4, SimRepository, first used in step 1.4d). Only the SIM's name,
+         slot and colour are read; SubscriptionInfo also carries the SIM's own
+         phone number and its ICCID, and neither is ever touched (NFR-1).
+         Outside the SMS permission group, so the role does not grant it: it is
+         requested after the role is held, and a refusal costs the user the
+         picker and nothing else (PlatformSimRepository). -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <!--
       The SMS permissions above imply telephony hardware, so it has to be declared

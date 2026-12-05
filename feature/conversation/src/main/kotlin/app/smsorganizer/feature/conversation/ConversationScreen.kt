@@ -32,8 +32,10 @@ import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.Sim
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
+import app.smsorganizer.feature.conversation.components.SendBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -44,10 +46,8 @@ import java.time.ZoneId
  *
  * Stateless, as docs/03 §2 requires: state in, events out, no ViewModel here.
  *
- * The SIM badge and a delivered state are not here. Both need the subscription
- * and delivery-report work that step 1.4 owns, and a badge that always said
- * "SIM 1" would be worse than no badge at all.
- *
+ * @param onRetry sends a message that failed again, from the Retry beside its
+ *   bubble (step 1.4c's `RetrySend`).
  * @param now the clock, passed in, so that "Today" means the same thing in a
  *   screenshot as it did when the baseline was recorded (docs/03 §4).
  * @param zone the time zone the day headings are worked out in. Which calendar
@@ -58,6 +58,10 @@ import java.time.ZoneId
 fun ConversationScreen(
     state: ConversationUiState,
     onBack: () -> Unit,
+    onDraftChange: (String) -> Unit,
+    onSelectSim: (Int) -> Unit,
+    onSend: () -> Unit,
+    onRetry: (Long) -> Unit,
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -94,6 +98,17 @@ fun ConversationScreen(
                 },
             )
         },
+        bottomBar = {
+            SendBar(
+                draft = state.draft,
+                canSend = state.canSend,
+                sims = state.sims,
+                selectedSim = state.sendingSim,
+                onDraftChange = onDraftChange,
+                onSelectSim = onSelectSim,
+                onSend = onSend,
+            )
+        },
     ) { insets ->
         when {
             state.isLoading -> {
@@ -107,8 +122,10 @@ fun ConversationScreen(
             else -> {
                 Messages(
                     messages = state.messages,
+                    sims = state.sims,
                     now = now,
                     zone = zone,
+                    onRetry = onRetry,
                     modifier = Modifier.padding(insets),
                 )
             }
@@ -119,8 +136,10 @@ fun ConversationScreen(
 @Composable
 private fun Messages(
     messages: List<Message>,
+    sims: List<Sim>,
     now: Long,
     zone: ZoneId,
+    onRetry: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = remember(messages, zone) { conversationItems(messages, zone) }
@@ -160,12 +179,33 @@ private fun Messages(
                         message = item.message,
                         timeLabel = bubbleTime(item.message.timestamp, zone),
                         isOutgoing = item.message.isOutgoing,
+                        onRetry = { onRetry(item.message.id) },
                         modifier = Modifier.testTag(ConversationTestTags.bubble(item.message.id)),
+                        simLabel = simLabel(item.message.subscriptionId, sims),
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * Which SIM carried a message, in as few words as possible, or null when there
+ * is nothing worth saying.
+ *
+ * Null on a phone with one SIM, or with none it will tell us about: FR-M4 asks
+ * for the SIM to be *shown*, and a badge reading "SIM 1" under every message on
+ * a single-SIM phone shows nothing. Null too for a message whose SIM is not in
+ * the phone any more -- naming a subscription id the user cannot match to
+ * anything is worse than saying nothing.
+ */
+@Composable
+private fun simLabel(
+    subscriptionId: Int,
+    sims: List<Sim>,
+): String? {
+    val sim = sims.takeIf { it.size > 1 }?.firstOrNull { it.subscriptionId == subscriptionId }
+    return sim?.displayName?.ifBlank { stringResource(R.string.conversation_sim_slot, sim.slotIndex + 1) }
 }
 
 /**
@@ -253,6 +293,10 @@ private fun ConversationScreenPreview() {
                     isLoading = false,
                 ),
             onBack = {},
+            onDraftChange = {},
+            onSelectSim = {},
+            onSend = {},
+            onRetry = {},
             now = PREVIEW_NOW,
             zone = ZoneId.of("UTC"),
         )

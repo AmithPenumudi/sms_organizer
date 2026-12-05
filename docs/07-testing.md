@@ -449,7 +449,7 @@ Alphanumeric senders cannot be injected through the emulator console. The plan f
 | TC-TX-01 | Send to emulator number → row moves outbox → sent | ✓ |
 | TC-TX-02 | Airplane mode → row ends FAILED with retry button; retry works after | ✓ |
 | TC-TX-03 | Long message split in parts; status SENT only when all parts OK | ✓ |
-| TC-TX-04 | Dual SIM picker uses chosen `subId` (manual on device; unit test that `SmsSender` uses `SmsManager` for that subscription) | ✓ |
+| TC-TX-04 | Dual SIM picker uses chosen `subId` (manual on device; unit tests that the picker reports the subscription it would send on, that the ViewModel passes it through, and that `SmsSender` asks `SmsManager` for that subscription) | ✓ |
 | TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled | ✓ |
 | TC-TX-06 | Respond-via-message intent sends without UI | ✓ |
 
@@ -675,6 +675,84 @@ test that now exists (`the delivered intent can take the status report...`)
 asserts the flag rather than the behaviour, which is as close as a unit test can
 get. TC-TX-02 on a handset is what confirms the behaviour.
 
+#### Step 1.4d: the SIMs, and sending from the conversation screen
+
+Four levels, and each one is where a different kind of mistake lives: the
+provider column that says a message arrived, the platform list of SIMs, the
+state that decides which SIM the next message goes out on, and the screen that
+draws all of it.
+
+`TelephonyMessageRepositoryTest` gained 4 tests over the `status` column:
+
+| Test | What it pins down |
+|---|---|
+| `a delivery report on the row reaches the message` | `STATUS_COMPLETE` as `DeliveryStatus.DELIVERED` |
+| `a report that says it never arrived is not delivered` | |
+| `a report the service centre is still retrying is neither` | 0x20-0x3F, the same three-way split `SmsStatusReceiver` makes on the way in |
+| `no status at all is not a delivery` | -1 **and** a null column. `Cursor.getInt` on a null returns 0 and 0 is `STATUS_COMPLETE`, so the careless reading puts "Delivered" under every message in the inbox |
+
+`PlatformSimRepositoryTest`, 8 tests, against Robolectric's
+`ShadowSubscriptionManager` rather than a fake of our own -- everything worth
+testing here is the platform's shape:
+
+| Test | What it pins down |
+|---|---|
+| `both SIMs of a dual-SIM phone are offered, named and coloured` | |
+| `the list comes back in slot order, whatever order the platform held it in` | The picker names a SIM by its slot; the platform returns them in whatever order it holds them, and a swapped SIM puts the higher subscription id on the lower slot |
+| `a single-SIM phone reports one SIM` | |
+| `a phone with no active subscription offers nothing` | |
+| `a null list from the platform is an empty list, not a crash` | `activeSubscriptionInfoList` is a Java getter documented to return null |
+| `a SIM the platform did not name comes back blank, not null` | Or the picker offers a SIM called "null". The words to use instead are the slot's, and they are a string resource, so they belong to the UI |
+| `no tint from the platform is no colour, not transparent black` | `iconTint` 0 is "none set" and also fully transparent: drawn, an invisible dot |
+| `a refused READ_PHONE_STATE offers no SIMs rather than failing` | The permission is outside the SMS group, so the role does not grant it and the user can say no. It costs them the picker and the badge, nothing else |
+
+`ConversationViewModelTest` grew from 6 tests to 21, over sending, the SIM and
+Retry. The ones worth naming:
+
+| Test | What it pins down |
+|---|---|
+| `sending hands the radio the draft, addressed to the thread` | The recipient comes from the thread's newest message, not from a field the screen keeps |
+| `the draft is cleared once it has been sent` | The bubble is what shows the message from then on; text left in the box invites a second send of the same words |
+| `a send that cannot happen leaves the typed words where they are` | The guard in `onSend` is not duplicated validation. `SendMessage` refuses a blank body or a missing recipient anyway, so nothing goes out either way -- but the draft is cleared on the way past, and clearing it for a send that never happened throws the words away with nowhere to get them back. **A mutation found this**: the guard removed, every other test still passed |
+| `a send the platform refuses does not take the app down` | `SendMessage` rethrows for its other callers; a `viewModelScope` coroutine that throws takes the process with it |
+| `the picker starts on the SIM the thread last used` | FR-M4's default, read from `sub_id` on the newest row |
+| `a SIM the phone no longer has falls back to the first one` | A picker that offers a choice has to be showing one of the options |
+| `a message arriving does not move the picker off the user's choice` | The choice is state, not something derived from the thread each emission -- otherwise the next message undoes it, including the one they just sent |
+| `the message goes out on the SIM the user picked` | TC-TX-04's unit half, now end to end from the tap |
+| `the SIM list is read once for the whole conversation` | One binder call into the phone process per open thread |
+| `retrying a failed message puts it back in the outbox and sends it again` | 1.4c's `RetrySend`, reached from the bubble rather than only from the notification |
+
+`ConversationScreenTest` grew from 13 tests to 30: the composer (typing reaches
+the state, the button disabled with nothing to send, pressing it sends), the
+picker (hidden on a single-SIM phone, showing the SIM it will send on, naming an
+unnamed SIM by its slot counted from 1, reporting the subscription chosen, and
+saying out loud that it chooses a SIM -- the button's own text is "Airtel",
+which says what it shows and not what tapping it does), the badge (shown on a
+dual-SIM phone, absent on a single-SIM one, where "SIM 1" under every message
+tells the user nothing), the three delivery states, and Retry (offered only on a
+failed bubble, naming the right message, and reachable by name -- it sits
+*outside* the bubble's `clearAndSetSemantics`, which would otherwise swallow it).
+
+Two cases there are about not saying the wrong thing:
+`a received message is never labelled delivered`, because `status` means nothing
+on an incoming row and other apps leave values in it; and
+`a message that never arrived is not reported as never sent`, because a failed
+delivery is not a failed send -- the message did leave this phone, there is
+nothing to retry, and the bubble offers no Retry for it.
+
+All 25 mutations were caught, 24 of them straight away and one after the test it
+asked for was written (the row above). They covered each of the four `status`
+ranges and the null column, the SIM list unsorted, an untinted SIM, an unnamed
+one, the permission check removed, a single SIM offered as a choice in three
+different places, the user's choice ignored, the fallback SIM dropped, the draft
+left in the box, the empty-draft guard removed, the chosen subscription lost
+between the picker and the radio, the SIM list re-read per emission, a received
+message labelled delivered, a failed send not saying so, a failed delivery
+called a failed send, Retry on every bubble, a badge on a single-SIM phone, a
+slot counted from 0, and the secondary line's alpha put back where it failed the
+contrast floor -- that last one caught by the screenshot baselines, which is
+what makes them more than a picture.
+
 ### 3.9 MMS (TC-MMS) — mostly manual on a real phone
 
 | ID | Case | v1 |
@@ -715,7 +793,7 @@ get. TC-TX-02 on a handset is what confirms the behaviour.
 | ID | Case | v1 |
 |---|---|---|
 | TC-UI-01 | Inbox screenshot: light, dark, font scale 2.0 (Roborazzi baselines) | ✓ |
-| TC-UI-02 | Conversation screenshot with sent/failed/delivered states. Sent and failed from step 1.2c; **delivered waits for 1.4**, which brings the delivery reports that make the state exist | ✓ |
+| TC-UI-02 | Conversation screenshot with sent/failed/delivered states. Sent and failed from step 1.2c; delivered, the SIM badge and the composer arrived in **1.4d**, which brought the delivery reports and the SIM list that make them exist | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -751,26 +829,38 @@ it would make a screen reader say the sender twice.
 
 | Baseline | What it covers |
 |---|---|
-| `conversation_light.png` | A seeded thread across two days: a received message long enough to wrap, a sent reply, and a failed send carrying "Not sent" |
+| `conversation_light.png` | A seeded dual-SIM thread across two days: a received message long enough to wrap, a delivered reply, a failed send carrying "Not sent" and its Retry, one still "Sending", a SIM badge on every bubble, and the composer with its SIM chooser |
 | `conversation_dark.png` | The same, dark |
 | `conversation_font_scale_2.png` | The same at font scale 2.0 (NFR-7). The list auto-scrolls to the newest message, so the baseline shows the bottom of the thread with nothing clipped |
-| `conversation_empty.png` | The empty state, which must not be confused with loading |
+| `conversation_empty.png` | The empty state, which must not be confused with loading. The composer is there with its send button disabled: there are no messages, so there is no address to reply to |
 
 They live in `feature/conversation/src/test/screenshots/`, with dynamic colour
 off for the same reason as the inbox. Both screens' zones are pinned to UTC in
 the tests, so a day separator cannot pass on one machine and fail on another.
 
-Two things worth knowing about these four:
+Three things worth knowing about these four:
 
-- **The delivered state is not in them.** A delivery report needs
-  `SmsStatusReceiver`, which step 1.4 owns. The baseline gains a delivered
-  bubble there; until then a thread shows sent and failed, which are the two
-  states the provider can already tell us apart.
-- **"Not sent" is drawn in `error` on `errorContainer`**, which is not the
-  canonical Material 3 pairing. It was measured from the baselines rather than
-  assumed: **5.30:1 in light and 5.34:1 in dark**, both above the 4.5:1 that
-  NFR-7 requires for body text. If the error colours are ever retuned, measure
-  it again rather than trusting the role names.
+- **The baselines are a contrast test, not only a picture.** Everything on a
+  bubble's second line -- the SIM, the state and the time -- is `labelSmall`,
+  which is 11sp and therefore body text as far as NFR-7's 4.5:1 goes. Step 1.2c
+  drew it at 70% of the bubble's text colour, and measured against the six
+  pairings that line can appear in, the worst of them (a received bubble,
+  `onSurfaceVariant` on `surfaceVariant`) was **3.54:1 in light and 3.57:1 in
+  dark** -- a failure that was already there on the timestamp and that 1.4d's
+  SIM badge would have joined. At **0.9** the worst of the six is 4.77:1 and the
+  rest run from 5.03:1 to 10.95:1. A mutation putting the alpha back to 0.7 is
+  caught by all three populated baselines.
+- **The colours that are not the canonical Material 3 pairings were measured,
+  not assumed.** "Not sent" is `error` on `errorContainer`: **5.14:1 light,
+  5.34:1 dark**. "Not delivered" is `error` on `primaryContainer`, because the
+  message did leave the phone and keeps our side's colour: **5.07:1 light,
+  5.46:1 dark**. All four clear 4.5:1. If the error colours are ever retuned,
+  measure again rather than trusting the role names.
+- **Font scale 2.0 is what forced the bubble's second line to flow.** In a plain
+  `Row` the three labels overflowed a bubble of bounded width and the time broke
+  mid-token -- "12:32 P / M". A `FlowRow` wraps whole labels instead. Nothing
+  clipped either way, which is the accessibility floor, but the baseline is what
+  showed it.
 
 ### 3.13 ML (TC-ML), phase 2b
 
@@ -1085,9 +1175,11 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 10 | **`seen = 1`** | 1.3d | After a message arrives, check no *second* "new message" notification appears from the system, and `adb shell content query --uri content://sms --projection _id:seen --where "seen=0"` returns nothing for it | docs/10 §4's reason for the flag is the behaviour of some Android builds, which is only visible on one |
 | 11 | **TC-PERF-02 re-run** | 1.2d | `./gradlew :benchmark:connectedBenchmarkAndroidTest`, read the JSON (not the exit code) and update §3.23 | The conversation fixture changed after the 2026-12-04 measurement, so that figure is stale. An emulator's frame timings measure the host machine, so there is no substitute |
 | 12 | **DLT sender, end to end** | 1.3d | A real message from an Indian DLT header (`AX-HDFCBK-T`) lands as transactional, and an OTP message on the `otp` channel | *Blocked on tooling.* The emulator console can only inject numeric senders, and `cmd role` cannot fabricate an SMS. the "Simulate incoming SMS" screen docs/08 §6 plans **does not exist** and no step owns it; until it does, this row needs a genuine bank message |
-| 13 | **TC-TX-02** | 1.4c | Airplane mode on, send a message: the bubble goes to failed and a `send_failed` notification appears with Retry. Airplane mode off, tap Retry: the message goes out and the notification disappears. *Blocked until 1.4d gives the conversation screen a send button; `adb shell service call isms` is not a substitute, because it bypasses this app's `PendingIntent`s entirely* | The whole chain is platform behaviour: `SmsManager` really dividing and sending, the status `PendingIntent` really coming back to an unexported receiver, and the row really moving. The unit tests pin each link and none of the joins |
+| 13 | **TC-TX-02** | 1.4c | Airplane mode on, send a message from the conversation screen: the bubble goes to failed and a `send_failed` notification appears with Retry. Airplane mode off, tap Retry on the bubble and again on the notification: the message goes out and the notification disappears. *Unblocked by 1.4d, which gave the screen its composer; `adb shell service call isms` is not a substitute, because it bypasses this app's `PendingIntent`s entirely* | The whole chain is platform behaviour: `SmsManager` really dividing and sending, the status `PendingIntent` really coming back to an unexported receiver, and the row really moving. The unit tests pin each link and none of the joins |
 | 14 | **Delivery report, failed** | 1.4c | Send to a number that will not accept the message, with a delivery report: the row's `status` ends FAILED, not COMPLETE | **ADR-0008's only real check.** Whether the platform's fill-in reaches the receiver -- and so whether the status-report PDU is readable at all -- cannot be observed off-device: a test builds the broadcast with the `pdu` extra already on it |
-| 15 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
+| 15 | **TC-TX-04, both SIMs** | 1.4d | On a dual-SIM phone: the picker lists both SIMs with the system's own names and colours, opening a thread starts on the SIM its last message used, choosing the other one sends on it, and the badge under each bubble names the SIM that really carried it | The whole feature is `SubscriptionManager` answering truthfully, which no emulator does: Robolectric's shadow serves whatever the test seeded, and a single-SIM emulator reports one subscription whatever is asked. It is also the only way to see that the carrier's name and tint are the ones the phone's own Settings show |
+| 16 | **`READ_PHONE_STATE` refused** | 1.4d | Deny the permission in Settings and reopen a thread: no picker, no badges, and a message still sends on the default SIM | The refusal path is unit-tested, but what it costs the user is a judgement only visible on a phone |
+| 17 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
 
 ### 7.3 Already cleared, for the record
 

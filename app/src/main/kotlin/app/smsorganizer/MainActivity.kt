@@ -88,10 +88,11 @@ class MainActivity : ComponentActivity() {
                     if (onboarding.isDefaultSmsApp || container.showsInboxWithoutRole) {
                         // Only once the role is held, which is the order docs/02
                         // §4.3 sets out and a Play requirement for the SMS
-                        // permissions this sits beside. Without it, Android 13+
-                        // drops every notification silently: nothing to see and
-                        // nothing in the log.
-                        RequestNotificationPermission()
+                        // permissions these sit beside. Each of the three costs
+                        // the user something real if it is missing, and the
+                        // notifications one costs it silently: Android 13+ drops
+                        // every notification with nothing in the log.
+                        RequestRuntimePermissions()
                         SmsOrganizerNavHost(
                             container = container,
                             openConversation = pendingThread.value,
