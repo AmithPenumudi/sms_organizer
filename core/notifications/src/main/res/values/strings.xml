@@ -16,6 +16,12 @@
     <string name="channel_send_failed">Failed to send</string>
 
     <string name="notification_action_mark_read">Mark read</string>
+    <!--
+      Both the action's label and the hint inside the field it opens, which is
+      what RemoteInput.setLabel sets. One string for the two, because they say
+      the same thing and the shade never shows them at once.
+    -->
+    <string name="notification_action_reply">Reply</string>
     <string name="notification_action_retry">Retry</string>
 
     <!--

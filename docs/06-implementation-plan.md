@@ -585,7 +585,7 @@ sitting, in an order where every one of them is shippable on its own.
 | 1.4c | `SmsStatusReceiver`: per-part sent and delivered results, the request-code scheme, `SENT`/`FAILED` with `error_code`, the `send_failed` notification, and `RetrySend` | TC-TX-02 | **implemented 2026-12-05** |
 | 1.4d | `SimRepository` and sending from the conversation screen, with the SIM picker -- and the SIM badge and delivered state 1.2c deferred to here | TC-TX-04 | **implemented 2026-12-05** |
 | 1.4e | `feature:compose`: the new-message screen, `SENDTO`/`SEND` pre-fill, and `HeadlessSmsSendService` | TC-TX-05, TC-TX-06 | **implemented 2026-12-05** |
-| 1.4f | The `RemoteInput` Reply action on a conversation notification, which 1.3c deferred to 1.4 | TC-RX-06 | |
+| 1.4f | The `RemoteInput` Reply action on a conversation notification, which 1.3c deferred to 1.4 | TC-RX-08 | **implemented 2026-12-05** |
 
 Two things this step cannot do as written, decided before starting it:
 
@@ -831,6 +831,46 @@ Decided while building 1.4e:
   own -- and 1.4e is already a module, a screen, an intent parser and a
   service. Splitting it is what keeps the promise rather than quietly dropping
   it.
+
+What 1.4f settled, with the reasoning, since the code alone does not show it:
+
+- **The reply's `PendingIntent` has to be mutable**, and that is the only reason
+  this step is not three lines. The typed text reaches the receiver through a
+  fill-in intent the platform attaches, and a fill-in on an immutable
+  `PendingIntent` is silently ignored -- the same trap ADR-0008 describes for the
+  delivery report, where it made every delivery read as a success. Here it would
+  deliver an empty reply every time, with nothing else looking wrong. It stays
+  explicit and names a receiver that is not exported, which is what makes a
+  mutable one safe.
+- **Who to reply to travels on the intent, and so does the SIM.** The shade has no
+  recipient field and no picker. The address is on the message being replied to,
+  and so is the subscription it arrived on -- so the reply leaves from the number
+  the sender actually wrote to, rather than from whichever SIM the platform would
+  have chosen. `HeadlessSmsSendService` cannot do this and does not try (docs/02
+  §4.2); here the answer is sitting on the row.
+- **Reply is offered on Personal only.** Same reason `MessagingStyle` is: a DLT
+  header is not a conversation, and most of them are addresses no SMS can be
+  delivered to. The gate is the category rather than the sender's shape, because
+  `SenderParser` -- which is what actually knows a number from a header -- is in
+  `core:classifier`, and `core:notifications` may depend on `core:model` and
+  `core:domain` and nothing else (docs/03 §1). An odd-shaped address classified as
+  personal therefore gets a reply field that cannot be delivered through; it fails
+  into the thread with Retry on it, which is a better trade than widening a module
+  boundary.
+- **A reply takes the notification down even when the send fails.** The platform
+  leaves the reply field showing "sending" until the notification is updated or
+  cancelled, so there is no option of doing nothing. `ReplyToConversation` is four
+  lines of ordering -- send, then mark read in a `finally` -- and exists as a use
+  case rather than as code in the receiver because that ordering is the part with
+  consequences and a receiver is the one place a test cannot easily reach into.
+- **One gap worth naming.** A send the radio refuses outright gets no notification
+  of its own: the `send_failed` notification is posted from a status report, and a
+  refusal never produces one. From the shade that means the notification
+  disappears and the only trace is the failed bubble in the app. It is the same
+  behaviour as pressing send on any screen, and giving the reply path its own
+  failure notification would need a display name, which means a contacts read in a
+  broadcast receiver. Left as it is, deliberately; row 19 of docs/07 §7.2 is where
+  it gets looked at on a phone.
 
 ### 1.5 MMS receive and display
 - `MmsWapPushReceiver`, download via `SmsManager.downloadMultimediaMessage`, PDU parsing, persist to `content://mms`, show images/text.

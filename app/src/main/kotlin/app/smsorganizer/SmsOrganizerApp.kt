@@ -4,6 +4,7 @@ import android.app.Application
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RecordSendStatus
+import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.notifications.MessageChannel
@@ -39,6 +40,8 @@ class SmsOrganizerApp :
     override val processIncomingSms: ProcessIncomingSms get() = container.processIncomingSms
 
     override val recordSendStatus: RecordSendStatus get() = container.recordSendStatus
+
+    override val replyToConversation: ReplyToConversation get() = container.replyToConversation
 
     override val retrySend: RetrySend get() = container.retrySend
 
