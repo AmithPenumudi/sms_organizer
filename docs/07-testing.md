@@ -943,6 +943,39 @@ clause, because that is the selection the one-query part read actually sends.
 **20 mutations, all 20 caught**, one of them only after the assertion above was
 rewritten.
 
+#### Step 1.5b: showing MMS (Robolectric)
+
+The display halves of **TC-MMS-01** (an image MMS is displayed) and **TC-MMS-02**
+(a group MMS shows who sent what). The receive halves wait for 1.5c, which is
+what puts a real MMS on the phone.
+
+`ConversationScreenTest` goes 31 to 42, `ObserveConversationTest` 6 to 10,
+`ConversationViewModelTest` 22 to 24, `InboxScreenTest` 10 to 12, and the
+conversation baselines 4 to 5. The ones worth naming:
+
+| Test | What it pins down |
+|---|---|
+| `a tall photo is capped, and keeps its shape` | The only assertion in dp on this screen. A 900x1200 photo must come out 240 by 180: capped so the message under it stays on screen, and *fitted* rather than stretched, since stretching to the bubble width puts empty bands down both sides of every portrait photo |
+| `an image MMS with no text is announced as a photo` | The bubble replaces its children's semantics with one description, so a picture cannot speak for itself, and an image MMS usually carries no text -- without this the bubble reads out as a name, a comma and a time |
+| `a message holding a photo and a video is not announced as two photos` | The count is of everything in the message, so the word has to be true of all of it |
+| `an attachment that is not an image is named instead of drawn` | Phase 1 has nothing to play a video with. A bubble that drew nothing would read as a message that failed to load |
+| `an SMS and an MMS that share an id are two different bubbles` | 1.5a put the kind in the list *key*; this is the test tag, which a test reaching for one of the two would otherwise match twice over |
+| `whom we sent to does not make a thread a group` | Our own rows carry the address they went *to*. Counting every address reads a one-to-one thread that has followed somebody through a change of number as a group |
+| `a sender is looked up once however many messages they sent` | The title and the names on the bubbles come out of one set of lookups, one per person, not one per message |
+| `a conversation whose last message has no text says there is an attachment` | In `:feature:inbox`. The provider's `snippet` is the last message's text and an image MMS has none (docs/04 §2), so the row would have a blank second line |
+
+An image needs an image loader, and on the JVM nothing answers a
+`content://mms/part/...`. Both test classes install Coil's
+`FakeImageLoaderEngine`, which answers every request with a flat colour of a
+known size -- without it a picture measures zero by zero and a test of how big
+one is allowed to be would pass whatever the code said.
+
+**15 mutations, 15 caught**, after one that was missed first time round: the
+`distinct()` inside `namesFor` was dead, because the only caller had already
+deduplicated its list. The fix was to move the deduplication so each one is
+load-bearing -- `namesFor` dedupes for the lookups, `titleFor` dedupes for the
+title -- rather than to add a test for a line that was doing nothing.
+
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
 | ID | Case | Level | v1 |
@@ -1016,6 +1049,7 @@ it would make a screen reader say the sender twice.
 | `conversation_dark.png` | The same, dark |
 | `conversation_font_scale_2.png` | The same at font scale 2.0 (NFR-7). The list auto-scrolls to the newest message, so the baseline shows the bottom of the thread with nothing clipped |
 | `conversation_empty.png` | The empty state, which must not be confused with loading. The composer is there with its send button disabled: there are no messages, so there is no address to reply to |
+| `conversation_mms.png` | Step **1.5b**: a group thread of MMS -- a photo with a caption under it, a video named rather than played, and the sender's name over each bubble. Two messages and no reply of ours, because the thread opens at its newest message and a third would push the first one's name off the top |
 
 They live in `feature/conversation/src/test/screenshots/`, with dynamic colour
 off for the same reason as the inbox. Both screens' zones are pinned to UTC in
@@ -1057,6 +1091,20 @@ Three things worth knowing about these four:
 They live in `feature/compose/src/test/screenshots/`, dynamic colour off. No
 clock is pinned here -- unlike the conversation, nothing on this screen is a
 time.
+
+`conversation_mms.png` is the one baseline with no real image in it. Coil is
+pointed at a `FakeImageLoaderEngine` that answers every request with one flat
+colour, so the picture in the baseline is a rectangle. Committing a photo and
+decoding it on the JVM would make the baseline depend on the machine's decoder,
+and what this one is for is the *layout* a picture puts a bubble in. How tall a
+portrait photo is allowed to get is a number rather than a picture, and
+`ConversationScreenTest` asserts it in dp instead.
+
+The four earlier conversation baselines were **not** re-recorded in 1.5b. The
+step changed how a bubble lays its text out -- the body now leans the way the
+bubble does, because a caption under a wide photo was ending up against the
+right edge of a *received* bubble -- and those four verifying untouched is what
+says the change only shows where a picture is.
 
 The inbox baselines were **re-recorded in 1.4e** for the new-message button.
 That re-recording is what showed the button covering the last conversation's
@@ -1390,6 +1438,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 18 | **TC-TX-06, a real call** | 1.4e | Reject an incoming call with a quick reply: it is sent, appears in the thread, and no screen of ours ever appears | The call screen is the system's, and it is the one component whose failures the user cannot see. A Robolectric `Service` proves the lifecycle, not that the dialer starts it |
 | 19 | **TC-RX-08, reply from the shade** | 1.4f | On a dual-SIM phone, with the phone locked: type a reply into the notification, send it, and watch the notification go while the message appears in the thread -- sent on the SIM the incoming message arrived on. Then do it again from a watch or Android Auto if one is to hand | The mutability of the `PendingIntent` is asserted off-device, but whether the platform's fill-in really carries the text is the same question ADR-0008 left open for delivery reports, and the answer is only visible on a phone. Replying while locked is also the case the `showsUserInterface` flag exists for |
 | 20 | **TC-READ-05**, real provider | 1.5a | A thread holding both an SMS and an MMS from a real phone shows them in the right order | The unit half is closed in CI by 1.5a's `an MMS date in seconds sorts correctly against an SMS date in milliseconds`. What is left is that a real provider really does keep the two columns in different units -- docs/04 §2 says so from Fossify and QKSMS issue history, and a phone is the only thing that can confirm it. Rides along with TC-MMS-01 in 1.5c |
+| 21 | **TC-MMS-01 and TC-MMS-02, display halves** | 1.5b | Open a thread that already holds an image MMS put there by whatever app was the default before this one: the photo is drawn, a caption under it, and in a group thread each bubble carries the sender's name | Nothing here needs 1.5c: these messages are already on the phone, and 1.5a made them readable. What a device adds is a real photo through a real decoder at a real density -- the baseline draws a flat colour -- and real group threads, whose address rows are the part of docs/04 §2 taken from other apps' issue histories rather than from a phone |
 
 ### 7.3 Already cleared, for the record
 

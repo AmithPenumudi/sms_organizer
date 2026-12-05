@@ -124,6 +124,7 @@ fun ConversationScreen(
                 Messages(
                     messages = state.messages,
                     sims = state.sims,
+                    senderNames = state.senderNames,
                     now = now,
                     zone = zone,
                     onRetry = onRetry,
@@ -138,6 +139,7 @@ fun ConversationScreen(
 private fun Messages(
     messages: List<Message>,
     sims: List<Sim>,
+    senderNames: Map<String, String>,
     now: Long,
     zone: ZoneId,
     onRetry: (Long) -> Unit,
@@ -181,13 +183,20 @@ private fun Messages(
                 }
 
                 is ConversationItem.Bubble -> {
+                    val message = item.message
                     MessageBubble(
-                        message = item.message,
-                        timeLabel = bubbleTime(item.message.timestamp, zone),
-                        isOutgoing = item.message.isOutgoing,
-                        onRetry = { onRetry(item.message.id) },
-                        modifier = Modifier.testTag(ConversationTestTags.bubble(item.message.id)),
-                        simLabel = simLabel(item.message.subscriptionId, sims),
+                        message = message,
+                        timeLabel = bubbleTime(message.timestamp, zone),
+                        isOutgoing = message.isOutgoing,
+                        onRetry = { onRetry(message.id) },
+                        modifier =
+                            Modifier.testTag(ConversationTestTags.bubble(message.kind, message.id)),
+                        simLabel = simLabel(message.subscriptionId, sims),
+                        // Only on what arrived: our own messages are "You",
+                        // whoever else is in the thread, and in a group they
+                        // carry the address they were sent *to*, which would
+                        // name the wrong person.
+                        senderName = if (message.isOutgoing) null else senderNames[message.address],
                     )
                 }
             }

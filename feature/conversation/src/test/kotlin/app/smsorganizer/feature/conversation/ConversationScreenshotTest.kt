@@ -7,15 +7,24 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.Sim
+import coil3.ColorImage
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.test.FakeImageLoaderEngine
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
 
@@ -44,6 +53,35 @@ class ConversationScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
+    /**
+     * Every image request answered with one flat rectangle.
+     *
+     * A baseline of a real photo would mean committing a photo, and decoding it
+     * on the JVM, and getting the same pixels out of every machine's decoder.
+     * What this baseline is for is the *layout* an image puts a bubble in -- its
+     * place above the caption, its rounded corners, how much of the screen a
+     * tall one is allowed -- and a solid colour shows all of that.
+     *
+     * Replacing the process-wide loader is Coil's "delicate" API because an app
+     * that did it would race its own composition. A test is the case it is for:
+     * one loader, set before the first frame, never swapped again.
+     */
+    @OptIn(DelicateCoilApi::class)
+    @Before
+    fun serveFlatColoursInsteadOfPhotos() {
+        val engine =
+            FakeImageLoaderEngine
+                .Builder()
+                .default(ColorImage(color = PHOTO_COLOUR, width = PHOTO_WIDTH, height = PHOTO_HEIGHT))
+                .build()
+        SingletonImageLoader.setUnsafe(
+            ImageLoader
+                .Builder(RuntimeEnvironment.getApplication())
+                .components { add(engine) }
+                .build(),
+        )
+    }
+
     @Test
     fun conversationInLightTheme() = capture("conversation_light") { Conversation(darkTheme = false) }
 
@@ -63,6 +101,34 @@ class ConversationScreenshotTest {
 
     @Test
     fun emptyConversation() = capture("conversation_empty") { Conversation(darkTheme = false, messages = emptyList()) }
+
+    /**
+     * Step 1.5b's half of TC-MMS-01 and TC-MMS-02: a group thread holding a
+     * picture with a caption, a picture with none, something that is not a
+     * picture at all, and a name over each bubble saying who sent it.
+     */
+    @Test
+    fun groupConversationWithAttachments() =
+        capture("conversation_mms") {
+            SmsOrganizerTheme(darkTheme = false, dynamicColor = false) {
+                ConversationScreen(
+                    state =
+                        ConversationUiState(
+                            title = "Sakura, Ravi",
+                            messages = SEEDED_GROUP_MESSAGES,
+                            isLoading = false,
+                            senderNames = SEEDED_SENDERS,
+                        ),
+                    onBack = {},
+                    onDraftChange = {},
+                    onSelectSim = {},
+                    onSend = {},
+                    onRetry = {},
+                    now = NOW,
+                    zone = UTC,
+                )
+            }
+        }
 
     @Composable
     private fun Conversation(
@@ -103,6 +169,17 @@ class ConversationScreenshotTest {
 
     private companion object {
         val UTC: ZoneId = ZoneId.of("UTC")
+
+        /**
+         * A flat teal in place of every photo, 16:9 and landscape -- the shape
+         * a phone camera held sideways produces, and short enough that the
+         * whole two-message thread fits in one screen, sender names included.
+         * How tall a *portrait* photo is allowed to get is a number, not a
+         * picture, and `ConversationScreenTest` asserts it in dp.
+         */
+        const val PHOTO_COLOUR = 0xFF00695C.toInt()
+        const val PHOTO_WIDTH = 1200
+        const val PHOTO_HEIGHT = 675
 
         /** 5 December 2026, 17:00 UTC. */
         const val NOW = 1_796_490_000_000L
@@ -193,6 +270,51 @@ class ConversationScreenshotTest {
                     box = MessageBox.OUTBOX,
                     isRead = true,
                     subscriptionId = AIRTEL_SUBSCRIPTION,
+                ),
+            )
+
+        /** Two people, so each bubble has to say which of them sent it. */
+        val SEEDED_SENDERS =
+            mapOf(
+                "+919876500000" to "Sakura",
+                "+919876500001" to "Ravi",
+            )
+
+        /**
+         * A group thread of MMS, synthetic (CLAUDE.md): a photo with a
+         * caption, and a video, which phase 1 names instead of playing.
+         *
+         * Two, and no reply of ours -- which the other four baselines all show
+         * -- because a thread opens at its newest message, and a third bubble
+         * pushes the first one's sender name off the top of the baseline. The
+         * name over each bubble is half of what this picture is here to prove.
+         *
+         * The part uris are the shape the provider really hands over (docs/04
+         * §2); nothing opens them here, because the fake loader answers first.
+         */
+        val SEEDED_GROUP_MESSAGES =
+            listOf(
+                Message(
+                    id = 1,
+                    threadId = 7,
+                    address = "+919876500000",
+                    body = "Found the place",
+                    timestamp = 1_796_463_660_000L,
+                    box = MessageBox.INBOX,
+                    isRead = true,
+                    kind = MessageKind.MMS,
+                    attachments = listOf(Attachment("content://mms/part/12", "image/jpeg")),
+                ),
+                Message(
+                    id = 3,
+                    threadId = 7,
+                    address = "+919876500001",
+                    body = "",
+                    timestamp = 1_796_473_920_000L,
+                    box = MessageBox.INBOX,
+                    isRead = true,
+                    kind = MessageKind.MMS,
+                    attachments = listOf(Attachment("content://mms/part/16", "video/mp4")),
                 ),
             )
     }
