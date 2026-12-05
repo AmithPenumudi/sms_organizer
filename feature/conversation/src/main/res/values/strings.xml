@@ -20,14 +20,10 @@
     <string name="conversation_sent_by_you">You</string>
     <string name="conversation_received">Received</string>
     <string name="conversation_message_description">%1$s: %2$s, %3$s</string>
-    <!-- Which SIM carried a message, and which one the next one goes out on
-         (FR-M4). Only ever shown on a phone with more than one. -->
-    <string name="conversation_sim_slot">SIM %1$d</string>
+    <!-- How TalkBack says which SIM carried a message (FR-M4). The SIM's own
+         name comes from the shared `simLabel`, in core:designsystem, so that
+         this badge and the composer's picker cannot drift apart. -->
     <string name="conversation_sim_spoken">on %1$s</string>
-    <string name="conversation_choose_sim">Choose a SIM</string>
     <!-- Putting a failed message back in the outbox and sending it again. -->
     <string name="conversation_retry">Retry</string>
-    <!-- The composer at the bottom of the thread (FR-M3). -->
-    <string name="conversation_draft_hint">Message</string>
-    <string name="conversation_send">Send</string>
 </resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every string this screen shows, ready for Hindi later (docs/03 §4). The
+     composer's own words (the hint, the button, the SIM names) belong to the
+     shared component and live in core:designsystem. -->
+<resources>
+    <string name="compose_title">New message</string>
+    <string name="compose_back">Back</string>
+    <!-- The recipient box. "To" rather than "Phone number", because a user
+         pasting a number and a user who has just tapped a link from another app
+         are both answering the same question. -->
+    <string name="compose_recipient_hint">To</string>
+</resources>

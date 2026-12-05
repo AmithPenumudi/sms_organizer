@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Strings belonging to the shared components, ready for Hindi later (docs/03
+  §4). A screen's own words stay in that feature's strings.xml; what is here is
+  only what more than one screen shows, and shows identically.
+-->
+<resources>
+    <!-- The composer (FR-M3), under a thread and under a new message alike. -->
+    <string name="composer_draft_hint">Message</string>
+    <string name="composer_send">Send</string>
+    <string name="composer_choose_sim">Choose a SIM</string>
+    <!-- A SIM with no name of its own, named by its slot. Counted from 1, the
+         way the phone's own Settings counts it (FR-M4). -->
+    <string name="sim_slot">SIM %1$d</string>
+</resources>

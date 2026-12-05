@@ -23,4 +23,10 @@ sealed interface InboxEvent {
     data class OpenConversation(
         val threadId: Long,
     ) : InboxEvent
+
+    /**
+     * Write to somebody who is not already a thread (FR-M8, step 1.4e). It
+     * carries nothing: the recipient is what the new-message screen asks for.
+     */
+    data object ComposeNew : InboxEvent
 }

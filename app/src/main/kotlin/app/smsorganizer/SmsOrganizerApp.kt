@@ -5,9 +5,11 @@ import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.notifications.MessageChannel
 import app.smsorganizer.core.notifications.NotificationActionHost
 import app.smsorganizer.core.telephony.SmsReceiveHost
+import app.smsorganizer.core.telephony.SmsSendHost
 import app.smsorganizer.core.telephony.SmsStatusHost
 import kotlinx.coroutines.CoroutineScope
 
@@ -16,9 +18,9 @@ import kotlinx.coroutines.CoroutineScope
  * and workers run with no activity alive, so the graph has to hang off the
  * `Application` rather than off a screen.
  *
- * It implements the three receiver host interfaces because Android builds a
- * manifest receiver itself, with no arguments, and neither `core:notifications`
- * nor `core:telephony` can name this class -- each may depend on `core:model`
+ * It implements the four host interfaces because Android builds a manifest
+ * receiver -- or a started service -- itself, with no arguments, and neither
+ * `core:notifications` nor `core:telephony` can name this class -- each may depend on `core:model`
  * and `core:domain` and nothing else (docs/03 §1). So a receiver asks the
  * `Application` for its work through an interface its own module declares, and
  * the composition root is the only thing that knows both sides.
@@ -27,7 +29,8 @@ class SmsOrganizerApp :
     Application(),
     NotificationActionHost,
     SmsReceiveHost,
-    SmsStatusHost {
+    SmsStatusHost,
+    SmsSendHost {
     lateinit var container: AppContainer
         private set
 
@@ -38,6 +41,8 @@ class SmsOrganizerApp :
     override val recordSendStatus: RecordSendStatus get() = container.recordSendStatus
 
     override val retrySend: RetrySend get() = container.retrySend
+
+    override val sendMessage: SendMessage get() = container.sendMessage
 
     override val applicationScope: CoroutineScope get() = container.applicationScope
 
