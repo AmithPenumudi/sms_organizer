@@ -40,12 +40,28 @@ class TelephonyMessageRepository(
     private val io: CoroutineDispatcher,
 ) : MessageRepository {
     private val source = TelephonySmsDataSource(contentResolver)
+    private val mms = TelephonyMmsDataSource(contentResolver)
 
     override fun observeConversations(): Flow<List<Conversation>> =
         observe(Telephony.MmsSms.CONTENT_URI) { source.readConversations() }
 
+    /**
+     * A thread is SMS *and* MMS, read separately and merged here (step 1.5a).
+     *
+     * Two queries and not the provider's own union view
+     * (`content://mms-sms/conversations/{id}`): that view serves only the columns
+     * the two tables share, which leaves out the part table entirely, so the body
+     * of every MMS in it would be empty. `04-data-storage.md` §2 names the two
+     * tables for the same reason.
+     *
+     * Sorted after merging, because neither half can order the other -- and
+     * sortable at all only because the MMS data source has already turned
+     * seconds into milliseconds (TC-READ-05).
+     */
     override fun observeMessages(threadId: Long): Flow<List<Message>> =
-        observe(Telephony.MmsSms.CONTENT_URI) { source.readMessages(threadId) }
+        observe(Telephony.MmsSms.CONTENT_URI) {
+            (source.readMessages(threadId) + mms.readMessages(threadId)).sortedBy { it.timestamp }
+        }
 
     /**
      * Write first, classify second (`02-architecture.md` §4.1).
@@ -105,8 +121,17 @@ class TelephonyMessageRepository(
         withContext(io) { source.markSeen(messageId) }
     }
 
+    /**
+     * Both tables, because the thread's own unread flag -- what the inbox draws
+     * in bold -- is computed by the provider from both. Marking only the SMS
+     * leaves a thread whose last message was a photo bold after the user has read
+     * it.
+     */
     override suspend fun markThreadRead(threadId: Long) {
-        withContext(io) { source.markThreadRead(threadId) }
+        withContext(io) {
+            source.markThreadRead(threadId)
+            mms.markThreadRead(threadId)
+        }
     }
 
     /**

@@ -28,6 +28,17 @@ class FakeTelephonyProvider : ContentProvider() {
     var conversations: List<Map<String, Any?>> = emptyList()
     var messages: List<Map<String, Any?>> = emptyList()
 
+    /**
+     * The three MMS tables, which are three tables and not one for the reason
+     * `04-data-storage.md` §2 gives: `content://mms` holds the message, its text
+     * and attachments live in `content://mms/part`, and who it is from or to in
+     * `content://mms/{id}/addr`. A fake that served the body from the message row
+     * would hide the whole shape of the thing being read.
+     */
+    var mmsMessages: List<Map<String, Any?>> = emptyList()
+    var mmsParts: List<Map<String, Any?>> = emptyList()
+    var mmsAddresses: List<Map<String, Any?>> = emptyList()
+
     /** The `canonical-addresses` table: recipient id to address. */
     var canonicalAddresses: Map<Long, String> = emptyMap()
 
@@ -60,6 +71,12 @@ class FakeTelephonyProvider : ContentProvider() {
     /** How many times the conversation list itself has been read. */
     fun conversationReads() = queriedUris.count { it.pathSegments.firstOrNull() == "conversations" }
 
+    /** How many times the part table has been read, which is the N+1 guard. */
+    fun partReads() = queriedUris.count { it.pathSegments == listOf("part") }
+
+    /** How many times an addr table has been read -- one per message, by design. */
+    fun addressReads() = queriedUris.count { it.pathSegments.lastOrNull() == "addr" }
+
     override fun onCreate(): Boolean = true
 
     override fun query(
@@ -70,6 +87,9 @@ class FakeTelephonyProvider : ContentProvider() {
         sortOrder: String?,
     ): Cursor {
         queriedUris += uri
+        if (uri.authority == MMS_AUTHORITY) {
+            return mmsCursor(uri, projection, selection, selectionArgs)
+        }
         val rows =
             when (uri.pathSegments.firstOrNull()) {
                 "conversations" -> {
@@ -84,6 +104,40 @@ class FakeTelephonyProvider : ContentProvider() {
 
                 else -> {
                     messages.withIdFrom(uri).matching(selection, selectionArgs)
+                }
+            }
+        val columns = projection ?: rows.firstOrNull()?.keys?.toTypedArray() ?: emptyArray()
+        return MatrixCursor(columns).apply {
+            rows.forEach { row -> addRow(columns.map { row[it] }) }
+        }
+    }
+
+    /**
+     * `content://mms` and the two tables hanging off it.
+     *
+     * The addr table is addressed per message (`content://mms/{id}/addr`), which
+     * is what the real provider offers, so the id comes out of the path rather
+     * than out of a selection.
+     */
+    private fun mmsCursor(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): Cursor {
+        val rows =
+            when {
+                uri.pathSegments == listOf("part") -> {
+                    mmsParts.matching(selection, selectionArgs)
+                }
+
+                uri.pathSegments.lastOrNull() == "addr" -> {
+                    val messageId = uri.pathSegments.first().toLong()
+                    mmsAddresses.filter { row -> (row[Telephony.Mms.Addr.MSG_ID] as? Long) == messageId }
+                }
+
+                else -> {
+                    mmsMessages.withIdFrom(uri).matching(selection, selectionArgs)
                 }
             }
         val columns = projection ?: rows.firstOrNull()?.keys?.toTypedArray() ?: emptyArray()
@@ -136,9 +190,15 @@ class FakeTelephonyProvider : ContentProvider() {
         val changes = provided.keySet().associateWith { key -> provided.get(key) }
         // By index, not by value: two rows of a conversation can be equal maps,
         // and updating "every row equal to this one" is not what a WHERE does.
-        val wanted = messages.indicesMatching(selection, selectionArgs).toSet()
-        messages = messages.mapIndexed { index, row -> if (index in wanted) row + changes else row }
-        return wanted.size
+        return if (uri.authority == MMS_AUTHORITY) {
+            val wanted = mmsMessages.indicesMatching(selection, selectionArgs).toSet()
+            mmsMessages = mmsMessages.mapIndexed { index, row -> if (index in wanted) row + changes else row }
+            wanted.size
+        } else {
+            val wanted = messages.indicesMatching(selection, selectionArgs).toSet()
+            messages = messages.mapIndexed { index, row -> if (index in wanted) row + changes else row }
+            wanted.size
+        }
     }
 
     override fun getType(uri: Uri): String? = null
@@ -172,23 +232,58 @@ class FakeTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
     ): List<Int> {
         if (selection.isNullOrBlank()) return indices.toList()
-        val args = selectionArgs?.toList().orEmpty()
-        val clauses =
-            selection.split(" AND ").mapIndexed { index, clause ->
-                val match =
-                    CLAUSE.matchEntire(clause.trim())
-                        ?: error("FakeTelephonyProvider cannot evaluate '${clause.trim()}' in: $selection")
-                val argument =
-                    args.getOrNull(index)
-                        ?: error("FakeTelephonyProvider: selection has more placeholders than arguments: $selection")
-                Triple(match.groupValues[1], match.groupValues[2], argument)
-            }
+        val clauses = selection.clauses(selectionArgs?.toList().orEmpty())
         return indices.filter { index ->
-            clauses.all { (column, operator, argument) ->
-                this[index][column].satisfies(operator, argument)
+            clauses.all { clause -> clause.holdsFor(this[index]) }
+        }
+    }
+
+    /**
+     * Parses `column <op> ?` and `column IN (?, ?)` clauses, ANDed, consuming the
+     * arguments left to right.
+     *
+     * By position and not by clause index, because `IN` takes as many arguments
+     * as it has placeholders -- which is what step 1.5a's one-query read of the
+     * MMS part table sends.
+     *
+     * Deliberately narrow: anything else throws rather than quietly matching
+     * everything, because a selection this fake cannot read is a selection the
+     * test is no longer checking. Widen it when a real query needs it.
+     */
+    private fun String.clauses(args: List<String>): List<Clause> {
+        var next = 0
+        return split(" AND ").map { raw ->
+            val clause = raw.trim()
+            val inList = IN_CLAUSE.matchEntire(clause)
+            val match =
+                inList ?: CLAUSE.matchEntire(clause)
+                    ?: error("FakeTelephonyProvider cannot evaluate '$clause' in: $this")
+            val wanted = if (inList == null) 1 else match.groupValues[2].count { it == '?' }
+            if (next + wanted > args.size) {
+                error("FakeTelephonyProvider: selection has more placeholders than arguments: $this")
+            }
+            val taken = args.subList(next, next + wanted).toList()
+            next += wanted
+            if (inList == null) {
+                Clause(match.groupValues[1], match.groupValues[2], taken)
+            } else {
+                Clause(match.groupValues[1], "IN", taken)
             }
         }
     }
+
+    private data class Clause(
+        val column: String,
+        val operator: String,
+        val arguments: List<String>,
+    )
+
+    private fun Clause.holdsFor(row: Map<String, Any?>): Boolean =
+        if (operator == "IN") {
+            arguments.any { argument -> row[column].satisfies("=", argument) }
+        } else {
+            row[column].satisfies(operator, arguments.single())
+        }
 
     private fun Any?.satisfies(
         operator: String,
@@ -219,6 +314,9 @@ class FakeTelephonyProvider : ContentProvider() {
     private val threadIds = mutableMapOf<String, Long>()
 
     private companion object {
+        /** `content://mms`, as against `content://sms` and `content://mms-sms`. */
+        const val MMS_AUTHORITY = "mms"
+
         const val CANONICAL_ID = "_id"
         const val CANONICAL_ADDRESS = "address"
 
@@ -230,6 +328,9 @@ class FakeTelephonyProvider : ContentProvider() {
         // stray `!` on the column name. Step 1.4c needed it: a success is
         // written with `AND type != ?` so it cannot overwrite a failure.
         val CLAUSE = Regex("""(\w+)\s*(!=|>=|<=|=|>|<)\s*\?""")
+
+        /** `mid IN (?,?,?)`: the MMS part table, read for a whole thread at once. */
+        val IN_CLAUSE = Regex("""(\w+)\s+IN\s*\((\s*\?(?:\s*,\s*\?)*\s*)\)""")
 
         /**
          * `content://sms/outbox` has one path segment, not two: this read

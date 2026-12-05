@@ -163,10 +163,15 @@ private fun Messages(
             count = items.size,
             // Stable keys, so a message arriving at the bottom moves the rows
             // above it instead of re-composing them.
+            //
+            // The kind is in the key and not only the id: `content://sms` and
+            // `content://mms` both count `_id` from 1 (docs/04 §3), so a thread
+            // can hold an SMS 42 and an MMS 42, and a `LazyColumn` throws on a
+            // duplicate key -- a crash on opening the thread, not a wrong pixel.
             key = { index ->
                 when (val item = items[index]) {
                     is ConversationItem.Day -> "day:${item.date}"
-                    is ConversationItem.Bubble -> "message:${item.message.id}"
+                    is ConversationItem.Bubble -> "message:${item.message.kind}:${item.message.id}"
                 }
             },
         ) { index ->
