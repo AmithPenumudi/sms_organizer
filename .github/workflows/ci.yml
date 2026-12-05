@@ -116,6 +116,20 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS"
 
+      # Robolectric fetches its own `android-all-instrumented` jar at test time,
+      # through its own Maven fetcher rather than through Gradle, so
+      # `setup-gradle`'s dependency cache never holds it and every run
+      # re-downloads it from Maven Central. On 2026-12-05 that got this job
+      # rate-limited: `HTTP 429`, surfacing as `AssertionError at
+      # MavenArtifactFetcher.java:130` on `classMethod` of every Robolectric
+      # class -- which looks like a broken test and is not one (docs/08 §7).
+      - name: Cache Robolectric's Android jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Unit tests
         run: ./gradlew test --stacktrace
 
