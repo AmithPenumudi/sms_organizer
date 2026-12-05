@@ -137,13 +137,13 @@ Supporting (not required by the role, but needed):
 | Component | Responsibility |
 |---|---|
 | `TelephonySmsDataSource` | All reads/writes of `content://sms` and `content://mms-sms/conversations`. The only class that knows column names. |
-| `TelephonyMmsDataSource` | Reads MMS parts (`content://mms/part`), writes downloaded MMS. |
+| `TelephonyMmsDataSource` | Reads `content://mms` and the two tables under it -- the parts (`content://mms/part`), which hold the body as well as the attachments, and the addresses (`content://mms/{id}/addr`). Normalises `date` from seconds to milliseconds, drops the SMIL layout part, and marks a thread's MMS read. Writing a downloaded MMS is step 1.5c. |
 | `SmsSender` | Wraps `SmsManager` per subscription: divide, send multipart, attach status `PendingIntent`s. |
 | `SimRepository` | Active SIMs from `SubscriptionManager` (name, slot, colour), as a `suspend` read rather than a `Flow`: changing a SIM means opening the tray, which takes the user out of the app, so the conversation screen reads the list when it opens. Implemented by `PlatformSimRepository` in `:core:telephony`. Needs `READ_PHONE_STATE`; a refusal is an empty list, never an exception. Reads the name, the slot and the colour and never the SIM's own number or ICCID (NFR-1). |
 | `ContactRepository` | Phone number → contact name/photo, cached in memory, invalidated by a contacts `ContentObserver`. |
 | `AppDatabase` (Room + SQLCipher) | Tables in `04-data-storage.md`. |
 | `KeyManager` | Creates and unwraps the database passphrase with Android Keystore. |
-| `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. |
+| `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. A thread is read from both tables and merged here, then sorted -- not through the provider's own union view (`content://mms-sms/conversations/{id}`), which serves only the columns the two tables share and so leaves out the part table, i.e. the body of every MMS in it. Mark read writes to both, because the thread's unread flag is computed from both. |
 | `LabelRepository` | Facade over `AppDatabase` for labels and sender overrides. |
 | `SettingsRepository` | Jetpack DataStore (Proto or Preferences) for user settings: theme (FR-U1), app lock (FR-P1), auto-clean (FR-S8). Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. |
 | `CallStateRepository` | `Flow<Boolean>`: is a call in progress (FR-S10). Reads `AudioManager.getMode()`, which needs **no permission** and is also true for app-based calls; `TelephonyManager` would need `READ_PHONE_STATE` and see cellular calls only. It can say that a call is happening, never who is calling. |
