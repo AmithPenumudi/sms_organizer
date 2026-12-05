@@ -453,6 +453,54 @@ Alphanumeric senders cannot be injected through the emulator console. The plan f
 | TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled | ✓ |
 | TC-TX-06 | Respond-via-message intent sends without UI | ✓ |
 
+#### Step 1.4a: the provider write path for sending (Robolectric)
+
+Storing a message the user wrote, and recording what the radio did with it, is
+tested at the level 1.3a's writes were and for the same reason: the job is column
+names, one SQL selection, and the fact that **two different facts live in two
+different columns**. A fake repository would check none of it, so these go
+through a real `ContentResolver` against `FakeTelephonyProvider`.
+
+`TelephonyMessageRepositorySendTest`, 8 tests:
+
+| Test | What it pins down |
+|---|---|
+| `an outgoing message is written to the outbox, already read and seen` | `Sms.Outbox.CONTENT_URI`, so the provider sets `type` itself; `read`/`seen` both 1, or the thread the user just wrote in goes bold; and the row read back carrying the provider's `_id` and `thread_id` |
+| `a date_sent is not invented for a message that has not been sent` | `date_sent` is the network's claim about when a message was sent. Nothing has sent this one, and the incoming de-duplication check reads that column (docs/02 §4.1) |
+| `a provider that refuses the insert is reported, not papered over` | A fabricated id would be handed to `SmsManager`, and the status receiver would then write the result onto whatever row really had it |
+| `a sent message leaves the outbox and loses any earlier error` | `type` to `SENT`, and `error_code` back to 0 -- a retry that succeeds otherwise keeps the old error, which is what the UI draws its Retry button from |
+| `a failed send is recorded with the error the radio gave` | `type` to `FAILED` *and* the `error_code`, so the failure can say more than "failed" |
+| `a delivery report completes the status without touching where the message sits` | `status`, never `type`: a delivery report that rewrote `type` would undo the send it is reporting on |
+| `a delivery that failed is recorded without undoing the send` | The message did leave the phone. Writing this as a send failure would offer Retry for a message sitting on the recipient's phone |
+| `an outcome is written to the one message it is about` | `_id = ?` and nothing wider. Every part of a multipart message reports separately and several messages can be in flight |
+
+All 8 were mutation-checked and all 12 breakages were caught: the outbox swapped
+for the sent box, the row written unread, the chosen SIM dropped, the body
+written as the address, `date_sent` invented, `date` taken from the clock instead
+of the caller, the error code left behind after a success, a failure recorded
+without its code, a delivery report rewriting `type`, a failed delivery recorded
+as a failed send, the selection widened to every row, and a refused insert turned
+into a fabricated row.
+
+Two of those twelve first came back as *not* caught, and both times the harness
+was wrong rather than the test: one mutation added a dead expression without
+removing the `put` it was meant to delete, and the other edited the middle of a
+comment and left the line below it intact. A mutation that does not change
+behaviour proves nothing about a test, so the rule this step adds to the practice
+is to read what the mutation actually did to the file before believing a miss.
+
+Two refactors the new methods forced, both in `core:data` and neither of them
+behaviour: `TelephonySmsDataSource` crossed detekt's 11-function limit, so the
+conversation-list and `canonical-addresses` reads moved to `ConversationQueries.kt`
+as `ContentResolver` extensions -- everything left in the data source reads or
+writes the one `content://sms` table. And `FakeTelephonyProvider.insert` grew a
+third exit when it learned to refuse, so its two null paths became one.
+
+One thing this step found rather than added: `FakeTelephonyProvider.typeFor` read
+`uri.pathSegments.getOrNull(1)`, and `content://sms/outbox` has **one** path
+segment. Every insert had been defaulting to the inbox and the `sent` branch had
+never once matched -- invisible while only 1.3a's inbox inserts existed.
+
 ### 3.9 MMS (TC-MMS) — mostly manual on a real phone
 
 | ID | Case | v1 |
