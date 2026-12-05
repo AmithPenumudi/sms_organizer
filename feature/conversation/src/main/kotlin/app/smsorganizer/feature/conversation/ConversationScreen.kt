@@ -30,15 +30,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.designsystem.components.MessageComposer
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
-import app.smsorganizer.feature.conversation.components.SendBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import app.smsorganizer.core.designsystem.components.simLabel as simName
 
 /**
  * One conversation (FR-M6): its messages, oldest first, in bubbles under a
@@ -99,7 +100,7 @@ fun ConversationScreen(
             )
         },
         bottomBar = {
-            SendBar(
+            MessageComposer(
                 draft = state.draft,
                 canSend = state.canSend,
                 sims = state.sims,
@@ -205,7 +206,7 @@ private fun simLabel(
     sims: List<Sim>,
 ): String? {
     val sim = sims.takeIf { it.size > 1 }?.firstOrNull { it.subscriptionId == subscriptionId }
-    return sim?.displayName?.ifBlank { stringResource(R.string.conversation_sim_slot, sim.slotIndex + 1) }
+    return sim?.let { simName(it) }
 }
 
 /**

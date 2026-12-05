@@ -91,8 +91,8 @@ These four are **mandatory** for Android to offer the app as default SMS app (AO
 |---|---|---|---|---|
 | `SmsDeliverReceiver` | BroadcastReceiver | `BROADCAST_SMS` | `SMS_DELIVER` | Turn PDUs into one message, hand to `ProcessIncomingSms`. Uses `goAsync()` and finishes within 10 s. |
 | `MmsWapPushReceiver` | BroadcastReceiver | `BROADCAST_WAP_PUSH` | `WAP_PUSH_DELIVER`, mime `application/vnd.wap.mms-message` | Parse MMS notification, ask `SmsManager.downloadMultimediaMessage` to fetch it, persist on completion. |
-| `HeadlessSmsSendService` | Service | `SEND_RESPOND_VIA_MESSAGE` | `RESPOND_VIA_MESSAGE` | Send the quick reply chosen on the call screen via `SendMessage`. |
-| `MainActivity` | Activity | none | `SEND`/`SENDTO` on `sms`, `smsto`, `mms`, `mmsto` | Open the compose screen pre-filled. |
+| `HeadlessSmsSendService` | Service | `SEND_RESPOND_VIA_MESSAGE` | `RESPOND_VIA_MESSAGE` | Send the quick reply chosen on the call screen via `SendMessage`, on the platform's default SIM -- the intent names none. Stops itself once the send has been handed over. Step 1.4e. |
+| `MainActivity` | Activity | none | `SENDTO` on `sms`, `smsto`, `mms`, `mmsto`; `SEND` of `text/plain` | Open the compose screen pre-filled. Two filters, not one: a filter matches only when its action and its data both match, and shared text carries a MIME type and no URI. Step 1.4e. |
 
 All four are declared in `app/src/main/AndroidManifest.xml` rather than in
 `core:telephony`'s library manifest, even though three of the classes live in
@@ -252,6 +252,20 @@ platform use its own default -- the same answer a phone that refused
 thread's newest message used (`sub_id` on that row, FR-M4) and the user's own
 choice overrides it for as long as the screen is open. Remembering a choice
 across visits needs somewhere to persist it and is step 1.8.
+
+The new-message screen (1.4e) has no thread to read a default from, so it starts
+on the first SIM in slot order. `HeadlessSmsSendService` has no picker at all
+and sends `Message.UNKNOWN_SUBSCRIPTION`: the call screen's intent names no
+subscription, and choosing one for the user would bill them for a SIM they did
+not pick.
+
+**Three ways in, one path down** (1.4e). `ConversationViewModel`,
+`ComposeViewModel` and `HeadlessSmsSendService` all call the same `SendMessage`,
+so a quick reply from the lock screen is in the thread, in the outbox and
+reported on by the same status receiver as a message typed into the composer.
+The two intent-driven ways in -- a `SENDTO`/`SEND` from another app and the call
+screen's `RESPOND_VIA_MESSAGE` -- are read by one parser,
+`ComposeRequestFromIntent`, because they differ only in who sends them.
 
 **Dividing and the `PendingIntent`s belong to `SmsSender`, not to `SendMessage`**
 (corrected in 1.4b; this diagram had them the other way round). `SendMessage`

@@ -1,4 +1,4 @@
-package app.smsorganizer.feature.conversation.components
+package app.smsorganizer.core.designsystem.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.DropdownMenu
@@ -36,32 +37,37 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.ComposerTestTags
+import app.smsorganizer.core.designsystem.R
 import app.smsorganizer.core.model.Sim
-import app.smsorganizer.feature.conversation.ConversationTestTags
-import app.smsorganizer.feature.conversation.R
 
 /**
- * The composer at the bottom of a thread (FR-M3): the SIM, the box and the
- * button.
+ * Where a message is written (FR-M3): the SIM, the box and the button.
  *
- * Stateless like everything else on this screen (docs/03 §2), with one
- * exception that is genuinely local: whether the SIM menu is open. Nothing
- * outside this bar can see that, nothing needs to survive a rotation with it,
- * and routing it through the ViewModel would put a piece of Compose's own
- * plumbing in the UI state.
+ * Shared, because two screens compose a message and neither may import the
+ * other (docs/03 §1): the conversation screen puts it under a thread, and the
+ * new-message screen under a recipient field. It arrived here in step 1.4e, out
+ * of `feature:conversation`, when the second of those was built -- the
+ * alternative was the SIM picker written twice.
+ *
+ * Stateless like the screens that hold it (docs/03 §2), with one exception that
+ * is genuinely local: whether the SIM menu is open. Nothing outside this bar
+ * can see that, nothing needs to survive a rotation with it, and routing it
+ * through a ViewModel would put a piece of Compose's own plumbing in the UI
+ * state.
  *
  * @param sims the SIMs to choose between. Fewer than two and no chooser is
  *   drawn at all -- "SIM 1" on a phone with one SIM is a control that does
  *   nothing (FR-M4).
  * @param selectedSim the SIM the next message goes out on, or null when the
  *   platform's default is being used and there is nothing to name.
- * @param canSend false for an empty draft, or for a thread with nobody to reply
- *   to. Android divides an empty body into zero parts, so a message sent from
- *   one would never be reported on and would sit on "Sending" for ever
+ * @param canSend false for an empty draft, or when there is nobody to send to.
+ *   Android divides an empty body into zero parts, so a message sent from one
+ *   would never be reported on and would sit on "Sending" for ever
  *   (`SendMessage`).
  */
 @Composable
-internal fun SendBar(
+fun MessageComposer(
     draft: String,
     canSend: Boolean,
     sims: List<Sim>,
@@ -96,8 +102,8 @@ internal fun SendBar(
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraftChange,
-                modifier = Modifier.weight(1f).testTag(ConversationTestTags.DRAFT),
-                placeholder = { Text(stringResource(R.string.conversation_draft_hint)) },
+                modifier = Modifier.weight(1f).testTag(ComposerTestTags.DRAFT),
+                placeholder = { Text(stringResource(R.string.composer_draft_hint)) },
                 // A message can be several lines, and the composer grows to a
                 // few of them before it scrolls instead of pushing the thread
                 // off the screen.
@@ -108,19 +114,17 @@ internal fun SendBar(
                 shape = RoundedCornerShape(FIELD_CORNER),
                 // No action on the keyboard: Enter is a newline in a message,
                 // and the send button is the only thing that sends.
-                keyboardOptions =
-                    androidx.compose.foundation.text
-                        .KeyboardOptions(imeAction = ImeAction.None),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.None),
             )
 
-            val send = stringResource(R.string.conversation_send)
+            val send = stringResource(R.string.composer_send)
             FilledIconButton(
                 onClick = onSend,
                 enabled = canSend,
                 modifier =
                     Modifier
                         .size(SEND_BUTTON)
-                        .testTag(ConversationTestTags.SEND),
+                        .testTag(ComposerTestTags.SEND),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
@@ -146,13 +150,13 @@ private fun SimChooser(
     onSelectSim: (Int) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val choose = stringResource(R.string.conversation_choose_sim)
+    val choose = stringResource(R.string.composer_choose_sim)
 
     TextButton(
         onClick = { open = true },
         modifier =
             Modifier
-                .testTag(ConversationTestTags.SIM_PICKER)
+                .testTag(ComposerTestTags.SIM_PICKER)
                 // The button's text is "SIM 1", which says what it is showing
                 // but not what tapping it does (NFR-7).
                 .semantics { contentDescription = choose },
@@ -173,7 +177,7 @@ private fun SimChooser(
                     open = false
                     onSelectSim(sim.subscriptionId)
                 },
-                modifier = Modifier.testTag(ConversationTestTags.simOption(sim.subscriptionId)),
+                modifier = Modifier.testTag(ComposerTestTags.simOption(sim.subscriptionId)),
                 leadingIcon = { SimDot(colour = sim.colour) },
             )
         }
@@ -195,16 +199,6 @@ private fun SimDot(colour: Int?) {
         content = {},
     )
 }
-
-/**
- * The carrier's name for a SIM, or its slot where the platform gave no name.
- *
- * The slot is counted from 0 and the user counts from 1: the SIM in slot 0 is
- * the one their phone's Settings calls SIM 1 (`Sim.slotIndex`).
- */
-@Composable
-private fun simLabel(sim: Sim): String =
-    sim.displayName.ifBlank { stringResource(R.string.conversation_sim_slot, sim.slotIndex + 1) }
 
 private val BAR_ELEVATION = 3.dp
 private val FIELD_CORNER = 24.dp

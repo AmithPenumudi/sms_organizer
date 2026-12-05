@@ -18,6 +18,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.telephony.ComposeRequest
+import app.smsorganizer.core.telephony.ComposeRequestFromIntent
 import app.smsorganizer.feature.onboarding.OnboardingRoute
 import app.smsorganizer.feature.onboarding.OnboardingViewModel
 import app.smsorganizer.navigation.SmsOrganizerNavHost
@@ -32,8 +34,12 @@ import app.smsorganizer.navigation.SmsOrganizerNavHost
  *
  * It shows the inbox once the app holds the SMS role, and onboarding until then
  * (FR-M13: without the role there are no SMS permissions, so there is nothing to
- * read). Opening the composer pre-filled from a `SENDTO` (FR-M8) is step 1.4, so
- * for now a `SENDTO` is logged and the normal screen is shown.
+ * read).
+ *
+ * A `SENDTO` or a shared text (FR-M8) opens the new-message screen with whatever
+ * the other app supplied already filled in. The intent is read by
+ * `ComposeRequestFromIntent`, which is shared with `HeadlessSmsSendService` --
+ * the call screen's quick reply is the same shape of intent (FR-M9).
  */
 class MainActivity : ComponentActivity() {
     /**
@@ -44,6 +50,14 @@ class MainActivity : ComponentActivity() {
      */
     private val pendingThread = mutableStateOf<Long?>(null)
 
+    /**
+     * The message another app asked us to write, until the nav graph has opened
+     * the composer for it. State for the same reason [pendingThread] is: with
+     * `singleTop`, a second `SENDTO` arrives at [onNewIntent] while this screen
+     * is already composed.
+     */
+    private val pendingCompose = mutableStateOf<ComposeRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -52,6 +66,7 @@ class MainActivity : ComponentActivity() {
         Log.i(TAG, "started with action=${intent?.action} scheme=${intent?.data?.scheme}")
 
         pendingThread.value = threadToOpen(intent)
+        pendingCompose.value = composeToOpen(intent)
 
         val container = (application as SmsOrganizerApp).container
 
@@ -97,6 +112,8 @@ class MainActivity : ComponentActivity() {
                             container = container,
                             openConversation = pendingThread.value,
                             onConversationOpened = ::conversationOpened,
+                            openCompose = pendingCompose.value,
+                            onComposeOpened = ::composeOpened,
                         )
                     } else {
                         OnboardingRoute(
@@ -119,6 +136,7 @@ class MainActivity : ComponentActivity() {
         // current: a configuration change re-runs onCreate against it.
         setIntent(intent)
         pendingThread.value = threadToOpen(intent)
+        pendingCompose.value = composeToOpen(intent)
     }
 
     /**
@@ -129,6 +147,17 @@ class MainActivity : ComponentActivity() {
     private fun conversationOpened() {
         pendingThread.value = null
         intent?.removeExtra(EXTRA_THREAD_ID)
+    }
+
+    /**
+     * Clears the request, including from the intent itself, so that a rotation
+     * after backing out of the composer does not open it again. The whole
+     * intent is replaced rather than stripped of an extra: what carried the
+     * request is the action and the data URI, not an extra we can remove.
+     */
+    private fun composeOpened() {
+        pendingCompose.value = null
+        setIntent(Intent(Intent.ACTION_MAIN))
     }
 
     companion object {
@@ -151,6 +180,17 @@ class MainActivity : ComponentActivity() {
         ): Intent =
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_THREAD_ID, threadId)
+
+        /**
+         * The message a `SENDTO`, a `SEND` or a shared text asked us to write
+         * (FR-M8), or null for any other intent -- a launch, or a notification
+         * tap, both of which carry no recipient and no body.
+         */
+        fun composeToOpen(intent: Intent?): ComposeRequest? =
+            when (intent?.action) {
+                Intent.ACTION_SENDTO, Intent.ACTION_SEND -> ComposeRequestFromIntent.parse(intent)
+                else -> null
+            }
 
         /** The thread [conversationIntent] asked for, or null for any other intent. */
         fun threadToOpen(intent: Intent?): Long? =
