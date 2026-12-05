@@ -17,6 +17,7 @@ import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.Sim
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -400,6 +401,26 @@ class ConversationScreenTest {
                 zone = UTC,
             )
         }
+    }
+
+    @Test
+    fun `an SMS and an MMS that share an id are both drawn`() {
+        show(
+            state(
+                messages =
+                    listOf(
+                        received(),
+                        received().copy(kind = MessageKind.MMS, body = "look at this", timestamp = TODAY_1215),
+                    ),
+            ),
+        )
+
+        // The two tables both count `_id` from 1 (docs/04 §3), so one thread
+        // really can hold an SMS 1 and an MMS 1. A `LazyColumn` throws on a
+        // duplicate key, which is a crash on opening the thread rather than a
+        // wrong pixel -- so the key has to carry the kind as well as the id.
+        compose.onNodeWithText("See you at 7", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("look at this", useUnmergedTree = true).assertExists()
     }
 
     private fun state(

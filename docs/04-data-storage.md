@@ -38,6 +38,33 @@ Columns we use from `Telephony.Sms` (exact names, accessed only in `TelephonySms
 
 MMS: `content://mms` (`_id`, `thread_id`, `date` in **seconds**, `msg_box`, `read`, `sub_id`), parts in `content://mms/part` (`mid`, `ct`, `text`, `_data`), addresses in `content://mms/{id}/addr` (`type` 137 = from, 151 = to).
 
+What reading that actually involves (step 1.5a):
+
+- **The body is in the part table**, as one row per slide with `ct = text/plain`.
+  Joined with a newline, because the slides of a slideshow run together as one
+  sentence otherwise.
+- **One part is not content.** Every MMS a phone builds carries an
+  `application/smil` part holding the slideshow layout. Shown as an attachment it
+  is a file the user cannot open; read as text it becomes the body of the message.
+- **An attachment is addressed by `content://mms/part/{id}`**, not by `_data`:
+  that column is a path inside the messaging provider's own storage, which this
+  app cannot open.
+- **`msg_box` is not the SMS `type` column** and does not share its values: 1
+  inbox, 2 sent, 3 drafts, 4 outbox, and there is no failed box -- a failed MMS
+  stays in the outbox with an error on it.
+- **Which address is "the other party" depends on the direction.** The platform
+  writes the literal string `insert-address-token` as the sender of a message the
+  phone sent itself, so an outgoing MMS has to be read from its `to` row.
+  `content://sms.address` is the other party in both directions and this has to
+  match it.
+- **The parts of a whole thread can be read in one query** (`mid IN (...)`); the
+  addresses cannot, because the provider offers no table-wide addr uri -- only
+  `content://mms/{id}/addr`. So reading a thread is one query for the messages,
+  one for all their parts, and one per message for its addresses.
+- **`_id` is not unique across the two tables.** Both count from 1, so a thread
+  can hold an SMS 42 and an MMS 42. `MessageKind` travels with every message for
+  that reason, and §3's label table keys on (kind, provider_id) for the same one.
+
 Conversations: `content://mms-sms/conversations?simple=true` gives `_id` (thread id), `date`, `message_count`, `recipient_ids`, `snippet`, `read`. Recipient ids resolve through `content://mms-sms/canonical-addresses`.
 
 Known OEM differences to handle (from Fossify/QKSMS issue history; verify on device):
