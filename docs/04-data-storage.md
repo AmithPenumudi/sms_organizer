@@ -67,6 +67,12 @@ What reading that actually involves (step 1.5a):
 
 Conversations: `content://mms-sms/conversations?simple=true` gives `_id` (thread id), `date`, `message_count`, `recipient_ids`, `snippet`, `read`. Recipient ids resolve through `content://mms-sms/canonical-addresses`.
 
+`snippet` is the last message's **text**, so it is empty for an MMS that is a
+picture and nothing else -- which is the common MMS. The conversation list does
+not read the part table, so it cannot tell a photo from a video from a vCard
+either: the inbox draws a neutral "Attachment" in place of a blank line (step
+1.5b) rather than guessing at "Photo".
+
 Known OEM differences to handle (from Fossify/QKSMS issue history; verify on device):
 - Some Xiaomi/MIUI builds add extra columns or reject unknown ones on insert: insert only the documented columns.
 - `sub_id` may be `-1` on single-SIM phones.

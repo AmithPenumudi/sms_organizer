@@ -1,5 +1,7 @@
 package app.smsorganizer.feature.conversation
 
+import app.smsorganizer.core.model.MessageKind
+
 /**
  * Semantics tags the conversation tests match on. Here rather than in the tests,
  * so renaming one breaks compilation instead of quietly making a test assert
@@ -11,7 +13,23 @@ object ConversationTestTags {
     const val EMPTY = "conversation:empty"
     const val BACK = "conversation:back"
 
-    fun bubble(messageId: Long) = "conversation:message:$messageId"
+    /**
+     * One bubble. Keyed on the kind as well as the id, because `content://sms`
+     * and `content://mms` both count `_id` from 1 (docs/04 §3): a thread can
+     * hold an SMS 42 and an MMS 42, and a tag that named only the id would
+     * match both of them.
+     */
+    fun bubble(
+        kind: MessageKind,
+        messageId: Long,
+    ) = "conversation:message:$kind:$messageId"
+
+    /**
+     * One attachment inside a bubble, named by the part uri it draws -- which
+     * is the thing worth asserting, since a `_data` path would silently draw
+     * nothing (docs/04 §2).
+     */
+    fun attachment(uri: String) = "conversation:attachment:$uri"
 
     /** The Retry beside a failed bubble. */
     fun retry(messageId: Long) = "conversation:retry:$messageId"

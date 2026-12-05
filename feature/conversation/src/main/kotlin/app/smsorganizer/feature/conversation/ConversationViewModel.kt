@@ -140,6 +140,7 @@ class ConversationViewModel(
         draft = draft,
         sims = sims,
         sendingSubscriptionId = sendingSubscription(chosen, sims, detail.messages),
+        senderNames = detail.senderNames,
     )
 
     /**

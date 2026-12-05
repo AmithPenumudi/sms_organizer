@@ -26,4 +26,18 @@
     <string name="conversation_sim_spoken">on %1$s</string>
     <!-- Putting a failed message back in the outbox and sending it again. -->
     <string name="conversation_retry">Retry</string>
+    <!-- What TalkBack says in place of a picture, which cannot speak for itself:
+         an image MMS usually carries no text at all, so without this the bubble
+         reads out as a name, a comma and a time (NFR-7). -->
+    <plurals name="conversation_attachment_photos">
+        <item quantity="one">Photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <!-- Anything that is not a picture: video, audio, a contact card. Drawn in
+         the bubble as well as read out, because phase 1 has nothing to open it
+         with and a blank bubble reads as a bug (docs/06 §1.5b). -->
+    <plurals name="conversation_attachment_files">
+        <item quantity="one">Attachment</item>
+        <item quantity="other">%1$d attachments</item>
+    </plurals>
 </resources>
