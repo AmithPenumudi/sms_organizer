@@ -572,10 +572,10 @@ And three decided while building 1.3d:
   ignored either way.
 
 ### 1.4 Sending SMS + status + dual SIM
-- `SendMessage`, `SmsSender`, `SmsStatusReceiver`, `SimRepository`, SIM picker in composer, failed-message retry, `HeadlessSmsSendService`, `SENDTO` handling.
+- `SendMessage`, `SmsSender`, `SmsStatusReceiver`, `SimRepository`, SIM picker in composer, failed-message retry, `HeadlessSmsSendService`, `SENDTO` handling, and the notification Reply 1.3c deferred to here.
 - **Done when:** TC-TX-* pass on emulator; manual test on Naruto's phone with both SIMs.
 
-Split for the same reason 1.2 and 1.3 were: five PRs that can each be read in one
+Split for the same reason 1.2 and 1.3 were: PRs that can each be read in one
 sitting, in an order where every one of them is shippable on its own.
 
 | Step | What | Tests | Status |
@@ -584,7 +584,8 @@ sitting, in an order where every one of them is shippable on its own.
 | 1.4b | `SmsSender` (wraps `SmsManager` per subscription: divide, send multipart, attach the status `PendingIntent`s) and `SendMessage` (validate, insert to the outbox, send) | TC-TX-03, TC-TX-04 unit half | **implemented 2026-12-05** |
 | 1.4c | `SmsStatusReceiver`: per-part sent and delivered results, the request-code scheme, `SENT`/`FAILED` with `error_code`, the `send_failed` notification, and `RetrySend` | TC-TX-02 | **implemented 2026-12-05** |
 | 1.4d | `SimRepository` and sending from the conversation screen, with the SIM picker -- and the SIM badge and delivered state 1.2c deferred to here | TC-TX-04 | **implemented 2026-12-05** |
-| 1.4e | `feature:compose`: the new-message screen, `SENDTO`/`SEND` pre-fill, and `HeadlessSmsSendService` | TC-TX-05, TC-TX-06 | |
+| 1.4e | `feature:compose`: the new-message screen, `SENDTO`/`SEND` pre-fill, and `HeadlessSmsSendService` | TC-TX-05, TC-TX-06 | **implemented 2026-12-05** |
+| 1.4f | The `RemoteInput` Reply action on a conversation notification, which 1.3c deferred to 1.4 | TC-RX-06 | |
 
 Two things this step cannot do as written, decided before starting it:
 
@@ -766,6 +767,70 @@ Decided while building 1.4d:
   It is not duplication: the draft is cleared on the way past, so without the
   guard a send that could never happen throws the user's words away. The test
   that says so is now there (docs/07 §3.8).
+
+Decided while building 1.4e:
+
+- **The composer moved to `core:designsystem`.** Two screens compose a message
+  now, and a feature may not import another feature (docs/03 §1), so the bar --
+  the SIM picker, the box and the button -- is a shared component and the
+  `simLabel` that names a SIM went with it. The alternative was the picker
+  written twice, drifting apart. `core:designsystem` may now depend on
+  `core:model`, which is the one boundary this step changes: the module exists
+  to hold shared components, and a component that takes a `Sim` is less
+  trouble than a shape of its own that every screen has to map to.
+- **The move is pixel-identical, and the baselines prove it.** Nothing about
+  the conversation screen changed except where the file lives, so its four
+  Roborazzi baselines still verify untouched. That is the check that the move
+  was a move.
+- **One intent parser for all three actions.** `SENDTO`, `SEND` and
+  `RESPOND_VIA_MESSAGE` differ only in who sends them, so
+  `ComposeRequestFromIntent` reads all three. Two readers would mean two places
+  to get the opaque-URI handling wrong, and the quick reply is the one whose
+  failures a user cannot see.
+- **`smsto:` is an opaque URI, and that breaks the obvious code twice.**
+  `Uri.getQueryParameter("body")` does not return null on one, it **throws**
+  `UnsupportedOperationException` -- so a composer written that way crashes on
+  the first `SENDTO` carrying a body. And `schemeSpecificPart` hands back a
+  *decoded* string, so a `%26` is already a `&` before the query is split on
+  `&`: a body of "tea & biscuits" arrived as "tea". The parser reads the
+  **encoded** part and decodes last, once, for both halves. Both traps have a
+  test of their own, because both compile and look right.
+- **The `SEND` filter is a second `<intent-filter>`, not another action on the
+  first.** A filter matches only when its action *and* its data match, and a
+  `SEND` of `text/plain` carries a MIME type and no `sms:` URI. Folded into the
+  `SENDTO` filter, it would have matched nothing anybody sends, and the app
+  would simply never have appeared in the Share sheet -- with nothing to see in
+  a log. `DefaultSmsRoleManifestTest` resolves it.
+- **A quick reply goes out on the platform's default SIM.** The call screen has
+  no picker and the `RESPOND_VIA_MESSAGE` intent names no subscription. There
+  is a `SubscriptionManager` extra that some builds put on *incoming* SMS
+  broadcasts, which `IncomingSmsFromIntent` reads, but nothing documents it
+  here -- and guessing would bill the user for a SIM they did not choose. So
+  `Message.UNKNOWN_SUBSCRIPTION`, and the platform decides.
+- **The service stops itself inside the coroutine, not after launching it.**
+  Android keeps the process alive for a started service, so a start that never
+  stops leaks the process; stopping before the binder call to the radio has
+  been made invites Android to reclaim it with the row written and nothing
+  sent. Both exits are tested, and they are different exits: an intent carrying
+  nothing never reaches the send at all, which a mutation had to point out.
+- **The new-message button needed the list to make room for it.** The floating
+  button covers the last conversation's timestamp, and a list that exactly
+  fills the screen has nothing to scroll, so the row would be unreadable for
+  good. The inbox list now carries bottom padding the height of the button and
+  its margins. Caught by looking at the re-recorded baseline, not by a test.
+- **Two mutations were left uncaught on purpose.** `sendMessage(...)?.threadId`
+  cannot see a null here -- `ComposeUiState.canSend` is the exact complement of
+  `SendMessage`'s own guard -- so the null branch is unreachable from this
+  screen, and the `?.` is only how a nullable return is handled without a `!!`
+  (docs/03 §4). And in `ComposeRoute`, clearing the one-shot event before or
+  after navigating makes no difference: nothing between them suspends. Writing
+  a test for either would be writing a test that asserts nothing.
+- **Reply moved to its own step, 1.4f.** 1.3c deferred the `RemoteInput` Reply
+  action to "1.4", and 1.4's own scope line never listed it. It is a
+  notification action, a receiver path and a send, which is a sitting of its
+  own -- and 1.4e is already a module, a screen, an intent parser and a
+  service. Splitting it is what keeps the promise rather than quietly dropping
+  it.
 
 ### 1.5 MMS receive and display
 - `MmsWapPushReceiver`, download via `SmsManager.downloadMultimediaMessage`, PDU parsing, persist to `content://mms`, show images/text.

@@ -2,12 +2,17 @@ package app.smsorganizer.feature.inbox
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -47,6 +52,21 @@ fun InboxScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { TopAppBar(title = { Text(stringResource(R.string.inbox_title)) }) },
+        floatingActionButton = {
+            // The only way into the new-message screen from inside the app; the
+            // other way in is a `SENDTO` from another app (FR-M8). Drawn in
+            // every state, including the empty one: a phone with no messages
+            // yet is exactly where a user wants to start one.
+            FloatingActionButton(
+                onClick = { onEvent(InboxEvent.ComposeNew) },
+                modifier = Modifier.testTag(InboxTestTags.COMPOSE),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = stringResource(R.string.inbox_compose),
+                )
+            }
+        },
     ) { insets ->
         when {
             state.isLoading -> {
@@ -64,6 +84,11 @@ fun InboxScreen(
                             .padding(insets)
                             .fillMaxSize()
                             .testTag(InboxTestTags.CONVERSATION_LIST),
+                    // Room under the last row for the button to float over.
+                    // Without it the newest-but-one conversation's time sits
+                    // behind the button and cannot be read at all, because a
+                    // list that exactly fills the screen has nothing to scroll.
+                    contentPadding = PaddingValues(bottom = LIST_BOTTOM_INSET),
                 ) {
                     // Keyed by thread id: without a key, a new message at the top
                     // re-composes every row below it instead of moving them.
@@ -157,3 +182,9 @@ private fun InboxScreenPreview() {
 
 /** 4 December 2026, 17:00 UTC, so the preview reads the same at any hour. */
 private const val PREVIEW_NOW = 1_796_490_000_000L
+
+/**
+ * Enough for the new-message button and its margins, so the last conversation
+ * can be scrolled out from under it.
+ */
+private val LIST_BOTTOM_INSET = 88.dp

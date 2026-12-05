@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
@@ -156,7 +157,7 @@ class ConversationScreenTest {
         val typed = mutableListOf<String>()
         show(state(messages = listOf(received())), Events(onDraftChange = { typed += it }))
 
-        compose.onNodeWithTag(ConversationTestTags.DRAFT).performTextInput("Hi")
+        compose.onNodeWithTag(ComposerTestTags.DRAFT).performTextInput("Hi")
 
         assertThat(typed).isNotEmpty()
     }
@@ -165,14 +166,14 @@ class ConversationScreenTest {
     fun `the send button is disabled with nothing to send`() {
         show(state(messages = listOf(received()), draft = ""))
 
-        compose.onNodeWithTag(ConversationTestTags.SEND).assertIsNotEnabled()
+        compose.onNodeWithTag(ComposerTestTags.SEND).assertIsNotEnabled()
     }
 
     @Test
     fun `a typed draft enables the send button`() {
         show(state(messages = listOf(received()), draft = "On my way"))
 
-        compose.onNodeWithTag(ConversationTestTags.SEND).assertIsEnabled()
+        compose.onNodeWithTag(ComposerTestTags.SEND).assertIsEnabled()
     }
 
     @Test
@@ -180,7 +181,7 @@ class ConversationScreenTest {
         val sends = mutableListOf<Unit>()
         show(state(messages = listOf(received()), draft = "On my way"), Events(onSend = { sends += Unit }))
 
-        compose.onNodeWithTag(ConversationTestTags.SEND).performClick()
+        compose.onNodeWithTag(ComposerTestTags.SEND).performClick()
 
         assertThat(sends).hasSize(1)
     }
@@ -192,7 +193,7 @@ class ConversationScreenTest {
     fun `a single-SIM phone is shown no picker`() {
         show(state(messages = listOf(received()), sims = listOf(JIO)))
 
-        compose.onAllNodesWithTag(ConversationTestTags.SIM_PICKER).assertCountEquals(0)
+        compose.onAllNodesWithTag(ComposerTestTags.SIM_PICKER).assertCountEquals(0)
     }
 
     @Test
@@ -205,7 +206,7 @@ class ConversationScreenTest {
             ),
         )
 
-        compose.onNodeWithTag(ConversationTestTags.SIM_PICKER).assertExists()
+        compose.onNodeWithTag(ComposerTestTags.SIM_PICKER).assertExists()
         compose.onNodeWithText("Airtel", useUnmergedTree = true).assertExists()
     }
 
@@ -238,8 +239,8 @@ class ConversationScreenTest {
             Events(onSelectSim = { chosen += it }),
         )
 
-        compose.onNodeWithTag(ConversationTestTags.SIM_PICKER).performClick()
-        compose.onNodeWithTag(ConversationTestTags.simOption(AIRTEL.subscriptionId)).performClick()
+        compose.onNodeWithTag(ComposerTestTags.SIM_PICKER).performClick()
+        compose.onNodeWithTag(ComposerTestTags.simOption(AIRTEL.subscriptionId)).performClick()
 
         assertThat(chosen).containsExactly(AIRTEL.subscriptionId)
     }

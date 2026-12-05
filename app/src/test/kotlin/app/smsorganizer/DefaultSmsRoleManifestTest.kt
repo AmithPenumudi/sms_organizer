@@ -94,6 +94,30 @@ class DefaultSmsRoleManifestTest {
     }
 
     /**
+     * Shared text (FR-M8, step 1.4e): the Share sheet's "Message" entry.
+     *
+     * A filter of its own in the manifest, and worth its own test, because a
+     * filter matches only when both its action and its data match. Folded into
+     * the `SENDTO` filter above, a `SEND` would match only an intent that also
+     * carried an `sms:` URI -- which nothing sends -- and the app would simply
+     * never appear in the Share sheet, with nothing to see in a log.
+     */
+    @Test
+    fun `shared text resolves to the same activity`() {
+        val resolved =
+            packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .setPackage(context.packageName),
+                0,
+            )
+
+        val activity = resolved.singleOrNull()?.activityInfo
+        assertThat(activity?.name).isEqualTo(MAIN_ACTIVITY)
+        assertThat(activity?.exported).isTrue()
+    }
+
+    /**
      * Not one of the four, but FR-M13 depends on it: the action string in the
      * manifest is plain text, so a typo in it cannot fail to compile and cannot
      * be seen at runtime either -- the app would simply never hear that it lost

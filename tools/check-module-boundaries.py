@@ -29,7 +29,7 @@ ALLOWED: dict[str, set[str] | str] = {
     ":core:telephony": {":core:model", ":core:domain"},
     ":core:data": {":core:model", ":core:domain", ":core:database", ":core:telephony"},
     ":core:notifications": {":core:model", ":core:domain"},
-    ":core:designsystem": set(),
+    ":core:designsystem": {":core:model"},
     ":feature:inbox": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:conversation": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:compose": {":core:model", ":core:domain", ":core:designsystem"},

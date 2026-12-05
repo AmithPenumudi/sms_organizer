@@ -9,4 +9,7 @@
     <string name="inbox_unknown_sender">Unknown sender</string>
     <!-- Read out by TalkBack for the unread dot, which has no text of its own. -->
     <string name="inbox_unread">Unread</string>
+    <!-- The button that starts a message to somebody new (FR-M8). An icon with
+         no text of its own, so this is what TalkBack reads. -->
+    <string name="inbox_compose">New message</string>
 </resources>
