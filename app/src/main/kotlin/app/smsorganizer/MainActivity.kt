@@ -70,6 +70,12 @@ class MainActivity : ComponentActivity() {
                     // ships. It is true in the benchmark build, which must not
                     // hold the SMS role (ADR-0006).
                     if (onboarding.isDefaultSmsApp || container.showsInboxWithoutRole) {
+                        // Only once the role is held, which is the order docs/02
+                        // §4.3 sets out and a Play requirement for the SMS
+                        // permissions this sits beside. Without it, Android 13+
+                        // drops every notification silently: nothing to see and
+                        // nothing in the log.
+                        RequestNotificationPermission()
                         SmsOrganizerNavHost(container = container)
                     } else {
                         OnboardingRoute(

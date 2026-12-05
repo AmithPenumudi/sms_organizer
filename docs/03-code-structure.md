@@ -122,6 +122,7 @@ interface LabelRepository {
 
 interface Notifier {
     fun notifyIncoming(message: Message, displayName: String, classification: Classification)
+    fun cancel(threadId: Long)                                     // notification id = threadId
 }
 interface SmsGateway { fun send(smsId: Long, address: String, body: String, subId: Int) }
 interface Clock { fun now(): Instant }
@@ -138,8 +139,9 @@ ways decided while writing it:
   `ContactRepository` lookup, and `core:notifications` must not depend on the
   contacts provider to put a name in a title. The use case already holds the
   contact, so it passes the name it resolved.
-- **`cancel(threadId)` is not declared yet.** It belongs to the Mark read action
-  in 1.3c; a method with no caller is a method no test exercises.
+- **`cancel(threadId)` arrived in 1.3c**, with the Mark read action that calls
+  it. It is keyed on `threadId` because that is the notification id: one
+  notification per conversation (§3.4).
 
 Implementations live in `core:data` / `core:telephony` / `core:notifications`. Use cases only see interfaces, so every use case is unit-tested with fakes from `core:testing`.
 
