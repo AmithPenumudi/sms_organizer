@@ -2,9 +2,13 @@ package app.smsorganizer.core.notifications
 
 import android.app.Application
 import android.content.Intent
+import android.os.Bundle
+import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.SendOutcome
@@ -18,9 +22,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
- * The receiver behind the Mark read action.
+ * The receiver behind the actions on a notification.
  *
  * Android instantiates a manifest receiver itself, with no arguments, so it
  * cannot be handed its dependencies: it asks the `Application` for them. And it
@@ -37,6 +42,7 @@ class NotificationActionReceiverTest {
         Application(),
         NotificationActionHost {
         override lateinit var markConversationRead: MarkConversationRead
+        override lateinit var replyToConversation: ReplyToConversation
         override lateinit var retrySend: RetrySend
         override lateinit var applicationScope: CoroutineScope
     }
@@ -48,7 +54,13 @@ class NotificationActionReceiverTest {
     private val receiver = NotificationActionReceiver()
 
     private fun CoroutineScope.hostWith() {
-        app.markConversationRead = MarkConversationRead(messages, notifier)
+        val markRead = MarkConversationRead(messages, notifier)
+        app.markConversationRead = markRead
+        app.replyToConversation =
+            ReplyToConversation(
+                sendMessage = SendMessage(messages, gateway, now = { SENT_AT }),
+                markConversationRead = markRead,
+            )
         app.retrySend = RetrySend(messages, gateway, notifier)
         app.applicationScope = this
     }
@@ -164,6 +176,139 @@ class NotificationActionReceiverTest {
             assertThat(notifier.cancelled).containsExactly(77L)
         }
 
+    @Test
+    fun `a reply typed in the shade goes out to the sender, on the SIM it arrived on`() =
+        runTest {
+            hostWith()
+
+            receiver.onReceive(app, replyIntent(threadId = 500L, text = "On my way"))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(messages.sent.single().address).isEqualTo("+919876500000")
+            assertThat(messages.sent.single().body).isEqualTo("On my way")
+            assertThat(messages.sent.single().subscriptionId).isEqualTo(2)
+            assertThat(messages.markedRead).containsExactly(500L)
+            assertThat(notifier.cancelled).containsExactly(500L)
+        }
+
+    @Test
+    fun `a reply with no thread id does nothing rather than replying into thread zero`() =
+        runTest {
+            hostWith()
+
+            receiver.onReceive(
+                app,
+                replyIntent(threadId = 500L, text = "On my way")
+                    .also { intent -> intent.removeExtra(NotificationActionReceiver.EXTRA_THREAD_ID) },
+            )
+            testScheduler.advanceUntilIdle()
+
+            // The reply itself would still reach the right phone -- the address
+            // is its own extra -- but thread 0 would be marked read and its
+            // notification taken down, for a conversation the user never touched.
+            assertThat(messages.sent).isEmpty()
+            assertThat(messages.markedRead).isEmpty()
+        }
+
+    @Test
+    fun `a reply with no address does nothing`() =
+        runTest {
+            hostWith()
+
+            receiver.onReceive(
+                app,
+                replyIntent(threadId = 500L, text = "On my way")
+                    .also { intent -> intent.removeExtra(NotificationActionReceiver.EXTRA_ADDRESS) },
+            )
+            testScheduler.advanceUntilIdle()
+
+            assertThat(messages.sent).isEmpty()
+            assertThat(notifier.cancelled).isEmpty()
+        }
+
+    @Test
+    fun `the Reply action carrying no typed text at all sends nothing`() =
+        runTest {
+            hostWith()
+
+            // No `RemoteInput` results on the intent, which is what arrives if
+            // the action is dispatched by anything other than the reply field --
+            // a stale `PendingIntent`, or a companion surface that fired it
+            // without collecting input.
+            receiver.onReceive(
+                app,
+                Intent(NotificationActionReceiver.ACTION_REPLY)
+                    .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, 500L)
+                    .putExtra(NotificationActionReceiver.EXTRA_ADDRESS, "+919876500000"),
+            )
+            testScheduler.advanceUntilIdle()
+
+            assertThat(messages.sent).isEmpty()
+            assertThat(messages.markedRead).isEmpty()
+            assertThat(notifier.cancelled).isEmpty()
+        }
+
+    @Test
+    fun `a reply the radio refuses does not take the app down with it`() =
+        runTest {
+            hostWith()
+            gateway.failure = IllegalStateException("no SIM")
+
+            receiver.onReceive(app, replyIntent(threadId = 500L, text = "On my way"))
+            testScheduler.advanceUntilIdle()
+
+            // `SendMessage` rethrows, and this runs on an application-scoped
+            // scope where an escaping exception ends the process. The row is left
+            // failed, with Retry on it in the thread.
+            assertThat(messages.outcomes.last())
+                .isEqualTo(1L to SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+            assertThat(notifier.cancelled).containsExactly(500L)
+        }
+
+    @Test
+    fun `a reply that goes nowhere leaves a line in the log, with nothing private in it`() =
+        runTest {
+            hostWith()
+
+            receiver.onReceive(
+                app,
+                Intent(NotificationActionReceiver.ACTION_REPLY)
+                    .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, 500L)
+                    .putExtra(NotificationActionReceiver.EXTRA_ADDRESS, "+919876500000"),
+            )
+            testScheduler.advanceUntilIdle()
+
+            // An action that does nothing and says nothing is the bug docs/08 §7
+            // is about: there has to be something to find afterwards.
+            val logged = ShadowLog.getLogsForTag("SmsOrg/Notify").single().msg
+
+            assertThat(logged).contains("500")
+            // CLAUDE.md: never log a body or a full number. The address is on the
+            // intent here, so it is the one that could leak.
+            assertThat(logged).doesNotContain("919876500000")
+        }
+
+    private fun replyIntent(
+        threadId: Long,
+        text: String,
+    ): Intent {
+        val intent =
+            Intent(NotificationActionReceiver.ACTION_REPLY)
+                .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, threadId)
+                .putExtra(NotificationActionReceiver.EXTRA_ADDRESS, "+919876500000")
+                .putExtra(NotificationActionReceiver.EXTRA_SUBSCRIPTION_ID, 2)
+
+        // How the platform itself hands a typed reply to a `PendingIntent`, so
+        // the test exercises the same read the shade produces rather than an
+        // extra of its own invention.
+        RemoteInput.addResultsToIntent(
+            arrayOf(RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT).build()),
+            intent,
+            Bundle().apply { putCharSequence(NotificationActionReceiver.KEY_REPLY_TEXT, text) },
+        )
+        return intent
+    }
+
     private fun retryIntent(messageId: Long) =
         Intent(NotificationActionReceiver.ACTION_RETRY_SEND)
             .putExtra(NotificationActionReceiver.EXTRA_MESSAGE_ID, messageId)
@@ -178,4 +323,8 @@ class NotificationActionReceiverTest {
             box = MessageBox.FAILED,
             isRead = true,
         )
+
+    private companion object {
+        const val SENT_AT = 1_764_000_000_000L
+    }
 }

@@ -13,6 +13,7 @@ import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RecordSendStatus
+import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
@@ -152,6 +153,16 @@ class AppContainer(
     }
 
     val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier) }
+
+    /**
+     * The Reply action on a conversation notification (step 1.4f). Built out of
+     * the two use cases it orders rather than out of repositories: a reply is a
+     * send like any other, and what it adds is that the conversation is read
+     * afterwards.
+     */
+    val replyToConversation: ReplyToConversation by lazy {
+        ReplyToConversation(sendMessage, markConversationRead)
+    }
 
     private val classifier: Classifier by lazy { Classifier() }
 
