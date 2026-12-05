@@ -205,10 +205,11 @@ sequenceDiagram
   participant T as TelephonySmsDataSource
   participant X as SmsSender
   participant SR as SmsStatusReceiver
-  UI->>S: send(threadId/address, text, subId)
+  UI->>S: send(address, text, subId)
   S->>T: insert into Sms.Outbox (type=OUTBOX)
-  T-->>S: smsId
-  S->>X: sendMultipart(subId, address, parts, sentPI(smsId), deliveredPI(smsId))
+  T-->>S: stored row (smsId, threadId)
+  S->>X: send(stored row)
+  X->>X: divideMessage, then sentPI/deliveredPI per part
   X-->>SR: SENT result per part
   SR->>T: all parts OK then type=SENT, any error then type=FAILED + error_code
   X-->>SR: DELIVERED (if report requested)
@@ -217,6 +218,14 @@ sequenceDiagram
 ```
 
 `PendingIntent` request codes are derived from `smsId` and part index so results never collide. All `PendingIntent`s are `FLAG_IMMUTABLE` and explicit (component set).
+
+**Dividing and the `PendingIntent`s belong to `SmsSender`, not to `SendMessage`**
+(corrected in 1.4b; this diagram had them the other way round). `SendMessage`
+lives in `core:domain`, a pure JVM module that can see neither
+`SmsManager.divideMessage` nor `PendingIntent` (docs/03 §1) -- and dividing is
+per subscription, because the alphabet the SIM will encode in decides whether a
+part holds 160 characters or 70. So the use case hands over the stored row and
+the sender does both.
 
 ### 4.3 First launch / onboarding
 
