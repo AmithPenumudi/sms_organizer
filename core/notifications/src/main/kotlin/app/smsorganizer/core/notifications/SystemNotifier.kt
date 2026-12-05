@@ -43,6 +43,12 @@ class SystemNotifier(
         displayName: String,
         classification: Classification,
     ) {
+        // Inline in both posts rather than extracted, although it is the same
+        // four lines twice: lint's MissingPermission check reads one function at
+        // a time, and behind a helper it reports every `notify` as unguarded.
+        // Dropping that check to save five lines would give up the static
+        // guarantee against exactly the bug docs/08 §7 describes -- a
+        // notification the platform discards without a word.
         val permitted =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -103,6 +109,82 @@ class SystemNotifier(
     }
 
     /**
+     * Keyed on the message and tagged, not keyed on the thread: `_id` and
+     * `thread_id` are both SQLite rowids counted from 1, so message 42 and
+     * thread 42 both exist on any phone and an id alone would have a send
+     * failure and a conversation take each other's notification down.
+     */
+    override fun notifySendFailed(
+        message: Message,
+        displayName: String,
+    ) {
+        // Inline in both posts rather than extracted, although it is the same
+        // four lines twice: lint's MissingPermission check reads one function at
+        // a time, and behind a helper it reports every `notify` as unguarded.
+        // Dropping that check to save five lines would give up the static
+        // guarantee against exactly the bug docs/08 §7 describes -- a
+        // notification the platform discards without a word.
+        val permitted =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!permitted || !manager.areNotificationsEnabled()) {
+            NotificationLog.warn("notifications not permitted; no send failure posted for message=${message.id}")
+            return
+        }
+
+        MessageChannel.createAll(context)
+
+        val notification =
+            NotificationCompat
+                .Builder(context, MessageChannel.SEND_FAILED.id)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setCategory(NotificationCompat.CATEGORY_ERROR)
+                .setWhen(message.timestamp)
+                .setShowWhen(true)
+                .setAutoCancel(true)
+                .setContentTitle(context.getString(R.string.notification_send_failed_title, displayName))
+                // The text of the message that did not go out, so the user can
+                // tell which one it was without opening the app. Under their
+                // control through the channel, like every other notification.
+                .setContentText(message.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
+                .setContentIntent(openConversation(message.threadId))
+                .addAction(retryAction(message.id))
+                .build()
+
+        manager.notify(SEND_FAILED_TAG, notificationId(message.id), notification)
+    }
+
+    override fun cancelSendFailed(messageId: Long) {
+        // The tag as well as the id: without it this would cancel the
+        // conversation notification of whichever thread shares the number.
+        manager.cancel(SEND_FAILED_TAG, notificationId(messageId))
+    }
+
+    private fun retryAction(messageId: Long): NotificationCompat.Action {
+        val intent =
+            Intent(context, NotificationActionReceiver::class.java)
+                .setAction(NotificationActionReceiver.ACTION_RETRY_SEND)
+                .putExtra(NotificationActionReceiver.EXTRA_MESSAGE_ID, messageId)
+
+        return NotificationCompat.Action
+            .Builder(
+                R.drawable.ic_retry,
+                context.getString(R.string.notification_action_retry),
+                PendingIntent.getBroadcast(
+                    context,
+                    // Per message, for the reason markReadAction gives: a
+                    // `PendingIntent` compares intents without their extras, so
+                    // every failure would otherwise retry the first message.
+                    notificationId(messageId),
+                    intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).build()
+    }
+
+    /**
      * Where a tap goes (docs/03 §3.4). The intent itself comes from `:app`,
      * which is the only module that can name the activity holding the nav graph
      * -- this one may depend on `core:model` and `core:domain` and nothing else
@@ -145,6 +227,13 @@ class SystemNotifier(
     }
 
     private companion object {
+        /**
+         * What separates the send-failure notifications from the per-conversation
+         * ones. Android keys a notification on the (tag, id) pair, so two
+         * notifications with the same number and different tags coexist.
+         */
+        const val SEND_FAILED_TAG = "send_failed"
+
         /**
          * Notification ids are `Int` and thread ids are `Long`, so one has to
          * give. `toInt()` keeps the low 32 bits, which is exact for every

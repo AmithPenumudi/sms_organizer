@@ -88,6 +88,20 @@ class FakeMessageRepository : MessageRepository {
         )
     }
 
+    /**
+     * Rows [message] can find, keyed by id. A test that needs a status report or
+     * a retry to look a message up puts it here.
+     */
+    val rows = mutableMapOf<Long, Message>()
+
+    /** Ids [message] was asked for, in order, including ones it had no row for. */
+    val requestedMessageIds = mutableListOf<Long>()
+
+    override suspend fun message(messageId: Long): Message? {
+        requestedMessageIds += messageId
+        return rows[messageId]
+    }
+
     /** Outcomes recorded, in order, as (messageId, outcome). */
     val outcomes = mutableListOf<Pair<Long, SendOutcome>>()
 

@@ -581,7 +581,7 @@ sitting, in an order where every one of them is shippable on its own.
 |---|---|---|---|
 | 1.4a | Provider writes for sending: `OutgoingSms` and `SendOutcome` in `core:model`, `insertOutgoing` and `recordSendOutcome` on `MessageRepository`, and the `TelephonySmsDataSource` half of both | TC-TX-01/02/03, provider half | **implemented 2026-12-05** |
 | 1.4b | `SmsSender` (wraps `SmsManager` per subscription: divide, send multipart, attach the status `PendingIntent`s) and `SendMessage` (validate, insert to the outbox, send) | TC-TX-03, TC-TX-04 unit half | **implemented 2026-12-05** |
-| 1.4c | `SmsStatusReceiver`: per-part sent and delivered results, the request-code scheme, `SENT`/`FAILED` with `error_code`, the `send_failed` notification, and `RetrySend` | TC-TX-02 | |
+| 1.4c | `SmsStatusReceiver`: per-part sent and delivered results, the request-code scheme, `SENT`/`FAILED` with `error_code`, the `send_failed` notification, and `RetrySend` | TC-TX-02 | **implemented 2026-12-05** |
 | 1.4d | `SimRepository` and sending from the conversation screen, with the SIM picker | TC-TX-04 | |
 | 1.4e | `feature:compose`: the new-message screen, `SENDTO`/`SEND` pre-fill, and `HeadlessSmsSendService` | TC-TX-05, TC-TX-06 | |
 
@@ -628,6 +628,61 @@ Decided while building 1.4b:
   for ever. The conversation screen keeps its send button disabled anyway, but
   `HeadlessSmsSendService` (1.4e) is handed its text by whichever app drew the
   call screen, so the guard has a real caller.
+
+Decided while building 1.4c:
+
+- **Aggregating the parts is a `WHERE` clause, not a counter.** "All parts OK
+  then SENT" needs to know when the last part has reported, and the obvious
+  reading of that is state: count the parts, remember the failures. But a status
+  report is a broadcast delivered to a process the system may have started for
+  it alone and may kill straight after, so any count can be lost between two
+  parts -- and a message stranded at `OUTBOX` never recovers, because nothing
+  will ever report on it again. So a failure is written unconditionally and a
+  success is written `WHERE _id = ? AND type != 5`, in one statement with no
+  read-modify-write window. Every interleaving of two parts then ends at the
+  same row state, and `RecordSendStatus` keeps nothing at all.
+- **`SendOutcome.Sending` is what makes that guard safe.** A message that failed
+  could otherwise never be marked sent again. `RetrySend` writes it -- back to
+  `OUTBOX`, `error_code` cleared -- *before* it asks the radio, because a report
+  arriving while the row still read FAILED would be dropped by the guard and the
+  bubble would stay failed after a retry that worked.
+- **The delivery report's `PendingIntent` has to be mutable** (ADR-0008). The
+  delivered-or-not answer is a raw status-report PDU the platform attaches
+  through the fill-in intent, and `FLAG_IMMUTABLE` makes the platform's fill-in a
+  no-op -- so docs/02 §4.2's "all `PendingIntent`s are `FLAG_IMMUTABLE`" would
+  have reported every delivery report, failures included, as a success. Found by
+  reading what `FLAG_IMMUTABLE` actually does, not by a test: a test builds the
+  intent with the extra already on it, so it cannot see this at all. Corrected in
+  docs/02 §4.2.
+- **The part index is in the `PendingIntent`'s data URI, not in an extra.**
+  `Intent.filterEquals` -- which is what decides whether two `PendingIntent`s are
+  one -- ignores extras, so two parts differing only in an extra would share a
+  `PendingIntent` and part 1's result would be recorded as part 0's. The URI is
+  `smsorganizer://send-status/{kind}/{messageId}/{partIndex}` and the request
+  code is that string's `hashCode`, which docs/02 §4.2's "derived from `smsId`
+  and part index" is satisfied by and which `String.hashCode` makes stable across
+  processes.
+- **The send-failure notification is tagged, not just numbered.** It is keyed on
+  the message, and the per-conversation notifications are keyed on the thread;
+  `_id` and `thread_id` are both SQLite rowids counted from 1, so message 42 and
+  thread 42 both exist on any phone. Android keys a notification on (tag, id), so
+  these go under a `send_failed` tag and the two id spaces stop colliding.
+- **`Retry` only retries a message that failed.** The notification can sit in the
+  shade long after the retry behind it succeeded, and Retry can be tapped twice.
+  Without the check either one puts a second copy of the message on the
+  recipient's phone.
+- **The sending graph is wired now**, which 1.4b deliberately left undone because
+  the receiver answering the status `PendingIntent`s did not exist yet.
+  `AppContainer` holds `sendMessage`, `recordSendStatus` and `retrySend`, and
+  `SmsOrganizerApp` implements `SmsStatusHost` as well as the two hosts it
+  already did. Nothing calls `sendMessage` until the conversation screen does in
+  1.4d.
+- **One refactor lint forced back.** Two posts now need the POST_NOTIFICATIONS
+  check, and extracting it into one helper made lint report every `notify` as
+  unguarded: `MissingPermission` reads one function at a time. The four lines are
+  duplicated on purpose, with a comment saying so -- the static check is worth
+  more than the duplication, and a silently dropped notification is exactly the
+  failure docs/08 §7 describes.
 
 ### 1.5 MMS receive and display
 - `MmsWapPushReceiver`, download via `SmsManager.downloadMultimediaMessage`, PDU parsing, persist to `content://mms`, show images/text.

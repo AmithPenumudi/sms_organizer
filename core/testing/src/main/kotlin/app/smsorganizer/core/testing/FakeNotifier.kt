@@ -28,4 +28,26 @@ class FakeNotifier : Notifier {
     override fun cancel(threadId: Long) {
         cancelled += threadId
     }
+
+    data class SendFailure(
+        val message: Message,
+        val displayName: String,
+    )
+
+    /** Send failures this was asked to show, in order. */
+    val sendFailures = mutableListOf<SendFailure>()
+
+    override fun notifySendFailed(
+        message: Message,
+        displayName: String,
+    ) {
+        sendFailures += SendFailure(message, displayName)
+    }
+
+    /** Message ids whose send-failure notification was taken down, in order. */
+    val cancelledSendFailures = mutableListOf<Long>()
+
+    override fun cancelSendFailed(messageId: Long) {
+        cancelledSendFailures += messageId
+    }
 }
