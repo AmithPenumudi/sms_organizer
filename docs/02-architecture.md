@@ -161,6 +161,28 @@ Supporting (not required by the role, but needed):
 
 One notification per conversation (id = threadId), grouped by channel, `MessagingStyle` for Personal. Actions: Reply, Mark read, Copy OTP (only if OTP present).
 
+**Reply** (step 1.4f) is a `RemoteInput` field in the shade, and three things
+about it are load-bearing:
+
+- **Its `PendingIntent` is mutable.** The typed text arrives through a fill-in
+  intent the platform attaches, and a fill-in on an immutable `PendingIntent` is
+  ignored -- ADR-0008 again, where the same mistake made every delivery report
+  read as a success. Here it would deliver an empty reply every time. It is safe
+  for the same reason the delivery one is: explicit, naming a receiver that is
+  not exported, so nothing outside the app can get hold of it.
+- **Who to reply to, and on which SIM, travel on the intent.** The shade has no
+  recipient field and no picker, and the message being replied to is the only
+  non-arbitrary answer to either (§4.2).
+- **It is offered on Personal only**, alongside `MessagingStyle` and for the same
+  reason: a bank header is not a conversation, and most of them are addresses no
+  SMS can be delivered to at all.
+
+Sending a reply marks the conversation read and takes its notification down,
+whatever the radio then says -- the platform leaves the field showing "sending"
+until the notification is updated or cancelled, so a refused send cannot be left
+sitting there. A reply that fails is a failed row in the thread with Retry on it,
+like one refused from any other screen.
+
 ## 4. Key flows
 
 ### 4.1 Incoming SMS
@@ -257,15 +279,19 @@ The new-message screen (1.4e) has no thread to read a default from, so it starts
 on the first SIM in slot order. `HeadlessSmsSendService` has no picker at all
 and sends `Message.UNKNOWN_SUBSCRIPTION`: the call screen's intent names no
 subscription, and choosing one for the user would bill them for a SIM they did
-not pick.
+not pick. The notification's Reply (1.4f) has no picker either, but it does know
+which SIM the message it is answering came in on -- it is on that row -- so it
+replies from the number the sender wrote to.
 
-**Three ways in, one path down** (1.4e). `ConversationViewModel`,
-`ComposeViewModel` and `HeadlessSmsSendService` all call the same `SendMessage`,
-so a quick reply from the lock screen is in the thread, in the outbox and
-reported on by the same status receiver as a message typed into the composer.
-The two intent-driven ways in -- a `SENDTO`/`SEND` from another app and the call
-screen's `RESPOND_VIA_MESSAGE` -- are read by one parser,
-`ComposeRequestFromIntent`, because they differ only in who sends them.
+**Four ways in, one path down** (1.4e, 1.4f). `ConversationViewModel`,
+`ComposeViewModel`, `HeadlessSmsSendService` and `ReplyToConversation` all call
+the same `SendMessage`, so a quick reply from the lock screen is in the thread, in
+the outbox and reported on by the same status receiver as a message typed into the
+composer. The two intent-driven ways in -- a `SENDTO`/`SEND` from another app and
+the call screen's `RESPOND_VIA_MESSAGE` -- are read by one parser,
+`ComposeRequestFromIntent`, because they differ only in who sends them. The
+notification's Reply needs no parser: the address and the subscription are extras
+this app put on its own `PendingIntent`, and only the text comes from outside.
 
 **Dividing and the `PendingIntent`s belong to `SmsSender`, not to `SendMessage`**
 (corrected in 1.4b; this diagram had them the other way round). `SendMessage`

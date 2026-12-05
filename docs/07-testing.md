@@ -299,8 +299,11 @@ use case to count notifications in.
 | TC-RX-05 | Receiver work completes < 10 s even with ML enabled | ✓ |
 | TC-RX-06 | Promotional message → notification is silent | ✓ |
 | TC-RX-07 | OTP message → notification shows Copy OTP; tapping it puts OTP on clipboard | ✓ |
+| TC-RX-08 | Reply typed into the notification → it is sent, lands in the thread, and the notification goes | ✓ |
 
-Which of these step 1.3 can actually close: **TC-RX-01..06**. TC-RX-07 needs the
+Which of these step 1.3 can actually close: **TC-RX-01..06**. TC-RX-08 is
+step 1.4f's, added when the Reply action was built: 1.3c had no send path to give
+it, so the case it needs did not exist to be written down. TC-RX-07 needs the
 Copy OTP action, which `06-implementation-plan.md` puts in 2.3 with the rest of
 the OTP work -- 1.3 gets an OTP message onto the `otp` channel, and 2.3 puts the
 action on it. TC-RX-05's "even with ML enabled" cannot be measured before the ML
@@ -325,8 +328,8 @@ notifications into Robolectric's shade and read them back out.
 | `an OTP outranks the category it came in on` | `Category` has no OTP value (docs/05 §1), so the channel is where that distinction gets made |
 | `send_failed is not something an incoming message can land on` | It exists for 1.4; no incoming verdict reaches it |
 
-**The notification** (`SystemNotifierTest`, 16 tests -- three of them added in
-1.3d) covers one notification per
+**The notification** (`SystemNotifierTest`, 23 tests -- three added in 1.3d and
+seven in 1.4f) covers one notification per
 conversation keyed on `threadId`, a second message replacing rather than stacking,
 `MessagingStyle` for Personal carrying the sender and the text, `BigTextStyle`
 and a plain title for everything else, the channel a promotional and an OTP
@@ -342,7 +345,8 @@ assertion in `MessageChannelTest` is the whole of what is checkable off-device.
 That a phone then actually stays quiet is a device observation, and it rides
 along with TC-RX-01..05 in 1.3d.
 
-**The action** (`NotificationActionReceiverTest`, 4 tests) covers Mark read doing
+**The action** (`NotificationActionReceiverTest`, 13 tests -- three added in
+1.4c for Retry and six in 1.4f for Reply) covers Mark read doing
 both halves of its job, an intent for another action being ignored, a missing
 thread id being refused rather than read as thread 0, and a failed provider write
 still taking the notification down. `MarkConversationReadTest` (3 tests, JVM)
@@ -856,6 +860,49 @@ a branch with no observable behaviour behind it:
   makes no difference: nothing between the two calls suspends. A test for it
   would assert nothing.
 
+#### Step 1.4f: the Reply action on a conversation notification
+
+What is new here is almost all platform contract, and the tests are shaped by
+which side of the contract can be wrong.
+
+`ReplyToConversationTest`, 7 tests (JVM, `core:domain`). The use case is four
+lines and they are all ordering, so that is what the tests are about: the reply
+goes out through `SendMessage` like every other way in, on the subscription the
+message it answers arrived on; replying marks the conversation read and takes its
+notification down; a send the radio refuses *still* takes the notification down,
+because the platform leaves the reply field showing "sending" until the
+notification is updated or cancelled, and the failure still reaches the caller;
+and a reply with nothing in it, or with no recipient, does none of it.
+
+`SystemNotifierTest` gained 7, for the action as the shade sees it: the field's
+result key, who the reply is addressed to and on which SIM, that the action comes
+first and is the only one a bank alert does not get, that two conversations do not
+share one reply target, that Wear and Auto are told what the action is and that it
+opens nothing -- and that the `PendingIntent` is **mutable** while Mark read's is
+not. That last one is the whole step in one assertion: the typed text arrives
+through a fill-in intent, a fill-in on an immutable `PendingIntent` is dropped
+(ADR-0008), so an immutable one would deliver an empty reply every single time
+and nothing else would look wrong.
+
+`NotificationActionReceiverTest` gained 6: a reply typed in the shade reaching the
+right number on the right SIM, read back through `RemoteInput.addResultsToIntent`
+so the test hands the receiver what the platform hands it; a missing thread id
+refused rather than read as thread 0; a missing address, and the action fired with
+no text at all, both doing nothing; a refused send not taking the process down;
+and the dropped reply leaving a line in the log that names the thread and does
+*not* contain the number or the text (CLAUDE.md).
+
+**23 mutations, all 23 caught.** One had to be rewritten before it meant
+anything: moving `addAction(markReadAction(...))` into the `notify` call left the
+order unchanged, so it tested nothing -- the real mutation, adding Mark read
+before Reply, is caught. The honest gap in this step is not a mutation but a
+category: a reply is offered on every notification classified `PERSONAL`, and
+`SenderParser` -- which actually knows a number from a DLT header -- lives in
+`core:classifier`, which `core:notifications` may not depend on (docs/03 §1). An
+odd-shaped address classified as personal therefore gets a reply field it cannot
+deliver through; the message lands in the thread as failed, with Retry on it.
+Widening a module boundary for that is a worse trade than the failed row.
+
 ### 3.9 MMS (TC-MMS) — mostly manual on a real phone
 
 | ID | Case | v1 |
@@ -1309,7 +1356,8 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 16 | **`READ_PHONE_STATE` refused** | 1.4d | Deny the permission in Settings and reopen a thread: no picker, no badges, and a message still sends on the default SIM | The refusal path is unit-tested, but what it costs the user is a judgement only visible on a phone |
 | 17 | **TC-TX-05, from another app** | 1.4e | Tap an `sms:` link in a browser, and share text to this app from the Share sheet: the composer opens with the number and the text already in it, and Back reaches the inbox rather than the other app's screen | The unit tests pin the parser and which intents are let through; whether Android actually offers this app in the Share sheet, and what the other app really puts in the intent, is only visible between two real apps |
 | 18 | **TC-TX-06, a real call** | 1.4e | Reject an incoming call with a quick reply: it is sent, appears in the thread, and no screen of ours ever appears | The call screen is the system's, and it is the one component whose failures the user cannot see. A Robolectric `Service` proves the lifecycle, not that the dialer starts it |
-| 19 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
+| 19 | **TC-RX-08, reply from the shade** | 1.4f | On a dual-SIM phone, with the phone locked: type a reply into the notification, send it, and watch the notification go while the message appears in the thread -- sent on the SIM the incoming message arrived on. Then do it again from a watch or Android Auto if one is to hand | The mutability of the `PendingIntent` is asserted off-device, but whether the platform's fill-in really carries the text is the same question ADR-0008 left open for delivery reports, and the answer is only visible on a phone. Replying while locked is also the case the `showsUserInterface` flag exists for |
+| 20 | **TC-READ-05** | 1.2a | SMS `date` in ms and MMS `date` in seconds sort correctly together | *Blocked:* needs an MMS row, and MMS reading arrives in step 1.5 |
 
 ### 7.3 Already cleared, for the record
 

@@ -1,6 +1,7 @@
 package app.smsorganizer.core.notifications
 
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import kotlinx.coroutines.CoroutineScope
 
@@ -21,6 +22,9 @@ import kotlinx.coroutines.CoroutineScope
  */
 interface NotificationActionHost {
     val markConversationRead: MarkConversationRead
+
+    /** Behind the Reply action on a conversation notification (step 1.4f). */
+    val replyToConversation: ReplyToConversation
 
     /** Behind the Retry action on a send-failure notification (step 1.4c). */
     val retrySend: RetrySend

@@ -58,9 +58,41 @@ class SystemNotifierTest {
 
     private fun posted(): Notification = manager.activeNotifications.single().notification
 
+    /**
+     * Actions are found by the action string their intent carries, not by
+     * position: a personal notification offers Reply and Mark read, and an index
+     * would quietly start asserting about the other one the day the order
+     * changes.
+     */
+    private fun action(
+        notification: Notification,
+        action: String,
+    ): Notification.Action? =
+        notification.actions.orEmpty().singleOrNull { candidate ->
+            shadowOf(candidate.actionIntent).savedIntent.action == action
+        }
+
+    private fun intentOf(
+        notification: Notification,
+        action: String,
+    ): Intent = shadowOf(action(notification, action)!!.actionIntent).savedIntent
+
+    /**
+     * The same action read back as `NotificationCompat` sees it. The platform
+     * keeps `semanticAction` and `showsUserInterface` in the action's extras
+     * under keys that are androidx's own, so reading them back through
+     * androidx is reading them the way the surfaces that act on them do.
+     */
+    private fun compatAction(
+        notification: Notification,
+        action: String,
+    ): NotificationCompat.Action =
+        (0 until notification.actions.size)
+            .map { index -> NotificationCompat.getAction(notification, index) }
+            .single { candidate -> shadowOf(candidate!!.actionIntent).savedIntent.action == action }!!
+
     private fun threadOf(notification: Notification): Long =
-        shadowOf(notification.actions.single().actionIntent)
-            .savedIntent
+        intentOf(notification, NotificationActionReceiver.ACTION_MARK_READ)
             .getLongExtra(NotificationActionReceiver.EXTRA_THREAD_ID, -1L)
 
     @Test
@@ -145,7 +177,7 @@ class SystemNotifierTest {
     fun `the notification offers Mark read, aimed at this conversation`() {
         notifier.notifyIncoming(message(threadId = 77L), "Asha", verdict(Category.PERSONAL))
 
-        val action = posted().actions.single()
+        val action = action(posted(), NotificationActionReceiver.ACTION_MARK_READ)!!
         val intent = shadowOf(action.actionIntent).savedIntent
 
         assertThat(action.title.toString()).ignoringCase().contains("mark read")
@@ -253,11 +285,117 @@ class SystemNotifierTest {
         assertThat(posted().flags and Notification.FLAG_AUTO_CANCEL).isNotEqualTo(0)
     }
 
+    @Test
+    fun `the notification offers Reply, with a field to type into`() {
+        notifier.notifyIncoming(message(threadId = 77L), "Asha", verdict(Category.PERSONAL))
+
+        val action = action(posted(), NotificationActionReceiver.ACTION_REPLY)!!
+
+        assertThat(action.title.toString()).ignoringCase().contains("reply")
+        // Without a `RemoteInput` on it this is a button that fires an intent
+        // with nothing to send -- the field in the shade is the point of it.
+        assertThat(action.remoteInputs.single().resultKey)
+            .isEqualTo(NotificationActionReceiver.KEY_REPLY_TEXT)
+        // First of the two, because answering is what the user is there to do
+        // and the shade draws them in the order they were added.
+        assertThat(shadowOf(posted().actions.first().actionIntent).savedIntent.action)
+            .isEqualTo(NotificationActionReceiver.ACTION_REPLY)
+    }
+
+    @Test
+    fun `the Reply action carries who to send to and on which SIM`() {
+        notifier.notifyIncoming(
+            message(threadId = 77L, address = "+919876500000", subscriptionId = 2),
+            "Asha",
+            verdict(Category.PERSONAL),
+        )
+
+        val intent = intentOf(posted(), NotificationActionReceiver.ACTION_REPLY)
+
+        // The shade has no recipient field and no SIM picker, so both come from
+        // the message being replied to (docs/02 §4.2).
+        assertThat(intent.getLongExtra(NotificationActionReceiver.EXTRA_THREAD_ID, -1L)).isEqualTo(77L)
+        assertThat(intent.getStringExtra(NotificationActionReceiver.EXTRA_ADDRESS)).isEqualTo("+919876500000")
+        assertThat(intent.getIntExtra(NotificationActionReceiver.EXTRA_SUBSCRIPTION_ID, -1)).isEqualTo(2)
+        // Explicit, so nothing but this app can be handed a mutable
+        // `PendingIntent` (docs/02 §4.2, ADR-0008).
+        assertThat(intent.component?.packageName).isEqualTo(context.packageName)
+    }
+
+    @Test
+    fun `the Reply action says what it is, and that acting on it opens nothing`() {
+        notifier.notifyIncoming(message(threadId = 77L), "Asha", verdict(Category.PERSONAL))
+
+        val reply = compatAction(posted(), NotificationActionReceiver.ACTION_REPLY)
+
+        // Both are what a watch, a car or the assistant read to offer a voice
+        // reply rather than one more button that would need the phone unlocked.
+        // Without the semantic action they have nothing to go on, and
+        // `showsUserInterface` defaults to true, which says the opposite of what
+        // a broadcast receiver does.
+        assertThat(reply.semanticAction).isEqualTo(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+        assertThat(reply.showsUserInterface).isFalse()
+    }
+
+    @Test
+    fun `the Reply action is mutable and Mark read is not`() {
+        notifier.notifyIncoming(message(threadId = 77L), "Asha", verdict(Category.PERSONAL))
+
+        val reply = action(posted(), NotificationActionReceiver.ACTION_REPLY)!!
+        val markRead = action(posted(), NotificationActionReceiver.ACTION_MARK_READ)!!
+
+        // The typed text reaches the receiver through the fill-in intent the
+        // platform attaches, and a fill-in on an immutable `PendingIntent` is
+        // ignored -- the same trap ADR-0008 describes for the delivery report,
+        // where it cost a wrong "Delivered". Here it would mean every reply
+        // arriving empty.
+        assertThat(shadowOf(reply.actionIntent).isImmutable).isFalse()
+        assertThat(shadowOf(markRead.actionIntent).isImmutable).isTrue()
+    }
+
+    @Test
+    fun `a transactional message offers no Reply`() {
+        notifier.notifyIncoming(message(threadId = 77L), "HDFC Bank", verdict(Category.TRANSACTIONAL))
+
+        // Same reason `MessagingStyle` is wrong for a bank: there is no
+        // conversation to answer. Most of these senders are headers no SMS can
+        // be delivered to at all, so the field would take a message the user
+        // thinks they sent and drop it.
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_REPLY)).isNull()
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_MARK_READ)).isNotNull()
+    }
+
+    @Test
+    fun `a promotional message offers no Reply`() {
+        notifier.notifyIncoming(message(threadId = 77L), "MYNTRA", verdict(Category.PROMOTIONAL))
+
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_REPLY)).isNull()
+    }
+
+    @Test
+    fun `two conversations do not share one Reply target`() {
+        val verdict = verdict(Category.PERSONAL)
+        notifier.notifyIncoming(message(id = 1L, threadId = 77L, address = "+919876500000"), "Asha", verdict)
+        notifier.notifyIncoming(message(id = 2L, threadId = 78L, address = "+919876500001"), "Ravi", verdict)
+
+        // `PendingIntent` compares intents without their extras, and these two
+        // differ only in extras: one request code for every thread would send
+        // both replies to whichever conversation was posted last.
+        val addressed =
+            manager.activeNotifications.map { posted ->
+                intentOf(posted.notification, NotificationActionReceiver.ACTION_REPLY)
+                    .getStringExtra(NotificationActionReceiver.EXTRA_ADDRESS)
+            }
+
+        assertThat(addressed).containsExactly("+919876500000", "+919876500001")
+    }
+
     private fun message(
         id: Long = 1L,
         threadId: Long = 77L,
         address: String = "+919876500000",
         body: String = "On my way",
+        subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
     ) = Message(
         id = id,
         threadId = threadId,
@@ -266,6 +404,7 @@ class SystemNotifierTest {
         timestamp = 1_764_000_000_000L,
         box = MessageBox.INBOX,
         isRead = false,
+        subscriptionId = subscriptionId,
     )
 
     private fun verdict(category: Category) = Classification(category, Reason.DEFAULT, confidence = 1f)

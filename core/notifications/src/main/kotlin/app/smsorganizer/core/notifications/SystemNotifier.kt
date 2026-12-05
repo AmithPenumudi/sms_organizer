@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.model.Category
@@ -75,22 +76,25 @@ class SystemNotifier(
                 .setShowWhen(true)
                 .setAutoCancel(true)
                 .setContentIntent(openConversation(message.threadId))
-                .addAction(markReadAction(message.threadId))
 
         if (classification.category == Category.PERSONAL) {
-            // MessagingStyle gives the shade a sender to show and a shape to
-            // group a back-and-forth into. It is wrong for a bank: there is no
-            // conversation, and the style's affordances imply one.
-            builder.setStyle(
-                NotificationCompat
-                    .MessagingStyle(
-                        Person.Builder().setName(context.getString(R.string.notification_self_name)).build(),
-                    ).addMessage(
-                        message.body,
-                        message.timestamp,
-                        Person.Builder().setName(displayName).build(),
-                    ),
-            )
+            // Reply belongs with the style and for the same reason: both offer
+            // to carry on a conversation, and with a bank there is none to carry
+            // on. Most of those senders are DLT headers no SMS can be delivered
+            // to at all, so a reply field on one would take a message the user
+            // believes they have sent and lose it (docs/06 §1.4f).
+            builder
+                .addAction(replyAction(message))
+                .setStyle(
+                    NotificationCompat
+                        .MessagingStyle(
+                            Person.Builder().setName(context.getString(R.string.notification_self_name)).build(),
+                        ).addMessage(
+                            message.body,
+                            message.timestamp,
+                            Person.Builder().setName(displayName).build(),
+                        ),
+                )
         } else {
             builder
                 .setContentTitle(displayName)
@@ -100,6 +104,10 @@ class SystemNotifier(
                 // the end of it.
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
         }
+
+        // Last, so Reply is the first thing offered on a conversation and Mark
+        // read is in the same place on every notification.
+        builder.addAction(markReadAction(message.threadId))
 
         manager.notify(notificationId(message.threadId), builder.build())
     }
@@ -160,6 +168,67 @@ class SystemNotifier(
         // The tag as well as the id: without it this would cancel the
         // conversation notification of whichever thread shares the number.
         manager.cancel(SEND_FAILED_TAG, notificationId(messageId))
+    }
+
+    /**
+     * The inline reply field in the shade (docs/02 §3.4, step 1.4f).
+     *
+     * Three things about it are load-bearing and each one silently breaks the
+     * action on its own:
+     *
+     * - The `PendingIntent` is **mutable**. The typed text reaches the receiver
+     *   through a fill-in intent the platform attaches, and a fill-in on an
+     *   immutable `PendingIntent` is ignored (ADR-0008, where the same trap made
+     *   every delivery report read as a success) -- so an immutable one would
+     *   deliver an empty reply every time. It stays explicit, with the component
+     *   set to a receiver that is not exported, which is what makes a mutable one
+     *   safe: nothing outside this app can get hold of it.
+     * - The `RemoteInput`'s result key is what the receiver reads the text back
+     *   out under, so the two have to agree. It lives on
+     *   [NotificationActionReceiver] rather than here.
+     * - Who to send to travels on the intent. The shade has no recipient field,
+     *   and the SIM comes along for the same reason (docs/02 §4.2): the reply
+     *   leaves from the number the message was sent to, not from whichever SIM
+     *   the platform would have picked.
+     */
+    private fun replyAction(message: Message): NotificationCompat.Action {
+        val intent =
+            Intent(context, NotificationActionReceiver::class.java)
+                .setAction(NotificationActionReceiver.ACTION_REPLY)
+                .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, message.threadId)
+                .putExtra(NotificationActionReceiver.EXTRA_ADDRESS, message.address)
+                .putExtra(NotificationActionReceiver.EXTRA_SUBSCRIPTION_ID, message.subscriptionId)
+
+        return NotificationCompat.Action
+            .Builder(
+                R.drawable.ic_reply,
+                context.getString(R.string.notification_action_reply),
+                PendingIntent.getBroadcast(
+                    context,
+                    // Per thread, as Mark read is. Sharing a request code with
+                    // Mark read is harmless -- `filterEquals` compares the
+                    // action, and these two differ in it -- but sharing one
+                    // across threads would send every reply to one conversation.
+                    notificationId(message.threadId),
+                    intent,
+                    // FLAG_MUTABLE does not exist before API 31 (NFR-6: minSdk
+                    // 26), where a `PendingIntent` is mutable unless
+                    // FLAG_IMMUTABLE says otherwise -- so 0 is the same answer.
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0) or
+                        PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).addRemoteInput(
+                RemoteInput
+                    .Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
+                    .setLabel(context.getString(R.string.notification_action_reply))
+                    .build(),
+            )
+            // What tells Wear, Auto and Assistant that this is the reply action
+            // rather than one more button, and that acting on it opens no UI of
+            // ours -- without it a watch offers no voice reply.
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            .build()
     }
 
     private fun retryAction(messageId: Long): NotificationCompat.Action {
