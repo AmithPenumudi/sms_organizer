@@ -1,6 +1,8 @@
 package app.smsorganizer
 
 import android.app.Application
+import android.util.Log
+import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.domain.ContactRepository
@@ -9,6 +11,7 @@ import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
 import kotlinx.coroutines.CoroutineScope
@@ -86,9 +89,41 @@ class AppContainer(
      */
     val applicationScope: CoroutineScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
 
-    val notifier: Notifier by lazy { SystemNotifier(application) }
+    val notifier: Notifier by lazy {
+        SystemNotifier(
+            context = application,
+            // The one place that knows both the notification and the nav graph
+            // (docs/03 §3.2): `core:notifications` cannot name `MainActivity`.
+            conversationIntent = { threadId -> MainActivity.conversationIntent(application, threadId) },
+        )
+    }
 
     val markConversationRead: MarkConversationRead by lazy {
         MarkConversationRead(messageRepository, notifier)
+    }
+
+    private val classifier: Classifier by lazy { Classifier() }
+
+    /**
+     * The receive pipeline (docs/02 §4.1), reached by `SmsDeliverReceiver`
+     * through [SmsOrganizerApp].
+     *
+     * `classify` is passed as a function, not as the `Classifier`: the use case
+     * needs something that classifies, not that type, which is what keeps
+     * `core:classifier` out of `core:domain`'s API.
+     *
+     * `reportFailure` is where a swallowed failure goes. `core:domain` is a pure
+     * JVM module and cannot reach `android.util.Log` (docs/03 §1), so the
+     * composition root supplies it -- stage and exception only, never a body or
+     * an address (CLAUDE.md).
+     */
+    val processIncomingSms: ProcessIncomingSms by lazy {
+        ProcessIncomingSms(
+            messages = messageRepository,
+            contacts = contactRepository,
+            classify = classifier::classify,
+            notifier = notifier,
+            reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
+        )
     }
 }

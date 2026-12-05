@@ -65,6 +65,8 @@ private class BenchmarkMessageRepository : MessageRepository {
     override suspend fun insertIncoming(sms: IncomingSms): StoredMessage =
         error("The benchmark does not receive messages")
 
+    override suspend fun markSeen(messageId: Long) = error("The benchmark does not receive messages")
+
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
 }
 

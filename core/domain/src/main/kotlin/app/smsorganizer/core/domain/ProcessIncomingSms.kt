@@ -77,6 +77,15 @@ class ProcessIncomingSms(
             displayName = contact?.name ?: sms.address,
             classification = classification,
         )
+
+        // After notifying, not before: `seen` says the user has been told about
+        // this message, and docs/10 §4 wants it set so that some Android
+        // versions do not add a "new message" notification of their own beside
+        // ours. A failure here costs that flag and nothing else -- the message
+        // is stored and the notification is up -- so it is reported rather than
+        // thrown.
+        runCatching { messages.markSeen(stored.message.id) }
+            .onFailure { failure -> reportFailure("markSeen", failure) }
     }
 
     private companion object {

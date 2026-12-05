@@ -22,6 +22,9 @@ import app.smsorganizer.core.model.Message
  * gone quiet and come back is one thing in the shade rather than a pile. That
  * also makes [cancel] a single call with the same number.
  *
+ * The intent a tap opens with is passed in rather than built here: only `:app`
+ * can name the activity that holds the nav graph (docs/03 §1).
+ *
  * A post the user has not permitted is dropped by the platform with no
  * exception and no crash, which from the outside looks exactly like a broken
  * receive path. So it is checked, and the one thing worth doing about it is
@@ -31,6 +34,7 @@ import app.smsorganizer.core.model.Message
  */
 class SystemNotifier(
     private val context: Context,
+    private val conversationIntent: (threadId: Long) -> Intent,
 ) : Notifier {
     private val manager = NotificationManagerCompat.from(context)
 
@@ -64,6 +68,7 @@ class SystemNotifier(
                 .setWhen(message.timestamp)
                 .setShowWhen(true)
                 .setAutoCancel(true)
+                .setContentIntent(openConversation(message.threadId))
                 .addAction(markReadAction(message.threadId))
 
         if (classification.category == Category.PERSONAL) {
@@ -96,6 +101,22 @@ class SystemNotifier(
     override fun cancel(threadId: Long) {
         manager.cancel(notificationId(threadId))
     }
+
+    /**
+     * Where a tap goes (docs/03 §3.4). The intent itself comes from `:app`,
+     * which is the only module that can name the activity holding the nav graph
+     * -- this one may depend on `core:model` and `core:domain` and nothing else
+     * (docs/03 §1). ADR-0007 says why it is an explicit intent and not a URI
+     * deep link.
+     */
+    private fun openConversation(threadId: Long): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            // Per thread, for the reason markReadAction gives below.
+            notificationId(threadId),
+            conversationIntent(threadId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     private fun markReadAction(threadId: Long): NotificationCompat.Action {
         val intent =

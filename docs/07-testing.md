@@ -321,7 +321,8 @@ notifications into Robolectric's shade and read them back out.
 | `an OTP outranks the category it came in on` | `Category` has no OTP value (docs/05 §1), so the channel is where that distinction gets made |
 | `send_failed is not something an incoming message can land on` | It exists for 1.4; no incoming verdict reaches it |
 
-**The notification** (`SystemNotifierTest`, 13 tests) covers one notification per
+**The notification** (`SystemNotifierTest`, 16 tests -- three of them added in
+1.3d) covers one notification per
 conversation keyed on `threadId`, a second message replacing rather than stacking,
 `MessagingStyle` for Personal carrying the sender and the text, `BigTextStyle`
 and a plain title for everything else, the channel a promotional and an OTP
@@ -358,6 +359,81 @@ removing the action guard from the receiver, because the wrong-action test sent
 an intent with no thread id and the missing-extra guard stopped it either way.
 The test now carries a valid thread id, so the action is the only thing that can
 reject it.
+
+#### Step 1.3d: the receiver, real PDUs, and the tap (Robolectric)
+
+Robolectric has no shadow for `SmsMessage`, so `Telephony.Sms.Intents.getMessagesFromIntent`
+runs the framework's **own GSM decoder** in a JVM test. That turns what looked
+like an on-device-only step into a testable one: `Pdu` (test source,
+`core:telephony`) builds real `SMS-DELIVER` PDUs -- 3GPP TS 23.040 §9.2.2.1, with
+the §9.2.3.24.1 concatenation header -- and the parsing under test is the real
+parsing, not a fake joining strings. Every sender and body in it is synthetic
+(CLAUDE.md).
+
+**Parsing** (`IncomingSmsFromIntentTest`, 9 tests)
+
+| Test | What it pins down |
+|---|---|
+| `a message that arrives whole carries its sender, body and both timestamps` | The mapping to `IncomingSms` |
+| `a DLT header survives as the sender it arrived as` | The Indian case: `AX-HDFCBK-T` arrives alphanumeric-encoded and must not be normalised, because docs/05 §2 specifies the classifier against that raw form |
+| `a multipart message becomes one body, in order` | TC-RX-02's off-device half, and the reason this class exists |
+| `a three-part message is joined whole` | 300 characters over three parts, so the join is not a two-part special case |
+| `a multipart message is timestamped by its first part` | One message, one timestamp; the last part's would reorder the inbox |
+| `the SIM that received it is carried, from the modern extra`, and `from the older extra some devices still send` | FR-M4 on OEM builds that still use the pre-API-22 key |
+| `a single-SIM phone sends no subscription and that is not an error` | `UNKNOWN_SUBSCRIPTION`, not a crash |
+| `an intent with no PDUs yields nothing rather than an empty message` | A blank row in the user's inbox is worse than a dropped broadcast |
+
+**The receiver** (`SmsDeliverReceiverTest`, 6 tests) runs the real
+`ProcessIncomingSms` behind the real receiver with real PDUs in front, so only
+the provider, contacts and the notifier are fakes: a delivered SMS is stored and
+notified, a multipart one becomes a single row with the whole body, `receivedAt`
+comes from this phone's clock and not the sender's, an intent for any other
+action -- `SMS_RECEIVED` above all, which every app gets -- is ignored even when
+it carries good PDUs, a broadcast with no PDUs stores nothing, and a provider
+write that fails neither notifies nor reaches the application scope, where an
+exception would take the process down and lose every later message too.
+
+**The tap** (`ConversationIntentTest`, 3 tests, `:app`) tests the round trip
+either end of the notification: the intent names this app's own activity and
+carries the thread, an ordinary launch or `SENDTO` asks for no conversation, and
+neither does a null intent. Both halves live in `MainActivity` (ADR-0007) and the
+extra is untyped, so a mismatch between them cannot fail to compile -- it shows
+up as a tap that lands on the inbox. `SystemNotifierTest` gained the other end:
+the content intent carries the right thread, two conversations do not share one
+tap target, and the notification auto-cancels when tapped.
+`DefaultSmsRoleManifestTest` gained the manifest fact behind it -- the activity
+is `singleTop`, without which a tap while the app is open starts a second copy
+of it and `onNewIntent` is never called.
+
+**`seen`** is the gap docs/06 §1.3 found in docs/10 §4 and assigned here:
+`marking a message seen sets seen alone, on that row alone`
+(`TelephonyMessageRepositoryWritesTest`) pins the column and the `seen = 0`
+filter, and three tests in `ProcessIncomingSmsTest` pin when it happens -- after
+notifying, not before; not again for a redelivery that was de-duplicated; and a
+write that fails costs the flag and not the message.
+
+All 26 were mutation-checked, the same way 1.3b's and 1.3c's were, and all 15
+breakages were caught: the multipart parts left unjoined, `sentAt` taken from the
+last part, `receivedAt` taken from the sender's clock, the legacy SIM extra
+dropped, the `SMS_DELIVER` guard removed, a use-case failure rethrown into the
+application scope, the `seen` write removed, rethrown, widened to every row and
+widened to also set `read`, one tap target shared by every conversation, the
+content intent removed, auto-cancel turned off, a missing thread extra read as
+thread -1, and the notification intent made implicit. Nothing had to be
+strengthened afterwards this time.
+
+Two things the tests here deliberately do **not** cover. `pendingResult.finish()`
+cannot be observed off-device -- whether the work fits in the window `goAsync()`
+allows is TC-RX-05, and a JVM test that asserts `finish()` was called asserts
+only that the line is there. And the nav host's `popUpTo<Inbox>` has no test: it
+is one navigation option, and a Compose navigation test to pin it would cost more
+than reading it.
+
+**What is left for the phone:** TC-RX-01..05. That Android really delivers
+`SMS_DELIVER` to this receiver, that it does so with the process killed and in
+Doze, and that the work finishes inside the window `goAsync()` allows are not
+things a JVM test can answer -- which is the whole reason those five are marked
+instrumented.
 
 Alphanumeric senders cannot be injected through the emulator console. For those, the **debug build** has a hidden "Simulate incoming SMS" screen that calls the same `ProcessIncomingSms` path (only the `SmsDeliverReceiver` PDU parsing is skipped; that part is covered by TC-RX-01/02).
 

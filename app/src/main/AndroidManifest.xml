@@ -80,9 +80,14 @@
         -->
 
         <!-- Role component 4 of 4: SENDTO from other apps. Also the launcher. -->
+        <!-- singleTop because this is also what a notification tap opens
+             (step 1.3d): without it a tap while the app is already open would
+             start a second copy of the one activity, and the thread id, which
+             arrives at onNewIntent, would never be read. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.SmsOrganizer">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -139,6 +144,14 @@
           SMS app changed even with no screen open (docs/02 §3.1, §4.5). Not
           exported - only the system sends this broadcast.
         -->
+        <receiver
+            android:name="app.smsorganizer.core.telephony.DefaultSmsChangedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!--
           The actions on a notification (docs/02 §3.4). Mark read is the only
           one in step 1.3c; Reply arrives with 1.4 and Copy OTP with 2.3.
@@ -150,14 +163,6 @@
         <receiver
             android:name="app.smsorganizer.core.notifications.NotificationActionReceiver"
             android:exported="false" />
-
-        <receiver
-            android:name="app.smsorganizer.core.telephony.DefaultSmsChangedReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED" />
-            </intent-filter>
-        </receiver>
     </application>
 
 </manifest>
