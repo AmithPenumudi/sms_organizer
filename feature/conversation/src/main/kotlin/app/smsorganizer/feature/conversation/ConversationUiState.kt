@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.conversation
 
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.Sim
 
 /**
  * Immutable state of one open conversation (docs/03 §2).
@@ -9,11 +10,47 @@ import app.smsorganizer.core.model.Message
  *   there is nobody left to name -- the screen supplies the words for that case.
  * @param isLoading true until the first read comes back; an empty thread and an
  *   unread thread look different and must not be confused.
+ * @param draft what the user has typed and not sent. Held here rather than in
+ *   the text field so that it survives a rotation, and so that sending can
+ *   clear it.
+ * @param sims every SIM the phone can send on, in slot order, or empty on a
+ *   phone with one SIM or with `READ_PHONE_STATE` refused (`SimRepository`).
+ * @param sendingSubscriptionId the SIM the next message goes out on, or
+ *   [Message.UNKNOWN_SUBSCRIPTION] to let the platform choose -- which is the
+ *   answer whenever there is no choice to make.
  */
 data class ConversationUiState(
     val title: String = "",
     val messages: List<Message> = emptyList(),
     val isLoading: Boolean = true,
+    val draft: String = "",
+    val sims: List<Sim> = emptyList(),
+    val sendingSubscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
 ) {
     val isEmpty: Boolean get() = !isLoading && messages.isEmpty()
+
+    /**
+     * Who a reply goes to, taken from the newest message in the thread.
+     *
+     * The thread's own recipient list is not read for this: a one-to-one SMS
+     * thread has one other party and every message in it carries their address,
+     * and that address is the one the provider will thread the reply back into
+     * (`OutgoingSms.address`). Empty only in a thread with no messages, where
+     * there is nobody to reply to -- writing to a new recipient is the compose
+     * screen's job (step 1.4e).
+     */
+    val recipient: String get() = messages.lastOrNull()?.address.orEmpty()
+
+    /** Nothing to send, or nobody to send it to, disables the button. */
+    val canSend: Boolean get() = draft.isNotBlank() && recipient.isNotBlank()
+
+    /**
+     * Whether to show the picker at all. One SIM is not a choice, and a phone
+     * that reports none is either single-SIM or has refused us the list --
+     * either way there is nothing to offer (FR-M4).
+     */
+    val offersSimChoice: Boolean get() = sims.size > 1
+
+    /** The chosen SIM, or null when the platform's default is being used. */
+    val sendingSim: Sim? get() = sims.firstOrNull { it.subscriptionId == sendingSubscriptionId }
 }

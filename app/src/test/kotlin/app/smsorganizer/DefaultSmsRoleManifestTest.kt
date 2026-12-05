@@ -175,6 +175,23 @@ class DefaultSmsRoleManifestTest {
     }
 
     /**
+     * Step 1.4d. Without it `SubscriptionManager` tells us nothing, so FR-M4's
+     * SIM picker and SIM badge quietly never appear on a dual-SIM phone -- there
+     * is no crash and nothing in the log, only a feature that is not there.
+     */
+    @Test
+    fun `manifest requests READ_PHONE_STATE, for the SIMs FR-M4 needs`() {
+        val requested =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+                .toList()
+
+        assertThat(requested).contains("android.permission.READ_PHONE_STATE")
+    }
+
+    /**
      * Step 1.3d. The one activity is the launcher, the `SENDTO` target and what
      * a notification tap opens, so without `singleTop` a tap while the app is
      * already open starts a second copy of it: two inboxes on the back stack,

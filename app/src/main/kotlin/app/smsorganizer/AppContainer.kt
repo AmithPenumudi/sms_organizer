@@ -15,9 +15,11 @@ import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
+import app.smsorganizer.core.telephony.PlatformSimRepository
 import app.smsorganizer.core.telephony.SmsSender
 import app.smsorganizer.core.telephony.SmsStatusReceiver
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +84,16 @@ class AppContainer(
 
     val observeConversation: ObserveConversation by lazy {
         ObserveConversation(messageRepository, contactRepository)
+    }
+
+    /**
+     * The SIMs the phone can send on (FR-M4). Not private, because the
+     * conversation screen's ViewModel reads the list itself: it is one
+     * `suspend` read with no rule attached to it, and a use case wrapping it
+     * would be a type that only forwarded a call.
+     */
+    val simRepository: SimRepository by lazy {
+        PlatformSimRepository(application, Dispatchers.IO)
     }
 
     /**

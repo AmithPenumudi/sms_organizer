@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      This module's only manifest entry, and it is here rather than only in the
+      app's because the call that needs it is here: PlatformSimRepository asks
+      SubscriptionManager which SIMs the phone has (FR-M4). A library that uses
+      a permission declares it, so that lint can see the requirement is met in
+      the module that makes the call and so that the requirement travels with
+      the code rather than with whoever remembers to add it.
+
+      app/src/main/AndroidManifest.xml declares it as well. That file is the one
+      reviewable list of everything this app asks for, with a justification
+      against each line (docs/10 §2.3), and a permission that only appeared
+      after a manifest merge would not be on it. The merge makes the two one
+      entry.
+    -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+</manifest>

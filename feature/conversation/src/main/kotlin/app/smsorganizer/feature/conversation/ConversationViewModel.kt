@@ -1,40 +1,183 @@
 package app.smsorganizer.feature.conversation
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.ObserveConversation
+import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SimRepository
+import app.smsorganizer.core.model.ConversationDetail
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.Sim
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
- * Holds one conversation's state (docs/03 §2).
+ * Holds one conversation's state (docs/03 §2), and sends from it.
  *
- * No events yet: sending is step 1.4, and deleting is 1.6. Until then the only
- * thing the user can do here is leave, which is navigation and belongs to the
- * route.
+ * Four sources, combined: the thread itself, the draft, the SIMs the phone has,
+ * and which one the user picked. The last two are state rather than something
+ * derived from the thread on every emission, which is the whole reason the
+ * combine is here -- a picked SIM has to survive the next message arriving.
+ *
+ * Deleting is still step 1.6.
  */
 class ConversationViewModel(
     observeConversation: ObserveConversation,
+    private val sendMessage: SendMessage,
+    private val retrySend: RetrySend,
+    simRepository: SimRepository,
     threadId: Long,
 ) : ViewModel() {
+    private val draft = MutableStateFlow("")
+    private val sims = MutableStateFlow<List<Sim>>(emptyList())
+
+    /**
+     * The SIM the user chose, or null while nobody has chosen one.
+     *
+     * Null is not "the default SIM": it means the default is still whatever the
+     * thread's own history says, which is a different answer every time the
+     * thread changes. Collapsing the two would make the first message arriving
+     * after a choice undo it.
+     */
+    private val chosenSubscriptionId = MutableStateFlow<Int?>(null)
+
+    init {
+        // Once per open thread. A SIM changing while a conversation is on screen
+        // means the user opened the SIM tray, which they cannot do from here
+        // (`SimRepository`).
+        viewModelScope.launch { sims.value = simRepository.activeSims() }
+    }
+
     val uiState: StateFlow<ConversationUiState> =
-        observeConversation(threadId)
-            .map { detail ->
-                ConversationUiState(
-                    title = detail.displayName,
-                    messages = detail.messages,
-                    isLoading = false,
-                )
-            }.stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
-                initialValue = ConversationUiState(),
-            )
+        combine(
+            observeConversation(threadId),
+            draft,
+            sims,
+            chosenSubscriptionId,
+            ::stateFrom,
+        ).stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
+            initialValue = ConversationUiState(),
+        )
+
+    fun onDraftChange(text: String) {
+        draft.value = text
+    }
+
+    fun onSelectSim(subscriptionId: Int) {
+        chosenSubscriptionId.value = subscriptionId
+    }
+
+    /**
+     * Sends what has been typed, to whoever this thread is with, on the SIM the
+     * picker is showing.
+     *
+     * The draft is cleared first, not after: the message is in the thread from
+     * the moment `SendMessage` has written the row, so leaving the text in the
+     * box would show it twice and invite a second send of the same words. If
+     * the radio refuses, the row is already marked failed and the bubble says
+     * so -- the words are not lost, they are in the thread with a Retry on them.
+     */
+    fun onSend() {
+        val state = uiState.value
+        if (!state.canSend) return
+
+        val body = state.draft
+        val recipient = state.recipient
+        val subscriptionId = state.sendingSubscriptionId
+        draft.value = ""
+
+        launchReporting("send") { sendMessage(recipient, body, subscriptionId) }
+    }
+
+    /** The Retry on a failed bubble, which is step 1.4c's `RetrySend`. */
+    fun onRetry(messageId: Long) {
+        launchReporting("retry") { retrySend(messageId) }
+    }
+
+    /**
+     * Runs [work] and swallows what it threw, after logging the stage.
+     *
+     * `SendMessage` and `RetrySend` both rethrow deliberately: their other
+     * callers are a receiver and a service that have to log the failure. Here
+     * there is nothing above to catch it -- an exception escaping a
+     * `viewModelScope` coroutine takes the process down -- and the provider row
+     * already carries the failure, which is what the user acts on.
+     *
+     * The stage and the exception, and nothing else: never a body, an address or
+     * a SIM (CLAUDE.md).
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private fun launchReporting(
+        stage: String,
+        work: suspend () -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                work()
+            } catch (failure: Exception) {
+                Log.w(TAG, "$stage failed", failure)
+            }
+        }
+    }
+
+    private fun stateFrom(
+        detail: ConversationDetail,
+        draft: String,
+        sims: List<Sim>,
+        chosen: Int?,
+    ) = ConversationUiState(
+        title = detail.displayName,
+        messages = detail.messages,
+        isLoading = false,
+        draft = draft,
+        sims = sims,
+        sendingSubscriptionId = sendingSubscription(chosen, sims, detail.messages),
+    )
+
+    /**
+     * Which SIM the next message goes out on (FR-M4).
+     *
+     * With fewer than two SIMs there is nothing to choose and nothing to say:
+     * [Message.UNKNOWN_SUBSCRIPTION] lets the platform use its own default,
+     * which is the right answer on a single-SIM phone and the only possible one
+     * when `READ_PHONE_STATE` was refused and the list came back empty.
+     *
+     * With two, the default is the SIM this thread last used -- readable from
+     * `sub_id` on its newest message, and right in almost every case.
+     * Remembering a choice the user made and then navigated away from needs
+     * somewhere to persist it, which is step 1.8. A remembered id that is not in
+     * the phone any more falls through to the first SIM, because a picker that
+     * offers a choice has to be showing one of the options.
+     */
+    private fun sendingSubscription(
+        chosen: Int?,
+        sims: List<Sim>,
+        messages: List<Message>,
+    ): Int =
+        when {
+            sims.size < 2 -> {
+                Message.UNKNOWN_SUBSCRIPTION
+            }
+
+            else -> {
+                val wanted = chosen ?: messages.lastOrNull()?.subscriptionId
+                sims.firstOrNull { it.subscriptionId == wanted }?.subscriptionId
+                    ?: sims.first().subscriptionId
+            }
+        }
 
     private companion object {
         /** The same five seconds as the inbox (docs/03 §3.3). */
         const val SUBSCRIPTION_GRACE_MS = 5_000L
+
+        const val TAG = "SmsOrg/Tx"
     }
 }

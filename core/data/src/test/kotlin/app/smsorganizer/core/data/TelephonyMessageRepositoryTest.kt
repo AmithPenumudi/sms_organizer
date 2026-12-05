@@ -5,6 +5,7 @@ import android.provider.Telephony
 import android.provider.Telephony.ThreadsColumns.RECIPIENT_IDS
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
+import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import com.google.common.truth.Truth.assertThat
@@ -92,6 +93,81 @@ class TelephonyMessageRepositoryTest {
                 assertThat(message.isRead).isTrue()
                 assertThat(message.subscriptionId).isEqualTo(2)
                 assertThat(message.address).isEqualTo("AX-HDFCBK-T")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * The `status` column is the only thing that says a sent message arrived
+     * (docs/04 §2), and the conversation screen draws a delivered bubble from
+     * it. Read by range rather than by equality, the way `SmsStatusReceiver`
+     * maps the report it comes from: another SMS app writes the raw TP-Status
+     * and ours writes `STATUS_COMPLETE`, and both have to read the same.
+     */
+    @Test
+    fun `a delivery report on the row reaches the message`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    messageRow(threadId = 7, type = Telephony.Sms.MESSAGE_TYPE_SENT) +
+                        mapOf(Telephony.Sms.STATUS to Telephony.Sms.STATUS_COMPLETE),
+                )
+
+            repository().observeMessages(threadId = 7).test {
+                assertThat(awaitItem().single().delivery).isEqualTo(DeliveryStatus.DELIVERED)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a report that says it never arrived is not delivered`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    messageRow(threadId = 7, type = Telephony.Sms.MESSAGE_TYPE_SENT) +
+                        mapOf(Telephony.Sms.STATUS to Telephony.Sms.STATUS_FAILED),
+                )
+
+            repository().observeMessages(threadId = 7).test {
+                assertThat(awaitItem().single().delivery).isEqualTo(DeliveryStatus.NOT_DELIVERED)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a report the service centre is still retrying is neither`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    messageRow(threadId = 7, type = Telephony.Sms.MESSAGE_TYPE_SENT) +
+                        mapOf(Telephony.Sms.STATUS to Telephony.Sms.STATUS_PENDING),
+                )
+
+            repository().observeMessages(threadId = 7).test {
+                assertThat(awaitItem().single().delivery).isEqualTo(DeliveryStatus.PENDING)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * Every received message, and every sent one before its report arrives, has
+     * no `status` -- the provider stores -1, and an OEM build can leave the
+     * column null outright. Either must read as "nothing is known", because
+     * `getInt` on a null column returns 0, which is `STATUS_COMPLETE`: the
+     * careless reading would put "Delivered" under every message in the inbox.
+     */
+    @Test
+    fun `no status at all is not a delivery`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    messageRow(threadId = 7) + mapOf(Telephony.Sms.STATUS to Telephony.Sms.STATUS_NONE),
+                    messageRow(threadId = 7) + mapOf(Telephony.Sms.STATUS to null),
+                )
+
+            repository().observeMessages(threadId = 7).test {
+                assertThat(awaitItem().map { it.delivery })
+                    .containsExactly(DeliveryStatus.NONE, DeliveryStatus.NONE)
                 cancelAndIgnoreRemainingEvents()
             }
         }
