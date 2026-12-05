@@ -1,0 +1,136 @@
+package app.smsorganizer.core.notifications
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.content.ContextCompat
+import app.smsorganizer.core.domain.Notifier
+import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
+import app.smsorganizer.core.model.Message
+
+/**
+ * The platform implementation of [Notifier] (`02-architecture.md` §3.4).
+ *
+ * One notification per conversation, keyed on `threadId`, so a thread that has
+ * gone quiet and come back is one thing in the shade rather than a pile. That
+ * also makes [cancel] a single call with the same number.
+ *
+ * A post the user has not permitted is dropped by the platform with no
+ * exception and no crash, which from the outside looks exactly like a broken
+ * receive path. So it is checked, and the one thing worth doing about it is
+ * done: a line in the log saying the notification went nowhere and why
+ * (docs/08 §7). Asking for the permission belongs to the onboarding flow, in
+ * the order docs/02 §4.3 sets out, not to the path a message arrives on.
+ */
+class SystemNotifier(
+    private val context: Context,
+) : Notifier {
+    private val manager = NotificationManagerCompat.from(context)
+
+    override fun notifyIncoming(
+        message: Message,
+        displayName: String,
+        classification: Classification,
+    ) {
+        val permitted =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!permitted || !manager.areNotificationsEnabled()) {
+            // The thread id and nothing else: CLAUDE.md forbids logging a body
+            // or an address, and neither would help here anyway.
+            NotificationLog.warn("notifications not permitted; nothing posted for thread=${message.threadId}")
+            return
+        }
+
+        // Cheap and idempotent, and it has to have happened before the first
+        // post of a process: a notification on a channel that does not exist is
+        // discarded silently (docs/08 §7).
+        MessageChannel.createAll(context)
+
+        val channel = MessageChannel.forIncoming(classification)
+        val builder =
+            NotificationCompat
+                .Builder(context, channel.id)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setWhen(message.timestamp)
+                .setShowWhen(true)
+                .setAutoCancel(true)
+                .addAction(markReadAction(message.threadId))
+
+        if (classification.category == Category.PERSONAL) {
+            // MessagingStyle gives the shade a sender to show and a shape to
+            // group a back-and-forth into. It is wrong for a bank: there is no
+            // conversation, and the style's affordances imply one.
+            builder.setStyle(
+                NotificationCompat
+                    .MessagingStyle(
+                        Person.Builder().setName(context.getString(R.string.notification_self_name)).build(),
+                    ).addMessage(
+                        message.body,
+                        message.timestamp,
+                        Person.Builder().setName(displayName).build(),
+                    ),
+            )
+        } else {
+            builder
+                .setContentTitle(displayName)
+                .setContentText(message.body)
+                // A transactional SMS is routinely longer than one line, and the
+                // useful part -- the amount, the balance, the code -- is often at
+                // the end of it.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
+        }
+
+        manager.notify(notificationId(message.threadId), builder.build())
+    }
+
+    override fun cancel(threadId: Long) {
+        manager.cancel(notificationId(threadId))
+    }
+
+    private fun markReadAction(threadId: Long): NotificationCompat.Action {
+        val intent =
+            Intent(context, NotificationActionReceiver::class.java)
+                .setAction(NotificationActionReceiver.ACTION_MARK_READ)
+                .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, threadId)
+
+        return NotificationCompat.Action
+            .Builder(
+                R.drawable.ic_mark_read,
+                context.getString(R.string.notification_action_mark_read),
+                PendingIntent.getBroadcast(
+                    context,
+                    // Per thread, or every conversation would share one
+                    // `PendingIntent` and Mark read would act on whichever thread
+                    // happened to create it first: `PendingIntent` compares intents
+                    // without their extras.
+                    notificationId(threadId),
+                    intent,
+                    // Immutable and explicit, per docs/02 §4.2. UPDATE_CURRENT so a
+                    // later notification for the same thread does not keep an older
+                    // intent alive.
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).build()
+    }
+
+    private companion object {
+        /**
+         * Notification ids are `Int` and thread ids are `Long`, so one has to
+         * give. `toInt()` keeps the low 32 bits, which is exact for every
+         * `thread_id` the provider actually mints -- they are SQLite rowids,
+         * counted from 1. Two threads would have to be 4 billion apart to
+         * collide.
+         */
+        fun notificationId(threadId: Long): Int = threadId.toInt()
+    }
+}
