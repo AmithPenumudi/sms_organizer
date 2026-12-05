@@ -98,6 +98,9 @@ adb logcat | grep -E "SmsOrg|AndroidRuntime"           # with crashes
 | Duplicate messages | Redelivery after receiver timeout | Receiver took > 10 s? Check de-dup logic (TC-UC-03) |
 | Sent message stuck in Outbox | Status `PendingIntent` lost (request-code collision) or no service | `content query ... type=4`; `SmsOrg/Tx` logs |
 | Wrong SIM used | `subId` not passed to `SmsManager` | Unit test TC-TX-04; log `subId` |
+| `NoSuchMethodError` on `SmsManager` below Android 12, sending fine above it | The API-level split in `SmsSender` lost a branch. `createForSubscriptionId` and the system-service lookup are API 31+; below that it is the deprecated `getDefault` / `getSmsManagerForSubscriptionId` pair | `lint` fails the build on this (`NewApi`), so it should never ship; `SmsSenderTest` runs on API 26 and 36 |
+| A send goes nowhere on a single-SIM phone | `sub_id` is -1 there (docs/04 §2), and `createForSubscriptionId(-1)` returns a manager bound to a subscription that does not exist rather than failing | `SmsSenderDefaultSubscriptionTest` pins the fallback to the platform's default manager |
+| A Robolectric test fails with `UnsupportedOperationException: Sms is not supported` | `divideMessage` on an `SmsManager` that is not bound to a subscription. Not a bug in the code under test -- Robolectric cannot answer it, and setting the shadow's default subscription id does not help | Bind the manager with `createForSubscriptionId`, or use `ShadowDividingSmsManager` (docs/07 §3.8) if the case *is* the unbound manager |
 | MMS never downloads | Mobile data off, APN, or download PendingIntent not handled | `SmsOrg/Mms`; carrier APN settings |
 | Everything in one tab | DLT header not parsed (unusual format) | *Why this category?*; add the header to TC-SP tests |
 | Crash on open after phone restore | Keystore key missing | TC-KEY-03 path should recreate DB |

@@ -501,6 +501,87 @@ One thing this step found rather than added: `FakeTelephonyProvider.typeFor` rea
 segment. Every insert had been defaulting to the inbox and the `sent` branch had
 never once matched -- invisible while only 1.3a's inbox inserts existed.
 
+#### Step 1.4b: the use case and the `SmsManager` wrapper
+
+Two classes, two levels. `SendMessage` is a pure-JVM use case tested against
+`FakeMessageRepository` and `FakeSmsGateway`; `SmsSender` is a wrapper over
+`SmsManager` and is tested through Robolectric's `ShadowSmsManager`, because what
+it has to get right is which manager it asks and what it passes.
+
+`SendMessageTest`, 5 tests:
+
+| Test | What it pins down |
+|---|---|
+| `the message is written to the outbox and then handed to the radio` | Address, body, the chosen SIM and `createdAt` from the injected clock; and that the radio is handed the **stored** row, so the id every later status write needs is the provider's own |
+| `a message with no text is neither stored nor sent` | Empty and whitespace-only. Android divides an empty body into zero parts, so the row would exist with no part for a report to arrive about |
+| `a message with no recipient is neither stored nor sent` | The same guard, other half |
+| `a send the platform refuses marks the row failed and still reports the failure` | The row is already written when the radio refuses, so the outcome has to be recorded -- otherwise the bubble sits on "sending" with no Retry -- *and* the failure is still thrown, because the caller has to log it |
+| `a refused insert never reaches the radio` | Nothing sent and nothing marked: there is no row to mark, which is the whole reason the insert goes first |
+
+The last two are what pin the order down between them, without a test that tries
+to observe sequencing directly.
+
+`SmsSenderTest`, 5 cases, plus `SmsSenderDefaultSubscriptionTest`, 1 -- each run
+on **API 26 and API 36**, so 12 runs between them. Getting hold of an
+`SmsManager` is an API-level split: Android 12 registered it as a system service
+and added `createForSubscriptionId`, and below that the only way in is the
+deprecated `getDefault` / `getSmsManagerForSubscriptionId` pair. The first
+version of 1.4b used the modern call unguarded and **lint caught it** --
+`Call requires API level 31 (current min is 26)`. That is a crash on every phone
+below Android 12, which is half the range NFR-6 commits to, and it compiles
+perfectly. Both tests mirror the split in the helper that looks the manager up,
+so moving the branch in either direction leaves them reading an instance that
+recorded nothing.
+
+| Test | What it pins down |
+|---|---|
+| `a short message goes out as one part, on the SIM that was chosen` | The destination, one part, one sent and one delivery intent, and `scAddress` null so the SIM's own SMSC is used |
+| `a long message is divided by the platform, not sent whole` | 200 characters become 2 parts, and the parts rejoin to exactly the body |
+| `every part gets its own sent and delivered intent, in part order` | One intent of each kind per part, asked for by part index, and handed over **in order** -- a reversed list writes part 1's report onto part 0 |
+| `a body with no parts asks for no status intents at all` | Why the guard in `SendMessage` is load-bearing rather than belt-and-braces |
+| `the generic failure code is the platform's own` | `SendOutcome.Failed.GENERIC_FAILURE` still equals `SmsManager.RESULT_ERROR_GENERIC_FAILURE`. `core:model` is pure JVM and cannot see `android.telephony` (docs/03 §1), so it carries a copy; this is what keeps the copy honest |
+| `with no SIM chosen the message goes out on the platform default` | `Message.UNKNOWN_SUBSCRIPTION` is -1 and `createForSubscriptionId(-1)` is accepted without complaint -- it returns a manager bound to a subscription that does not exist, which then refuses to send. A single-SIM phone reports -1 for every message (docs/04 §2), so this is the common path |
+
+**Android divides the message; the test asserts against what it returned.** A
+part is 160 characters only for GSM 7-bit: one character outside that alphabet
+switches the whole message to UCS-2 and the limit drops to 70, and which
+characters those are depends on the carrier's translation tables.
+`divideMessage` is the only thing on the device that knows, and it knows per
+subscription -- which is why it is asked after the manager is chosen, and why no
+test here counts characters of its own.
+
+All 11 cases were mutation-checked and all 18 breakages were caught: both
+validation guards dropped and each dropped singly, the failed outcome not
+recorded, the send failure swallowed, the timestamp taken from nowhere instead of
+the clock, the chosen subscription lost on the way to the provider, the sent and
+delivered lists swapped, every part reporting as part 0, only the first part
+sent, an SMSC invented, the generic failure code drifting from the platform's,
+and six on the API split alone -- each path binding to the subscription even when
+it is -1, each path ignoring the chosen SIM, and the threshold moved far enough
+in either direction to use one API on every release.
+
+Three things about Robolectric's `SmsManager` that this step had to find out
+before it could test anything:
+
+- **`createForSubscriptionId` is cached per subscription**, and hands back the
+  same instance -- so the same shadow -- every time. That is what makes "which
+  SIM did it use?" observable at all: the test asks for the manager for
+  subscription 2 and reads the send off its shadow.
+- **`divideMessage` throws `UnsupportedOperationException: Sms is not supported`
+  on a manager that is not bound to a subscription**, which is exactly the
+  no-SIM-chosen case. Setting the default subscription id on the shadow does not
+  help. So that one case lives in its own class with
+  `ShadowDividingSmsManager`, a two-line subclass of Robolectric's shadow that
+  fills in `divideMessage` and nothing else. It is deliberately **not** used by
+  `SmsSenderTest`: the real dividing is what that class asserts, and a fake split
+  there would assert nothing.
+- **The shadow does not reproduce the framework's rejection of an empty parts
+  list.** A handset throws `IllegalArgumentException`; Robolectric records the
+  empty send and returns. The first version of the empty-body test asserted the
+  throw and failed, which is the right outcome for a test that was asserting a
+  claim it could not check. It now asserts the consequence that *is* visible
+  here -- zero parts, so no status intent is ever asked for.
+
 ### 3.9 MMS (TC-MMS) — mostly manual on a real phone
 
 | ID | Case | v1 |
