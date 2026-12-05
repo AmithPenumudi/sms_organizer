@@ -4,11 +4,16 @@ import android.app.Application
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Manual dependency injection: one container, created once in
@@ -68,5 +73,22 @@ class AppContainer(
 
     val observeConversation: ObserveConversation by lazy {
         ObserveConversation(messageRepository, contactRepository)
+    }
+
+    /**
+     * For work that must outlive the thing that started it: a broadcast
+     * receiver's own lifetime ends when `onReceive` returns, and a notification
+     * action's write has to survive that (docs/02 §5).
+     *
+     * `SupervisorJob` so one failed action does not cancel the next: the
+     * children here are unrelated pieces of work that happen to share a
+     * lifetime, not steps of one task.
+     */
+    val applicationScope: CoroutineScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+
+    val notifier: Notifier by lazy { SystemNotifier(application) }
+
+    val markConversationRead: MarkConversationRead by lazy {
+        MarkConversationRead(messageRepository, notifier)
     }
 }

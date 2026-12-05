@@ -116,6 +116,44 @@ class DefaultSmsRoleManifestTest {
     }
 
     /**
+     * Step 1.3c. Not part of the role, but the same failure mode: a receiver the
+     * manifest does not declare is one Android cannot deliver to, and a Mark
+     * read action whose `PendingIntent` goes nowhere fails silently when it is
+     * tapped.
+     */
+    @Test
+    fun `the notification action receiver is declared, and not exported`() {
+        val receiver =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_RECEIVERS)
+                .receivers
+                .orEmpty()
+                .single { it.name == NOTIFICATION_ACTION_RECEIVER }
+
+        // Nothing but this app's own notifications holds a `PendingIntent` for
+        // it, and the system delivers those without it being reachable by
+        // anyone else (docs/10 §2.7).
+        assertThat(receiver.exported).isFalse()
+    }
+
+    /**
+     * Step 1.3c. Android 13+ drops every notification until this is granted,
+     * with no exception and nothing in the log, so a missing declaration looks
+     * exactly like a broken receive path (docs/08 §7).
+     */
+    @Test
+    fun `manifest requests POST_NOTIFICATIONS`() {
+        val requested =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+                .toList()
+
+        assertThat(requested).contains("android.permission.POST_NOTIFICATIONS")
+    }
+
+    /**
      * TC-ROLE-04: NFR-1 and docs/10 §2.1 -- v1 has no `INTERNET` permission, so
      * no message content can leave the phone even by accident. This makes that a
      * build failure rather than a code-review habit.
@@ -138,6 +176,8 @@ class DefaultSmsRoleManifestTest {
         const val SMS_DELIVER_RECEIVER = "$TELEPHONY_PACKAGE.SmsDeliverReceiver"
         const val MMS_WAP_PUSH_RECEIVER = "$TELEPHONY_PACKAGE.MmsWapPushReceiver"
         const val HEADLESS_SMS_SEND_SERVICE = "$TELEPHONY_PACKAGE.HeadlessSmsSendService"
+        const val NOTIFICATION_ACTION_RECEIVER =
+            "app.smsorganizer.core.notifications.NotificationActionReceiver"
         const val DEFAULT_SMS_CHANGED_RECEIVER = "$TELEPHONY_PACKAGE.DefaultSmsChangedReceiver"
         const val MAIN_ACTIVITY = "app.smsorganizer.MainActivity"
         val MESSAGING_SCHEMES = listOf("sms", "smsto", "mms", "mmsto")

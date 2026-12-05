@@ -303,6 +303,62 @@ action on it. TC-RX-05's "even with ML enabled" cannot be measured before the ML
 port exists (2b); 1.3 measures the rules path, which is the floor that number
 has to clear anyway.
 
+#### Step 1.3c: channels, the notification, and Mark read (Robolectric)
+
+A notification is not something a fake can check: the channel it lands on, the
+style it is built with and the intent its action carries are all recorded by the
+platform and only *asked for* by this module. So these tests post real
+notifications into Robolectric's shade and read them back out.
+
+**The channels** (`MessageChannelTest`, 8 tests)
+
+| Test | What it pins down |
+|---|---|
+| `every channel in the design is created, with the importance it specifies` | All five of docs/02 §3.4, and the importance each starts at |
+| `every channel is created with a name the user can read in Settings` | A channel with no name is a blank row in the user's Settings |
+| `creating the channels twice leaves five, not ten` | Safe to call on every process start, which is what it is for |
+| `a personal message goes to the personal channel`, and the same for transactional and promotional | The mapping from verdict to channel |
+| `an OTP outranks the category it came in on` | `Category` has no OTP value (docs/05 §1), so the channel is where that distinction gets made |
+| `send_failed is not something an incoming message can land on` | It exists for 1.4; no incoming verdict reaches it |
+
+**The notification** (`SystemNotifierTest`, 13 tests) covers one notification per
+conversation keyed on `threadId`, a second message replacing rather than stacking,
+`MessagingStyle` for Personal carrying the sender and the text, `BigTextStyle`
+and a plain title for everything else, the channel a promotional and an OTP
+message land on, the Mark read action's explicit intent and its per-thread
+`PendingIntent`, `cancel` both when a notification is showing and when it is not,
+and the two ways a post can be silently discarded -- permission refused, or
+notifications switched off.
+
+**TC-RX-06** ("promotional message → notification is silent") is closed as far as
+a JVM test can close it: the silence lives in the channel's importance, so
+`a promotional message is posted on the silent channel` plus the importance
+assertion in `MessageChannelTest` is the whole of what is checkable off-device.
+That a phone then actually stays quiet is a device observation, and it rides
+along with TC-RX-01..05 in 1.3d.
+
+**The action** (`NotificationActionReceiverTest`, 4 tests) covers Mark read doing
+both halves of its job, an intent for another action being ignored, a missing
+thread id being refused rather than read as thread 0, and a failed provider write
+still taking the notification down. `MarkConversationReadTest` (3 tests, JVM)
+covers the ordering underneath: the cancel is in a `finally`, so a provider write
+that fails still clears the notification, and the failure still reaches the
+caller.
+
+Two manifest facts moved into `DefaultSmsRoleManifestTest`, because that is where
+Robolectric parses the merged manifest: the action receiver is declared and not
+exported, and `POST_NOTIFICATIONS` is requested. Both fail the same way when
+wrong -- a Mark read that silently does nothing, and a notification that silently
+never appears.
+
+All 28 were mutation-checked, the same way 1.3b's were. Eleven breakages of the
+notification code and three of `MarkConversationRead` were each caught by the
+test meant to catch them. One mutation was *not* caught on the first pass:
+removing the action guard from the receiver, because the wrong-action test sent
+an intent with no thread id and the missing-extra guard stopped it either way.
+The test now carries a valid thread id, so the action is the only thing that can
+reject it.
+
 Alphanumeric senders cannot be injected through the emulator console. For those, the **debug build** has a hidden "Simulate incoming SMS" screen that calls the same `ProcessIncomingSms` path (only the `SmsDeliverReceiver` PDU parsing is skipped; that part is covered by TC-RX-01/02).
 
 ### 3.8 Send (TC-TX)
