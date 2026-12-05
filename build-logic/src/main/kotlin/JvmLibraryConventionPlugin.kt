@@ -39,6 +39,16 @@ class JvmLibraryConventionPlugin : Plugin<Project> {
             add("testRuntimeOnly", libs.findLibrary("junit5-platform-launcher").get())
         }
 
+        // Truth depends on JUnit 4, which would otherwise put `org.junit.Test` on
+        // the test compile classpath of a module that runs `useJUnitPlatform()`.
+        // Such a test compiles and is then silently never run: no failure, no
+        // skip, no entry in the XML report. Dropping it from the compile
+        // classpath turns that into a compile error. Runtime keeps the jar, so
+        // anything inside Truth that reaches for JUnit 4 still finds it.
+        configurations.named("testCompileClasspath") {
+            exclude(mapOf("group" to "junit", "module" to "junit"))
+        }
+
         tasks.withType<Test>().configureEach {
             useJUnitPlatform()
             testLogging { showStandardStreams = false }

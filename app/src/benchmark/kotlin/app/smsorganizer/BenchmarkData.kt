@@ -4,8 +4,10 @@ import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlin.random.Random
@@ -56,6 +58,14 @@ private class BenchmarkMessageRepository : MessageRepository {
     override fun observeConversations(): Flow<List<Conversation>> = flowOf(conversations)
 
     override fun observeMessages(threadId: Long): Flow<List<Message>> = flowOf(messages)
+
+    // The benchmark scrolls; it never receives a message. Throwing rather than
+    // quietly doing nothing means a write that appears on this path is a bug
+    // the run reports, not a measurement that silently stops meaning anything.
+    override suspend fun insertIncoming(sms: IncomingSms): StoredMessage =
+        error("The benchmark does not receive messages")
+
+    override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
 }
 
 /**

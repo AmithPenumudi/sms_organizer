@@ -477,8 +477,42 @@ run than is there:
   implying this module covers it.
 
 ### 1.3 Receiving SMS + notifications (`core:telephony`, `core:notifications`)
-- `SmsDeliverReceiver` → `ProcessIncomingSms` (classification can be a stub returning PERSONAL), multipart join, de-duplication, notification channels, Reply / Mark read actions.
-- **Done when:** `adb emu sms send` messages appear within 1 s with notification; TC-RX-* pass; app killed → still receives.
+- `SmsDeliverReceiver` → `ProcessIncomingSms`, multipart join, de-duplication, notification channels, Mark read action.
+- **Done when:** `adb emu sms send` messages appear within 1 s with notification; TC-RX-01..06 pass; app killed → still receives.
+
+Split into sub-steps for the same reason 1.2 was: four PRs that can each be read
+in one sitting, in an order where every one of them is shippable on its own.
+
+| Step | What | Tests | Status |
+|---|---|---|---|
+| 1.3a | Provider writes: `IncomingSms` and `StoredMessage` in `core:model`, `insertIncoming` with the §4.1 de-duplication and `markThreadRead` on `MessageRepository`, and the `TelephonySmsDataSource` that §3.3 always specified | TC-UC-03, provider half | **implemented 2026-12-04** |
+| 1.3b | `ProcessIncomingSms` and the `Notifier` interface it calls | TC-UC-01..03 | **implemented 2026-12-04** |
+| 1.3c | `core:notifications`: the five channels, `MessagingStyle`, the Mark read action | TC-RX-06 | |
+| 1.3d | `SmsDeliverReceiver` for real: PDUs, multipart join, `goAsync`, and the wiring that makes a received SMS appear | TC-RX-01..05 | |
+
+Three places where this step does not do what the lines above say, decided
+before writing any of it:
+
+- **The Reply action moves to 1.4.** A `RemoteInput` reply has to *send*, and
+  sending is 1.4: `SendMessage`, `SmsSender` and the status `PendingIntent`s.
+  Shipping a Reply button that cannot send would be worse than shipping none, so
+  1.3c ships Mark read and 1.4 adds Reply beside it.
+- **The classifier is the real one, not the stub this plan allowed.** "Classification
+  can be a stub returning PERSONAL" was written when there was no classifier;
+  there has been one since 0.2c, with TC-CL-01..17 and an accuracy gate behind
+  it. And the step cannot meet its own exit criteria without it: TC-RX-06 is
+  "promotional message → notification is silent", which is a question about the
+  channel a verdict picks. So 1.3b classifies for real.
+- **But the verdict is not persisted,** because there is nowhere to put it until
+  2.1 builds the encrypted database and `LabelRepository`. It picks a channel and
+  is then forgotten. The tabs, the unread counts and "Why this category?" still
+  arrive with 2.2, and `senderOverride` is always null until 2.1 -- so a message
+  from a sender the user has moved is notified on the category the rules give it,
+  not the one the user chose. TC-UC-04 (blocked sender) needs the same table and
+  waits with it.
+- **TC-RX-07 (Copy OTP) is already 2.3** in this plan, with the rest of the OTP
+  actions. 1.3 routes an OTP message to the `otp` channel; the action on it is
+  2.3's.
 
 ### 1.4 Sending SMS + status + dual SIM
 - `SendMessage`, `SmsSender`, `SmsStatusReceiver`, `SimRepository`, SIM picker in composer, failed-message retry, `HeadlessSmsSendService`, `SENDTO` handling.
