@@ -8,6 +8,10 @@ android {
 }
 
 dependencies {
+    // Draws an MMS's images from their `content://mms/part/{id}` uris (docs/09
+    // §2). Only this feature needs it: the inbox shows a snippet, not a picture.
+    implementation(libs.coil.compose)
+
     testImplementation(projects.core.testing)
 
     // Compose tests on the JVM, as in feature:inbox (docs/07 §3.12).
@@ -17,4 +21,8 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
+
+    // A fake image loader, so a screenshot of an image MMS is the same picture
+    // on every machine (docs/07 §3.12).
+    testImplementation(libs.coil.test)
 }

@@ -16,4 +16,19 @@ package app.smsorganizer.core.model
 data class Attachment(
     val uri: String,
     val contentType: String,
-)
+) {
+    /**
+     * Whether this is a picture, and so whether a screen can draw it.
+     * Everything else -- video, audio, a vCard, a PDF -- is named rather than
+     * shown until there is something to open it with (docs/06 §1.5b).
+     *
+     * On the prefix and not an exact type: the provider hands back whatever the
+     * sending phone wrote in `ct`, which is `image/jpeg` and `image/png` most
+     * of the time and `image/webp`, `image/heic` or `image/gif` the rest.
+     */
+    val isImage: Boolean get() = contentType.startsWith(IMAGE_PREFIX)
+
+    private companion object {
+        const val IMAGE_PREFIX = "image/"
+    }
+}

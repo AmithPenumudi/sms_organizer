@@ -124,7 +124,7 @@ Supporting (not required by the role, but needed):
 | `ProcessIncomingSms` | Store → classify → save label → notify. Idempotent (see 3.4). |
 | `SendMessage` | Validate, pick SIM, insert into outbox, send, track status. |
 | `ObserveInbox(category)` | Combine conversations from the provider with labels from the app DB into `Flow<List<ConversationSummary>>`. |
-| `ObserveConversation(threadId)` | Messages of one thread + labels + OTP chips. |
+| `ObserveConversation(threadId)` | Messages of one thread + labels + OTP chips. Also what to call the sender of each message, for a thread more than one person has sent to -- empty otherwise, so the screen asks one question rather than deciding what a group is (step 1.5b). |
 | `MoveConversation` | Write a sender override and re-label that sender's messages. |
 | `ScanInbox` | Classify every message without a label (or with an old `classifierVersion`). |
 | `ArchiveConversation`, `PinConversation`, `MuteConversation` | Write `CONVERSATION_META` (FR-M15, FR-M16, FR-M19). Archiving is undone by an incoming message, not only by the user. |
