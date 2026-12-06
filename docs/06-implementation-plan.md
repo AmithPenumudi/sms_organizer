@@ -1033,15 +1033,17 @@ What 1.5c-i settled:
   shape that can be encoded -- including every truncation of a whole PDU, byte by
   byte -- is tested for `null` rather than for a throw.
 - **Every line of it is load-bearing, and mutation testing is how that is
-  known.** Three guards and one branch came out of the parser during it, because
-  no PDU could tell them from the bounds check beneath them, and `WspReaderTest`
-  exists only because six mutations in the primitives survived everything whole
-  messages could throw at them (docs/07 §3.9).
-- **None of the parsed objects can be logged by accident.** `MmsMessage` and
-  `MmsPart` are not data classes at all, and `MmsNotification` replaces its
-  `toString`: a generated one prints the subject, the sender and the body, so one
-  `Log.d(TAG, "$message")` anywhere in the receive path would put all three in
-  logcat against CLAUDE.md. What they print instead is the shape of the message
+  known.** Sixty-two mutations were applied to the four sources one at a time,
+  and the suite catches all sixty-two. Three guards and one branch came *out* of
+  the parser along the way, because no PDU could tell them from the bounds check
+  beneath them, and `WspReaderTest` exists only because six mutations in the
+  primitives survived everything whole messages could throw at them
+  (docs/07 §3.9).
+- **None of the parsed objects can be logged by accident.** `MmsMessage`,
+  `MmsPart` and `MmsNotification` each replace their `toString`, and `MmsPart` is
+  not a data class at all: a generated `toString` prints the subject, the sender
+  and the body, so one `Log.d(TAG, "$message")` anywhere in the receive path
+  would put all three in logcat against CLAUDE.md. What they print instead is the shape of the message
   -- how many parts, how big, which class -- and nothing a person wrote.
 
 What 1.5c-i did **not** do: nothing calls it yet. No WAP push reaches the
