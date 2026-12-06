@@ -1,8 +1,10 @@
 package app.smsorganizer.feature.conversation
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -12,18 +14,27 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.Sim
+import coil3.ColorImage
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.test.FakeImageLoaderEngine
 import com.google.common.truth.Truth.assertThat
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -40,6 +51,29 @@ import java.time.ZoneId
 class ConversationScreenTest {
     @get:Rule
     val compose = createComposeRule()
+
+    /**
+     * Every image request answered with one flat rectangle of a known size.
+     *
+     * Without this, nothing answers a `content://mms/part/...` on the JVM and
+     * every picture measures zero by zero -- which would make a test of how big
+     * a picture is allowed to be pass whatever the code said.
+     */
+    @OptIn(DelicateCoilApi::class)
+    @Before
+    fun serveATallPhotoForEveryRequest() {
+        val engine =
+            FakeImageLoaderEngine
+                .Builder()
+                .default(ColorImage(color = PHOTO_COLOUR, width = PHOTO_WIDTH, height = PHOTO_HEIGHT))
+                .build()
+        SingletonImageLoader.setUnsafe(
+            ImageLoader
+                .Builder(RuntimeEnvironment.getApplication())
+                .components { add(engine) }
+                .build(),
+        )
+    }
 
     @Test
     fun `a message shows its text and the time it arrived`() {
@@ -423,6 +457,188 @@ class ConversationScreenTest {
         compose.onNodeWithText("look at this", useUnmergedTree = true).assertExists()
     }
 
+    /**
+     * And the same two have to be addressable one at a time: a tag that is only
+     * the id matches both, so every test that reaches for a bubble -- and the
+     * Retry inside it -- would be acting on whichever came first.
+     */
+    @Test
+    fun `an SMS and an MMS that share an id are two different bubbles`() {
+        show(
+            state(
+                messages =
+                    listOf(
+                        received(),
+                        received().copy(kind = MessageKind.MMS, body = "look at this", timestamp = TODAY_1215),
+                    ),
+            ),
+        )
+
+        compose.onNodeWithTag(ConversationTestTags.bubble(MessageKind.SMS, 1)).assertExists()
+        compose.onNodeWithTag(ConversationTestTags.bubble(MessageKind.MMS, 1)).assertExists()
+    }
+
+    @Test
+    fun `an image attachment is drawn from its part uri`() {
+        show(state(messages = listOf(imageMms())))
+
+        compose
+            .onNodeWithTag(ConversationTestTags.attachment(PART_URI), useUnmergedTree = true)
+            .assertExists()
+    }
+
+    /**
+     * A phone photo is portrait and three times as tall as a bubble of text.
+     * Left alone it fills the screen, and the message under it -- often the
+     * reply it is an answer to -- is pushed off the bottom.
+     *
+     * The width is asserted as well as the height: 900 by 1200 capped to 240 dp
+     * tall is 180 dp wide, and anything else means the picture was stretched to
+     * the bubble instead of fitted inside it, which puts bands of empty bubble
+     * down both sides of every portrait photo.
+     */
+    @Test
+    fun `a tall photo is capped, and keeps its shape`() {
+        show(state(messages = listOf(imageMms())))
+
+        compose
+            .onNodeWithTag(ConversationTestTags.attachment(PART_URI), useUnmergedTree = true)
+            .assertHeightIsEqualTo(240.dp)
+            .assertWidthIsEqualTo(180.dp)
+    }
+
+    /**
+     * An image MMS usually has no text at all, and `clearAndSetSemantics` means
+     * the image cannot speak for itself: without this the bubble reads out as a
+     * sender, a comma and a time, with no hint that there is a picture in it
+     * (NFR-7).
+     */
+    @Test
+    fun `an image MMS with no text is announced as a photo`() {
+        show(state(messages = listOf(imageMms())))
+
+        compose
+            .onNodeWithContentDescription("Received: Photo, ${bubbleTime(TODAY_1215, UTC)}")
+            .assertExists()
+    }
+
+    @Test
+    fun `a caption is read out after the photo it belongs to`() {
+        show(state(messages = listOf(imageMms().copy(body = "look at this"))))
+
+        compose
+            .onNodeWithContentDescription(
+                "Received: Photo, look at this, ${bubbleTime(TODAY_1215, UTC)}",
+            ).assertExists()
+    }
+
+    @Test
+    fun `two photos are counted`() {
+        show(
+            state(
+                messages =
+                    listOf(
+                        imageMms().copy(
+                            attachments =
+                                listOf(
+                                    Attachment(uri = PART_URI, contentType = "image/jpeg"),
+                                    Attachment(uri = "content://mms/part/13", contentType = "image/png"),
+                                ),
+                        ),
+                    ),
+            ),
+        )
+
+        compose
+            .onNodeWithContentDescription("Received: 2 photos, ${bubbleTime(TODAY_1215, UTC)}")
+            .assertExists()
+    }
+
+    /**
+     * A photo and a video together are "2 attachments", not "2 photos": the
+     * count is of everything in the message, and the word has to be true of all
+     * of it.
+     */
+    @Test
+    fun `a message holding a photo and a video is not announced as two photos`() {
+        show(
+            state(
+                messages =
+                    listOf(
+                        imageMms().copy(
+                            attachments =
+                                listOf(
+                                    Attachment(uri = PART_URI, contentType = "image/jpeg"),
+                                    Attachment(uri = "content://mms/part/13", contentType = "video/mp4"),
+                                ),
+                        ),
+                    ),
+            ),
+        )
+
+        compose
+            .onNodeWithContentDescription("Received: 2 attachments, ${bubbleTime(TODAY_1215, UTC)}")
+            .assertExists()
+    }
+
+    /**
+     * A video or an audio clip is not drawn in phase 1 (docs/06 §1.5b). Saying
+     * "Attachment" where the bubble would otherwise be blank is the difference
+     * between a message that cannot be opened yet and a message that looks like
+     * a bug.
+     */
+    @Test
+    fun `an attachment that is not an image is named instead of drawn`() {
+        show(
+            state(
+                messages =
+                    listOf(
+                        imageMms().copy(
+                            attachments = listOf(Attachment(uri = PART_URI, contentType = "video/mp4")),
+                        ),
+                    ),
+            ),
+        )
+
+        compose.onNodeWithText("Attachment", useUnmergedTree = true).assertExists()
+        compose
+            .onNodeWithContentDescription("Received: Attachment, ${bubbleTime(TODAY_1215, UTC)}")
+            .assertExists()
+    }
+
+    @Test
+    fun `in a group thread a bubble says who sent it`() {
+        // Not the thread's own title, which is also drawn on this screen: a
+        // name that appears in both proves nothing about which of the two the
+        // bubble is showing.
+        show(state(messages = listOf(received())).copy(senderNames = mapOf("+919876500000" to "Ravi")))
+
+        compose.onNodeWithText("Ravi", useUnmergedTree = true).assertExists()
+        compose
+            .onNodeWithContentDescription("Ravi: See you at 7, ${bubbleTime(TODAY_0941, UTC)}")
+            .assertExists()
+    }
+
+    @Test
+    fun `in a one-to-one thread the title says who sent it and the bubble does not`() {
+        show(state(messages = listOf(received())))
+
+        compose
+            .onNodeWithContentDescription("Received: See you at 7, ${bubbleTime(TODAY_0941, UTC)}")
+            .assertExists()
+    }
+
+    /** Our own message in a group is still ours, not a message from us to us. */
+    @Test
+    fun `our own message in a group thread is announced as ours`() {
+        show(state(messages = listOf(sent())).copy(senderNames = mapOf("+919876500000" to "Ravi")))
+
+        compose
+            .onNodeWithContentDescription("You: On my way, ${bubbleTime(TODAY_1215, UTC)}")
+            .assertExists()
+        compose.onAllNodesWithText("Ravi", useUnmergedTree = true).assertCountEquals(0)
+    }
+
     private fun state(
         title: String = "Sakura",
         messages: List<Message> = emptyList(),
@@ -445,6 +661,14 @@ class ConversationScreenTest {
         .copy(subscriptionId = subscriptionId)
 
     private fun sent() = message(id = 2, body = "On my way", timestamp = TODAY_1215, box = MessageBox.SENT)
+
+    /** An image MMS as the provider hands one over: a part uri, and no text. */
+    private fun imageMms() =
+        message(id = 1, body = "", timestamp = TODAY_1215, box = MessageBox.INBOX)
+            .copy(
+                kind = MessageKind.MMS,
+                attachments = listOf(Attachment(uri = PART_URI, contentType = "image/jpeg")),
+            )
 
     private fun failed() = message(id = 3, body = "Call me", timestamp = TODAY_1232, box = MessageBox.FAILED)
 
@@ -481,6 +705,14 @@ class ConversationScreenTest {
 
         /** A SIM the platform would not name, so the slot has to speak for it. */
         val UNNAMED = Sim(subscriptionId = 9, displayName = "", slotIndex = 1)
+
+        /** Where an MMS keeps its content: a row of the part table (docs/04 §2). */
+        const val PART_URI = "content://mms/part/12"
+
+        /** Portrait, like a photo off a phone, so the height cap is reached. */
+        const val PHOTO_COLOUR = 0xFF00695C.toInt()
+        const val PHOTO_WIDTH = 900
+        const val PHOTO_HEIGHT = 1200
 
         /** 5 December 2026, 17:00 UTC, and messages earlier the same day. */
         const val NOW = 1_796_490_000_000L

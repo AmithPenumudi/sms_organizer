@@ -94,6 +94,105 @@ class ObserveConversationTest {
             }
         }
 
+    /**
+     * A group thread is one where the messages came from more than one other
+     * person, and it is the only kind where a bubble has to say who sent it:
+     * in a one-to-one thread the answer is already in the title and the side
+     * the bubble is on (FR-M6, TC-MMS-02).
+     */
+    @Test
+    fun `a group thread names the sender of each message`() =
+        runTest {
+            val conversation =
+                observeConversation(
+                    messages =
+                        listOf(
+                            message(id = 1, address = "+919876500000"),
+                            message(id = 2, address = "+919876500001"),
+                            // Our own reply, which the provider threads to one
+                            // of them. Nobody sent it to us, so it brings no
+                            // name of its own -- a bubble of ours says "You".
+                            message(id = 3, address = "+919876509999", box = MessageBox.SENT),
+                        ),
+                    saved = mapOf("+919876500000" to Contact("Sakura")),
+                )
+
+            conversation(threadId = 7).test {
+                assertThat(awaitItem().senderNames)
+                    .containsExactly("+919876500000", "Sakura", "+919876500001", "+919876500001")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a one-to-one thread names no senders`() =
+        runTest {
+            val conversation =
+                observeConversation(
+                    messages =
+                        listOf(
+                            message(id = 1, address = "+919876500000"),
+                            message(id = 2, address = "+919876500000", box = MessageBox.SENT),
+                        ),
+                    saved = mapOf("+919876500000" to Contact("Sakura")),
+                )
+
+            conversation(threadId = 7).test {
+                assertThat(awaitItem().senderNames).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * Our own messages carry the address they were *sent to*, so counting every
+     * message's address would read a one-to-one thread with two recipients in
+     * it -- which is what a thread looks like after the other party changes
+     * number -- as a group. Only what arrived decides.
+     */
+    @Test
+    fun `whom we sent to does not make a thread a group`() =
+        runTest {
+            val conversation =
+                observeConversation(
+                    messages =
+                        listOf(
+                            message(id = 1, address = "+919876500000"),
+                            message(id = 2, address = "+919876509999", box = MessageBox.SENT),
+                        ),
+                )
+
+            conversation(threadId = 7).test {
+                assertThat(awaitItem().senderNames).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** One lookup per person, not per message: a group thread is long. */
+    @Test
+    fun `a sender is looked up once however many messages they sent`() =
+        runTest {
+            val contacts = FakeContactRepository(mapOf("+919876500000" to Contact("Sakura")))
+            val conversation =
+                ObserveConversation(
+                    messages =
+                        FakeMessageRepository().apply {
+                            messages.value =
+                                listOf(
+                                    message(id = 1, address = "+919876500000"),
+                                    message(id = 2, address = "+919876500000"),
+                                    message(id = 3, address = "+919876500001"),
+                                )
+                        },
+                    contacts = contacts,
+                )
+
+            conversation(threadId = 7).test {
+                awaitItem()
+                assertThat(contacts.lookups.filter { it == "+919876500000" }).hasSize(1)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     fun `a message arriving while the thread is open re-emits it`() =
         runTest {

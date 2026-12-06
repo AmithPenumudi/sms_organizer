@@ -3,10 +3,12 @@ package app.smsorganizer.feature.conversation.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,16 +23,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.feature.conversation.ConversationTestTags
 import app.smsorganizer.feature.conversation.R
+import coil3.compose.AsyncImage
 
 /**
  * One message (FR-M6): received on the left, ours on the right.
@@ -42,10 +49,19 @@ import app.smsorganizer.feature.conversation.R
  * that description: it is a control rather than a piece of the message, and it
  * has to stay reachable as its own node.
  *
+ * An MMS brings its pictures with it (step 1.5a's `Message.attachments`). They
+ * are drawn above the text, because the text is a caption when there is one at
+ * all, and they are part of the one description too: `clearAndSetSemantics`
+ * wipes the image's own, and an image MMS normally has no text, so without that
+ * the bubble would read out as a name, a comma and a time.
+ *
  * @param simLabel which SIM carried this message, or null on a phone with no
  *   choice of SIM, where saying "SIM 1" on every bubble would be noise (FR-M4).
  * @param onRetry sends a failed message again (step 1.4c's `RetrySend`). Only
  *   reachable from a bubble that failed.
+ * @param senderName who sent this message, in a thread where that is not
+ *   obvious -- a group (`ConversationDetail.senderNames`). Null in a one-to-one
+ *   thread, and never set on our own messages, which are "You".
  */
 @Composable
 fun MessageBubble(
@@ -55,20 +71,18 @@ fun MessageBubble(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     simLabel: String? = null,
+    senderName: String? = null,
 ) {
     val failed = message.box == MessageBox.FAILED
     val status = statusLabel(message, isOutgoing)
-    val sender =
-        stringResource(if (isOutgoing) R.string.conversation_sent_by_you else R.string.conversation_received)
-    val spokenSim = simLabel?.let { stringResource(R.string.conversation_sim_spoken, it) }
     val description =
-        stringResource(
-            R.string.conversation_message_description,
-            sender,
-            message.body,
-            // Time first, then what became of it, then which SIM: the order a
-            // person would say it in, and every part optional.
-            listOfNotNull(timeLabel, status, spokenSim).joinToString(", "),
+        bubbleDescription(
+            message = message,
+            senderName = senderName,
+            isOutgoing = isOutgoing,
+            timeLabel = timeLabel,
+            status = status,
+            simLabel = simLabel,
         )
 
     Row(
@@ -102,21 +116,189 @@ fun MessageBubble(
                     .clearAndSetSemantics { contentDescription = description },
             horizontalAlignment = Alignment.End,
         ) {
-            Text(
-                text = message.body,
-                style = MaterialTheme.typography.bodyLarge,
-                color = textColour(isOutgoing, failed),
-            )
-            BubbleFooter(
-                simLabel = simLabel,
-                status = status,
-                statusColour = statusColour(message, isOutgoing, failed),
+            BubbleContent(
+                message = message,
+                senderName = senderName,
+                isOutgoing = isOutgoing,
+                failed = failed,
                 timeLabel = timeLabel,
-                secondaryColour = textColour(isOutgoing, failed).copy(alpha = TIME_ALPHA),
+                status = status,
+                simLabel = simLabel,
             )
         }
     }
 }
+
+/**
+ * What is inside the bubble, top to bottom: who sent it in a group, what came
+ * with it, what they wrote, and the line of state underneath.
+ */
+@Composable
+private fun ColumnScope.BubbleContent(
+    message: Message,
+    senderName: String?,
+    isOutgoing: Boolean,
+    failed: Boolean,
+    timeLabel: String,
+    status: String?,
+    simLabel: String?,
+) {
+    val textColour = textColour(isOutgoing, failed)
+
+    senderName?.let { name ->
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            // The bubble's own text colour, not `primary`: this line is as
+            // readable as the message and needs no second contrast pairing to
+            // hold against NFR-7's 4.5:1.
+            color = textColour,
+            modifier = Modifier.align(Alignment.Start),
+        )
+    }
+
+    Attachments(attachments = message.attachments, textColour = textColour)
+
+    // Only when there is text. An image MMS with no caption would otherwise get
+    // an empty line between the picture and the time.
+    if (message.body.isNotBlank()) {
+        Text(
+            text = message.body,
+            style = MaterialTheme.typography.bodyLarge,
+            color = textColour,
+            // The text leans the way the bubble does. The column is set to End
+            // for the footer, and a bubble is normally exactly as wide as its
+            // text, so this never showed before -- but a picture makes the
+            // bubble wider than its caption, and a caption pushed to the right
+            // edge of a *received* bubble reads as somebody else's message.
+            modifier = Modifier.align(if (isOutgoing) Alignment.End else Alignment.Start),
+        )
+    }
+
+    BubbleFooter(
+        simLabel = simLabel,
+        status = status,
+        statusColour = statusColour(message, isOutgoing, failed),
+        timeLabel = timeLabel,
+        secondaryColour = textColour.copy(alpha = TIME_ALPHA),
+    )
+}
+
+/**
+ * The whole message as one line of speech, which is what TalkBack reads: who
+ * sent it, what is in it, and what became of it.
+ *
+ * One description rather than four nodes, because the thing a screen reader
+ * cannot see is which *side* the bubble is on -- see [MessageBubble].
+ */
+@Composable
+private fun bubbleDescription(
+    message: Message,
+    senderName: String?,
+    isOutgoing: Boolean,
+    timeLabel: String,
+    status: String?,
+    simLabel: String?,
+): String {
+    val sender =
+        senderName
+            ?: stringResource(if (isOutgoing) R.string.conversation_sent_by_you else R.string.conversation_received)
+    val spokenSim = simLabel?.let { stringResource(R.string.conversation_sim_spoken, it) }
+
+    return stringResource(
+        R.string.conversation_message_description,
+        sender,
+        // The picture first and the text after it, in the order they are drawn.
+        // Either may be missing: an image MMS usually has no text, and an SMS
+        // has no attachments.
+        listOfNotNull(attachmentLabel(message.attachments), message.body.ifBlank { null })
+            .joinToString(", "),
+        // Time first, then what became of it, then which SIM: the order a
+        // person would say it in, and every part optional.
+        listOfNotNull(timeLabel, status, spokenSim).joinToString(", "),
+    )
+}
+
+/**
+ * What an MMS brought with it: pictures drawn, everything else named.
+ *
+ * Each image comes from its own `content://mms/part/{id}`, which is the only
+ * way into the bytes -- the `_data` path beside it is inside the messaging
+ * provider's private storage (docs/04 §2). Video and audio are named instead:
+ * phase 1 has nothing to play them with, and a bubble that drew nothing at all
+ * would look like a message that failed to load.
+ *
+ * No content description on the image: the bubble around it carries one for the
+ * whole message, which is what TalkBack reads.
+ */
+@Composable
+private fun ColumnScope.Attachments(
+    attachments: List<Attachment>,
+    textColour: Color,
+) {
+    attachments.forEach { attachment ->
+        val tag = Modifier.testTag(ConversationTestTags.attachment(attachment.uri))
+        if (attachment.isImage) {
+            AsyncImage(
+                model = attachment.uri,
+                contentDescription = null,
+                // Fit, not Crop: a photo of a document or a screenshot is the
+                // whole point of the message, and cropping one to a tidy
+                // rectangle hides the half the sender meant.
+                contentScale = ContentScale.Fit,
+                // Bounded, not stretched: the bubble's own 280 dp caps the
+                // width and this caps the height, and `Fit` sizes the picture
+                // inside both. Stretching it to the full width instead would
+                // letterbox a portrait photo -- which is most of them -- with
+                // bands of bubble either side.
+                modifier =
+                    tag
+                        .heightIn(max = MAX_IMAGE_HEIGHT)
+                        .clip(RoundedCornerShape(IMAGE_CORNER)),
+            )
+        } else {
+            Text(
+                text = pluralStringResource(R.plurals.conversation_attachment_files, 1, 1),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = textColour,
+                modifier = tag.align(Alignment.Start),
+            )
+        }
+    }
+}
+
+/**
+ * The attachments in a word, for TalkBack, or null when there are none.
+ *
+ * Counted rather than listed: "Photo, Photo, Photo" is not how anybody would
+ * say it. Mixed kinds fall to the general word, because "2 photos" would be a
+ * lie about a message holding a photo and a video.
+ */
+@Composable
+private fun attachmentLabel(attachments: List<Attachment>): String? =
+    when {
+        attachments.isEmpty() -> {
+            null
+        }
+
+        attachments.all { it.isImage } -> {
+            pluralStringResource(
+                R.plurals.conversation_attachment_photos,
+                attachments.size,
+                attachments.size,
+            )
+        }
+
+        else -> {
+            pluralStringResource(
+                R.plurals.conversation_attachment_files,
+                attachments.size,
+                attachments.size,
+            )
+        }
+    }
 
 /**
  * The line under the message: which SIM carried it, what became of it, and
@@ -241,6 +423,16 @@ private fun textColour(
 
 private val MAX_BUBBLE_WIDTH = 280.dp
 private val CORNER = 16.dp
+
+/**
+ * How tall a picture may be before it is scaled down.
+ *
+ * An MMS photo is often portrait, and at full height one of them fills the
+ * screen and buries the conversation around it. 240 dp leaves the bubble under
+ * it and the one before it visible on the shortest phone this app supports.
+ */
+private val MAX_IMAGE_HEIGHT = 240.dp
+private val IMAGE_CORNER = 12.dp
 
 /**
  * How far the secondary line in a bubble -- the SIM, the state and the time --

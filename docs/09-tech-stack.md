@@ -68,7 +68,7 @@ in the phase that first needs it. Robolectric and Roborazzi arrived in step
 | Settings | Jetpack DataStore | Replaces SharedPreferences, async |
 | Background | WorkManager | Survives process death and reboot; respects Doze |
 | ML (phase 2b) | MediaPipe Tasks Text (`com.google.mediapipe:tasks-text`) on LiteRT | Simple text-classifier API; model trained with Model Maker |
-| Images in MMS | Coil 3 | Small, Compose-native |
+| Images in MMS | Coil 3, pinned to **3.4.0** | Small, Compose-native. Added in step 1.5b, which first draws one. Pinned, not latest: Coil 3.5+ depends on `kotlin-stdlib` 2.4.x, whose metadata the Kotlin 2.2.10 compiler (AGP 9.5.3's built-in, see §2.1) cannot read -- the same wall kotlinx-serialization hit below. Revisit when AGP ships Kotlin 2.4. `coil-test` serves a flat colour in place of a decoded image so a screenshot baseline does not depend on a real photo. |
 | Contacts/SMS/MMS | Platform APIs (`Telephony`, `SmsManager`, `SubscriptionManager`, `RoleManager`, `ContactsContract`) | No third-party SMS library; reference implementations: Fossify Messages, QKSMS (read for understanding; check licences) |
 | DI | Manual `AppContainer` | See ADR-0003; Hilt if it grows |
 | Logging | Thin wrapper over `android.util.Log` | No third-party crash/analytics SDK (privacy) |

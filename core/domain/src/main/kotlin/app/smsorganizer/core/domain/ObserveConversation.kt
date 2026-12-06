@@ -1,6 +1,8 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.ConversationDetail
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -18,12 +20,31 @@ class ObserveConversation(
 ) {
     operator fun invoke(threadId: Long): Flow<ConversationDetail> =
         messages.observeMessages(threadId).map { messages ->
+            val addresses = messages.map { it.address }
+            // Every address the thread holds, each looked up once: both the
+            // title and the names on the bubbles come out of this one map.
+            val names = contacts.namesFor(addresses)
+
             ConversationDetail(
                 threadId = threadId,
-                // distinct, or a thread of forty messages from one person would
-                // name them forty times.
-                displayName = contacts.nameFor(messages.map { it.address }.distinct()),
+                displayName = names.titleFor(addresses),
                 messages = messages,
+                senderNames = names.forSendersIn(messages),
             )
         }
+
+    /**
+     * The senders worth naming on each bubble: nobody, unless the messages
+     * arrived from more than one person.
+     *
+     * Counted over what *arrived* -- the inbox -- and not over every message.
+     * Our own messages carry the address they were sent to, so a one-to-one
+     * thread that has followed somebody through a change of number holds two
+     * addresses and is still not a group.
+     */
+    private fun Map<String, String>.forSendersIn(messages: List<Message>): Map<String, String> {
+        val senders =
+            messages.filter { it.box == MessageBox.INBOX }.map { it.address }.distinct()
+        return if (senders.size > 1) filterKeys { it in senders } else emptyMap()
+    }
 }

@@ -3,6 +3,7 @@ package app.smsorganizer.feature.inbox
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -127,6 +128,29 @@ class InboxScreenTest {
         compose.onNodeWithContentDescription("New message").assertExists()
     }
 
+    /**
+     * The provider's `snippet` is the last message's text, and an image MMS
+     * usually has none (docs/04 §2), so a row that drew it as it comes would
+     * have a blank second line -- which reads as a row that failed to load
+     * rather than as a picture (step 1.5b).
+     */
+    @Test
+    fun `a conversation whose last message has no text says there is an attachment`() {
+        showInbox(
+            InboxUiState(conversations = listOf(conversation(snippet = "")), isLoading = false),
+        )
+
+        compose.onNodeWithText("Attachment").assertExists()
+    }
+
+    @Test
+    fun `a conversation with text shows the text and no placeholder`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        compose.onNodeWithText("See you at 7").assertExists()
+        compose.onAllNodesWithText("Attachment").assertCountEquals(0)
+    }
+
     private fun showInbox(
         state: InboxUiState,
         onEvent: (InboxEvent) -> Unit = {},
@@ -140,10 +164,11 @@ class InboxScreenTest {
         threadId: Long = 7,
         displayName: String = "Sakura",
         isRead: Boolean = true,
+        snippet: String = "See you at 7",
     ) = ConversationSummary(
         threadId = threadId,
         displayName = displayName,
-        snippet = "See you at 7",
+        snippet = snippet,
         timestamp = SENT,
         isRead = isRead,
     )

@@ -70,7 +70,10 @@ fun ConversationRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = conversation.snippet,
+                // An MMS with a picture and no caption leaves the provider's
+                // snippet empty (docs/04 §2); the row still has to say that
+                // something arrived.
+                text = conversation.snippet.ifBlank { stringResource(R.string.inbox_attachment) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 // Two lines, not one: an OTP message's useful part is often at
