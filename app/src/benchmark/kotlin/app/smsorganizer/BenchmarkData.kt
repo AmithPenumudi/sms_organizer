@@ -4,6 +4,7 @@ import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -67,7 +68,10 @@ private class BenchmarkMessageRepository : MessageRepository {
     override suspend fun insertIncoming(sms: IncomingSms): StoredMessage =
         error("The benchmark does not receive messages")
 
-    override suspend fun markSeen(messageId: Long) = error("The benchmark does not receive messages")
+    override suspend fun insertIncomingMms(mms: IncomingMms): StoredMessage =
+        error("The benchmark does not receive messages")
+
+    override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
 
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
 

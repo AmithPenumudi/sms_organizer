@@ -123,6 +123,8 @@ Supporting (not required by the role, but needed):
 | `OtpExtractor` | Find the OTP in a body. |
 | `MlClassifierPort` (interface) | Phase 2b: on-device model behind an interface so the classifier can be tested with a fake. |
 | `ProcessIncomingSms` | Store → classify → save label → notify. Idempotent (see 3.4). |
+| `ProcessIncomingMms` | The same four steps for a downloaded MMS (step 1.5c-ii). Separate from `ProcessIncomingSms` rather than one use case over a common type: what arrives is different (one `IncomingSms` against a message with parts, several addresses and a carrier's own identifier), and so is how a redelivery is recognised. What the classifier is given is the message's text parts joined -- not its subject, and not the name of a photo. |
+| `ClassifyAndNotify` (internal) | The tail both of them share, once the row is stored: look the sender up, classify, notify, mark seen. One class rather than a copied sequence, because the *order* is the requirement (§4.1) and a copy of an order drifts. A classifier that throws costs the verdict and not the message; a `seen` flag that will not write costs the flag and nothing else. |
 | `SendMessage` | Validate, pick SIM, insert into outbox, send, track status. |
 | `ObserveInbox(category)` | Combine conversations from the provider with labels from the app DB into `Flow<List<ConversationSummary>>`. |
 | `ObserveConversation(threadId)` | Messages of one thread + labels + OTP chips. Also what to call the sender of each message, for a thread more than one person has sent to -- empty otherwise, so the screen asks one question rather than deciding what a group is (step 1.5b). |
@@ -138,13 +140,13 @@ Supporting (not required by the role, but needed):
 | Component | Responsibility |
 |---|---|
 | `TelephonySmsDataSource` | All reads/writes of `content://sms` and `content://mms-sms/conversations`. The only class that knows column names. |
-| `TelephonyMmsDataSource` | Reads `content://mms` and the two tables under it -- the parts (`content://mms/part`), which hold the body as well as the attachments, and the addresses (`content://mms/{id}/addr`). Normalises `date` from seconds to milliseconds, drops the SMIL layout part, and marks a thread's MMS read. Writing a downloaded MMS is step 1.5c. |
+| `TelephonyMmsDataSource` | Reads `content://mms` and the two tables under it -- the parts (`content://mms/part`), which hold the body as well as the attachments, and the addresses (`content://mms/{id}/addr`). Normalises `date` from seconds to milliseconds, drops the SMIL layout part, and marks a thread's MMS read. Since step 1.5c-ii it also *writes* a downloaded one: the message row, then its parts and its addresses, whose uris carry the message id in the **path** (`content://mms/{id}/part`, `content://mms/{id}/addr`) because that is the only form the provider accepts an insert on. The one class here that takes a `Context` rather than a `ContentResolver`, because an MMS row carries no address and so `Telephony.Threads.getOrCreateThreadId` -- a `Context` call -- is the only thing that can say which conversation it belongs to (docs/04 §2). |
 | `SmsSender` | Wraps `SmsManager` per subscription: divide, send multipart, attach status `PendingIntent`s. |
 | `SimRepository` | Active SIMs from `SubscriptionManager` (name, slot, colour), as a `suspend` read rather than a `Flow`: changing a SIM means opening the tray, which takes the user out of the app, so the conversation screen reads the list when it opens. Implemented by `PlatformSimRepository` in `:core:telephony`. Needs `READ_PHONE_STATE`; a refusal is an empty list, never an exception. Reads the name, the slot and the colour and never the SIM's own number or ICCID (NFR-1). |
 | `ContactRepository` | Phone number → contact name/photo, cached in memory, invalidated by a contacts `ContentObserver`. |
 | `AppDatabase` (Room + SQLCipher) | Tables in `04-data-storage.md`. |
 | `KeyManager` | Creates and unwraps the database passphrase with Android Keystore. |
-| `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. A thread is read from both tables and merged here, then sorted -- not through the provider's own union view (`content://mms-sms/conversations/{id}`), which serves only the columns the two tables share and so leaves out the part table, i.e. the body of every MMS in it. Mark read writes to both, because the thread's unread flag is computed from both. |
+| `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. A thread is read from both tables and merged here, then sorted -- not through the provider's own union view (`content://mms-sms/conversations/{id}`), which serves only the columns the two tables share and so leaves out the part table, i.e. the body of every MMS in it. Mark read writes to both, because the thread's unread flag is computed from both -- and marking one message seen takes the `Message`, not its id: both tables count `_id` from 1 (docs/04 §3), so an id alone does not say which table to write to. |
 | `LabelRepository` | Facade over `AppDatabase` for labels and sender overrides. |
 | `SettingsRepository` | Jetpack DataStore (Proto or Preferences) for user settings: theme (FR-U1), app lock (FR-P1), auto-clean (FR-S8). Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. |
 | `CallStateRepository` | `Flow<Boolean>`: is a call in progress (FR-S10). Reads `AudioManager.getMode()`, which needs **no permission** and is also true for app-based calls; `TelephonyManager` would need `READ_PHONE_STATE` and see cellular calls only. It can say that a call is happening, never who is calling. |
@@ -218,6 +220,29 @@ Rules for this flow:
 - **Idempotency.** Android can redeliver after a crash. Before inserting, check for an existing row with the same `address`, `body` and `date_sent` within ±2 s in the last 5 minutes. If found, reuse it.
 - **Budget.** `goAsync()` gives ~10 s. Insert + classify + label is < 50 ms with rules; ML (phase 2b) has a 200 ms timeout and falls back to the rules result.
 - **Blocked sender.** Still written to the provider (so nothing is lost) but labelled `blocked=true` and not notified.
+
+#### An incoming MMS is the same four steps and a different arrival
+
+`ProcessIncomingMms` (step 1.5c-ii) ends in the same order -- store, classify,
+notify, mark seen, and `ClassifyAndNotify` is literally the same code for the
+last four. Three things differ, and all three are the provider's doing:
+
+- **What is stored is three writes, not one.** The message row, then its parts
+  and its addresses under the id that row came back with (docs/04 §2). A part
+  that is not text needs a second write of its own, through the uri the part
+  insert returned, because its bytes live in the provider's storage and not in a
+  column.
+- **The thread has to be asked for.** An MMS row carries no `address`, so the
+  provider cannot thread it the way it threads an SMS.
+  `Telephony.Threads.getOrCreateThreadId` is given the sender plus -- only for a
+  group -- everyone the message names, which is AOSP's own rule.
+- **A redelivery is recognised exactly.** The carrier numbered the message
+  (`Message-ID`), so the check is one equality rather than the ±2 s window above.
+  A message with no identifier is stored: showing a photo twice is a smaller
+  mistake than merging two different ones.
+
+What *fetches* the message -- the WAP push, the download, the result -- is step
+1.5c-iii and is all Android plumbing, which is why it is split off (docs/06).
 
 ### 4.2 Sending SMS
 

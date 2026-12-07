@@ -353,11 +353,61 @@ class TelephonyMessageRepositoryMmsTest {
             assertThat(mmsUpdates.single().args).containsExactly("7", "0").inOrder()
         }
 
+    @Test
+    fun `marking a downloaded message seen leaves the SMS that shares its id alone`() =
+        runTest {
+            // The whole reason `markSeen` takes a `Message` rather than an id.
+            // Both tables count `_id` from 1 (docs/04 §3), so an id alone marks
+            // whichever SMS happens to carry the same number: a notification the
+            // user cannot clear, and a message they never saw shown as seen.
+            provider.messages =
+                listOf(smsRow(threadId = 7, body = "sms") + (Telephony.Sms._ID to 42L) + (Telephony.Sms.SEEN to 0))
+            provider.mmsMessages = listOf(mmsRow(threadId = 7, id = 42L) + (Telephony.Mms.SEEN to 0))
+
+            repository().markSeen(storedMms(id = 42L, threadId = 7))
+
+            assertThat(provider.mmsMessages.single()[Telephony.Mms.SEEN]).isEqualTo(1)
+            // `read` untouched: docs/10 §4 wants the system's own notification
+            // suppressed, not the photo shown as read in an inbox nobody opened.
+            assertThat(provider.mmsMessages.single()[Telephony.Mms.READ]).isEqualTo(0)
+            assertThat(provider.messages.single()[Telephony.Sms.SEEN]).isEqualTo(0)
+        }
+
+    @Test
+    fun `an MMS that is already seen is not written again`() =
+        runTest {
+            provider.mmsMessages = listOf(mmsRow(threadId = 7, id = 42L) + (Telephony.Mms.SEEN to 0))
+
+            repository().markSeen(storedMms(id = 42L, threadId = 7))
+
+            // Asserted on the arguments rather than the text of the selection,
+            // for the reason the mark-read test above gives: `"_id = ?"` would
+            // pass a `contains` on the column name with the filter gone. A
+            // no-op update still notifies the `ContentObserver`, so every open
+            // query re-runs for a write that changed nothing.
+            val mmsUpdates = provider.updates.filter { it.uri.authority == Telephony.Mms.CONTENT_URI.authority }
+            assertThat(mmsUpdates.single().args).containsExactly("42", "0").inOrder()
+        }
+
     private fun TestScope.repository() =
         TelephonyMessageRepository(
-            ApplicationProvider.getApplicationContext<Context>().contentResolver,
+            ApplicationProvider.getApplicationContext<Context>(),
             StandardTestDispatcher(testScheduler),
         )
+
+    private fun storedMms(
+        id: Long,
+        threadId: Long,
+    ) = Message(
+        id = id,
+        threadId = threadId,
+        address = "+919876500001",
+        body = "",
+        timestamp = 1_764_000_002_000L,
+        box = MessageBox.INBOX,
+        isRead = false,
+        kind = MessageKind.MMS,
+    )
 
     private fun smsRow(
         threadId: Long,

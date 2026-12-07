@@ -2,9 +2,11 @@ package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
@@ -65,6 +67,41 @@ class FakeMessageRepository : MessageRepository {
         )
     }
 
+    /**
+     * Every message handed to [insertIncomingMms], in order.
+     *
+     * Minted here for the reason [insertIncoming]'s row is: a use-case test
+     * cares what the pipeline did with the result, not what three provider
+     * tables would have assigned.
+     */
+    val insertedMms = mutableListOf<IncomingMms>()
+
+    /** `Message-ID`s this fake should report as already stored, i.e. a redelivery. */
+    var duplicateMmsIds: Set<String> = emptySet()
+
+    /** Set it to make the MMS write fail, as a revoked role or a full disk would. */
+    var insertMmsFailure: Throwable? = null
+
+    override suspend fun insertIncomingMms(mms: IncomingMms): StoredMessage {
+        insertMmsFailure?.let { throw it }
+        insertedMms += mms
+        return StoredMessage(
+            message =
+                Message(
+                    id = nextId++,
+                    threadId = threadIdFor(mms.from),
+                    address = mms.from,
+                    body = mms.text,
+                    timestamp = mms.receivedAt,
+                    box = MessageBox.INBOX,
+                    isRead = false,
+                    subscriptionId = mms.subscriptionId,
+                    kind = MessageKind.MMS,
+                ),
+            isNew = mms.messageId == null || mms.messageId !in duplicateMmsIds,
+        )
+    }
+
     /** Every message handed to [insertOutgoing], in order. */
     val sent = mutableListOf<OutgoingSms>()
 
@@ -122,10 +159,14 @@ class FakeMessageRepository : MessageRepository {
     /** Set it to make the seen write fail while the insert still succeeds. */
     var markSeenFailure: Throwable? = null
 
-    override suspend fun markSeen(messageId: Long) {
+    override suspend fun markSeen(message: Message) {
         markSeenFailure?.let { throw it }
-        markedSeen += messageId
+        markedSeen += message.id
+        markedSeenKinds += message.kind
     }
+
+    /** The kind of each message marked seen, in the same order as [markedSeen]. */
+    val markedSeenKinds = mutableListOf<MessageKind>()
 
     /** Threads marked read, in order. */
     val markedRead = mutableListOf<Long>()

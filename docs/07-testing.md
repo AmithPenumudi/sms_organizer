@@ -1047,6 +1047,66 @@ survived**. It moved real code rather than only adding tests:
   apart, and then a parser that reads the name as a value swallows the
   `Content-Type` after it and loses the body.
 
+#### Step 1.5c-ii: storing a downloaded MMS (Robolectric)
+
+The **store** half of TC-MMS-01 and TC-MMS-02. 1.5c-i turned a PDU into an
+`MmsMessage`; this turns an `IncomingMms` into provider rows and runs the
+pipeline over them. What *fetches* the PDU is 1.5c-iii, and has no seam a JVM
+test can reach (docs/06).
+
+Two classes, 33 tests.
+
+`TelephonyMessageRepositoryMmsWritesTest`, 21 tests, through a real
+`ContentResolver` against `FakeTelephonyProvider` -- the same choice 1.5a's
+reads made, for the same reason: three tables, three uri shapes and a column
+whose unit is not the one next door are exactly what a fake repository would
+assert correctly and a provider would not.
+
+| Test | What it pins down |
+|---|---|
+| `the date of a downloaded message is written in seconds` | The other direction of TC-READ-05. `content://mms.date` is seconds; written in milliseconds the photo is dated about 56,000 years from now and sorts above everything forever |
+| `a one-to-one message is threaded on the sender alone` | An MMS row has no `address`, so the thread is asked for rather than derived. Naming the recipient as well -- the user's own number -- would open a second thread for every conversation |
+| `a photo from a number the user has texted lands in that conversation` | The same thread id the SMS table already uses for that number. Threading an MMS correctly and threading it *into the existing conversation* are not the same assertion |
+| `a group message is threaded on everyone it names` | AOSP's rule: the recipients join the set only when there are two or more of them (`PduPersister.loadRecipients`). Every member of a group names the same set, so the thread is not split per sender |
+| `a text part is stored as text and not as a file` | A text part's content goes in the `text` column; only an attachment needs a stream. Written as a stream the body is a file no screen reads |
+| `an image part's bytes are written through its own uri` | `_data` is a path inside the provider's storage, so the bytes go through `openOutputStream` on the uri the part insert returned -- not into a column |
+| `the layout part is sequenced before the slides` | `seq` is -1 for the SMIL part and 0.. for the slides. Written as 0 the layout becomes the first slide of the message |
+| `the sender and every recipient are written to the address table` | `type` 137 is from and 151 is to. These rows are what a read later uses to say who sent it (docs/04 §2) |
+| `a redelivered download finds the message already stored` | The carrier's `Message-ID`, one equality. The SMS window of §4.1 does not apply and would be wrong here |
+| `a message the carrier did not number is stored rather than dropped` | No identifier, no check. Two photos shown once each beats two different photos merged into one |
+| `the stored message comes back with what the provider assigned` | `_id` and `thread_id` are read back, not assembled -- for the reason 1.3a's insert reads back |
+| `a photo written in is a photo read back out` | The only test that runs both halves of the step's own code. The write and the read agree on the schema or neither is right |
+| `the layout part is not read back as words or as an attachment` | 1.5a drops the SMIL part on the way out; this asserts that what 1.5c-ii writes is the shape that drop expects |
+| `a provider that refuses the message is reported, not papered over` | `IllegalStateException`, not a fabricated id the notification then acts on |
+
+`ProcessIncomingMmsTest`, 12 tests, with fakes -- what it pins down is an order
+of four calls, and no provider's columns:
+
+| Test | What it pins down |
+|---|---|
+| `the classifier is given the text parts and nothing else` | Not the subject, not a photo's file name. The classifier reads a message body (docs/05), and anything else in that string is a word nobody sent |
+| `the words of a multi-slide message are joined in order` | A multi-slide MMS has one text part per slide. Classified slide by slide an OTP split across two would be found in neither |
+| `a photo with no caption is classified on its sender alone` | The commonest image MMS there is. An empty body must reach the classifier rather than stop the pipeline |
+| `a classifier that throws costs the verdict, not the message` | §4.1's rule, now on the MMS path: stored first, so a crash downstream loses a label and not a photo |
+| `a redelivered download is not notified a second time` | The second notification is what the user actually sees of a redelivery |
+| `nothing is notified when the message could not be stored` | The reverse order would notify about a message that is not there to open |
+| `a notified message is marked seen in the MMS table` | Recorded with its kind, because both tables count `_id` from 1 and an id alone does not say which to write to |
+| `a seen flag that cannot be written costs the flag, not the message` | The last step of four, and the least important of them |
+
+`ProcessIncomingSms` lost its tail to `ClassifyAndNotify` in the same change and
+kept all 54 of its own tests, which is what says the extraction changed nothing.
+
+**Forty-six mutations, 46 caught** -- 43 first time round, and three after the
+hole they all pointed at was filled. Nothing in `core:data` touched the MMS
+`markSeen` at all, so dropping its `seen = 0` filter, adding `read = 1` to it,
+and writing to the **SMS** table instead all passed the whole suite. The last of
+those three is the exact bug the step changed `markSeen(messageId: Long)` to
+`markSeen(message: Message)` to prevent, and the change had no test behind it:
+the domain test asserts that the use case passes a `Message` along, and the
+repository is what decides which of two tables an id means. `marking a
+downloaded message seen leaves the SMS that shares its id alone` seeds both
+rows numbered 42 and asserts on both of them.
+
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
 | ID | Case | Level | v1 |
@@ -1511,6 +1571,8 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 20 | **TC-READ-05**, real provider | 1.5a | A thread holding both an SMS and an MMS from a real phone shows them in the right order | The unit half is closed in CI by 1.5a's `an MMS date in seconds sorts correctly against an SMS date in milliseconds`. What is left is that a real provider really does keep the two columns in different units -- docs/04 §2 says so from Fossify and QKSMS issue history, and a phone is the only thing that can confirm it. Rides along with TC-MMS-01 in 1.5c |
 | 21 | **TC-MMS-01 and TC-MMS-02, display halves** | 1.5b | Open a thread that already holds an image MMS put there by whatever app was the default before this one: the photo is drawn, a caption under it, and in a group thread each bubble carries the sender's name | Nothing here needs 1.5c: these messages are already on the phone, and 1.5a made them readable. What a device adds is a real photo through a real decoder at a real density -- the baseline draws a flat colour -- and real group threads, whose address rows are the part of docs/04 §2 taken from other apps' issue histories rather than from a phone |
 | 22 | **TC-MMS-04**, a real carrier's PDU | 1.5c-i | Once 1.5c-ii can log one: send an image MMS from another phone and confirm the parser reads the notification's content location, sender and size, and the downloaded message's parts, from the bytes an Indian carrier actually sends | Every PDU in CI is one this repo wrote (docs/07 §3.9), which proves the parser matches the spec and not that it matches Jio or Airtel. The field encodings come from OMA-TS-MMS_ENC-V1_3 and from reading two Apache-2.0 implementations, not from a capture. Logging the bytes is itself constrained -- a PDU holds the sender and the subject (CLAUDE.md) -- so this runs on a debug build, against a message sent for the purpose, and the finding is which *fields* were misread, never their contents |
+| 23 | **A group thread we created ourselves** | 1.5c-ii | Receive a group MMS on this phone with this app as default, then open the same group in the phone's own messaging app: both show one conversation, and ours lists the user among the participants where the other does not | The thread is asked for with everyone the message names, including the user's own number, because the AOSP code that filters it out reads the SIM's own number and NFR-1 forbids that (docs/04 §2). The group is therefore not *split* -- every member's message names the same set -- but the participant list and the thread id differ from the stock app's. Whether that difference is visible enough to be worth an ADR is a judgement, and it needs two apps and a real group to make |
+| 24 | **A photo that really came off a carrier** | 1.5c-ii | Once 1.5c-iii can download one: confirm the stored row's date is sane in the phone's own messaging app, the photo opens from the gallery, and `adb shell content query --uri content://mms/{id}/part --projection _id:seq:ct:cl` shows the layout at -1 and the slides from 0 | Every write in CI is read back by this app's own reader, which is a closed loop: the two halves can agree on a schema that no other app shares. The seconds/milliseconds column and the `_data` path are the two places where agreeing with ourselves is not enough |
 
 ### 7.3 Already cleared, for the record
 

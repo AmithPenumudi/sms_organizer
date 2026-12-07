@@ -1,13 +1,16 @@
 package app.smsorganizer.core.data
 
 import android.content.ContentResolver
+import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
 import android.provider.Telephony
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
@@ -34,13 +37,19 @@ import kotlinx.coroutines.withContext
  * anyone needs to swap: its whole purpose is column names and cursors, so a test
  * that replaced it would be testing nothing (see `FakeTelephonyProvider`, which
  * substitutes the *provider* instead and leaves the real SQL in place).
+ *
+ * A `Context` rather than a `ContentResolver`, since step 1.5c-ii: storing a
+ * downloaded MMS has to ask `Telephony.Threads.getOrCreateThreadId` which
+ * conversation it belongs to, and that platform call takes a `Context`. The
+ * resolver is taken off it here so there is one source of it rather than two.
  */
 class TelephonyMessageRepository(
-    private val contentResolver: ContentResolver,
+    context: Context,
     private val io: CoroutineDispatcher,
 ) : MessageRepository {
+    private val contentResolver: ContentResolver = context.contentResolver
     private val source = TelephonySmsDataSource(contentResolver)
-    private val mms = TelephonyMmsDataSource(contentResolver)
+    private val mmsSource = TelephonyMmsDataSource(context)
 
     override fun observeConversations(): Flow<List<Conversation>> =
         observe(Telephony.MmsSms.CONTENT_URI) { source.readConversations() }
@@ -60,7 +69,7 @@ class TelephonyMessageRepository(
      */
     override fun observeMessages(threadId: Long): Flow<List<Message>> =
         observe(Telephony.MmsSms.CONTENT_URI) {
-            (source.readMessages(threadId) + mms.readMessages(threadId)).sortedBy { it.timestamp }
+            (source.readMessages(threadId) + mmsSource.readMessages(threadId)).sortedBy { it.timestamp }
         }
 
     /**
@@ -108,6 +117,34 @@ class TelephonyMessageRepository(
             source.readMessage(id) ?: error("Inserted row could not be read back")
         }
 
+    /**
+     * Store, then classify -- the same order as [insertIncoming], for the same
+     * reason (`02-architecture.md` §4.1).
+     *
+     * De-duplicated on the carrier's own `Message-ID` rather than on the
+     * message's content: a downloaded MMS has an identifier and an SMS does not,
+     * so this is both cheaper and exact where the SMS check has to be a window.
+     * A message the carrier numbered twice is one message; a message it did not
+     * number at all is stored, because deciding two unrelated photos are the
+     * same one is the worse mistake.
+     */
+    override suspend fun insertIncomingMms(mms: IncomingMms): StoredMessage =
+        withContext(io) {
+            mmsSource.duplicateOf(mms)?.let { return@withContext StoredMessage(it, isNew = false) }
+
+            val id =
+                mmsSource.insert(mms)
+                    // Nothing was stored. A fabricated id would be a lie the
+                    // notification then acts on, and the message is lost either
+                    // way: the receiver logs this and finishes.
+                    ?: error("The Telephony provider refused the MMS insert")
+
+            StoredMessage(
+                message = mmsSource.readMessage(id) ?: error("Inserted MMS row could not be read back"),
+                isNew = true,
+            )
+        }
+
     override suspend fun message(messageId: Long): Message? = withContext(io) { source.readMessage(messageId) }
 
     override suspend fun recordSendOutcome(
@@ -117,8 +154,18 @@ class TelephonyMessageRepository(
         withContext(io) { source.recordSendOutcome(messageId, outcome) }
     }
 
-    override suspend fun markSeen(messageId: Long) {
-        withContext(io) { source.markSeen(messageId) }
+    /**
+     * Whichever table the message is in. An id alone would not say: both tables
+     * count `_id` from 1 (docs/04 §3), so an MMS marked by id would set `seen`
+     * on the SMS that shares its number and leave the photo unseen.
+     */
+    override suspend fun markSeen(message: Message) {
+        withContext(io) {
+            when (message.kind) {
+                MessageKind.MMS -> mmsSource.markSeen(message.id)
+                MessageKind.SMS -> source.markSeen(message.id)
+            }
+        }
     }
 
     /**
@@ -130,7 +177,7 @@ class TelephonyMessageRepository(
     override suspend fun markThreadRead(threadId: Long) {
         withContext(io) {
             source.markThreadRead(threadId)
-            mms.markThreadRead(threadId)
+            mmsSource.markThreadRead(threadId)
         }
     }
 
