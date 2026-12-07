@@ -49,6 +49,8 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *
  * @param onRetry sends a message that failed again, from the Retry beside its
  *   bubble (step 1.4c's `RetrySend`).
+ * @param onDownload asks for a message still at the carrier, from the button on
+ *   its bubble (step 1.5d-ii's `DownloadWaitingMms`).
  * @param now the clock, passed in, so that "Today" means the same thing in a
  *   screenshot as it did when the baseline was recorded (docs/03 §4).
  * @param zone the time zone the day headings are worked out in. Which calendar
@@ -63,42 +65,14 @@ fun ConversationScreen(
     onSelectSim: (Int) -> Unit,
     onSend: () -> Unit,
     onRetry: (Long) -> Unit,
+    onDownload: (Long) -> Unit,
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    val unknownSender = stringResource(R.string.conversation_unknown_sender)
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        // A thread whose recipients are all gone still has to be
-                        // openable, and still has to say something in the bar.
-                        text = state.title.ifBlank { unknownSender },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag(ConversationTestTags.BACK),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            // The only thing in this bar with no text of its
-                            // own, so it carries the description TalkBack reads
-                            // (TC-UI-03). AutoMirrored so it points the right
-                            // way in a right-to-left locale.
-                            contentDescription = stringResource(R.string.conversation_back),
-                        )
-                    }
-                },
-            )
-        },
+        topBar = { ConversationTopBar(title = state.title, onBack = onBack) },
         bottomBar = {
             MessageComposer(
                 draft = state.draft,
@@ -128,11 +102,53 @@ fun ConversationScreen(
                     now = now,
                     zone = zone,
                     onRetry = onRetry,
+                    onDownload = onDownload,
                     modifier = Modifier.padding(insets),
                 )
             }
         }
     }
+}
+
+/**
+ * Who the thread is with, and the way out of it.
+ *
+ * @param title the resolved name or number, which may be blank: a thread whose
+ *   recipients have all been deleted from contacts still has to be openable, and
+ *   still has to say something in the bar.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConversationTopBar(
+    title: String,
+    onBack: () -> Unit,
+) {
+    val unknownSender = stringResource(R.string.conversation_unknown_sender)
+
+    TopAppBar(
+        title = {
+            Text(
+                text = title.ifBlank { unknownSender },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag(ConversationTestTags.BACK),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    // The only thing in this bar with no text of its own, so it
+                    // carries the description TalkBack reads (TC-UI-03).
+                    // AutoMirrored so it points the right way in a
+                    // right-to-left locale.
+                    contentDescription = stringResource(R.string.conversation_back),
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -143,6 +159,7 @@ private fun Messages(
     now: Long,
     zone: ZoneId,
     onRetry: (Long) -> Unit,
+    onDownload: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = remember(messages, zone) { conversationItems(messages, zone) }
@@ -197,6 +214,12 @@ private fun Messages(
                         // carry the address they were sent *to*, which would
                         // name the wrong person.
                         senderName = if (message.isOutgoing) null else senderNames[message.address],
+                        // The clock the rest of the screen already takes, for
+                        // the same reason: a message that expires has to look
+                        // the same in a screenshot as it did when the baseline
+                        // was recorded (step 1.5d-ii).
+                        waitingState = message.waitingState(now),
+                        onDownload = { onDownload(message.id) },
                     )
                 }
             }
@@ -312,6 +335,7 @@ private fun ConversationScreenPreview() {
             onSelectSim = {},
             onSend = {},
             onRetry = {},
+            onDownload = {},
             now = PREVIEW_NOW,
             zone = ZoneId.of("UTC"),
         )

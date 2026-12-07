@@ -9,6 +9,7 @@ import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
@@ -78,6 +79,15 @@ private class BenchmarkMessageRepository : MessageRepository {
         error("The benchmark does not receive messages")
 
     override suspend fun recordMmsDownloadFailure(messageId: Long) = error("The benchmark does not receive")
+
+    override suspend fun clearMmsDownloadFailure(messageId: Long) = error("The benchmark does not receive")
+
+    // No fabricated message is waiting at a carrier: every one of them has its
+    // bytes already, so the bubble never offers a download and nothing can tap
+    // it. Throwing says so, where returning null would read as "that row is not
+    // waiting" and quietly pass a bug off as an answer.
+    override suspend fun waitingMms(messageId: Long): MmsDownloadRequest =
+        error("The benchmark does not download messages")
 
     override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
 

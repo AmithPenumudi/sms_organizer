@@ -12,6 +12,7 @@ import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Sim
 import coil3.ColorImage
 import coil3.ImageLoader
@@ -124,6 +125,40 @@ class ConversationScreenshotTest {
                     onSelectSim = {},
                     onSend = {},
                     onRetry = {},
+                    onDownload = {},
+                    now = NOW,
+                    zone = UTC,
+                )
+            }
+        }
+
+    /**
+     * Step 1.5d-ii's half of TC-MMS-03: the three things a thread can say about
+     * a message that has not been downloaded, on one screen.
+     *
+     * All three at once because they differ by a word and a colour, and the
+     * thing a baseline is for is that the three are *distinguishable*: one
+     * waiting with a Download beside it, one whose fetch failed drawn in the
+     * error colour with Try again, and one the carrier no longer holds with no
+     * button at all.
+     */
+    @Test
+    fun waitingMmsStates() =
+        capture("conversation_mms_waiting") {
+            SmsOrganizerTheme(darkTheme = false, dynamicColor = false) {
+                ConversationScreen(
+                    state =
+                        ConversationUiState(
+                            title = "Sakura",
+                            messages = SEEDED_WAITING_MESSAGES,
+                            isLoading = false,
+                        ),
+                    onBack = {},
+                    onDraftChange = {},
+                    onSelectSim = {},
+                    onSend = {},
+                    onRetry = {},
+                    onDownload = {},
                     now = NOW,
                     zone = UTC,
                 )
@@ -153,6 +188,7 @@ class ConversationScreenshotTest {
                 onSelectSim = {},
                 onSend = {},
                 onRetry = {},
+                onDownload = {},
                 now = NOW,
                 zone = UTC,
             )
@@ -208,6 +244,45 @@ class ConversationScreenshotTest {
                     colour = 0xFF1976D2.toInt(),
                 ),
             )
+
+        /**
+         * One thread, three messages that have not arrived (step 1.5d-ii): one
+         * worth asking for, one whose last fetch was refused, and one past the
+         * carrier's own `exp`. Sizes differ so the figure beside each is
+         * visibly the carrier's own and not a constant.
+         *
+         * Synthetic throughout (CLAUDE.md).
+         */
+        val SEEDED_WAITING_MESSAGES =
+            listOf(
+                waiting(id = 1, at = 1_796_472_900_000L, sizeBytes = 240_000, expiresAt = NOW + 86_400_000L),
+                waiting(
+                    id = 2,
+                    at = 1_796_473_920_000L,
+                    sizeBytes = 1_900_000,
+                    expiresAt = NOW + 86_400_000L,
+                    failed = true,
+                ),
+                waiting(id = 3, at = 1_796_474_400_000L, sizeBytes = 512_000, expiresAt = NOW - 1),
+            )
+
+        private fun waiting(
+            id: Long,
+            at: Long,
+            sizeBytes: Long,
+            expiresAt: Long?,
+            failed: Boolean = false,
+        ) = Message(
+            id = id,
+            threadId = 7,
+            address = "+919876500000",
+            body = "",
+            timestamp = at,
+            box = MessageBox.INBOX,
+            isRead = false,
+            kind = MessageKind.MMS,
+            waiting = MmsWaiting(failed = failed, sizeBytes = sizeBytes, expiresAt = expiresAt),
+        )
 
         /**
          * Synthetic messages (CLAUDE.md), chosen to put every state this screen

@@ -73,6 +73,48 @@ internal fun dayDate(
         .format(date)
 
 /**
+ * What a bubble says about a message that has not been downloaded
+ * (step 1.5d-ii), or null for a message whose bytes are here.
+ *
+ * Three states and no fourth. There is deliberately no "downloading": the
+ * platform reports the *outcome* of a fetch and never its progress, so a
+ * spinner would be this app guessing (`MmsWaiting`). What the user gets instead
+ * is a row that stops saying "failed" the moment the platform has been asked
+ * again, which is a fact rather than an animation.
+ *
+ * Public, unlike the rest of this file, because [MessageBubble] takes one and is
+ * public itself.
+ */
+enum class WaitingState {
+    /** Announced, not fetched, and worth asking for. */
+    ASK,
+
+    /** The last attempt was refused, and the row says so. */
+    FAILED,
+
+    /** Past the carrier's own `exp`: there is nothing left to fetch. */
+    EXPIRED,
+}
+
+/**
+ * A pure function of the row and the clock, so the one interesting case -- a
+ * message that expires while the thread is open -- is a test and not a wait.
+ *
+ * [WaitingState.EXPIRED] wins over [WaitingState.FAILED], because a message the
+ * carrier has dropped cannot be fetched whatever the last attempt did, and a
+ * button that cannot work is worse than no button.
+ */
+internal fun Message.waitingState(now: Long): WaitingState? =
+    waiting?.let { waiting ->
+        val expiresAt = waiting.expiresAt
+        when {
+            expiresAt != null && expiresAt < now -> WaitingState.EXPIRED
+            waiting.failed -> WaitingState.FAILED
+            else -> WaitingState.ASK
+        }
+    }
+
+/**
  * Which side a bubble sits on. Anything this phone produced is "ours", including
  * a message that never made it out: a failed send is still something the user
  * wrote, and showing it on the other side would read as a message *from* the

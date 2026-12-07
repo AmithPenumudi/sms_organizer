@@ -203,6 +203,24 @@ they are broadcasts, often into a process started for them alone -- so there is
 nowhere to pass a row in from. `null` is a real answer, not an error: the user
 may have deleted the conversation while the radio was still trying.
 
+`MmsFetcher` arrived in 1.5d-ii and is the MMS half of the same bargain
+`SmsSender` makes: one method, **not suspending, returning nothing**. Asking the
+platform to fetch an MMS is a binder call that returns at once and the outcome
+comes back later as a broadcast, so a `suspend` signature would promise a caller
+it could await the download. Its one implementation, `PlatformMmsFetcher`, lives
+in `core:telephony` and is also what `MmsWapPushReceiver` calls -- two callers,
+one assembly, because the token the PDU is written under and the token the result
+names have to be the same one (docs/02 §4.1).
+
+`MessageRepository` gained two more in 1.5d-ii: **`waitingMms(messageId)`**,
+which returns what a second attempt needs or null, and
+**`clearMmsDownloadFailure(messageId)`**. The read exists because the tap carries
+an id and nothing else -- the same reason `message(messageId)` does -- and
+because the MMSC url has no business above the data layer: a carrier url in UI
+state is a carrier url in every screenshot of it. `MmsDownloadRequest` is the one
+thing that crosses, and it is in `core:model` so that `core:telephony` can take
+one without depending on `core:data`.
+
 `SimRepository` arrived in 1.4d and is the one repository here that is not a
 `Flow`. Everything else in this file reads something that changes while a screen
 is open -- messages arrive, contacts are renamed, the role is taken away -- and a
