@@ -888,7 +888,7 @@ which is the one planning decision in this step worth writing down.
 | 1.5c-ii | Storing one: the MMS write path across the three tables, and the receive pipeline over it -- store, classify, notify | TC-MMS-01, store half | **implemented 2026-12-07** |
 | 1.5c-iii | The Android plumbing: the WAP push, `downloadMultimediaMessage` and the download result | TC-MMS-01 | **implemented 2026-12-07** |
 | 1.5d-i | A row for the message that has not arrived: the `M-Notification.ind` row, the failure written on it, and the sender it lends back | TC-MMS-03, store half | **implemented 2026-12-07** |
-| 1.5d-ii | "Tap to download": what the user sees of a waiting message, and asking again | TC-MMS-03, display half | |
+| 1.5d-ii | "Tap to download": what the user sees of a waiting message, and asking again | TC-MMS-03, display half | **implemented 2026-12-07** |
 
 **Reading comes before receiving**, which is the opposite of the order the step
 is written in above. Two reasons, and the second is the stronger one:
@@ -1306,6 +1306,80 @@ itself is where it is read. The inbox snippet for a thread whose last message is
 waiting still says "Attachment", because the conversation list reads the
 provider's own `snippet` column and nothing else (docs/04 §2); telling it apart
 needs a per-thread read the inbox deliberately does not do.
+
+What 1.5d-ii settles:
+
+- **There is no "downloading" state, because the platform does not report one.**
+  `downloadMultimediaMessage` reports the *outcome* of a fetch and never its
+  progress -- no callback, no percentage, nothing between the request and the
+  result broadcast. A spinner would therefore be this app inventing a fact, and
+  one that would sit there for ever on a fetch whose result never arrives. What
+  the tap changes instead is the stored failure: clearing `retr_st` turns
+  "Download failed" back into "Not downloaded", and that arrives on the screen
+  through the same provider Flow as every other change in the thread. It is
+  provider-backed, so it survives rotation and process death, which a flag in a
+  ViewModel would not.
+- **Three states and no fourth.** `WaitingState` is ASK, FAILED, EXPIRED, and
+  **EXPIRED outranks FAILED**: a message the carrier has dropped cannot be
+  fetched whatever the last attempt did, and a button that cannot work is worse
+  than no button. The expired bubble therefore carries no button and no size --
+  how big something that is gone would have been is not information.
+- **The expiry is checked twice, deliberately, and they are different checks.**
+  The screen hides the button from a message it can see has expired;
+  `DownloadWaitingMms` refuses one that expired while the screen was open. The
+  comparison is strict (`expiresAt < now`), so a message expiring this
+  millisecond is still fetched: the carrier's own `exp` is the boundary and the
+  user loses nothing by our rounding the other way. The screen does not *tick* --
+  it reads the clock it was given once per composition -- which is why the use
+  case has to repeat the check rather than trust what the bubble was drawing.
+- **The row is re-read on the tap, not carried into UI state.** The screen drew
+  its bubble from a read that has already happened, and between that and the tap
+  the message may have arrived, the row may be gone, or the expiry may have
+  passed. So the tap carries an id and the provider is asked -- the same shape as
+  `RetrySend` (step 1.4c) and for the same reason. It also keeps the MMSC url out
+  of the model the screen holds: it is of no use above the data layer, and a
+  carrier url in UI state is a carrier url in every screenshot of it.
+- **The failure is cleared before the platform is asked.** If the clearing works
+  and the asking does not, the user is offered the button again, which is right.
+  The other order leaves a bubble saying the last attempt failed while a new one
+  is already running, and a second tap then fetches the same message twice --
+  twice the user's mobile data for one photo.
+- **Clearing writes null, not 0x80.** 0x80 is the spec's "Ok", which would claim
+  a fetch that has not happened; a null column reads back as 0 through `getInt`,
+  which is below the failure range (docs/04 §2).
+- **One assembly, two callers.** The WAP push and the button both reach the
+  platform through `PlatformMmsFetcher` in `core:telephony`. The token the PDU is
+  written under and the token the result names have to be the same one, and a
+  second copy of that assembly is exactly how they stop being -- a result naming
+  a file nothing wrote is a message fetched, paid for and never read. The push's
+  entry point is a second, non-interface overload, because a push that named
+  nobody has no row to name and `MmsDownloadRequest` always has one.
+- **The button lives inside the bubble, under the words.** Beside it, "Download"
+  wrapped to "Downlo / ad" at the bubble's own width. That moved the one TalkBack
+  description off the bubble and onto an inner column, because a control inside a
+  `clearAndSetSemantics` subtree disappears from the tree a screen reader walks --
+  the same reason the Retry has always been outside it (NFR-7). The button keeps a
+  48 dp minimum height although its padding is stripped, so the touch target is
+  still a finger's (TC-UI-03).
+
+Held to the same standard as the rest of 1.5: **45 mutations applied one at a
+time to the eight sources, 41 caught on the first run, 3 missed, 1 rejected**
+(docs/07 §3.9 names all four). Two of the three misses were tests passing for the
+wrong reason rather than tests that were absent -- a guard on the waiting read
+that could be deleted with the suite green, because the row the test inserted had
+no url to fetch from either way, and a cleared `retr_st` that could be written as
+0x80 ("Ok") without a single assertion changing, because 0x80 and an absent column
+both read back as "not failed". That last one is 1.5d-i's 0xC0 trap from the other
+side, found the same way, and it is the second time in this phase that a round
+trip agreeing with itself has hidden a figure another app would read. All 45 are
+caught after three tests.
+
+What 1.5d-ii does **not** do: nothing retries by itself, which 1.5d-i settled
+and this step does not reopen -- the only automatic second attempt is a carrier
+re-pushing the same notification. The inbox snippet for a thread whose last
+message is waiting still says "Attachment" (the conversation list reads the
+provider's own `snippet` column and nothing else), and there is still no
+"download MMS automatically" preference: settings are step 1.8.
 
 What 1.5b did **not** do: nothing opens an attachment. Tapping a photo does not
 open a viewer, and there is no save or share -- FR-M5 asks for them to be

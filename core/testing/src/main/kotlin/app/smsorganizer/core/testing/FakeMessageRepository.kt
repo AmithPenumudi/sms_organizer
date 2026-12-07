@@ -8,6 +8,7 @@ import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
@@ -182,6 +183,22 @@ class FakeMessageRepository : MessageRepository {
     override suspend fun recordMmsDownloadFailure(messageId: Long) {
         downloadFailures += messageId
     }
+
+    /** Every row id a failure was *cleared* from, in order (step 1.5d-ii). */
+    val clearedDownloadFailures = mutableListOf<Long>()
+
+    override suspend fun clearMmsDownloadFailure(messageId: Long) {
+        clearedDownloadFailures += messageId
+    }
+
+    /**
+     * What [waitingMms] answers with, by row id. Empty means every id reads as
+     * a message with nothing waiting -- the row retired, the thread deleted, or
+     * an id that now belongs to a message that arrived.
+     */
+    val waitingRequests = mutableMapOf<Long, MmsDownloadRequest>()
+
+    override suspend fun waitingMms(messageId: Long): MmsDownloadRequest? = waitingRequests[messageId]
 
     /** Every message handed to [insertOutgoing], in order. */
     val sent = mutableListOf<OutgoingSms>()

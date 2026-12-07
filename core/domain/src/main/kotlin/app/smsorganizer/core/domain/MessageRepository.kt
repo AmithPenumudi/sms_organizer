@@ -5,6 +5,7 @@ import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
@@ -109,6 +110,34 @@ interface MessageRepository {
      * since the provider reuses the ids of deleted rows.
      */
     suspend fun recordMmsDownloadFailure(messageId: Long)
+
+    /**
+     * What a second attempt at the message [messageId] stands for would need,
+     * or null where there is nothing left to fetch (step 1.5d-ii).
+     *
+     * Null covers every way the row can have stopped being a waiting message:
+     * the download landed and the row was retired, the user deleted the thread,
+     * or the id now belongs to a message that did arrive. A tap is a tap on
+     * something the screen drew a moment ago, so all three are ordinary.
+     */
+    suspend fun waitingMms(messageId: Long): MmsDownloadRequest?
+
+    /**
+     * Forgets a recorded download failure, leaving the row waiting
+     * (step 1.5d-ii).
+     *
+     * The inverse of [recordMmsDownloadFailure], and the only feedback a tap on
+     * "Try again" can honestly give: the platform reports the *outcome* of a
+     * fetch and never its progress, so there is nothing to show while one is in
+     * flight. What there is, is a row that no longer carries a failure -- which
+     * is true the moment the platform has been asked again, survives rotation
+     * and process death, and goes back to saying "failed" if the new attempt
+     * fails too.
+     *
+     * Guarded like the failure write: a no-op where the row is gone or the id
+     * now belongs to a message that arrived.
+     */
+    suspend fun clearMmsDownloadFailure(messageId: Long)
 
     /**
      * Writes a message the user has composed into the outbox, and returns it
