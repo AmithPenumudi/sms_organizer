@@ -9,10 +9,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.feature.inbox.components.ConversationRow
 
@@ -51,7 +54,7 @@ fun InboxScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.inbox_title)) }) },
+        topBar = { InboxTopBar(onSearch = { onEvent(InboxEvent.Search) }) },
         floatingActionButton = {
             // The only way into the new-message screen from inside the app; the
             // other way in is a `SENDTO` from another app (FR-M8). Drawn in
@@ -104,6 +107,34 @@ fun InboxScreen(
             }
         }
     }
+}
+
+/**
+ * What the inbox is called, and the way into search.
+ *
+ * The magnifying glass is in the bar rather than a field at the top of the
+ * list, because a field in a scrolling list is either pinned there -- costing a
+ * row's worth of every screen -- or gone the moment the user scrolls past it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InboxTopBar(onSearch: () -> Unit) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.inbox_title)) },
+        actions = {
+            IconButton(
+                onClick = onSearch,
+                modifier = Modifier.testTag(InboxTestTags.SEARCH),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    // The only thing in this bar with no words of its own, so
+                    // it carries the description TalkBack reads (TC-UI-03).
+                    contentDescription = stringResource(R.string.inbox_search),
+                )
+            }
+        },
+    )
 }
 
 @Composable

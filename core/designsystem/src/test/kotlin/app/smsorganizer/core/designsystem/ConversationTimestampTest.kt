@@ -1,4 +1,4 @@
-package app.smsorganizer.feature.inbox
+package app.smsorganizer.core.designsystem
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -8,7 +8,7 @@ import java.time.ZonedDateTime
 import java.util.Locale
 
 /**
- * What the time at the end of an inbox row says.
+ * What the time at the end of an inbox or search row says.
  *
  * A fixed zone and locale, because the point of these cases is the *choice* of
  * format -- time, weekday, date, date with year -- and a test that moved with

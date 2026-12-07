@@ -27,7 +27,16 @@ import app.smsorganizer.core.model.SendOutcome
  * Every method here blocks. The caller is responsible for being off the main
  * thread, which is exactly what the repository's `withContext(io)` and
  * `flowOn(io)` are for.
+ *
+ * `TooManyFunctions` is suppressed for the reason [TelephonyMmsDataSource]
+ * suppresses it, and the rule is right about the count: step 1.6a's search is
+ * the eleventh query this table is asked for. Each is one statement the
+ * repository needs, and splitting reads from writes would put the column names
+ * of one table in two classes -- being the single place that knows them is why
+ * this one exists (`02-architecture.md` §3.3). `duplicateOf` is the proof that
+ * the split is not even clean: it is a read that exists for a write.
  */
+@Suppress("TooManyFunctions")
 internal class TelephonySmsDataSource(
     private val contentResolver: ContentResolver,
 ) {
@@ -59,6 +68,37 @@ internal class TelephonySmsDataSource(
                 "${Telephony.Sms.DATE} ASC",
             )?.use { it.readMessages() }
             .orEmpty()
+
+    /**
+     * The messages whose body or sender contains [query], newest first, at most
+     * [limit] of them (FR-M11, docs/04 §7).
+     *
+     * Both columns in one selection rather than two queries: `address` is where
+     * a DLT header like `AX-HDFCBK-T` lives, so for an Indian inbox it is as
+     * much a part of what the user remembers about a message as the body is.
+     *
+     * The cap is applied while **reading the cursor** and not as a `LIMIT`
+     * smuggled into the sort order. A provider is free to quote or reject what
+     * it is handed as `sortOrder`, and the ones that accept the trick are not
+     * the ones a bug here would be found on; stopping after [limit] rows costs
+     * one comparison per row and works everywhere, because a cursor fills its
+     * window lazily.
+     */
+    fun search(
+        query: String,
+        limit: Int,
+    ): List<Message> {
+        val pattern = likeContains(query)
+        return contentResolver
+            .query(
+                Telephony.Sms.CONTENT_URI,
+                MESSAGE_COLUMNS,
+                SEARCH_SELECTION,
+                arrayOf(pattern, pattern),
+                "${Telephony.Sms.DATE} DESC",
+            )?.use { it.readMessages(limit) }
+            .orEmpty()
+    }
 
     /**
      * Writes the row and returns the `_id` the provider gave it, or null if it
@@ -199,8 +239,17 @@ internal class TelephonySmsDataSource(
         )
     }
 
-    /** Shared by the thread query, the read-back after an insert and the duplicate check. */
-    private fun Cursor.readMessages(): List<Message> {
+    /**
+     * Shared by the thread query, the read-back after an insert, the duplicate
+     * check and the search.
+     *
+     * @param limit how many rows to take before giving up on the rest. Applied
+     *   while reading the cursor rather than as a `LIMIT` smuggled into the sort
+     *   order, which a provider may quote or reject. The default reads the
+     *   cursor out, which is what a thread read wants: a conversation is as long
+     *   as it is.
+     */
+    private fun Cursor.readMessages(limit: Int = Int.MAX_VALUE): List<Message> {
         val id = getColumnIndexOrThrow(Telephony.Sms._ID)
         val thread = getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
         val address = getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
@@ -211,7 +260,7 @@ internal class TelephonySmsDataSource(
         val subId = getColumnIndexOrThrow(Telephony.Sms.SUBSCRIPTION_ID)
         val status = getColumnIndexOrThrow(Telephony.Sms.STATUS)
         return buildList {
-            while (moveToNext()) {
+            while (size < limit && moveToNext()) {
                 add(
                     Message(
                         id = getLong(id),
@@ -242,6 +291,15 @@ internal class TelephonySmsDataSource(
 
         /** `error_code` 0 is the provider's "nothing went wrong". */
         const val NO_ERROR = 0
+
+        /**
+         * What a search matches on (step 1.6a): what the message says, and who
+         * it is from. `ESCAPE` on both, or a query containing `%` matches the
+         * whole inbox -- see `likeContains`.
+         */
+        val SEARCH_SELECTION =
+            "${Telephony.Sms.BODY} LIKE ?$LIKE_ESCAPE_CLAUSE OR " +
+                "${Telephony.Sms.ADDRESS} LIKE ?$LIKE_ESCAPE_CLAUSE"
 
         val DUPLICATE_SELECTION =
             "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.BODY} = ? AND " +

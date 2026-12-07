@@ -33,6 +33,7 @@ ALLOWED: dict[str, set[str] | str] = {
     ":feature:inbox": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:conversation": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:compose": {":core:model", ":core:domain", ":core:designsystem"},
+    ":feature:search": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:onboarding": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:settings": {":core:model", ":core:domain", ":core:designsystem"},
     ":app": "*",

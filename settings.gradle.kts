@@ -40,6 +40,7 @@ include(":core:designsystem")
 // Features
 include(":feature:inbox")
 include(":feature:conversation")
+include(":feature:search")
 include(":feature:compose")
 include(":feature:onboarding")
 include(":feature:settings")
