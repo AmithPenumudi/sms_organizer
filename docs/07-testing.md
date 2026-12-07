@@ -1018,8 +1018,19 @@ The ones worth naming:
 Mutation testing was run over the codec in rounds until nothing survived.
 Sixty-two mutations were applied one at a time -- a single textual change to one
 of the four main sources, the module's tests run against it, the source
-restored -- and against the code as it shipped the count is **62 caught, 0
-survived**. It moved real code rather than only adding tests:
+restored.
+
+**Re-run in step 1.5c-iii with a harness that can tell a compile error from a
+hole, the count is 60 caught, 0 surviving, 2 rejected by the compiler.** Worth
+re-running twice over: that step changed `MmsMessageParser.readBody`, so three
+of the sixty-two no longer matched the code and had to be re-aimed before they
+meant anything, and the figure this paragraph used to give -- "62 caught" -- was
+measured by the harness that read a stale result file as zero failures (§7.4).
+Nothing survives either way, which is what the paragraph claimed; the two the
+compiler rejects are invariants the type system holds, and counting them as
+caught by a test was never right.
+
+It moved real code rather than only adding tests:
 
 - Three guards came **out**, because no PDU could tell them from the bounds check
   beneath them: a part-headers length check, a content-type length check, and a
@@ -1096,7 +1107,10 @@ of four calls, and no provider's columns:
 `ProcessIncomingSms` lost its tail to `ClassifyAndNotify` in the same change and
 kept all 54 of its own tests, which is what says the extraction changed nothing.
 
-**Forty-six mutations, 46 caught** -- 43 first time round, and three after the
+**Forty-six mutations, 46 caught** -- and, unlike 1.5c-i's, that number
+survived being re-measured in step 1.5c-iii with a harness that distinguishes a
+compile error from a hole (§7.4): 46 caught, none surviving, none rejected by
+the compiler. It was 43 first time round, and three after the
 hole they all pointed at was filled. Nothing in `core:data` touched the MMS
 `markSeen` at all, so dropping its `seen = 0` filter, adding `read = 1` to it,
 and writing to the **SMS** table instead all passed the whole suite. The last of
@@ -1106,6 +1120,131 @@ the domain test asserts that the use case passes a `Message` along, and the
 repository is what decides which of two tables an id means. `marking a
 downloaded message seen leaves the SMS that shares its id alone` seeds both
 rows numbered 42 and asserts on both of them.
+
+#### Step 1.5c-iii: the download, from the push to the stored message (Robolectric)
+
+The **arrival** half of TC-MMS-01, and the first step in 1.5c where the thing
+being tested is Android rather than us: a system service in another process
+fetches the message and writes it into a provider of ours. What a JVM test can
+reach is each end of that -- what we ask for, and what we do with what comes
+back -- and nothing of the middle. The middle is docs/07 §7.2 rows 25 and 26,
+and the tests say so where they stop.
+
+Four classes. `MmsWapPushReceiverTest` runs every case on **API 26 and 36**, for
+the reason `SmsSenderTest` does: getting hold of an `SmsManager` is an API-level
+split that compiles either way.
+
+`MmsWapPushReceiverTest`, 14 cases on two API levels, 28 tests:
+
+| Test | What it pins down |
+|---|---|
+| `a waiting message is fetched from where the carrier said` | The content location out of the notification reaches `SmsManager` unchanged. Nothing in this app parses or follows that url -- the carrier wrote it and the platform uses it |
+| `the PDU is written somewhere only this app can name` | A `content://` uri on this build's own authority with a 32-hex name, not a file path. The writer is in another process, where a path of ours means nothing |
+| `the platform is told where to report, and about which PDU` | The result `PendingIntent`, and that its data uri names the *same* token as the destination. Two halves of one download: get this wrong and the message is fetched, paid for and never read |
+| `the message is fetched on the SIM the push arrived on` | Asserted on which `SmsManager` recorded the request. The other SIM's manager must have recorded nothing -- an MMS fetched on SIM 1 for a push that arrived on SIM 2 is on the wrong bill and in the wrong conversation |
+| `a push carrying the pre-standard subscription key is not lost` | The `"subscription"` extra some OEM builds still send (`SubscriptionFromIntent`) |
+| `two pushes arriving together are two separate downloads` | Two destinations, because two MMS seconds apart is ordinary and one file for both loses the first |
+| `a carrier pushing its own content costs the user no data` | The spec's `auto` class is machine traffic. Fetching it spends mobile data on something no screen will ever show |
+| `an advertisement is still the user's message` | The other side of that: only `auto` is dropped here. Which tab an advertisement lands in is the classifier's decision (docs/05), not a receiver's |
+| `a malformed push is dropped rather than fetched`, `a push with no PDU on it ...`, `a notification with nowhere to fetch from ...` | Three ways a push can be useless, none of which may throw: a receiver that throws takes the receive path down |
+| `a device with no MMS stack is not asked to fetch anything` | `downloadMultimediaMessage` throws `UnsupportedOperationException` there rather than failing quietly, and this app installs on such a device by design (`uses-feature required="false"`) |
+| `a device with a radio and no messaging stack is asked only where the question exists` | The API-level split, as an assertion that **changes with the API level**: on 33+ the narrow feature is the right question and the answer is no; below it the name does not exist on the device, so the only question available is whether there is a radio at all. Asking the narrow one everywhere refuses every download on Android 8 to 12 -- which `lint` caught before any test did |
+| `another app's broadcast is not ours to act on` | The action is checked. An exported receiver gated by `BROADCAST_WAP_PUSH` still receives whatever the system sends it |
+
+`MmsDownloadedReceiverTest`, 23 tests, and the one place in the step where the
+whole chain runs: a real PDU built by `MmsPdu`, written into the real
+`MmsPduProvider` through a real `ContentResolver`, read back by the receiver,
+parsed by 1.5c-i's codec, mapped by `IncomingMmsFromPdu` and stored by the real
+`ProcessIncomingMms`. Only what it is stored *in*, the contacts and the notifier
+are fakes. Delivered as an **ordered broadcast with an initial result code**,
+because that is how the platform answers a `PendingIntent` whose answer is a
+code; calling `onReceive` directly would read whatever `resultCode` happened to
+be.
+
+| Test | What it pins down |
+|---|---|
+| `a downloaded message is stored and notified` | The chain, end to end, once |
+| `the carrier's own identifiers survive the hand-off` | `Message-ID` and the transaction id. The first is what 1.5c-ii de-duplicates a redelivered download on, so losing it here turns a redelivery into a second copy in the thread |
+| `the message carries the SIM it was fetched on` | The PDU does not say which SIM fetched it. It travels on the result intent's uri from the push onwards, and this is where that journey ends |
+| `the body's content type is kept rather than re-derived` | `ct_t`, which is how a reader tells a multipart from a bare photo |
+| `a photo arrives as a part with its bytes` | And that the text the classifier sees is the caption, not the file name |
+| `a saved contact names the sender of a downloaded photo` | The pipeline really is the 1.5c-ii one: the contact lookup happens on this path too |
+| `two downloads are two result intents and not one` | `PendingIntent` identity is `Intent.filterEquals`, which **ignores extras**. Two downloads told apart only by an extra would be one `PendingIntent`, and the second `getBroadcast` would hand back the first one's intent |
+| `a failed download stores nothing`, `a download reported successful with nothing written stores nothing` | The two shapes of failure: a code, and a code with no file behind it |
+| `a failed download that did write a whole message is still not stored` | The shape of failure those two miss. A carrier can write the message *and* report a failure, and the bytes are perfectly readable -- so the two guards are only distinguishable here. Storing them means overruling the platform about its own transfer |
+| `a PDU of no bytes at all is not a message` | A file that exists and holds nothing, which is what a fetch that opened the destination and then failed leaves. Not the same as no file: that one answers with an `IOException` |
+| `an unreadable PDU stores nothing rather than throwing` | A carrier sending something the codec refuses is an ordinary event, and this is a broadcast receiver |
+| `everyone the message named comes through`, `a subject the sender set comes through`, `when the message was sent is not when it arrived` | Three fields of `IncomingMmsFromPdu`'s mapping that the happy-path tests do not read. The recipients are what make a group message one conversation (docs/04 §2); few phones set a subject, which is why dropping it would go unnoticed; and sent and received are two different times, so collapsing them dates a message that sat at the carrier overnight to the download |
+| `the result intent is mutable, so the platform's own extras arrive` | `EXTRA_MMS_HTTP_STATUS` is a fill-in, and a fill-in on an immutable `PendingIntent` is dropped without a word (ADR-0008) |
+| `another app's uri is not a download of ours` | The scheme is this app's and the authority is not. A receiver that read the path segments of whatever arrived would act on another component's result |
+| `a message naming no sender is refused rather than threaded on nobody` | `From` is optional in the spec. With no address there is nothing to ask for a thread with, so the message would land in a conversation no screen can open. What the user should see instead is 1.5d |
+| `the PDU is deleted once the message is stored`, `... even when the message could not be stored`, `a failed download leaves no half-written PDU behind`, `a PDU the codec cannot read is not left in the cache` | Four paths through one `finally`. The PDU is a whole message in the clear in the cache directory (docs/04 §1), and the fourth -- the download worked and the message did not -- is the one the first three leave out |
+| `a broadcast that does not name a download is ignored` | A result with no token on it. Nothing to read and no SIM to attribute it to |
+
+`MmsPduProviderTest`, 12 tests, against the real provider through a real
+`ContentResolver` -- `Robolectric.setupContentProvider(cls, authority)`, the
+two-argument overload, because a library module's provider is not in the test
+manifest and the one-argument form has nowhere to read the authority from:
+
+| Test | What it pins down |
+|---|---|
+| `what the platform writes is what comes back out` | The round trip the whole step rests on |
+| `two downloads do not share a file` | One token, one file |
+| `a uri naming a file outside the directory is refused`, `a name that is the right length and not a token is refused` | The provider is reached from another process, so the uri's last segment is untrusted input. `getLastPathSegment` returns it **decoded**, so `..%2F..%2Fx` arrives as a path -- and a traversal that happens to be 32 characters long is why the check is on the characters and not only the length |
+| `a name this app did not mint is not deleted either` | `delete` validates the same way `openFile` does. A provider that opens only what it minted and deletes anything is still a provider that deletes anything |
+| `appending to a PDU keeps the bytes already written` | Why the mode is handed to `ParcelFileDescriptor.parseMode` rather than a table of our own: `"wa"` means append, and a table that maps every write mode to `CREATE or TRUNCATE` discards the caller's earlier bytes and reports success. AOSP's own `FileProvider` delegates for the same reason |
+| `a PDU is gone once it has been deleted`, `deleting a PDU that is not there is not an error` | The `finally` calls this on paths where there is nothing to delete |
+| `there is nothing here to query`, `the authority is this build's own`, `a name is 32 hex characters and a fresh one every time` | The provider's surface is one file, and the authority carries the build's application id so debug and release can be installed together |
+
+`MmsDownloadedReceiverNoHostTest`, 1 test, for the reason
+`HeadlessSmsSendServiceNoHostTest` exists: the `Application` is chosen per test
+class, and an app that does not implement `MmsReceiveHost` has to be logged and
+survived rather than cast and crashed. It is the one failure the user cannot
+see -- the message was fetched and their mobile data spent on it.
+
+`DefaultSmsRoleManifestTest` gained two, for the two components this step
+declares: that the download receiver is **not** exported, and that the provider
+is unexported *and* grants per-uri access -- without the grant the platform
+cannot write the PDU, and with `exported="true"` any app on the phone could read
+one.
+
+**Fifty-three mutations: 51 caught, none surviving, two the compiler rejects.**
+That is the third run. The first reported twenty-two survivors, and the
+difference is worth writing down, because only fourteen of them were what they
+looked like:
+
+- **Two were the harness lying.** A mutation the Kotlin compiler rejects leaves
+  the previous run's result XML in place, which reads as zero failures, which
+  reads as a survivor (§7.4). `if (false)` where a smart cast was carrying a
+  non-null type does not compile, and neither does dropping `override` from an
+  abstract member -- so `IncomingMms.from` being non-null and the provider
+  having to implement `query` are held by the type system, not by a test, and
+  the set now says so instead of pretending they are holes.
+- **Four were code that is not load-bearing**, and it came out. A hand-written
+  table of file modes (the platform's `parseMode` is both shorter and right
+  about `"wa"`); a `Boolean` returned by `MmsDownload.request` that only ever
+  chose between two log strings; a request code derived from the result uri,
+  where the uri itself is already what `filterEquals` compares; and an
+  emptiness check on the PDU that cannot be told apart from the codec's refusal
+  one line below. Each of those is the 1.5c-i pattern again: a mutation that
+  survives is either a missing test or a line that was never doing anything.
+- **One was a test aimed at the wrong thing.** The delete-path traversal named
+  `../../databases/messages.db`, which does not exist, so the *unguarded*
+  `File.delete()` failed anyway and the test passed with the check removed. It
+  now writes a real file one level up and reaches it as `../something-else`.
+  A test that cannot fail is worth less than no test, because it is counted.
+- **The rest were genuine gaps**, and they clustered: nothing inspected the
+  result `PendingIntent` at all -- not that it was passed, not that it was
+  mutable, not that it named the same token as the destination -- and three
+  fields of `IncomingMmsFromPdu`'s mapping (the recipients, the subject, when
+  the message was sent) were never read by any assertion. Eight tests close
+  them.
+
+One more came out of the same run without being a survivor: the feature fake
+set **both** telephony features at every API level, which made the two branches
+of the API 33 split indistinguishable. Setting them the way a real phone of each
+version reports them is what turns `the API 33 feature is asked for on Android 8`
+from a passing mutation into eight failing tests.
 
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
@@ -1574,6 +1713,8 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 23 | **A group thread we created ourselves** | 1.5c-ii | Receive a group MMS on this phone with this app as default, then open the same group in the phone's own messaging app: both show one conversation, and ours lists the user among the participants where the other does not | The thread is asked for with everyone the message names, including the user's own number, because the AOSP code that filters it out reads the SIM's own number and NFR-1 forbids that (docs/04 §2). The group is therefore not *split* -- every member's message names the same set -- but the participant list and the thread id differ from the stock app's. Whether that difference is visible enough to be worth an ADR is a judgement, and it needs two apps and a real group to make |
 | 24 | **A photo that really came off a carrier** | 1.5c-ii | Once 1.5c-iii can download one: confirm the stored row's date is sane in the phone's own messaging app, the photo opens from the gallery, and `adb shell content query --uri content://mms/{id}/part --projection _id:seq:ct:cl` shows the layout at -1 and the slides from 0 | Every write in CI is read back by this app's own reader, which is a closed loop: the two halves can agree on a schema that no other app shares. The seconds/milliseconds column and the `_data` path are the two places where agreeing with ourselves is not enough |
 
+| 25 | **The platform really writes into our provider** | 1.5c-iii | Receive an image MMS with mobile data on: the photo appears in the thread within seconds, and with a debug build `SmsOrg/Mms` logs the push, the download request and `RESULT_OK` in that order. Then `adb shell run-as app.smsorganizer.debug ls cache/pdu` after it has landed: **empty** | The one thing in the step no JVM test can reach. `downloadMultimediaMessage` hands the fetch to a service in another process, which then has to open a uri of an unexported provider of ours and write a PDU into it. Every link in that -- the `grantUriPermissions` grant, the mode the service opens with, the token surviving the round trip on the result intent's data uri -- is platform behaviour. Robolectric's `ShadowSmsManager` records that the call was *made* and fetches nothing |
+| 26 | **A carrier that says no** | 1.5c-iii | With mobile data **off**, receive an MMS: nothing crashes, nothing appears, and `SmsOrg/Mms` logs a failure code with an `MMS_HTTP_STATUS`. Turn data on and send another: that one arrives. Also check `cache/pdu` is empty after the failure | This is the negative half of row 25 and the input to 1.5d: what the real failure codes are, and whether the platform leaves a part-written PDU behind. TC-MMS-03 ("Tap to download") is 1.5d's row, and what it has to react to is whatever this one observes. A test can set any result code it likes; which codes an Indian carrier actually produces is a finding |
 ### 7.3 Already cleared, for the record
 
 | Test | Step | Result |
@@ -1593,3 +1734,12 @@ Two traps, both observed in this repository (§3.5, §3.23):
   run.
 - **A benchmark that prints nothing may have measured nothing.** Read
   `benchmark/build/outputs/connected_android_test_additional_output/.../*-benchmarkData.json`.
+- **A mutation that does not compile looks exactly like one nothing catches.**
+  The harness applies a change, runs the module's tests and reads the result
+  XML. A mutation the Kotlin compiler rejects -- `if (false)` where a smart cast
+  was carrying a non-null type, say -- leaves the *previous* run's XML on disk,
+  which reads as zero failures, which reads as a survivor. So the harness must
+  require every XML it counts to be newer than the run that produced it and
+  report "rejected by the compiler" as its own answer. Found in step 1.5c-iii,
+  where it had turned two compiler-held invariants into two apparent holes in
+  the test suite.
