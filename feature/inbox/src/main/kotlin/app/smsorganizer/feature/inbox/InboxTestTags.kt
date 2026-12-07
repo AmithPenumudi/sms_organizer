@@ -11,6 +11,7 @@ object InboxTestTags {
     const val EMPTY = "inbox:empty"
 
     const val COMPOSE = "inbox:compose"
+    const val SEARCH = "inbox:search"
 
     fun conversationRow(threadId: Long) = "inbox:conversation:$threadId"
 }

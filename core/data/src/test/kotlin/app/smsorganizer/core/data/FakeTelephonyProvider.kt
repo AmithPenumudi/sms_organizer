@@ -46,8 +46,26 @@ class FakeTelephonyProvider : ContentProvider() {
     /** The `canonical-addresses` table: recipient id to address. */
     var canonicalAddresses: Map<Long, String> = emptyMap()
 
-    /** Every `query` this provider has served, so a test can count re-queries. */
-    val queriedUris = mutableListOf<Uri>()
+    /**
+     * Every `query` this provider has served, as it was asked.
+     *
+     * The `sortOrder` is recorded rather than honoured: putting rows in order is
+     * SQLite's job, and a fake that sorted them would be testing SQLite rather
+     * than this app. What this app decides is the clause it asks for -- and a
+     * read that caps itself at the first N rows of a cursor is only reading the
+     * newest N because of that clause, so the clause is the thing worth
+     * asserting on (step 1.6a).
+     */
+    val queries = mutableListOf<Query>()
+
+    data class Query(
+        val uri: Uri,
+        val selection: String?,
+        val sortOrder: String?,
+    )
+
+    /** Every query's uri, in order, so a test can count re-queries. */
+    val queriedUris: List<Uri> get() = queries.map { it.uri }
 
     /** Every `insert`, as (uri, values). */
     val inserts = mutableListOf<Pair<Uri, ContentValues>>()
@@ -125,7 +143,7 @@ class FakeTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor {
-        queriedUris += uri
+        queries += Query(uri = uri, selection = selection, sortOrder = sortOrder)
         return when {
             uri.pathSegments.firstOrNull() == THREAD_ID_PATH -> {
                 threadIdCursor(uri)
@@ -398,58 +416,122 @@ class FakeTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
     ): List<Int> {
         if (selection.isNullOrBlank()) return indices.toList()
-        val clauses = selection.clauses(selectionArgs?.toList().orEmpty())
+        val alternatives = selection.conditions(selectionArgs?.toList().orEmpty())
         return indices.filter { index ->
-            clauses.all { clause -> clause.holdsFor(this[index]) }
+            alternatives.any { clauses -> clauses.all { clause -> clause.holdsFor(this[index]) } }
         }
     }
 
     /**
-     * Parses `column <op> ?` and `column IN (?, ?)` clauses, ANDed, consuming the
-     * arguments left to right.
+     * Parses `column <op> ?`, `column LIKE ? ESCAPE 'x'` and `column IN (?, ?)`,
+     * ANDed within a group and ORed between groups, consuming the arguments left
+     * to right.
      *
      * By position and not by clause index, because `IN` takes as many arguments
      * as it has placeholders -- which is what step 1.5a's one-query read of the
      * MMS part table sends.
      *
+     * `OR` binds loosest, as it does in SQL, and there are no parentheses to
+     * read: every selection this app sends is either all `AND` or all `OR`
+     * (docs/04 §7), and a mixed one written without brackets would be ambiguous
+     * to a reader long before it was ambiguous to this parser.
+     *
      * Deliberately narrow: anything else throws rather than quietly matching
      * everything, because a selection this fake cannot read is a selection the
      * test is no longer checking. Widen it when a real query needs it.
      */
-    private fun String.clauses(args: List<String>): List<Clause> {
-        var next = 0
-        return split(" AND ").map { raw ->
-            val clause = raw.trim()
-            val inList = IN_CLAUSE.matchEntire(clause)
-            val match =
-                inList ?: CLAUSE.matchEntire(clause)
-                    ?: error("FakeTelephonyProvider cannot evaluate '$clause' in: $this")
-            val wanted = if (inList == null) 1 else match.groupValues[2].count { it == '?' }
-            if (next + wanted > args.size) {
-                error("FakeTelephonyProvider: selection has more placeholders than arguments: $this")
-            }
-            val taken = args.subList(next, next + wanted).toList()
-            next += wanted
-            if (inList == null) {
-                Clause(match.groupValues[1], match.groupValues[2], taken)
-            } else {
-                Clause(match.groupValues[1], "IN", taken)
-            }
+    private fun String.conditions(args: List<String>): List<List<Clause>> {
+        val remaining = args.toMutableList()
+        return split(" OR ").map { group ->
+            group.split(" AND ").map { raw -> raw.trim().asClause(remaining) }
         }
+    }
+
+    /** One clause, taking the arguments it needs off the front of [remaining]. */
+    private fun String.asClause(remaining: MutableList<String>): Clause {
+        val escape = ESCAPE_CLAUSE.find(this)
+        val clause = (escape?.let { removeRange(it.range) } ?: this).trim()
+        val inList = IN_CLAUSE.matchEntire(clause)
+        val like = if (inList == null) LIKE_CLAUSE.matchEntire(clause) else null
+        val match =
+            inList ?: like ?: CLAUSE.matchEntire(clause)
+                ?: error("FakeTelephonyProvider cannot evaluate '$clause' in: $this")
+        val wanted = inList?.groupValues?.get(2)?.count { it == '?' } ?: 1
+        if (remaining.size < wanted) {
+            error("FakeTelephonyProvider: selection has more placeholders than arguments: $this")
+        }
+        return Clause(
+            column = match.groupValues[1],
+            operator =
+                when {
+                    inList != null -> "IN"
+                    like != null -> "LIKE"
+                    else -> match.groupValues[2]
+                },
+            arguments = List(wanted) { remaining.removeAt(0) },
+            escape = escape?.groupValues?.get(1)?.single(),
+        )
     }
 
     private data class Clause(
         val column: String,
         val operator: String,
         val arguments: List<String>,
+        val escape: Char? = null,
     )
 
     private fun Clause.holdsFor(row: Map<String, Any?>): Boolean =
-        if (operator == "IN") {
-            arguments.any { argument -> row[column].satisfies("=", argument) }
-        } else {
-            row[column].satisfies(operator, arguments.single())
+        when (operator) {
+            "IN" -> arguments.any { argument -> row[column].satisfies("=", argument) }
+
+            // `NULL LIKE x` is NULL in SQLite, and NULL is not true: a message
+            // with no body is not a message whose body matched.
+            "LIKE" -> row[column]?.toString()?.matches(likeRegex(arguments.single(), escape)) == true
+
+            else -> row[column].satisfies(operator, arguments.single())
         }
+
+    /**
+     * SQLite's `LIKE`, as a regex: `%` stands for any run of characters, `_` for
+     * exactly one, [escape] makes the character after it literal, and the match
+     * is case-insensitive -- which is `LIKE`'s own rule for ASCII, and why
+     * `IGNORE_CASE` is right here where a locale-aware fold would not be.
+     *
+     * `DOT_MATCHES_ALL` because `%` in SQL spans newlines, and a message with a
+     * line break in it is an ordinary message.
+     */
+    private fun likeRegex(
+        pattern: String,
+        escape: Char?,
+    ): Regex {
+        val expression = StringBuilder()
+        var index = 0
+        while (index < pattern.length) {
+            val character = pattern[index]
+            when {
+                character == escape && index + 1 < pattern.length -> {
+                    expression.append(Regex.escape(pattern[index + 1].toString()))
+                    index += 2
+                }
+
+                character == '%' -> {
+                    expression.append(".*")
+                    index++
+                }
+
+                character == '_' -> {
+                    expression.append(".")
+                    index++
+                }
+
+                else -> {
+                    expression.append(Regex.escape(character.toString()))
+                    index++
+                }
+            }
+        }
+        return Regex(expression.toString(), setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    }
 
     private fun Any?.satisfies(
         operator: String,
@@ -530,6 +612,15 @@ class FakeTelephonyProvider : ContentProvider() {
 
         /** `mid IN (?,?,?)`: the MMS part table, read for a whole thread at once. */
         val IN_CLAUSE = Regex("""(\w+)\s+IN\s*\((\s*\?(?:\s*,\s*\?)*\s*)\)""")
+
+        /** `body LIKE ?`: the search (step 1.6a), with its `ESCAPE` already off. */
+        val LIKE_CLAUSE = Regex("""(\w+)\s+LIKE\s+\?""")
+
+        /**
+         * The `ESCAPE 'x'` a `LIKE` has to carry for a `%` the user typed to be a
+         * `%` rather than "anything" (docs/04 §7).
+         */
+        val ESCAPE_CLAUSE = Regex("""\s+ESCAPE\s+'(.)'""")
 
         /**
          * `content://sms/outbox` has one path segment, not two: this read

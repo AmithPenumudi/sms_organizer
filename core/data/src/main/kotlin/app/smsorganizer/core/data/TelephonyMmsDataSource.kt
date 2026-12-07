@@ -66,24 +66,88 @@ internal class TelephonyMmsDataSource(
      * One thread's MMS, in no particular order -- the repository merges them with
      * the SMS and sorts the result, because neither half can order the other.
      *
-     * The parts of every message come back in **one** query, not one per message:
-     * a thread of photos is exactly where an N+1 read costs the most, and the
-     * part table takes a `mid IN (...)` the way any table does. The addresses
-     * cannot be read that way -- the provider offers no table-wide addr uri, only
-     * `content://mms/{id}/addr` -- so those are one query per message, which is
-     * the price of knowing who sent which message in a group thread.
+     * [fill] is what reads the parts and the addresses, and says why it reads
+     * them the way it does.
      */
-    fun readMessages(threadId: Long): List<Message> {
-        val rows =
+    fun readMessages(threadId: Long): List<Message> =
+        contentResolver
+            .query(
+                Telephony.Mms.CONTENT_URI,
+                MESSAGE_COLUMNS,
+                "${Telephony.Mms.THREAD_ID} = ?",
+                arrayOf(threadId.toString()),
+                null,
+            )?.use { it.readRows() }
+            .orEmpty()
+            .let(::fill)
+
+    /**
+     * The messages whose **text** contains [query], at most [limit] of them
+     * (FR-M11, step 1.6a).
+     *
+     * An MMS has no body column: its text is one or more part rows, so the
+     * search runs on the part table and the ids it finds are read back as
+     * messages (docs/04 §2, §7). Matching parts of one message collapse into one
+     * result, because the user searched for a message and not for a slide.
+     *
+     * Only `text/plain` parts. Every MMS a phone builds also carries a
+     * `application/smil` part, which is the slideshow's layout document -- and it
+     * is full of words like `region`, `par` and `img`, so searching it would
+     * answer a perfectly ordinary query with every photo the user has ever been
+     * sent.
+     *
+     * **Not by sender.** An MMS row carries no address: the sender is in a third
+     * table reachable only as `content://mms/{id}/addr`, one message at a time,
+     * so there is nothing to put a `LIKE` on (docs/04 §7 says what that costs
+     * and what would fix it).
+     */
+    fun search(
+        query: String,
+        limit: Int,
+    ): List<Message> {
+        val ids =
             contentResolver
                 .query(
-                    Telephony.Mms.CONTENT_URI,
-                    MESSAGE_COLUMNS,
-                    "${Telephony.Mms.THREAD_ID} = ?",
-                    arrayOf(threadId.toString()),
-                    null,
-                )?.use { it.readRows() }
+                    PART_URI,
+                    arrayOf(Telephony.Mms.Part.MSG_ID),
+                    PART_SEARCH_SELECTION,
+                    arrayOf(TEXT_PLAIN, likeContains(query)),
+                    // The part table has no date: a part belongs to a message
+                    // and the message is what has one. `mid` descending is the
+                    // closest thing available, and it is a good one -- the
+                    // provider hands out `_id` in the order messages arrive --
+                    // so a capped search keeps the latest conversations rather
+                    // than an arbitrary 200.
+                    "${Telephony.Mms.Part.MSG_ID} DESC",
+                )?.use { cursor -> cursor.readMessageIds(limit) }
                 .orEmpty()
+        if (ids.isEmpty()) return emptyList()
+
+        val placeholders = ids.joinToString(separator = ",") { "?" }
+        return contentResolver
+            .query(
+                Telephony.Mms.CONTENT_URI,
+                MESSAGE_COLUMNS,
+                "${Telephony.Mms._ID} IN ($placeholders)",
+                ids.map { it.toString() }.toTypedArray(),
+                null,
+            )?.use { it.readRows() }
+            .orEmpty()
+            .let(::fill)
+    }
+
+    /**
+     * Rows turned into messages: their parts in **one** query, their addresses
+     * one each.
+     *
+     * The parts of every message come back together because a thread of photos
+     * is exactly where an N+1 read costs the most, and the part table takes a
+     * `mid IN (...)` the way any table does. The addresses cannot be read that
+     * way -- the provider offers no table-wide addr uri -- so those are one
+     * query per message, which is the price of knowing who sent which message in
+     * a group thread.
+     */
+    private fun fill(rows: List<MmsRow>): List<Message> {
         if (rows.isEmpty()) return emptyList()
 
         val parts = readParts(rows.map { it.id })
@@ -533,6 +597,23 @@ internal class TelephonyMmsDataSource(
         }
     }
 
+    /**
+     * The distinct message ids a part query found, in the order they came back,
+     * stopping at [limit].
+     *
+     * A set, because one message can hold several matching text parts and the
+     * user searched for the message. Counted *after* de-duplication, so a cap of
+     * 200 is 200 results rather than 200 rows.
+     */
+    private fun Cursor.readMessageIds(limit: Int): List<Long> {
+        val messageId = getColumnIndexOrThrow(Telephony.Mms.Part.MSG_ID)
+        return buildSet {
+            while (size < limit && moveToNext()) {
+                add(getLong(messageId))
+            }
+        }.toList()
+    }
+
     private fun Cursor.readParts(): List<PartRow> {
         val id = getColumnIndexOrThrow(Telephony.Mms.Part._ID)
         val messageId = getColumnIndexOrThrow(Telephony.Mms.Part.MSG_ID)
@@ -759,6 +840,15 @@ internal class TelephonyMmsDataSource(
                 Telephony.Mms.SUBSCRIPTION_ID,
                 Telephony.Mms.EXPIRY,
             )
+
+        /**
+         * What a search matches in the part table (step 1.6a): the text of a
+         * `text/plain` part, with the escape declared or a query holding `%`
+         * matches every message with a caption.
+         */
+        val PART_SEARCH_SELECTION =
+            "${Telephony.Mms.Part.CONTENT_TYPE} = ? AND " +
+                "${Telephony.Mms.Part.TEXT} LIKE ?$LIKE_ESCAPE_CLAUSE"
 
         val PART_COLUMNS =
             arrayOf(

@@ -293,3 +293,41 @@ Library: `net.zetetic:sqlcipher-android` (the current, maintained artifact; the 
 ## 7. Search
 
 v1 searches the provider directly (`body LIKE ? OR address LIKE ?`, limited to 200 results, run on IO). This is fast enough up to ~50k messages. If it is not, phase 5 adds an FTS4 table in the encrypted DB holding *tokens only for search*, which is the single place we would duplicate content; that needs its own decision record.
+
+**What step 1.6a built on top of that sentence**, all of it forced by the two
+tables being what they are:
+
+- **The pattern is escaped, and the statement says so.** `LIKE` reads `%` as
+  "anything" and `_` as "any one character", and an Indian inbox is full of
+  both: "FLAT 50% OFF", "IMPS/P2A_123456". A search for `50%` unescaped matches
+  every message containing "50", and a search for `_` alone matches the entire
+  store. SQLite has no default escape character, so every `LIKE` here is
+  followed by `ESCAPE '\'` -- a literal in the statement, not a bound argument,
+  because `ESCAPE` is grammar and a `?` there is a syntax error. The backslash
+  itself is escaped along with the two wildcards, or a query ending in one would
+  escape the `%` the pattern appends.
+- **An MMS is searched through its part table.** The message row has no `body`
+  column at all (§2), so the text lives in `content://mms/part` and the search
+  asks that table for the `mid`s whose `text` matches, then reads those message
+  rows. The parts are filtered to `ct = 'text/plain'`: every MMS a phone builds
+  also carries an `application/smil` part describing where the picture goes,
+  full of words like `region`, `par` and `img`, and without the filter a search
+  for any of them returns every photo message on the phone.
+- **An MMS is not searchable by sender.** The sender is in a third table,
+  addressed one message at a time (`content://mms/{id}/addr`), so there is no
+  query that matches on it across the store. A photo is found by its words; the
+  SMS half is found by either.
+- **Each half is capped at 200 before the merge, and the merged list again
+  after it.** An inbox whose SMS alone fill the cap would otherwise push every
+  photo off the end. The cap is applied while reading the cursor rather than as
+  a `LIMIT` smuggled into the sort order, which a provider may quote or reject.
+- **The SMS half asks for `date DESC`; the MMS half asks for `mid DESC`.** The
+  part table has no date -- a part belongs to a message and the message is what
+  has one -- so the message id stands in for it, which works because the
+  provider hands ids out in arrival order. Ordering rows is SQLite's job either
+  way: what this app decides is the clause it asks for, and a capped read is
+  only reading the newest 200 because of that clause.
+- **A result names its message as `(kind, id)`.** Both tables count `_id` from 1
+  (§3), so tapping a result carries `MessageRef` and not an id, or a search
+  result for a photo would open the thread at whichever text message shares its
+  number.

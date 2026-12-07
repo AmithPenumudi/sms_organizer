@@ -22,6 +22,7 @@ import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Sim
 import coil3.ColorImage
@@ -511,6 +512,7 @@ class ConversationScreenTest {
     private fun show(
         state: ConversationUiState,
         events: Events = Events(),
+        openAt: MessageRef? = null,
     ) = compose.setContent {
         SmsOrganizerTheme {
             ConversationScreen(
@@ -521,11 +523,29 @@ class ConversationScreenTest {
                 onSend = events.onSend,
                 onRetry = events.onRetry,
                 onDownload = events.onDownload,
+                openAt = openAt,
                 now = NOW,
                 zone = UTC,
             )
         }
     }
+
+    /**
+     * A thread long enough that its first message and its last cannot be on
+     * screen together, which is what makes "opened at" mean anything.
+     */
+    private fun longThread() =
+        state(
+            messages =
+                List(THREAD_LENGTH) { index ->
+                    message(
+                        id = index + 1L,
+                        body = "message number ${index + 1}",
+                        timestamp = TODAY_0941 + index * 1_000L,
+                        box = MessageBox.INBOX,
+                    )
+                },
+        )
 
     @Test
     fun `an SMS and an MMS that share an id are both drawn`() {
@@ -787,6 +807,67 @@ class ConversationScreenTest {
 
     private fun sending() = message(id = 5, body = "On my way", timestamp = TODAY_1215, box = MessageBox.OUTBOX)
 
+    /**
+     * TC-SRCH-01, the half after the tap: the thread opens at what was tapped.
+     *
+     * `useUnmergedTree`, because a bubble clears its own semantics and speaks
+     * as one node for TalkBack (step 1.5d-ii): the words are still there, under
+     * the description, and the unmerged tree is where they are.
+     */
+    @Test
+    fun `a thread opened at a message shows that message`() {
+        show(longThread(), openAt = MessageRef(id = 3, kind = MessageKind.SMS))
+
+        compose.onNodeWithText("message number 3", useUnmergedTree = true).assertExists()
+        // The other half of the statement, and the half that makes it one: a
+        // `LazyColumn` composes the rows around where it is sitting and no
+        // others, so the newest message fifty-odd rows further down not
+        // existing at all is what says the list is at the third message rather
+        // than at the bottom.
+        compose.onAllNodesWithText("message number $THREAD_LENGTH", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a thread opened at a photo does not open at the text message sharing its id`() {
+        val thread = longThread()
+        val photo =
+            message(
+                id = 3,
+                body = "message number 58",
+                timestamp = TODAY_0941 + 57 * 1_000L,
+                box = MessageBox.INBOX,
+            ).copy(kind = MessageKind.MMS)
+        show(
+            thread.copy(messages = thread.messages.dropLast(3) + photo),
+            openAt = MessageRef(id = 3, kind = MessageKind.MMS),
+        )
+
+        // Both tables count `_id` from 1 (docs/04 §3): the third message in
+        // this thread is an SMS 3, and matching on the id alone would scroll
+        // fifty-five rows away from the photo the user tapped.
+        compose.onNodeWithText("message number 58", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("message number 3", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a thread reached any other way opens at its newest message`() {
+        show(longThread())
+
+        compose.onNodeWithText("message number $THREAD_LENGTH", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("message number 3", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a thread opened at a message that is no longer there opens at the newest`() {
+        // A result tapped after the message was deleted, or one belonging to
+        // another thread. Opening at nothing would leave an empty screen under
+        // a full list.
+        show(longThread(), openAt = MessageRef(id = 9_999, kind = MessageKind.SMS))
+
+        compose.onNodeWithText("message number $THREAD_LENGTH", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("message number 3", useUnmergedTree = true).assertCountEquals(0)
+    }
+
     private fun message(
         id: Long,
         body: String,
@@ -821,6 +902,9 @@ class ConversationScreenTest {
         const val PHOTO_COLOUR = 0xFF00695C.toInt()
         const val PHOTO_WIDTH = 900
         const val PHOTO_HEIGHT = 1200
+
+        /** Long enough that the first message and the last cannot share a screen. */
+        const val THREAD_LENGTH = 60
 
         /** 5 December 2026, 17:00 UTC, and messages earlier the same day. */
         const val NOW = 1_796_490_000_000L

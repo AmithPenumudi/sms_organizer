@@ -1390,6 +1390,142 @@ its own. Sending an MMS is not in phase 1 at all (FR-M5, v1.1).
 - Search screen, delete with undo, block sender (`sender_profile.blocked`, in-memory until 2.1 adds the DB).
 - **Done when:** TC-SRCH-*, TC-DEL-*, TC-BLK-* pass.
 
+Split, for the reason 1.2 to 1.5 were: three features that share a step and
+nothing else. They are in this order because searching is the only one of the
+three that is purely a read -- deleting and blocking both change what the user
+has, and a mistake in either is not undoable by closing the screen.
+
+| Step | What | Tests | Status |
+|---|---|---|---|
+| 1.6a | Search: the two `LIKE` reads, `Search`, `feature:search`, and the thread opening at the message that matched | TC-SRCH-01..03, TC-UI-05 | **implemented 2026-12-07** |
+| 1.6b | Search by contact name: finding "Sakura" when the provider only knows `+919876500000` | TC-SRCH-04 | not started |
+| 1.6c | Delete a conversation, with undo | TC-DEL-01 | not started |
+| 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | not started |
+
+**1.6b is a step of its own and not part of 1.6a** because it is a different
+query in the opposite direction. 1.6a matches the provider's `address` column,
+which finds a bank by its DLT header -- `AX-HDFCBK-T` -- and that is what most of
+an Indian inbox is addressed by. Finding a *saved* contact by name means asking
+the contacts provider which numbers answer to "Sakura" and then searching the
+message store for those, which is a second provider, a second permission's worth
+of failure modes, and a list of numbers that has to be capped before it reaches a
+`WHERE address IN (...)`. None of that belongs inside a step whose whole subject
+is two `LIKE`s.
+
+What 1.6a settles:
+
+- **A search is a question asked once.** It is the only read in
+  `MessageRepository` that is not a `Flow` (docs/03 §3.1). The inbox and a thread
+  are windows onto something that changes while they are open; re-running a
+  `LIKE` over the whole provider every time an unrelated message arrives would
+  reorder the list under the user's finger to no purpose. A message that lands
+  afterwards is found by searching again.
+- **A blank query is not a search for everything.** `Search` returns an empty
+  list without asking the repository, because the first thing a search screen
+  does is render with an empty field and `LIKE '%%'` is a scan of every message
+  on the phone. A field holding nothing but spaces is the same thing: a space is
+  one tap away from empty on a phone keyboard.
+- **The pattern is escaped, and the statement says so.** `%` and `_` are
+  wildcards, and an Indian inbox is full of both -- "FLAT 50% OFF",
+  "IMPS/P2A_123456". Unescaped, a search for `50%` matches every message
+  containing "50" and a search for `_` matches the whole store. SQLite has no
+  default escape character, so every `LIKE` here carries `ESCAPE '\'` as a
+  literal in the statement: `ESCAPE` is grammar, not a value, and a `?` there is
+  a syntax error. The backslash is escaped along with the two wildcards, or a
+  query ending in one escapes the `%` the pattern appends and the search quietly
+  looks for a per cent sign.
+- **A photo is searched through its part table, and the layout part is kept
+  out.** An MMS row has no `body` column (docs/04 §2): the words are in
+  `content://mms/part`, and every MMS a phone builds also carries an
+  `application/smil` part describing where the picture goes, full of words like
+  `region`, `par` and `img`. Without `ct = 'text/plain'` in the selection, a
+  search for any of them returns every photo message on the phone.
+- **A photo is not findable by its sender**, and that is the provider's shape
+  rather than a decision: the sender is in a third table addressed one message at
+  a time (`content://mms/{id}/addr`), so no query matches on it across the store.
+- **Each half is capped at 200 before the merge, and the merged list again after
+  it.** An inbox whose SMS alone fill the cap would otherwise push every photo
+  off the end. Both caps are applied while reading a cursor, not as a `LIMIT`
+  smuggled into the sort order, which a provider may quote or reject.
+- **The SMS half asks for `date DESC` and the MMS half for `mid DESC`.** The part
+  table has no date -- a part belongs to a message and the message is what has one
+  -- so the id stands in for it, which works because the provider hands ids out in
+  arrival order.
+- **A result names its message as `(kind, id)`.** `MessageRef` is new in
+  `core:model` for it: both tables count `_id` from 1 (docs/04 §3), so an id
+  alone names two messages, and tapping a photo would open its thread at whatever
+  text message shares its number. The same pair is the label table's key in 2.1.
+- **The route carries the kind as a *name*, not as `MessageKind`.** A type-safe
+  route can carry an enum, but then the enum needs `@androidx.annotation.Keep` or
+  R8 obfuscates the name its serializer writes and navigation breaks in release
+  and only in release. That annotation would put an Android UI library's
+  obfuscation rules on a data class in `core:model`, which depends on nothing.
+  Android lint said so itself -- `MissingKeepAnnotation` -- which is how the first
+  version of this was caught, in the one gate step that runs a minified build's
+  rules over a debug one.
+- **The screen keeps the field and the results at different speeds.** What is
+  typed is state immediately, because a field that lags a finger is unusable; the
+  provider is asked 250 ms after the typing stops. `SearchUiState` therefore
+  carries `searched` beside `query` -- the query the results answer -- or the
+  screen would read an empty list as "nothing matches" and flash that under every
+  word as it is being typed.
+- **The thread opens at the message, once.** After that it is an ordinary thread
+  and the next message scrolls it to the bottom like any other. A reference that
+  is no longer in the list -- a message deleted since the search -- opens the
+  thread at its newest message rather than at nothing.
+- **`formatConversationTimestamp` moved into `core:designsystem`.** The inbox and
+  the results are two lists of the same thing, and a message shown as "Mon" in
+  one and "7 Dec" in the other is the same kind of mistake as a thread called two
+  different names.
+- **`FakeTelephonyProvider` learned `LIKE`, `ESCAPE` and `OR`.** It evaluates
+  them rather than ignoring them, which is what makes the escaping testable at
+  all: a selection the fake cannot read is a selection the test is no longer
+  checking. What it leaves open is whether SQLite's `LIKE` agrees with this one,
+  which is docs/07 §7.2's row 31 and the only part of this step a phone still
+  owes.
+
+Held to the same standard as the rest of phase 1: **33 mutations applied one at
+a time to the eleven sources, 28 caught on the first run, 4 survived, and 1 did
+not apply at all** -- its anchor had moved, so it was rewritten rather than
+counted (docs/07 §3.11 names the four survivors). All 33 are caught after two
+tests added and three changed.
+
+One of the four, together with the mutation whose anchor had moved, is the same
+fact twice: **neither half's cursor cap can be seen from above it.** `TelephonySmsDataSource.search` and
+`TelephonyMmsDataSource.search` each stop reading at 200 rows, and the repository
+then caps the merged list at 200 as well -- so reading both cursors to the end
+produces, for any input, exactly the same answer. The tests that go through the
+repository cannot tell the difference, and nor could a user: what the caps buy is
+the 49,800 rows never read, and the only place that is observable is from the
+halves themselves. Those two tests now call them directly with a cap of five.
+This is the first thing in the project whose evidence is a cost rather than an
+answer, and it is worth saying that the cost is the whole reason the code is
+written that way (docs/04 §7).
+
+The second was a test passing for the wrong reason, in a way worth remembering:
+the view model's `distinctUntilChanged` could be deleted with the suite green,
+because the test that typed a letter and took it away again set what is typed
+twice with nothing in between -- and what is typed is a `StateFlow`, which
+delivers only the second of two values set without a yield. The pair the test
+meant to describe never reached the code under test. A `runCurrent()` between the
+two is the whole fix, and the lesson is that a conflating flow silently swallows
+the setup of any test that does not let its collector run.
+
+The third is smaller and the kind of thing only a mutation finds: every
+`Conversation` route in `ConversationRouteTest` named message **1**, which is
+also the id a reference that had lost its id would most plausibly fall back to,
+so ignoring the route's id changed no assertion. It names two ids now. The
+fourth, the prompt's words, survived because the two states that are not a list
+are one composable told what to say: asserting the tag said nothing about the
+sentence under it.
+
+What 1.6a does **not** do: nothing highlights the part of a message that
+matched, because `LIKE` does not return the offsets and finding them again in
+the UI would be a second, different matcher that could disagree with the first.
+There are no filters -- by category, by sender, by date -- and no search history:
+one field, one list. Searching by contact name is 1.6b, deleting a result is
+1.6c, and FTS4 is a phase-5 decision that needs its own ADR (docs/04 §7).
+
 ### 1.7 Message actions and contacts
 - Forward, copy, select several conversations or messages for delete / mark read, mark everything read, message details, add an unsaved number to contacts (FR-M17, FR-M18, FR-M20).
 - Nothing here needs the app database: every one of these actions reads or writes the provider, or opens the contacts app with an intent. That is why they come before phase 2 and archive does not.

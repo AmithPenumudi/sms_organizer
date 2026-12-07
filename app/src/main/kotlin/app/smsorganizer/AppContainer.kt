@@ -18,6 +18,7 @@ import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.Search
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
@@ -91,6 +92,9 @@ class AppContainer(
     val observeConversation: ObserveConversation by lazy {
         ObserveConversation(messageRepository, contactRepository)
     }
+
+    /** Searching every message by what it says and who sent it (FR-M11, step 1.6a). */
+    val search: Search by lazy { Search(messageRepository, contactRepository) }
 
     /**
      * The SIMs the phone can send on (FR-M4). Not private, because the
