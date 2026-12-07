@@ -190,6 +190,46 @@
             android:exported="false" />
 
         <!--
+          Where the platform writes a downloaded MMS (step 1.5c-iii).
+
+          `SmsManager.downloadMultimediaMessage` does not hand the bytes back:
+          it fetches the message in Android's own MmsService and writes the PDU
+          into a content:// uri this app supplies, from another process. A
+          `ContentProvider` is the only kind of uri that crosses a process
+          boundary, which is why this exists rather than a path in the cache
+          directory. It is also what lets the app receive an MMS with no
+          INTERNET permission, since the network round trip is not ours
+          (NFR-1, docs/10 §2.1).
+
+          Not exported, with grantUriPermissions: nothing may list or guess
+          these uris, and the platform reaches one only because it was handed
+          that one uri. This is the shape AOSP's own Messaging app uses for the
+          same call.
+
+          The authority carries ${applicationId} because two providers cannot
+          claim one authority on the same phone, and the debug build installs
+          alongside a release one (applicationIdSuffix .debug).
+        -->
+        <provider
+            android:name="app.smsorganizer.core.telephony.MmsPduProvider"
+            android:authorities="${applicationId}.mmspdu"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!--
+          What the platform reports a finished MMS download to (step 1.5c-iii).
+          No intent-filter: the `PendingIntent` MmsWapPushReceiver hands to
+          `SmsManager` names this class outright.
+
+          Not exported, for the same reason as SmsStatusReceiver below: the only
+          holder of that `PendingIntent` is Android's own MMS stack, and a
+          `PendingIntent` is sent with this app's identity.
+        -->
+        <receiver
+            android:name="app.smsorganizer.core.telephony.MmsDownloadedReceiver"
+            android:exported="false" />
+
+        <!--
           What the radio reports a sent message's fate back to (docs/02 §4.2,
           step 1.4c). No intent-filter: the `PendingIntent`s SmsSender hands to
           `SmsManager` name this class outright.

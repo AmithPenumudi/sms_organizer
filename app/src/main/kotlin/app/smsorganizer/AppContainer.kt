@@ -11,6 +11,7 @@ import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
@@ -181,6 +182,26 @@ class AppContainer(
      */
     val processIncomingSms: ProcessIncomingSms by lazy {
         ProcessIncomingSms(
+            messages = messageRepository,
+            contacts = contactRepository,
+            classify = classifier::classify,
+            notifier = notifier,
+            reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
+        )
+    }
+
+    /**
+     * The same pipeline for a message that arrived as a photo (step 1.5c-iii).
+     * 1.5c-ii built it and deliberately left it unwired, because the receiver
+     * that answers the download had not been written -- the bargain 1.4b made
+     * with `SmsSender` until 1.4c.
+     *
+     * Reached by `MmsDownloadedReceiver` through [SmsOrganizerApp], and not by
+     * the WAP push receiver: the push is only a notice that something is
+     * waiting, so nothing is stored or classified until the bytes arrive.
+     */
+    val processIncomingMms: ProcessIncomingMms by lazy {
+        ProcessIncomingMms(
             messages = messageRepository,
             contacts = contactRepository,
             classify = classifier::classify,

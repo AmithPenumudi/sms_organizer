@@ -90,7 +90,7 @@ These four are **mandatory** for Android to offer the app as default SMS app (AO
 | Component | Android type | Gate permission | Intent | Responsibility |
 |---|---|---|---|---|
 | `SmsDeliverReceiver` | BroadcastReceiver | `BROADCAST_SMS` | `SMS_DELIVER` | Turn PDUs into one message, hand to `ProcessIncomingSms`. Uses `goAsync()` and finishes within 10 s. |
-| `MmsWapPushReceiver` | BroadcastReceiver | `BROADCAST_WAP_PUSH` | `WAP_PUSH_DELIVER`, mime `application/vnd.wap.mms-message` | Parse MMS notification, ask `SmsManager.downloadMultimediaMessage` to fetch it, persist on completion. |
+| `MmsWapPushReceiver` | BroadcastReceiver | `BROADCAST_WAP_PUSH` | `WAP_PUSH_DELIVER`, mime `application/vnd.wap.mms-message` | Parse the MMS notification out of the push's `data` extra and ask `SmsManager.downloadMultimediaMessage` to fetch the message into an `MmsPduProvider` uri. Nothing else: the fetch happens in another process and answers on `MmsDownloadedReceiver`, so this one returns in microseconds and needs no `goAsync()`. Step 1.5c-iii. |
 | `HeadlessSmsSendService` | Service | `SEND_RESPOND_VIA_MESSAGE` | `RESPOND_VIA_MESSAGE` | Send the quick reply chosen on the call screen via `SendMessage`, on the platform's default SIM -- the intent names none. Stops itself once the send has been handed over. Step 1.4e. |
 | `MainActivity` | Activity | none | `SENDTO` on `sms`, `smsto`, `mms`, `mmsto`; `SEND` of `text/plain` | Open the compose screen pre-filled. Two filters, not one: a filter matches only when its action and its data both match, and shared text carries a MIME type and no URI. Step 1.4e. |
 
@@ -111,6 +111,8 @@ Supporting (not required by the role, but needed):
 | `DefaultSmsChangedReceiver` | Listens to `ACTION_DEFAULT_SMS_PACKAGE_CHANGED`. Logs the change and is the hook later steps hang "the role went away" work off. It is *not* what read-only mode in the UI reacts to — see §4.5 and `PlatformDefaultSmsAppRepository` below. |
 | `PlatformDefaultSmsAppRepository` | Implements `DefaultSmsAppRepository` (interface in `:core:domain`). The only class that knows the API-level split in FR-M1: `RoleManager.ROLE_SMS` on Android 10+, `Telephony.Sms.getDefaultSmsPackage` on API 26-28. Also builds the role-request `Intent`, which cannot be on the interface because `Intent` is Android and the interface is in a pure-Kotlin module. |
 | `MmsNotificationParser`, `MmsMessageParser` (internal) | The MMS PDU codec, on top of `WspReader`: the WAP push's notification into an `MmsNotification`, and the downloaded `M-Retrieve.conf` into an `MmsMessage` with its parts. Pure Kotlin on byte arrays -- no Android, no I/O -- so every carrier quirk is a JVM test (docs/07 §3.9). A PDU it cannot read is `null`, never an exception: the callers are broadcast receivers. There is no *writer*: `downloadMultimediaMessage` has Android's own MmsService build the acknowledgement. Internal to the module, because the bytes of a PDU are not a shape any other module should see. Step 1.5c-i. |
+| `MmsDownloadedReceiver` (not exported) | The other half of the download: the result `PendingIntent` `MmsWapPushReceiver` handed the platform. Reads the PDU back out of `MmsPduProvider`, parses it, maps it to an `IncomingMms` and hands that to `ProcessIncomingMms` -- then deletes the PDU, whether or not any of that worked. Which SIM fetched the message and which PDU it is travel on the intent's own uri, because a `PendingIntent`'s extras are the *sender's* and the platform fills in only its own. Step 1.5c-iii. |
+| `MmsPduProvider` (not exported) | A `ContentProvider` over a cache subdirectory whose whole job is to be somewhere Android's MmsService can write. `downloadMultimediaMessage` takes a uri, not a path, and the service runs in another process, so a file of ours is not reachable and a uri of ours is -- with `grantUriPermissions` and one uri per download. **This is also why the app needs no `INTERNET` permission (NFR-1): the HTTP fetch is the platform's, not ours.** The uri's last segment is treated as untrusted input and has to be a 32-character hex token, because the caller is another process. Step 1.5c-iii. |
 | `InboxScanWorker` (WorkManager) | First-launch and "re-classify all" scans, in batches, resumable. |
 | `AutoCleanWorker` (WorkManager, daily) | Optional deletion of old OTPs/promotions (FR-S8). |
 
@@ -241,8 +243,50 @@ last four. Three things differ, and all three are the provider's doing:
   A message with no identifier is stored: showing a photo twice is a smaller
   mistake than merging two different ones.
 
-What *fetches* the message -- the WAP push, the download, the result -- is step
-1.5c-iii and is all Android plumbing, which is why it is split off (docs/06).
+#### What fetches it: a push, another process, and a broadcast back
+
+```mermaid
+sequenceDiagram
+  participant OS as Android (telephony)
+  participant W as MmsWapPushReceiver
+  participant MS as MmsService (another process)
+  participant PP as MmsPduProvider
+  participant D as MmsDownloadedReceiver
+  participant P as ProcessIncomingMms
+  OS->>W: WAP_PUSH_DELIVER (data = notification PDU, subscription)
+  W->>W: MmsNotificationParser.parse; is it ours to fetch?
+  W->>PP: mint a token, build content://<pkg>.mmspdu/pdu/<token>
+  W->>MS: downloadMultimediaMessage(url, uri, result PendingIntent)
+  MS->>MS: HTTP GET over the carrier's MMSC
+  MS->>PP: write the M-Retrieve.conf PDU
+  MS->>D: the PendingIntent, resultCode + MMS_HTTP_STATUS
+  D->>PP: read the PDU; delete it when done
+  D->>P: IncomingMms(from, text, parts, messageId, subId, ...)
+  P->>P: store, classify, notify, mark seen (above)
+```
+
+Rules for this half (step 1.5c-iii):
+
+- **The app never makes the request.** The url out of the notification goes
+  straight to `SmsManager`, which hands it to the platform's MmsService; the
+  bytes come back through a provider. That is the whole reason v1 ships with no
+  `INTERNET` permission (NFR-1, and TC-ROLE-04 fails the build if one appears).
+- **The destination is a uri, not a file.** The writer is in another process, so
+  the PDU lands in `MmsPduProvider` -- unexported, one token per download,
+  `grantUriPermissions` so the service can reach that one uri and nothing else.
+- **The result carries no extras of ours.** A `PendingIntent` given to the
+  platform comes back with the platform's fill-ins, so the subscription and the
+  token are in the intent's *data* uri, where they survive. It is mutable above
+  API 31 for the same reason 1.4c's send receiver is (ADR-0008):
+  `EXTRA_MMS_HTTP_STATUS` is a fill-in.
+- **The PDU is deleted either way.** It is the whole of somebody's message --
+  body, photo and sender -- sitting in a cache directory, so the `finally` that
+  removes it runs after a store that failed as surely as after one that worked.
+- **A push the user has to accept is not fetched.** An auto-download push is
+  fetched at once; a deferred one (`isAutomatic == false`) is left alone, and the
+  row that lets the user tap to fetch it is 1.5d / TC-MMS-03.
+- **Nothing here retries.** A failed download is logged and dropped. Retrying
+  needs a pending row in the provider to retry *from*, which is the same 1.5d.
 
 ### 4.2 Sending SMS
 
@@ -379,6 +423,17 @@ and in fact none is available, because Android revokes them with the role.
 ## 6. Security and privacy boundaries
 
 - No `INTERNET` permission in v1. When phase 4 adds the rule-pack download, it downloads only, verifies an Ed25519 signature, and never uploads.
+- **Receiving an MMS does involve an HTTP request, and this app does not make
+  it.** `SmsManager.downloadMultimediaMessage` has the platform's MmsService
+  fetch the message over the carrier's MMSC and write the PDU into
+  `MmsPduProvider` (§4.1, step 1.5c-iii). The request, the carrier's APN
+  configuration and the acknowledgement are all the platform's; this app's part
+  is a url it got from the push and a uri to put the answer in. There is no HTTP
+  client in the app and no library that holds one -- which is what keeps the
+  permission out of the manifest and TC-ROLE-04 passing.
+- The downloaded PDU is a whole message in the clear in the app's cache, for as
+  long as it takes to parse it: one file per download, in an unexported
+  provider, deleted in a `finally` (docs/04 §1).
 - Database passphrase: 32 random bytes, encrypted with an AES-GCM key held in Android Keystore (`setUserAuthenticationRequired(false)` so receivers can work while locked), ciphertext stored in app-private files.
 - Exported components are only the four the role needs, each protected by the system-only permission listed above.
 - Logs never include message bodies or full numbers in release builds (see `08-debugging.md`).

@@ -18,6 +18,26 @@ Status: draft v1 (2026-12-02).
 
 Exception planned for phase 4: extracted fields such as `amount`, `dueDate`, `pnr` are stored in the app DB (encrypted) because they are derived data the provider cannot hold.
 
+### A third place, for a moment at a time
+
+A downloaded MMS exists once more, briefly, before any of the above: as the raw
+PDU the platform's MmsService writes into `MmsPduProvider` (step 1.5c-iii). It
+has to, because the fetch happens in another process and a uri is the only thing
+that crosses the boundary (docs/02 §4.1).
+
+That file is a whole message in the clear -- sender, body and photo -- in the
+app's cache directory, so:
+
+- one file per download, named by a 32-character random token, in
+  `cacheDir/pdu`, reachable only through an unexported provider;
+- deleted in a `finally`, whether the message was stored, refused or unparseable;
+- never read twice, and never the source of anything the UI shows: once parsed,
+  the provider's own tables are the source of truth as everywhere else.
+
+It is not encrypted, and nothing in v1 can encrypt it: the process that writes it
+is Android's, not ours. Full-disk encryption is what protects it, which is the
+same thing that protects the provider itself (§4).
+
 ## 2. What the Telephony provider gives us
 
 Columns we use from `Telephony.Sms` (exact names, accessed only in `TelephonySmsDataSource`):

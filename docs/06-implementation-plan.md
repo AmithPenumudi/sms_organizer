@@ -886,7 +886,7 @@ which is the one planning decision in this step worth writing down.
 | 1.5b | Showing it: a text and image bubble in the conversation screen, who sent a group message, and the inbox snippet | TC-MMS-01 and TC-MMS-02, display halves | **implemented 2026-12-05** |
 | 1.5c-i | The PDU codec: WSP primitives, the notification PDU and the downloaded message with its multipart body -- all of it pure Kotlin | TC-MMS-04 | **implemented 2026-12-06** |
 | 1.5c-ii | Storing one: the MMS write path across the three tables, and the receive pipeline over it -- store, classify, notify | TC-MMS-01, store half | **implemented 2026-12-07** |
-| 1.5c-iii | The Android plumbing: the WAP push, `downloadMultimediaMessage` and the download result | TC-MMS-01 | |
+| 1.5c-iii | The Android plumbing: the WAP push, `downloadMultimediaMessage` and the download result | TC-MMS-01 | **implemented 2026-12-07** |
 | 1.5d | "Tap to download": the deferred path when mobile data is off, and asking again | TC-MMS-03 | |
 
 **Reading comes before receiving**, which is the opposite of the order the step
@@ -1136,6 +1136,89 @@ What 1.5c-ii did **not** do: nothing calls it. No WAP push is parsed, nothing is
 downloaded, and `ProcessIncomingMms` is not in `AppContainer` yet -- it is wired
 in 1.5c-iii, beside the receiver that needs it, the way 1.4b left `SmsSender`
 unwired until 1.4c built the receiver that answers it.
+
+What 1.5c-iii settled:
+
+- **The app does not fetch the message, and that is why it has no `INTERNET`
+  permission.** `SmsManager.downloadMultimediaMessage` hands the content
+  location to the platform's MmsService, which makes the HTTP request over the
+  carrier's MMSC in *its* process and writes the result where we tell it to.
+  This was the whole design question of the step, and the answer decides NFR-1:
+  every third-party MMS library does the HTTP itself, which would have put
+  `INTERNET` in the manifest and broken the one promise the app makes that the
+  user can check for themselves (TC-ROLE-04 fails the build over it).
+- **"Where we tell it to" has to be a uri, so it is a `ContentProvider`.** The
+  writer is in another process: a `File` in our cache is a path it cannot open,
+  and `openFileDescriptor` across processes is exactly what a provider is for.
+  `MmsPduProvider` is unexported with `grantUriPermissions="true"`, so the
+  service gets one uri for one download and nothing else, and the uri's last
+  segment -- which arrives from another process -- must be a 32-character hex
+  token we minted. Opening the file is left to `ParcelFileDescriptor.parseMode`
+  rather than a hand-written mode table, which is the same choice AOSP's own
+  `FileProvider` makes and for the same reason: `"wa"` means append, and a table
+  that maps it to truncate loses the caller's earlier bytes while reporting
+  success.
+- **A `PendingIntent` handed to the platform comes back with the platform's
+  extras, not ours.** `EXTRA_MMS_HTTP_STATUS` arrives as a fill-in, so the
+  intent has to be mutable above API 31 -- the lesson of ADR-0008, which 1.4c
+  learned on the send path. The corollary cost a rewrite: anything of *ours* on
+  that intent is at the mercy of the fill-in, so which SIM fetched the message
+  and which PDU it is live in the intent's **data uri**
+  (`smsorganizer://mms-download/{subscriptionId}/{token}`), where they are also
+  what makes the `PendingIntent` unique per download.
+- **`FEATURE_TELEPHONY_MESSAGING` is API 33, and the guard that needs it has to
+  run on API 26.** `downloadMultimediaMessage` throws
+  `UnsupportedOperationException` on a device with no messaging stack, so it is
+  asked first -- but the feature *name* did not exist until Tiramisu, and
+  `hasSystemFeature` of a name a device has never heard of is false. Guarding on
+  it alone would have refused every MMS download on Android 8 through 12, which
+  is most of the phones FR-M1 supports. Lint's `InlinedApi` found it; no test
+  could have, because Robolectric reports whatever features the test sets.
+- **Which SIM a received message arrived on is one fact, not two.**
+  `Telephony.Sms.Intents` has no subscription constant at all; the key is
+  `SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX` (API 22) with the pre-standard
+  `"subscription"` behind it for OEM builds. That reading came out of
+  `IncomingSmsFromIntent` into `SubscriptionFromIntent` this step, because an OEM
+  quirk learned on the SMS path should not have to be learned again on the MMS
+  one.
+- **The push receiver does not need `goAsync()`.** It parses a few hundred
+  bytes, mints a token and makes one binder call; the work that takes time
+  happens in MmsService and answers on a different receiver. The SMS path needs
+  `goAsync()` because it does the storing itself. Two receivers, two budgets --
+  and `MmsDownloadedReceiver` is the one that runs on the application scope.
+- **The PDU is deleted whether or not anything worked.** It is a whole message
+  in the clear in the cache directory (docs/04 §1), so the delete is in a
+  `finally` around the parse and the store, not after them.
+- **A message naming no sender is refused rather than threaded on nobody.**
+  `From` is optional in the spec and a carrier may leave it for the network to
+  fill in. With no address there is nothing to ask `getOrCreateThreadId` for, so
+  the message would land in a conversation no screen can open. Dropping it loses
+  a message, which is why it is a row in 1.5d's list and not a decision this step
+  claims to have finished.
+
+Held to the same standard as the two steps before it: **53 mutations applied
+one at a time to the seven sources, 51 caught, none surviving, two rejected by
+the compiler** (docs/07 §3.9 for what the first run got wrong and why). Four
+things came *out* of the code because a mutation showed nothing could tell the
+difference -- a mode table the platform's own `parseMode` does better, a
+`Boolean` return that only chose a log string, a request code that duplicated
+what the data uri already says, and an emptiness check the codec below it
+already makes. That is the 1.5c-i pattern a third time, and it is the reason to
+run these at all: the tests that were missing were missing around the result
+`PendingIntent`, which is the one object in the step that no happy path touches.
+
+What 1.5c-iii did **not** do, all of it 1.5d:
+
+- **No retry, and no "tap to download".** A failed fetch is logged and the PDU
+  dropped; a push the carrier marked deferred is not fetched at all. Both need
+  the same thing first: a row in the provider for a message that has *not* been
+  downloaded (AOSP writes `m_type = 130` and the notification's own fields), so
+  there is something to retry from and something for the UI to put a button on.
+  Half-building that here would have been a design 1.5d owns, decided by the step
+  that does not use it.
+- **No acknowledgement of our own.** MmsService sends the `M-NotifyResp.ind`
+  and, after a download, the `M-Acknowledge.ind`. There is no PDU *writer* in
+  this app and there will not be one until sending an MMS, which is v1.1 (FR-M5).
 
 What 1.5b did **not** do: nothing opens an attachment. Tapping a photo does not
 open a viewer, and there is no save or share -- FR-M5 asks for them to be
