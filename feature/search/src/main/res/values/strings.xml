@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every string this screen shows, ready for Hindi later (docs/03 §4). -->
+<resources>
+    <!-- The hint inside the field, which is also what the screen is called:
+         there is no separate title, because the field takes the whole bar. -->
+    <string name="search_hint">Search messages</string>
+    <string name="search_back">Back</string>
+    <string name="search_clear">Clear</string>
+    <!-- Before anything is typed. It says what can be searched, because "by
+         sender" is not obvious and is half of what this is for (FR-M11). -->
+    <string name="search_prompt">Search your messages</string>
+    <string name="search_prompt_explanation">By what a message says, or who it is from.</string>
+    <string name="search_empty">No messages found</string>
+    <!-- The query is quoted back, so a typo is visible as a typo. -->
+    <string name="search_empty_explanation">Nothing matches “%1$s”.</string>
+</resources>
