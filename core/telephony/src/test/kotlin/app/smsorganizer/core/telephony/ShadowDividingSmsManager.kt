@@ -17,6 +17,16 @@ import org.robolectric.shadows.ShadowSmsManager
  * It returns the body as a single part, which is enough for that test and is
  * deliberately *not* used by [SmsSenderTest]: the real dividing is what that
  * class asserts, and a fake split there would assert nothing.
+ *
+ * **Every test class that makes the platform-default `SmsManager` has to name
+ * this shadow**, which is why [MmsWapPushReceiverTest] does although it never
+ * divides a message. Below API 31 `getDefault()` hands back a `static final`
+ * singleton created once per sandbox, and the shadow attached to it is the one
+ * in force when it was first made. Two classes with different shadow maps
+ * therefore share the object and disagree about its shadow, and the second one
+ * to run fails with a `ClassCastException` naming two shadow classes and no
+ * code of ours. `ShadowSmsManager.reset()` does not help: it clears the
+ * per-subscription map and leaves the singleton alone.
  */
 @Implements(SmsManager::class)
 class ShadowDividingSmsManager : ShadowSmsManager() {
@@ -26,4 +36,5 @@ class ShadowDividingSmsManager : ShadowSmsManager() {
     // rightly objects to.
     @Implementation
     fun divideMessage(text: String): ArrayList<String> = arrayListOf(text)
+
 }

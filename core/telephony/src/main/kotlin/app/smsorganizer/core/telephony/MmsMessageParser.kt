@@ -46,7 +46,7 @@ internal object MmsMessageParser {
      * number rather than a marker in front of it.
      */
     private fun WspReader.readHeaders(headers: Headers) {
-        while (hasMore && headers.parts == null) {
+        while (hasMore && headers.body == null) {
             when (val field = readUint8()) {
                 FIELD_MESSAGE_TYPE -> headers.isRetrieveConf = readUint8() == TYPE_RETRIEVE_CONF
                 FIELD_TRANSACTION_ID -> headers.transactionId = readTextString()
@@ -55,7 +55,7 @@ internal object MmsMessageParser {
                 FIELD_TO -> headers.to += readEncodedStringValue().withoutAddressType()
                 FIELD_SUBJECT -> headers.subject = readEncodedStringValue()
                 FIELD_DATE -> headers.sentAt = readLongInteger() * MILLIS_PER_SECOND
-                FIELD_CONTENT_TYPE -> headers.parts = readBody()
+                FIELD_CONTENT_TYPE -> headers.body = readBody()
                 else -> skipUnknownHeader(field)
             }
         }
@@ -75,13 +75,15 @@ internal object MmsMessageParser {
      * The body: a multipart, or -- where a gateway sends a bare photo with no
      * wrapper around it -- a single part running to the end of the PDU.
      */
-    private fun WspReader.readBody(): List<MmsPart> {
+    private fun WspReader.readBody(): Body {
         val contentType = readContentType()
-        return if (contentType.isMultipart) {
-            readMultipart()
-        } else {
-            listOf(partFrom(contentType, PartHeaders(), readBytes(size - position)))
-        }
+        val parts =
+            if (contentType.isMultipart) {
+                readMultipart()
+            } else {
+                listOf(partFrom(contentType, PartHeaders(), readBytes(size - position)))
+            }
+        return Body(contentType.type, parts)
     }
 
     /**
@@ -184,7 +186,7 @@ internal object MmsMessageParser {
         val to: MutableList<String> = mutableListOf()
         var subject: String? = null
         var sentAt: Long? = null
-        var parts: List<MmsPart>? = null
+        var body: Body? = null
 
         /**
          * `null` unless these really are a message's headers. A PDU of another
@@ -192,7 +194,7 @@ internal object MmsMessageParser {
          * body, is not one this app can store.
          */
         fun toMessage(receivedAt: Long): MmsMessage? =
-            parts?.takeIf { isRetrieveConf }?.let { body ->
+            body?.takeIf { isRetrieveConf }?.let { read ->
                 MmsMessage(
                     transactionId = transactionId,
                     messageId = messageId,
@@ -200,10 +202,24 @@ internal object MmsMessageParser {
                     to = to.toList(),
                     subject = subject,
                     sentAt = sentAt ?: receivedAt,
-                    parts = body,
+                    contentType = read.contentType,
+                    parts = read.parts,
                 )
             }
     }
+
+    /**
+     * The body and the `Content-Type` that frames it.
+     *
+     * One object because they arrive together and neither is meaningful
+     * without the other: `Content-Type` is the last header by spec, so reading
+     * it *is* reaching the body. Kept apart from [Headers]'s own fields so
+     * there is no state in which a message has parts and no type.
+     */
+    private class Body(
+        val contentType: String,
+        val parts: List<MmsPart>,
+    )
 
     /** The part headers this app reads; the rest are stepped over. */
     private class PartHeaders(
