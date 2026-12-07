@@ -373,6 +373,35 @@ internal class TelephonyMmsDataSource(
         )
 
     /**
+     * Removes every MMS of one thread, and returns how many rows went
+     * (FR-M10, step 1.6c).
+     *
+     * **No `m_type` guard**, unlike every other write in this class and unlike
+     * [deleteWaiting] in particular. There the guard is what keeps a stale id
+     * from deleting one of the user's messages; here the user asked for the
+     * whole conversation, so a message that arrived (132) and one still at the
+     * carrier (130) both go. A guard would leave the waiting rows behind, and a
+     * waiting row is a thread in the inbox with a bold line in it -- the thread
+     * the user just deleted, back with a message they cannot read.
+     *
+     * The part rows and the address rows are **not** deleted here, and that is
+     * not an omission. They belong to the message above them -- they are
+     * inserted under its own uri (docs/04 §2) -- and AOSP's provider deletes
+     * them with it, along with the files behind `part._data`, which no app but
+     * the provider can open or remove. So the delete is sent to `content://mms`,
+     * the table those files hang off, rather than to the `mms-sms` union view:
+     * which uri is asked is the only influence this app has over a deleted
+     * photo's bytes on disk (docs/04 §2.1, and docs/07 §7.2 for the row that
+     * confirms it on a phone).
+     */
+    fun deleteThread(threadId: Long): Int =
+        contentResolver.delete(
+            Telephony.Mms.CONTENT_URI,
+            "${Telephony.Mms.THREAD_ID} = ?",
+            arrayOf(threadId.toString()),
+        )
+
+    /**
      * The addresses that decide which conversation a received message is part of.
      *
      * The sender always; the other recipients only when there is more than one

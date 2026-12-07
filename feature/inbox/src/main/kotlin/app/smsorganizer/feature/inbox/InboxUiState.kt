@@ -5,14 +5,21 @@ import app.smsorganizer.core.model.ConversationSummary
 /**
  * Immutable state of the inbox (docs/03 §2).
  *
- * @param conversations newest first, as the provider sorted them.
+ * @param conversations newest first, as the provider sorted them. A
+ *   conversation whose delete is waiting out its undo window is **not** in this
+ *   list: it is still in the provider, and the one place that fact is hidden is
+ *   here (step 1.6c, ADR-0009).
  * @param isLoading true until the first read of the provider comes back. It is
  *   not the same as an empty inbox, and the screen shows different things for
  *   the two: a spinner you can wait out, or "no messages yet".
+ * @param isDeletePending a delete has been asked for and has not happened yet,
+ *   which is also exactly when undo is on offer -- one fact, not two, because
+ *   two could disagree and the one that decides is the one holding the timer.
  */
 data class InboxUiState(
     val conversations: List<ConversationSummary> = emptyList(),
     val isLoading: Boolean = true,
+    val isDeletePending: Boolean = false,
 ) {
     val isEmpty: Boolean get() = !isLoading && conversations.isEmpty()
 }
@@ -36,4 +43,26 @@ sealed interface InboxEvent {
      * question it asks.
      */
     data object Search : InboxEvent
+
+    /**
+     * Delete a conversation (FR-M10, step 1.6c).
+     *
+     * @param lastMessageAt what the row said the newest message's time was when
+     *   the user asked. It travels with the request because the delete does not
+     *   happen yet: a message arriving inside the undo window has to be told
+     *   apart from the thread as the user saw it, and this is what it is
+     *   compared against (ADR-0009).
+     */
+    data class DeleteConversation(
+        val threadId: Long,
+        val lastMessageAt: Long,
+    ) : InboxEvent
+
+    /**
+     * Keep the conversation whose delete has not happened yet (step 1.6c).
+     *
+     * It carries nothing because at most one delete is ever pending: a second
+     * one replaces the offer, which is also what it does to the snackbar.
+     */
+    data object UndoDelete : InboxEvent
 }

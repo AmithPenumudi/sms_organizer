@@ -211,6 +211,33 @@ interface MessageRepository {
     suspend fun markSeen(message: Message)
 
     /**
+     * Deletes every message of one conversation (FR-M10, step 1.6c).
+     *
+     * Two statements and not one, because a thread is two tables: the SMS rows
+     * under `content://sms` and the MMS rows under `content://mms`, each with
+     * its own column names (docs/04 §2.1). A part row and an address row belong
+     * to the message above them and go when it goes -- which is the provider's
+     * doing and not this app's, and the reason it matters is that an MMS part's
+     * bytes are a *file*: `_data` is a path inside the provider's own storage
+     * that nothing here can open, so which table the delete is sent to is the
+     * only lever this app has over the photo on disk.
+     *
+     * The **thread** row is not ours either. Nothing in this app may write
+     * `content://mms-sms/conversations`, so a conversation stops existing
+     * because the provider's own triggers say its last message has gone.
+     *
+     * Not undoable, and that is the whole reason 1.6c's undo is a *delay* and
+     * not a restore (ADR-0009): by the time this has run there is nothing left
+     * to put back.
+     *
+     * A message still in the outbox goes with the rest. Its status report then
+     * arrives for a row that is not there, which is a case the send path
+     * already answers -- [message] returning null is a real answer, for exactly
+     * this reason (docs/03 §3.1).
+     */
+    suspend fun deleteConversation(threadId: Long)
+
+    /**
      * Marks every message in a thread read and seen.
      *
      * `read` is what the inbox shows in bold; `seen` is what suppresses the
