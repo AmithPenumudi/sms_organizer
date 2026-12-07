@@ -347,3 +347,8 @@ ls core/domain/build/test-results/test/
 A class with no `TEST-<fqcn>.xml` file did not run. `BUILD SUCCESSFUL` does not
 mean your tests passed; it means nothing failed, and a test that never ran
 cannot fail.
+
+The same lie has a second form, found in step 1.5c-iii: a mutation that does
+not compile leaves the previous run's XML in place, so the harness reads zero
+failures and reports a survivor. Whatever reads a result file has to check its
+mtime -- docs/07 §7.4 has the rule and the two other shapes it takes.
