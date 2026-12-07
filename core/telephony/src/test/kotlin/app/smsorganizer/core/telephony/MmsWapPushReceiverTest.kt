@@ -1,7 +1,7 @@
 package app.smsorganizer.core.telephony
 
+import android.app.Application
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -10,8 +10,17 @@ import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.ProcessIncomingMms
+import app.smsorganizer.core.domain.RecordMmsDownloadFailure
+import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsWaiting
+import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,13 +29,20 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The WAP push half of step 1.5c-iii: a notification arrives, and the platform
- * is asked to fetch what it describes.
+ * The WAP push half of step 1.5c-iii, and the row it writes first (1.5d-i): a
+ * notification arrives, the message that is waiting is stored, and the platform
+ * is asked to fetch it.
  *
- * Nothing is stored here and nothing is classified -- the push is only a notice
- * that something is waiting at the carrier. What this covers is the hand-off:
- * which url, into which uri, on which SIM, and the pushes that must *not*
- * produce a download at all.
+ * Nothing is *classified* here and no notification is posted -- the push is only
+ * a notice that something is waiting at the carrier, and there is no body yet to
+ * read. What this covers is the hand-off: which url, into which uri, on which
+ * SIM, against which row, and the pushes that must *not* produce a download at
+ * all.
+ *
+ * The host's scope is `Dispatchers.Unconfined`, which runs the store and the
+ * download request before `onReceive` returns: the fake repository never
+ * actually suspends, so this is the real order of operations rather than a
+ * rearrangement of it, and every case stays a straight-line test.
  *
  * Every case runs on **both ends of the supported range** (NFR-6), for the
  * reason `SmsSenderTest` gives: getting hold of an `SmsManager` is an API-level
@@ -42,13 +58,35 @@ import org.robolectric.annotation.Config
 // [ShadowDividingSmsManager]. Below API 31 the platform-default `SmsManager` is
 // a singleton shared with `SmsSenderDefaultSubscriptionTest`'s sandbox, and the
 // two classes have to agree about its shadow.
-@Config(sdk = [26, 36], shadows = [ShadowDividingSmsManager::class])
+@Config(
+    application = MmsWapPushReceiverTest.HostApplication::class,
+    sdk = [26, 36],
+    shadows = [ShadowDividingSmsManager::class],
+)
 class MmsWapPushReceiverTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
+    /**
+     * `processIncomingMms` is deliberately left unset: the push path must never
+     * reach the pipeline -- there is nothing downloaded to put through it -- and
+     * a `lateinit` that is never read is the cheapest assertion of that there is.
+     */
+    class HostApplication :
+        Application(),
+        MmsReceiveHost {
+        override lateinit var storeMmsNotification: StoreMmsNotification
+        override lateinit var processIncomingMms: ProcessIncomingMms
+        override lateinit var recordMmsDownloadFailure: RecordMmsDownloadFailure
+        override val applicationScope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined)
+    }
+
+    private val context = ApplicationProvider.getApplicationContext<HostApplication>()
     private val receiver = MmsWapPushReceiver()
+    private val messages = FakeMessageRepository()
 
     @Before
     fun giveThePhoneAnMmsStack() {
+        context.storeMmsNotification = StoreMmsNotification(messages)
+        context.recordMmsDownloadFailure = RecordMmsDownloadFailure(messages)
+
         // Robolectric reports no system features unless asked, and
         // `downloadMultimediaMessage` throws `UnsupportedOperationException`
         // without one -- which is what the guard in `MmsDownload` is for, and
@@ -120,7 +158,12 @@ class MmsWapPushReceiverTest {
         receiver.onReceive(context, push(MmsPdu.notification(contentLocation = MMSC_URL)))
         val first = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION)).contentUri
 
-        receiver.onReceive(context, push(MmsPdu.notification(contentLocation = "$MMSC_URL&second")))
+        // A different transaction id, because that is what makes it a different
+        // message: the same one twice is the redelivery case below.
+        receiver.onReceive(
+            context,
+            push(MmsPdu.notification(transactionId = "NOK5Cprdz002", contentLocation = "$MMSC_URL&second")),
+        )
         val second = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION)).contentUri
 
         // Two MMS seconds apart is ordinary. One destination for both, and the
@@ -162,6 +205,9 @@ class MmsWapPushReceiverTest {
         receiver.onReceive(context, push(MmsPdu.notification(messageClass = MmsNotification.CLASS_AUTO)))
 
         assertThat(download(Message.UNKNOWN_SUBSCRIPTION)).isNull()
+        // Nor is there a row for it: a row is a thing the user would see, which
+        // is the whole reason this class of message is dropped.
+        assertThat(messages.waitingNotifications).isEmpty()
     }
 
     @Test
@@ -198,7 +244,8 @@ class MmsWapPushReceiverTest {
         assertThat(reported.action).isEqualTo(MmsDownloadedReceiver.ACTION_MMS_DOWNLOADED)
         // The same token on both sides. Two tokens and the receiver reads a
         // file nothing ever wrote, on a download the user has already paid for.
-        assertThat(reported.data?.lastPathSegment).isEqualTo(asked.contentUri.lastPathSegment)
+        // Second of three segments since 1.5d-i, the third being the row.
+        assertThat(reported.data?.pathSegments?.get(1)).isEqualTo(asked.contentUri.lastPathSegment)
     }
 
     @Test
@@ -227,6 +274,134 @@ class MmsWapPushReceiverTest {
 
         assertThat(download(Message.UNKNOWN_SUBSCRIPTION)).isNull()
     }
+
+    @Test
+    fun `the waiting message is stored before the platform is asked for it`() {
+        receiver.onReceive(context, push(MmsPdu.notification(contentLocation = MMSC_URL)))
+
+        // Stored first, so a fetch that never happens still leaves something
+        // the user can see and ask for again (docs/06 1.5d-i).
+        val stored = messages.waitingNotifications.single()
+        assertThat(stored.from).isEqualTo("+919876500000")
+        assertThat(stored.contentLocation).isEqualTo(MMSC_URL)
+        assertThat(stored.transactionId).isEqualTo("NOK5CprdzLbQ")
+        assertThat(download(Message.UNKNOWN_SUBSCRIPTION)).isNotNull()
+    }
+
+    @Test
+    fun `what the carrier said about the message is kept on the row`() {
+        receiver.onReceive(context, push(MmsPdu.notification(subject = "Trip photos", sizeBytes = 240_000)))
+
+        val stored = messages.waitingNotifications.single()
+        assertThat(stored.subject).isEqualTo("Trip photos")
+        assertThat(stored.sizeBytes).isEqualTo(240_000)
+        // The push's expiry is relative, and resolved against the moment it
+        // arrived -- against *this* row's own arrival time, which is what one
+        // clock reading per push buys: two would differ by milliseconds and the
+        // arithmetic would be unreproducible.
+        assertThat(stored.expiresAt).isEqualTo(stored.receivedAt + ONE_DAY_MS)
+    }
+
+    @Test
+    fun `the row remembers which SIM the push arrived on`() {
+        receiver.onReceive(
+            context,
+            push(MmsPdu.notification()).putExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, SECOND_SIM),
+        )
+
+        // The downloaded PDU does not say which SIM fetched it, so the row is
+        // the only record -- and a message belongs to that SIM's conversation.
+        assertThat(messages.waitingNotifications.single().subscriptionId).isEqualTo(SECOND_SIM)
+    }
+
+    @Test
+    fun `the platform is told which row the download belongs to`() {
+        receiver.onReceive(context, push(MmsPdu.notification()))
+
+        val asked = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION))
+        val reported = shadowOf(requireNotNull(asked.downloadedIntent)).savedIntent
+        // A failed download brings back no PDU and so no transaction id: the
+        // data uri is the only place the row can travel.
+        val stored = messages.knownMms.values.single()
+        assertThat(reported.data?.pathSegments?.last()).isEqualTo(stored.id.toString())
+    }
+
+    @Test
+    fun `a push whose row cannot be written is fetched anyway`() {
+        messages.insertWaitingFailure = IllegalStateException("provider refused the row")
+
+        receiver.onReceive(context, push(MmsPdu.notification()))
+
+        // The message matters more than the row: without the fetch there is
+        // nothing to show at all, so a failed write is logged and stepped over.
+        val asked = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION))
+        val reported = shadowOf(requireNotNull(asked.downloadedIntent)).savedIntent
+        assertThat(reported.data?.pathSegments).hasSize(2)
+    }
+
+    @Test
+    fun `a push that names nobody is fetched without a row`() {
+        // `From` is optional in the spec. With no address there is nothing to
+        // ask for a conversation with, so no row is written -- and the download
+        // is still worth making, because the message itself usually names its
+        // sender.
+        receiver.onReceive(context, push(MmsPdu.notification(from = null)))
+
+        assertThat(messages.waitingNotifications).isEmpty()
+        val asked = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION))
+        val reported = shadowOf(requireNotNull(asked.downloadedIntent)).savedIntent
+        assertThat(reported.data?.pathSegments).hasSize(2)
+    }
+
+    @Test
+    fun `a redelivered push is not fetched a second time`() {
+        receiver.onReceive(context, push(MmsPdu.notification()))
+        val first = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION)).contentUri
+
+        // Android resends `WAP_PUSH_DELIVER` when a receiver dies mid-work.
+        // Fetching again would spend the user's mobile data twice on one photo.
+        receiver.onReceive(context, push(MmsPdu.notification()))
+
+        assertThat(requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION)).contentUri).isEqualTo(first)
+        assertThat(messages.knownMms).hasSize(1)
+    }
+
+    @Test
+    fun `a push for a message whose download failed is fetched again`() {
+        messages.knownMms["NOK5CprdzLbQ"] = waitingRow(failed = true)
+        receiver.onReceive(context, push(MmsPdu.notification()))
+
+        // A second push is the one chance to try again without the user having
+        // to ask, and the row says the last attempt did not work.
+        val asked = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION))
+        val reported = shadowOf(requireNotNull(asked.downloadedIntent)).savedIntent
+        assertThat(reported.data?.pathSegments?.last()).isEqualTo(WAITING_ROW.toString())
+    }
+
+    @Test
+    fun `a push for a message that has already arrived is not fetched`() {
+        // The same transaction id on a row with nothing waiting about it: the
+        // message is here, and the push is old news.
+        messages.knownMms["NOK5CprdzLbQ"] = waitingRow(failed = false).copy(waiting = null)
+
+        receiver.onReceive(context, push(MmsPdu.notification()))
+
+        assertThat(download(Message.UNKNOWN_SUBSCRIPTION)).isNull()
+    }
+
+    /** A row standing for a message at the carrier, as the provider would give it back. */
+    private fun waitingRow(failed: Boolean) =
+        Message(
+            id = WAITING_ROW,
+            threadId = 1,
+            address = "+919876500000",
+            body = "",
+            timestamp = 1_796_489_000_000L,
+            box = MessageBox.INBOX,
+            isRead = false,
+            kind = MessageKind.MMS,
+            waiting = MmsWaiting(failed = failed, sizeBytes = 32_768),
+        )
 
     /**
      * What this phone reports about its telephony, with the default being what
@@ -288,5 +463,9 @@ class MmsWapPushReceiverTest {
     private companion object {
         const val MMSC_URL = "http://mmsc.example.in/fetch?id=5Cprdz"
         const val SECOND_SIM = 2
+        const val WAITING_ROW = 42L
+
+        /** `MmsPdu.notification`'s default relative expiry, in milliseconds. */
+        const val ONE_DAY_MS = 86_400_000L
     }
 }

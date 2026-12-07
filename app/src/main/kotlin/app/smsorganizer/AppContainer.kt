@@ -13,12 +13,14 @@ import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
+import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
+import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
 import app.smsorganizer.core.telephony.PlatformSimRepository
@@ -196,9 +198,10 @@ class AppContainer(
      * that answers the download had not been written -- the bargain 1.4b made
      * with `SmsSender` until 1.4c.
      *
-     * Reached by `MmsDownloadedReceiver` through [SmsOrganizerApp], and not by
-     * the WAP push receiver: the push is only a notice that something is
-     * waiting, so nothing is stored or classified until the bytes arrive.
+     * Reached by `MmsDownloadedReceiver` through [SmsOrganizerApp]. The WAP push
+     * receiver reaches [storeMmsNotification] instead: a push is a notice that
+     * something is waiting, and until the bytes arrive there is nothing to
+     * classify or to notify about.
      */
     val processIncomingMms: ProcessIncomingMms by lazy {
         ProcessIncomingMms(
@@ -208,5 +211,23 @@ class AppContainer(
             notifier = notifier,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
         )
+    }
+
+    /**
+     * The row that stands for a message still at the carrier (step 1.5d-i),
+     * reached by `MmsWapPushReceiver` through [SmsOrganizerApp].
+     *
+     * No classifier and no notifier: nothing has arrived to classify, and the
+     * user is told once, when it does.
+     */
+    val storeMmsNotification: StoreMmsNotification by lazy { StoreMmsNotification(messageRepository) }
+
+    /**
+     * What a failed fetch leaves behind, reached by `MmsDownloadedReceiver`
+     * (step 1.5d-i). One column on one row, and the difference between a
+     * message the user can ask for again and a line in logcat.
+     */
+    val recordMmsDownloadFailure: RecordMmsDownloadFailure by lazy {
+        RecordMmsDownloadFailure(messageRepository)
     }
 }
