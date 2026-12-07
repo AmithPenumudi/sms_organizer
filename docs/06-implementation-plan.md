@@ -885,7 +885,8 @@ which is the one planning decision in this step worth writing down.
 | 1.5a | Reading MMS: `TelephonyMmsDataSource`, `MessageKind` and attachments in `core:model`, one merged read per thread, and Mark read covering both tables | TC-READ-05 | **implemented 2026-12-05** |
 | 1.5b | Showing it: a text and image bubble in the conversation screen, who sent a group message, and the inbox snippet | TC-MMS-01 and TC-MMS-02, display halves | **implemented 2026-12-05** |
 | 1.5c-i | The PDU codec: WSP primitives, the notification PDU and the downloaded message with its multipart body -- all of it pure Kotlin | TC-MMS-04 | **implemented 2026-12-06** |
-| 1.5c-ii | The plumbing: the WAP push, `downloadMultimediaMessage`, persisting the retrieve-conf, then classify and notify | TC-MMS-01 | |
+| 1.5c-ii | Storing one: the MMS write path across the three tables, and the receive pipeline over it -- store, classify, notify | TC-MMS-01, store half | **implemented 2026-12-07** |
+| 1.5c-iii | The Android plumbing: the WAP push, `downloadMultimediaMessage` and the download result | TC-MMS-01 | |
 | 1.5d | "Tap to download": the deferred path when mobile data is off, and asking again | TC-MMS-03 | |
 
 **Reading comes before receiving**, which is the opposite of the order the step
@@ -1048,9 +1049,93 @@ What 1.5c-i settled:
 
 What 1.5c-i did **not** do: nothing calls it yet. No WAP push reaches the
 parser, nothing is downloaded and nothing is written to the provider -- that is
-1.5c-ii. There is no *writer* either, and there will not be one in phase 1:
-`SmsManager.downloadMultimediaMessage` has Android's own MmsService build and
-send the acknowledgement, and sending an MMS is v1.1 (FR-M5).
+1.5c-ii and 1.5c-iii. There is no *writer* either, and there will not be one in
+phase 1: `SmsManager.downloadMultimediaMessage` has Android's own MmsService
+build and send the acknowledgement, and sending an MMS is v1.1 (FR-M5).
+
+**1.5c-ii and 1.5c-iii split on the same seam as 1.5a and 1.5b**: storing a
+downloaded message is three provider writes and a thread lookup, every one of
+which a Robolectric test can make and read back; getting the bytes is a system
+service in another process, a broadcast and a file handed across a process
+boundary, none of which a JVM test reaches. Put together, the write path would
+arrive inside a change that can only really be checked on a phone. 1.3 made the
+same split and in the same order -- the provider writes of 1.3a before the
+pipeline of 1.3b -- and those two shipped as one PR because the pipeline is
+twenty lines over the writes. This is that again: 1.5c-ii is the writes *and*
+the pipeline, 1.5c-iii is the plumbing.
+
+What 1.5c-ii settled:
+
+- **The message row has no address, so the conversation has to be asked for.**
+  `content://sms` threads itself: the provider reads the `address` column and
+  decides. `content://mms` has no such column -- the addresses are a separate
+  table written *after* the row -- so `thread_id` is ours to supply, through
+  `Telephony.Threads.getOrCreateThreadId`. That one call is the only reason the
+  data source holds a `Context` at all, and it is why `TelephonyMessageRepository`
+  now takes one instead of a `ContentResolver`.
+- **Which addresses decide the conversation is AOSP's rule, minus the one lookup
+  this app refuses.** The sender always; the other recipients only when there is
+  more than one of them. The second half is a rule about *this* phone: a
+  one-to-one message names exactly one recipient and that recipient is us, so
+  threading on the pair would put a photo from a number the user has texted for
+  years into a conversation of its own. AOSP then removes its own number from a
+  group's recipients using `TelephonyManager.getLine1Number()`. This app does not
+  read its own number -- `SubscriptionInfo` carries it and NFR-1 keeps it
+  untouched (docs/10 §2.1, and the manifest says so beside `READ_PHONE_STATE`)
+  -- so a group conversation we create holds one participant too many: the user
+  themselves. The messages of that group still all land in the *same* thread,
+  because every member's message names the same set, so nothing is split and
+  nothing is lost. It is a different thread from the one the previous default app
+  would have made, which is visible only on a phone that has both. Revisiting it
+  means reading the SIM's own number, which is an ADR and not a bug fix.
+- **De-duplication is exact here, where the SMS path has to guess.** Android
+  redelivers a download result the same way it redelivers `SMS_DELIVER`, and a
+  downloaded MMS carries the carrier's own `Message-ID`. So the check is one
+  equality instead of 1.3a's three-column window. A message the carrier did not
+  number at all is stored: deciding two unrelated photos are the same one is a
+  worse failure than showing one twice.
+- **`seen` cannot be set by id.** Both tables count `_id` from 1 (docs/04 §3), so
+  `markSeen(42)` is ambiguous the moment there is an MMS 42. The repository
+  method takes the whole `Message` now and dispatches on its `kind`. This is the
+  second place that fact has changed a signature -- `MessageKind` went into the
+  conversation list's key in 1.5a for the same reason -- and it will not be the
+  last.
+- **The order after the write is written once.** `ProcessIncomingSms` and
+  `ProcessIncomingMms` differ in what they are handed and which tables it lands
+  in; everything after that -- look the sender up, classify, notify, mark seen,
+  in that order -- is `ClassifyAndNotify`, internal to `core:domain`. The order
+  is the part of the receive path with consequences (docs/02 §4.1), and an order
+  written out twice is an order that drifts.
+- **What the classifier sees is the text parts and nothing else.** Not the
+  subject, which almost no phone sets and which is not what the sender wrote to
+  the user; not the photo, which v1 has nothing to read words out of. The join is
+  the same one the read path does on the way back out, so a message is never
+  classified on one body and displayed with another -- which is also why the
+  SMIL layout part is in neither.
+- **Two writes for a photo, one for a line of text.** The provider keeps a text
+  part's content in a column and everything else in a file only it may create, so
+  a photo is an insert and then an `openOutputStream` on the uri that came back.
+  It is also the one thing in this step a Robolectric test could not reach
+  without work: `ContentResolver.openOutputStream` goes through
+  `ContentProvider.Transport`, which validates the uri against the provider's own
+  context and authorities, and a fake registered with Robolectric's shadow has
+  neither (`FakeTelephonyProvider.attachTo`).
+
+Every line of it is load-bearing, on the same standard 1.5c-i was held to:
+**46 mutations applied one at a time to the five sources, 46 caught**. Three
+survived the first round, and all three were the same gap -- the MMS `markSeen`
+had no test in `core:data`, so writing to the *SMS* table instead passed
+everything. That is precisely the bug this step changed
+`markSeen(messageId: Long)` to `markSeen(message: Message)` to prevent, and it
+had no test behind it until the mutation said so: a use-case test can only show
+that the `Message` is passed along, and deciding which of two tables an id means
+is the repository's job. Two tests in `TelephonyMessageRepositoryMmsTest` close
+it, one of them seeding an SMS and an MMS both numbered 42.
+
+What 1.5c-ii did **not** do: nothing calls it. No WAP push is parsed, nothing is
+downloaded, and `ProcessIncomingMms` is not in `AppContainer` yet -- it is wired
+in 1.5c-iii, beside the receiver that needs it, the way 1.4b left `SmsSender`
+unwired until 1.4c built the receiver that answers it.
 
 What 1.5b did **not** do: nothing opens an attachment. Tapping a photo does not
 open a viewer, and there is no save or share -- FR-M5 asks for them to be

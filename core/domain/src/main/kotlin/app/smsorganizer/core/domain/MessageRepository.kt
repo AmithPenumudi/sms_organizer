@@ -1,6 +1,7 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.OutgoingSms
@@ -37,6 +38,22 @@ interface MessageRepository {
      * happened.
      */
     suspend fun insertIncoming(sms: IncomingSms): StoredMessage
+
+    /**
+     * Writes a downloaded multimedia message to the provider, or finds the one
+     * that is already there (step 1.5c-ii).
+     *
+     * Three tables where [insertIncoming] is one (docs/04 §2), and one lookup
+     * before them: an MMS row carries no address, so which conversation it
+     * belongs to has to be asked of the provider rather than derived from the
+     * row.
+     *
+     * Idempotent for the reason [insertIncoming] is, and by a better key:
+     * Android redelivers the download result if the receiver dies mid-work, and
+     * a downloaded MMS carries the carrier's own `Message-ID`, which identifies
+     * it exactly where an SMS has to be matched on its content.
+     */
+    suspend fun insertIncomingMms(mms: IncomingMms): StoredMessage
 
     /**
      * Writes a message the user has composed into the outbox, and returns it
@@ -82,8 +99,12 @@ interface MessageRepository {
      * docs/10 §4 requires `seen` to be set once we have notified about a
      * message -- the user has been told about it, which is not the same as
      * having read it.
+     *
+     * The whole [Message] and not its id, since step 1.5c-ii: the two tables
+     * both count `_id` from 1 (docs/04 §3), so an id alone would have an MMS
+     * mark whichever SMS happens to share its number.
      */
-    suspend fun markSeen(messageId: Long)
+    suspend fun markSeen(message: Message)
 
     /**
      * Marks every message in a thread read and seen.

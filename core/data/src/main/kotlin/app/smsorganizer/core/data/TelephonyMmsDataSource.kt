@@ -3,10 +3,13 @@ package app.smsorganizer.core.data
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony
 import app.smsorganizer.core.model.Attachment
+import app.smsorganizer.core.model.IncomingMms
+import app.smsorganizer.core.model.IncomingMmsPart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
@@ -30,15 +33,32 @@ import app.smsorganizer.core.model.MessageKind
  *   per party with a `type` saying which is which (137 from, 151 to), and which
  *   one is "the other party" depends on the direction the message went.
  *
- * Reads only. Writing a downloaded MMS is step 1.5c, and sending one is not in
- * v1 at all (FR-M5).
+ * Writing one adds a fourth thing nothing else should have to know (step
+ * 1.5c-ii): **the message row has no address**, so the provider cannot work out
+ * which conversation it belongs to and has to be asked, through
+ * `Telephony.Threads.getOrCreateThreadId`. That is the only reason this class
+ * holds a `Context`.
+ *
+ * Sending an MMS is not in v1 at all (FR-M5): these writes are for a message the
+ * carrier sent us and `SmsManager` has downloaded.
  *
  * Every method blocks, as [TelephonySmsDataSource]'s do: being off the main
  * thread is the repository's job.
+ *
+ * `TooManyFunctions` is suppressed rather than obeyed, and the rule is right
+ * about the count. Splitting the reads from the writes would put the column
+ * names of three tables in two places, or in a third shared one -- and being the
+ * single place that knows them is the whole reason this class exists
+ * (`02-architecture.md` §3.3). Most of what the count sees is one private cursor
+ * or mapping helper per table, which is the shape of the problem rather than an
+ * accident of this file.
  */
+@Suppress("TooManyFunctions")
 internal class TelephonyMmsDataSource(
-    private val contentResolver: ContentResolver,
+    private val context: Context,
 ) {
+    private val contentResolver: ContentResolver = context.contentResolver
+
     /**
      * One thread's MMS, in no particular order -- the repository merges them with
      * the SMS and sorts the result, because neither half can order the other.
@@ -68,6 +88,161 @@ internal class TelephonyMmsDataSource(
     }
 
     /**
+     * One message by `_id`, with its parts and its address, or null if the row
+     * is not there.
+     *
+     * Used to read back what the provider assigned after an insert: `_id` and
+     * `thread_id` are its to choose, and the id is what every later write and
+     * the notification need.
+     */
+    fun readMessage(messageId: Long): Message? {
+        val row =
+            contentResolver
+                .query(
+                    ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, messageId),
+                    MESSAGE_COLUMNS,
+                    null,
+                    null,
+                    null,
+                )?.use { it.readRows().firstOrNull() }
+                ?: return null
+        return row.toMessage(readParts(listOf(row.id))[row.id].orEmpty(), readAddress(row))
+    }
+
+    /**
+     * The row this download would duplicate, or null if we have not got it.
+     *
+     * Matched on the carrier's own `Message-ID` and nothing else. An SMS has to
+     * be matched on sender, body and time together because it carries no
+     * identifier (docs/02 §4.1); a downloaded MMS carries one, so the check is
+     * exact instead of a window. A message with no `Message-ID` has nothing to
+     * match on and is treated as new: showing a photo twice is a far smaller
+     * failure than deciding two unrelated messages are the same one.
+     */
+    fun duplicateOf(mms: IncomingMms): Message? =
+        mms.messageId?.let { messageId ->
+            contentResolver
+                .query(
+                    Telephony.Mms.CONTENT_URI,
+                    MESSAGE_COLUMNS,
+                    "${Telephony.Mms.MESSAGE_ID} = ?",
+                    arrayOf(messageId),
+                    null,
+                )?.use { it.readRows().firstOrNull() }
+                ?.let { row -> readMessage(row.id) }
+        }
+
+    /**
+     * Writes the message, its parts and its addresses, and returns the `_id` the
+     * provider gave the message -- or null if it refused the row.
+     *
+     * A thread lookup and then three inserts, in this order because each needs
+     * the one before it: the conversation has to exist before the message row
+     * can name it, and the message has to exist before a part or an address can
+     * hang off it. `getOrCreateThreadId` is the only way an MMS gets a
+     * `thread_id` at all, since its row carries no address for the provider to
+     * thread on.
+     *
+     * It **throws** where the provider cannot allocate a conversation, and that
+     * is left to propagate: a message with no thread is a message no screen in
+     * this app can reach, so there is nothing to be gained by storing it, and
+     * the exception says more about why than a null would.
+     *
+     * Not transactional, because the provider offers nothing that would make it
+     * so. A failure part-way leaves the message in the thread without the rest
+     * of itself, which is why it is reported rather than swallowed: the
+     * alternative is a photo that silently never appears.
+     */
+    fun insert(mms: IncomingMms): Long? {
+        val threadId = Telephony.Threads.getOrCreateThreadId(context, mms.threadRecipients())
+        val messageId = contentResolver.insert(Telephony.Mms.CONTENT_URI, mms.toContentValues(threadId)).id()
+        return messageId?.also { id ->
+            writeParts(id, mms.parts)
+            writeAddresses(id, mms)
+        }
+    }
+
+    /**
+     * The addresses that decide which conversation a received message is part of.
+     *
+     * The sender always; the other recipients only when there is more than one
+     * of them. That is AOSP's own rule and it is a rule about this phone: a
+     * one-to-one message names exactly one recipient and that recipient is us,
+     * so threading on the pair would put a photo from a number the user has
+     * texted for years into a conversation of its own. With two or more
+     * recipients they are people, and the message belongs to all of them.
+     *
+     * This phone's own number is in that set and is not removed, because this
+     * app does not read its own number: `SubscriptionInfo` carries it and
+     * NFR-1 keeps it untouched. The cost is that a group thread we create holds
+     * one participant too many -- recorded in docs/06 1.5c-ii, and it never
+     * costs the user a message.
+     */
+    private fun IncomingMms.threadRecipients(): Set<String> =
+        buildSet {
+            add(from)
+            if (to.size > 1) addAll(to)
+        }
+
+    /**
+     * Each part as its own row under the message, and a part with no text gets
+     * its bytes written afterwards through the uri the provider hands back.
+     *
+     * Two writes for a photo and one for a line of text, because the provider
+     * keeps text in a column and everything else in a file of its own that only
+     * it may create (docs/04 §2).
+     *
+     * `seq` is -1 for the SMIL layout and counts from 0 for the slides, which is
+     * what every other messaging app writes and what orders the slides on the
+     * way back out.
+     */
+    private fun writeParts(
+        messageId: Long,
+        parts: List<IncomingMmsPart>,
+    ) {
+        var sequence = 0
+        parts.forEach { part ->
+            val position = if (part.contentType == APPLICATION_SMIL) LAYOUT_SEQUENCE else sequence++
+            val uri = contentResolver.insert(partUri(messageId), part.toContentValues(position))
+            if (uri != null && part.text == null) {
+                contentResolver.openOutputStream(uri)?.use { it.write(part.data) }
+            }
+        }
+    }
+
+    /**
+     * Who sent it and who it went to, one row each.
+     *
+     * 137 from and 151 to (docs/04 §2). The read path works out which of them is
+     * "the other party" from those types, so a message stored without them has
+     * no sender at all -- a bubble with no name in a group thread and an empty
+     * address in the conversation list.
+     */
+    private fun writeAddresses(
+        messageId: Long,
+        mms: IncomingMms,
+    ) {
+        val uri = addressUri(messageId)
+        contentResolver.insert(uri, addressValues(mms.from, ADDRESS_TYPE_FROM))
+        mms.to.forEach { recipient -> contentResolver.insert(uri, addressValues(recipient, ADDRESS_TYPE_TO)) }
+    }
+
+    /**
+     * Sets `seen` on one MMS row and leaves `read` alone (docs/10 §4).
+     *
+     * Filtered on `seen = 0` for the same reason [markThreadRead] filters on
+     * `read`: a no-op update still notifies the `ContentObserver`, and every
+     * open query would re-run for a write that changed nothing.
+     */
+    fun markSeen(messageId: Long): Int =
+        contentResolver.update(
+            Telephony.Mms.CONTENT_URI,
+            ContentValues().apply { put(Telephony.Mms.SEEN, 1) },
+            "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.SEEN} = ?",
+            arrayOf(messageId.toString(), UNSEEN),
+        )
+
+    /**
      * Marks a thread's unread MMS read, and returns how many rows changed.
      *
      * The SMS half of this is [TelephonySmsDataSource.markThreadRead] and the two
@@ -78,9 +253,10 @@ internal class TelephonyMmsDataSource(
      *
      * Filtered on `read = 0` for the reason the SMS half is: a no-op update still
      * notifies the `ContentObserver`, and every open query re-runs for a write
-     * that changed nothing. `seen` is not set here, because the MMS table's `seen`
-     * belongs to the download path (step 1.5c) -- there is no notification of ours
-     * to suppress for a message that is already in the thread the user is reading.
+     * that changed nothing. `seen` is not set here, because it is set once per
+     * message by [markSeen] when we notify about it -- there is no notification
+     * of ours to suppress for a message already in the thread the user is
+     * reading.
      */
     fun markThreadRead(threadId: Long): Int =
         contentResolver.update(
@@ -285,10 +461,49 @@ internal class TelephonyMmsDataSource(
                 .appendPath("addr")
                 .build()
 
+        /**
+         * `content://mms/{id}/part`, which is where a part is *inserted* --
+         * [PART_URI] is where the whole table is read. The message id is in the
+         * path and not in the values because that is where the provider takes it
+         * from, and a part inserted without it belongs to no message.
+         */
+        fun partUri(messageId: Long): Uri =
+            Telephony.Mms.CONTENT_URI
+                .buildUpon()
+                .appendPath(messageId.toString())
+                .appendPath("part")
+                .build()
+
         const val MILLIS_PER_SECOND = 1_000L
 
-        /** As a selection argument; `read` is an integer column, not a boolean. */
+        /**
+         * `m_type`: 132 is `M-Retrieve.conf`, the message the carrier hands back
+         * when a download finishes (OMA-TS-MMS_ENC-V1_3 §6.3). There is no
+         * platform constant for it -- `PduHeaders` is not in the public SDK,
+         * which is the same gap step 1.5c-i's codec exists to fill. Without it
+         * the platform and every other messaging app read the row as a message
+         * of no known type.
+         */
+        const val MESSAGE_TYPE_RETRIEVE_CONF = 132
+
+        /**
+         * UTF-8's IANA MIBenum, which is what the character-set columns hold.
+         * The parser has already decoded every string by the time it gets here,
+         * so this says what the text *is* rather than what arrived -- and a
+         * column left empty is a string the next app to read it has to guess at.
+         */
+        const val CHARSET_UTF_8 = 106
+
+        /**
+         * `seq` for the SMIL layout part. -1 and not 0: it is the document that
+         * arranges the slides rather than one of them, and every other messaging
+         * app writes and reads it this way.
+         */
+        const val LAYOUT_SEQUENCE = -1
+
+        /** As selection arguments; both are integer columns, not booleans. */
         const val UNREAD = "0"
+        const val UNSEEN = "0"
 
         const val TEXT_PLAIN = "text/plain"
         const val APPLICATION_SMIL = "application/smil"
@@ -320,5 +535,83 @@ internal class TelephonyMmsDataSource(
                 Telephony.Mms.Addr.ADDRESS,
                 Telephony.Mms.Addr.TYPE,
             )
+
+        /**
+         * The message row. Only columns `04-data-storage.md` §2 names, because
+         * some MIUI builds reject an insert that carries one they do not know.
+         *
+         * Everything optional is written only when there is something to write:
+         * a subject nobody set is absent rather than empty, so that another app
+         * reading the row cannot tell the difference between "no subject" and
+         * "a subject of no characters".
+         */
+        fun IncomingMms.toContentValues(threadId: Long) =
+            ContentValues().apply {
+                put(Telephony.Mms.THREAD_ID, threadId)
+                // Seconds, not milliseconds. This column is the one place in the
+                // app where a timestamp is not in milliseconds (docs/04 §2), and
+                // written raw every message we store would be dated 56,000 years
+                // from now -- the mirror image of TC-READ-05's 1970.
+                put(Telephony.Mms.DATE, receivedAt / MILLIS_PER_SECOND)
+                put(Telephony.Mms.DATE_SENT, sentAt / MILLIS_PER_SECOND)
+                put(Telephony.Mms.MESSAGE_BOX, Telephony.Mms.MESSAGE_BOX_INBOX)
+                // Both, never one: `read` is what the inbox shows in bold and
+                // `seen` is what suppresses the system's own badge (docs/04 §2).
+                put(Telephony.Mms.READ, 0)
+                put(Telephony.Mms.SEEN, 0)
+                put(Telephony.Mms.SUBSCRIPTION_ID, subscriptionId)
+                put(Telephony.Mms.MESSAGE_TYPE, MESSAGE_TYPE_RETRIEVE_CONF)
+                put(Telephony.Mms.CONTENT_TYPE, bodyContentType)
+                messageId?.let { put(Telephony.Mms.MESSAGE_ID, it) }
+                transactionId?.let { put(Telephony.Mms.TRANSACTION_ID, it) }
+                subject?.let {
+                    put(Telephony.Mms.SUBJECT, it)
+                    put(Telephony.Mms.SUBJECT_CHARSET, CHARSET_UTF_8)
+                }
+            }
+
+        /**
+         * One part's row. `text` is set only for a part that has text, and that
+         * is what decides whether bytes follow: the provider stores text in this
+         * column and everything else in a file of its own.
+         *
+         * `name` and `cl` both carry the part's name. Neither is read back by
+         * this app -- an [Attachment] is a uri and a content type -- but it is
+         * the only record of what the sender called the file, and other
+         * messaging apps show it.
+         */
+        fun IncomingMmsPart.toContentValues(sequence: Int) =
+            ContentValues().apply {
+                put(Telephony.Mms.Part.SEQ, sequence)
+                put(Telephony.Mms.Part.CONTENT_TYPE, contentType)
+                name?.let {
+                    put(Telephony.Mms.Part.NAME, it)
+                    put(Telephony.Mms.Part.CONTENT_LOCATION, it)
+                }
+                // What the SMIL layout refers to this part by, so the slideshow
+                // still points at something after it has been stored.
+                contentId?.let { put(Telephony.Mms.Part.CONTENT_ID, it) }
+                text?.let {
+                    put(Telephony.Mms.Part.TEXT, it)
+                    put(Telephony.Mms.Part.CHARSET, CHARSET_UTF_8)
+                }
+            }
+
+        fun addressValues(
+            address: String,
+            type: Int,
+        ) = ContentValues().apply {
+            put(Telephony.Mms.Addr.ADDRESS, address)
+            put(Telephony.Mms.Addr.TYPE, type)
+            put(Telephony.Mms.Addr.CHARSET, CHARSET_UTF_8)
+        }
+
+        /**
+         * The `_id` the provider put in the uri it returned, or null if it
+         * returned nothing usable -- the same shape [TelephonySmsDataSource]
+         * uses, and for the same reason: callers get an id so that provider uris
+         * stay inside the data sources (docs/02 §3.3).
+         */
+        fun Uri?.id(): Long? = this?.lastPathSegment?.toLongOrNull()
     }
 }
