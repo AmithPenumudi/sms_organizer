@@ -1018,8 +1018,19 @@ The ones worth naming:
 Mutation testing was run over the codec in rounds until nothing survived.
 Sixty-two mutations were applied one at a time -- a single textual change to one
 of the four main sources, the module's tests run against it, the source
-restored -- and against the code as it shipped the count is **62 caught, 0
-survived**. It moved real code rather than only adding tests:
+restored.
+
+**Re-run in step 1.5c-iii with a harness that can tell a compile error from a
+hole, the count is 60 caught, 0 surviving, 2 rejected by the compiler.** Worth
+re-running twice over: that step changed `MmsMessageParser.readBody`, so three
+of the sixty-two no longer matched the code and had to be re-aimed before they
+meant anything, and the figure this paragraph used to give -- "62 caught" -- was
+measured by the harness that read a stale result file as zero failures (§7.4).
+Nothing survives either way, which is what the paragraph claimed; the two the
+compiler rejects are invariants the type system holds, and counting them as
+caught by a test was never right.
+
+It moved real code rather than only adding tests:
 
 - Three guards came **out**, because no PDU could tell them from the bounds check
   beneath them: a part-headers length check, a content-type length check, and a
