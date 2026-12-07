@@ -1107,7 +1107,10 @@ of four calls, and no provider's columns:
 `ProcessIncomingSms` lost its tail to `ClassifyAndNotify` in the same change and
 kept all 54 of its own tests, which is what says the extraction changed nothing.
 
-**Forty-six mutations, 46 caught** -- 43 first time round, and three after the
+**Forty-six mutations, 46 caught** -- and, unlike 1.5c-i's, that number
+survived being re-measured in step 1.5c-iii with a harness that distinguishes a
+compile error from a hole (§7.4): 46 caught, none surviving, none rejected by
+the compiler. It was 43 first time round, and three after the
 hole they all pointed at was filled. Nothing in `core:data` touched the MMS
 `markSeen` at all, so dropping its `seen = 0` filter, adding `read = 1` to it,
 and writing to the **SMS** table instead all passed the whole suite. The last of
