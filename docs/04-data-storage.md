@@ -65,6 +65,36 @@ What reading that actually involves (step 1.5a):
   can hold an SMS 42 and an MMS 42. `MessageKind` travels with every message for
   that reason, and §3's label table keys on (kind, provider_id) for the same one.
 
+What *writing* one involves (step 1.5c-ii), which is a different list again:
+
+| Column | Written as |
+|---|---|
+| `thread_id` | From `Telephony.Threads.getOrCreateThreadId`. The row has no `address`, so unlike an SMS the provider cannot thread it for us |
+| `date`, `date_sent` | **Seconds.** The one place in this app where a timestamp is not milliseconds, and the mirror of the read conversion: written raw, every message would be dated 56,000 years from now |
+| `msg_box` | 1, inbox |
+| `read`, `seen` | Both 0, never one |
+| `sub_id` | Which SIM downloaded it |
+| `m_type` | 132, `M-Retrieve.conf`. No platform constant exists for it: `PduHeaders` is not in the public SDK |
+| `ct_t` | The body's own content type, e.g. `application/vnd.wap.multipart.related` |
+| `m_id` | The carrier's `Message-ID`, which is what de-duplicates a redelivered download |
+| `tr_id` | The transaction id that tied the WAP push to the download |
+| `sub`, `sub_cs` | Only when the sender set a subject; the charset is UTF-8's MIBenum, 106 |
+
+Parts go in under `content://mms/{id}/part` and addresses under
+`content://mms/{id}/addr` -- the message id comes from the **path**, because that
+is where the provider takes it from. A part carries `ct`, `seq`, `name` and `cl`,
+`cid`, and then either `text` and `chset` **or** its bytes, written with
+`openOutputStream` on the uri the insert returned: `_data` is a path inside the
+provider's own storage and only the provider may put a file there. `seq` is -1
+for the SMIL layout part and counts from 0 for the slides.
+
+**Which addresses decide the conversation**: the sender always, and the other
+recipients only when there is more than one of them -- a one-to-one message's
+single recipient is this phone. AOSP removes its own number from a group's
+recipients by reading the SIM; this app does not read it (NFR-1), so a group
+thread we create lists the user as a participant. Every message in that group
+still names the same set and so lands in the same thread (docs/06 1.5c-ii).
+
 Conversations: `content://mms-sms/conversations?simple=true` gives `_id` (thread id), `date`, `message_count`, `recipient_ids`, `snippet`, `read`. Recipient ids resolve through `content://mms-sms/canonical-addresses`.
 
 `snippet` is the last message's **text**, so it is empty for an MMS that is a

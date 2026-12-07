@@ -3,10 +3,14 @@ package app.smsorganizer.core.data
 import android.content.ContentProvider
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.Context
+import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.Telephony
+import java.io.File
 
 /**
  * A stand-in for the system Telephony provider, serving rows this test put there.
@@ -49,6 +53,14 @@ class FakeTelephonyProvider : ContentProvider() {
     val inserts = mutableListOf<Pair<Uri, ContentValues>>()
 
     /**
+     * The recipient sets `Telephony.Threads.getOrCreateThreadId` has been asked
+     * about, in order. Which addresses an MMS is threaded on is a decision with
+     * consequences -- a one-to-one message must land in the same conversation as
+     * the SMS from that number -- and the arguments are the only place it shows.
+     */
+    val threadIdRequests = mutableListOf<List<String>>()
+
+    /**
      * Makes every insert return null, the way the real provider does when it
      * rejects a row. There is no way to provoke that from the outside, and the
      * caller's behaviour when it happens is worth a test of its own.
@@ -79,6 +91,24 @@ class FakeTelephonyProvider : ContentProvider() {
 
     override fun onCreate(): Boolean = true
 
+    /**
+     * Gives this provider the context and the authorities a real one is attached
+     * with, which only the *write* of a part's bytes needs.
+     *
+     * `ContentResolver.openOutputStream` is the one call that does not go
+     * straight to the provider: it goes through `ContentProvider.Transport`,
+     * which checks the uri against the authorities the provider was declared
+     * with and the user its context belongs to. Registered with the shadow
+     * alone, a provider has neither, and the write fails with a
+     * `SecurityException` about an authority of `null`.
+     *
+     * Three authorities, semicolon-separated the way a manifest declares several
+     * on one provider, because this fake stands in for all three tables.
+     */
+    fun attachTo(context: Context) {
+        attachInfo(context, ProviderInfo().apply { authority = AUTHORITIES })
+    }
+
     override fun query(
         uri: Uri,
         projection: Array<out String>?,
@@ -87,9 +117,28 @@ class FakeTelephonyProvider : ContentProvider() {
         sortOrder: String?,
     ): Cursor {
         queriedUris += uri
-        if (uri.authority == MMS_AUTHORITY) {
-            return mmsCursor(uri, projection, selection, selectionArgs)
+        return when {
+            uri.pathSegments.firstOrNull() == THREAD_ID_PATH -> {
+                threadIdCursor(uri)
+            }
+
+            uri.authority == MMS_AUTHORITY -> {
+                mmsCursor(uri, projection, selection, selectionArgs)
+            }
+
+            else -> {
+                smsCursor(uri, projection, selection, selectionArgs)
+            }
         }
+    }
+
+    /** `content://sms`, `content://mms-sms/conversations` and the address table. */
+    private fun smsCursor(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): Cursor {
         val rows =
             when (uri.pathSegments.firstOrNull()) {
                 "conversations" -> {
@@ -106,9 +155,26 @@ class FakeTelephonyProvider : ContentProvider() {
                     messages.withIdFrom(uri).matching(selection, selectionArgs)
                 }
             }
-        val columns = projection ?: rows.firstOrNull()?.keys?.toTypedArray() ?: emptyArray()
-        return MatrixCursor(columns).apply {
-            rows.forEach { row -> addRow(columns.map { row[it] }) }
+        return rows.asCursor(projection)
+    }
+
+    /**
+     * `content://mms-sms/threadID?recipient=...`, which is what
+     * `Telephony.Threads.getOrCreateThreadId` queries -- and the only way an MMS
+     * gets a `thread_id` at all, since the message row carries no address for
+     * the provider to thread on.
+     *
+     * Ids come out of the same table the SMS insert uses, so a message threaded
+     * on one address lands in that address's existing conversation. A fake that
+     * minted a fresh id here would hide the one failure that matters: a photo
+     * from a number the user has texted before appearing in a thread of its own.
+     */
+    private fun threadIdCursor(uri: Uri): Cursor {
+        val recipients = uri.getQueryParameters(RECIPIENT_PARAMETER)
+        threadIdRequests += recipients
+        val key = recipients.sorted().joinToString(separator = ",")
+        return MatrixCursor(arrayOf(Telephony.Sms._ID)).apply {
+            addRow(arrayOf<Any?>(threadIds.getOrPut(key) { FIRST_THREAD_ID + threadIds.size }))
         }
     }
 
@@ -140,10 +206,7 @@ class FakeTelephonyProvider : ContentProvider() {
                     mmsMessages.withIdFrom(uri).matching(selection, selectionArgs)
                 }
             }
-        val columns = projection ?: rows.firstOrNull()?.keys?.toTypedArray() ?: emptyArray()
-        return MatrixCursor(columns).apply {
-            rows.forEach { row -> addRow(columns.map { row[it] }) }
-        }
+        return rows.asCursor(projection)
     }
 
     /**
@@ -163,12 +226,18 @@ class FakeTelephonyProvider : ContentProvider() {
         // One exit for both, because detekt allows a function two and the row
         // below needs one of them.
         if (values == null || refuseInserts) return null
-        val provided = values
-        val address = provided.getAsString(Telephony.Sms.ADDRESS).orEmpty()
+        return if (uri.authority == MMS_AUTHORITY) insertMms(uri, values) else insertSms(uri, values)
+    }
+
+    private fun insertSms(
+        uri: Uri,
+        values: ContentValues,
+    ): Uri {
+        val address = values.getAsString(Telephony.Sms.ADDRESS).orEmpty()
         val id = nextRowId++
         val row =
             buildMap<String, Any?> {
-                provided.keySet().forEach { key -> put(key, provided.get(key)) }
+                putAll(values.asRow())
                 put(Telephony.Sms._ID, id)
                 put(Telephony.Sms.THREAD_ID, threadIds.getOrPut(address) { FIRST_THREAD_ID + threadIds.size })
                 if (!containsKey(Telephony.Sms.TYPE)) {
@@ -178,6 +247,71 @@ class FakeTelephonyProvider : ContentProvider() {
         messages = messages + row
         return ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id)
     }
+
+    /**
+     * The three MMS tables, each addressed on insert the way the real provider
+     * addresses it: the message under `content://mms`, its parts under
+     * `content://mms/{id}/part` and its addresses under `content://mms/{id}/addr`.
+     *
+     * `mid` and `msg_id` are taken from the **path** and not from the values,
+     * because that is where the provider takes them from -- a caller that put
+     * the message id in the values instead would write a part belonging to no
+     * message, and this fake has to be able to fail that way too.
+     *
+     * No `thread_id` is assigned here, unlike [insertSms]: an MMS row carries no
+     * address, so there is nothing to thread it on and the caller has to have
+     * asked [threadIdCursor] first.
+     */
+    private fun insertMms(
+        uri: Uri,
+        values: ContentValues,
+    ): Uri {
+        val id = nextRowId++
+        val parent = uri.pathSegments.firstOrNull()?.toLongOrNull()
+        return when (uri.pathSegments.lastOrNull()) {
+            PART_PATH -> {
+                mmsParts = mmsParts + values.row(id, Telephony.Mms.Part.MSG_ID to parent)
+                ContentUris.withAppendedId(partUri(), id)
+            }
+
+            ADDR_PATH -> {
+                mmsAddresses = mmsAddresses + values.row(id, Telephony.Mms.Addr.MSG_ID to parent)
+                ContentUris.withAppendedId(uri, id)
+            }
+
+            else -> {
+                mmsMessages = mmsMessages + values.row(id)
+                ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, id)
+            }
+        }
+    }
+
+    /**
+     * A part's bytes on their way in.
+     *
+     * The provider keeps a text part's content in a column and everything else
+     * in a file, which `ContentResolver.openOutputStream` is the only way to
+     * write -- so this has to be a real `ParcelFileDescriptor` over a real file,
+     * and [partData] reads it back. Without it an image part would be a row with
+     * no content and every assertion about the bytes would pass vacuously.
+     */
+    override fun openFile(
+        uri: Uri,
+        mode: String,
+    ): ParcelFileDescriptor {
+        val id = uri.lastPathSegment?.toLongOrNull() ?: error("FakeTelephonyProvider: no part id in $uri")
+        val file = partFiles.getOrPut(id) { File.createTempFile("fake-mms-part-", null).apply { deleteOnExit() } }
+        val flags =
+            if ("w" in mode) {
+                ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE
+            } else {
+                ParcelFileDescriptor.MODE_READ_ONLY
+            }
+        return ParcelFileDescriptor.open(file, flags)
+    }
+
+    /** What was written to `content://mms/part/{partId}`, or null if nothing was. */
+    fun partData(partId: Long): ByteArray? = partFiles[partId]?.readBytes()
 
     override fun update(
         uri: Uri,
@@ -310,12 +444,45 @@ class FakeTelephonyProvider : ContentProvider() {
         }
     }
 
+    private fun List<Map<String, Any?>>.asCursor(projection: Array<out String>?): Cursor {
+        val columns = projection ?: firstOrNull()?.keys?.toTypedArray() ?: emptyArray()
+        return MatrixCursor(columns).apply {
+            forEach { row -> addRow(columns.map { row[it] }) }
+        }
+    }
+
+    private fun ContentValues.asRow(): Map<String, Any?> = keySet().associateWith { key -> get(key) }
+
+    /** The values as a row, with its `_id` and any id the URI's path supplied. */
+    private fun ContentValues.row(
+        id: Long,
+        parent: Pair<String, Long?>? = null,
+    ): Map<String, Any?> = asRow() + mapOf(Telephony.Mms._ID to id) + listOfNotNull(parent)
+
     private var nextRowId = FIRST_ROW_ID
     private val threadIds = mutableMapOf<String, Long>()
+    private val partFiles = mutableMapOf<Long, File>()
 
     private companion object {
         /** `content://mms`, as against `content://sms` and `content://mms-sms`. */
         const val MMS_AUTHORITY = "mms"
+
+        /** As a manifest declares several authorities on one provider. */
+        const val AUTHORITIES = "sms;mms;mms-sms"
+
+        const val PART_PATH = "part"
+        const val ADDR_PATH = "addr"
+
+        /** `content://mms-sms/threadID`, under the `mms-sms` authority. */
+        const val THREAD_ID_PATH = "threadID"
+        const val RECIPIENT_PARAMETER = "recipient"
+
+        /** `content://mms/part`, built the way the data source builds it. */
+        fun partUri(): Uri =
+            Telephony.Mms.CONTENT_URI
+                .buildUpon()
+                .appendPath(PART_PATH)
+                .build()
 
         const val CANONICAL_ID = "_id"
         const val CANONICAL_ADDRESS = "address"
