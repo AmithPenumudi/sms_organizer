@@ -89,6 +89,10 @@ private class BenchmarkMessageRepository : MessageRepository {
     override suspend fun waitingMms(messageId: Long): MmsDownloadRequest =
         error("The benchmark does not download messages")
 
+    // The search screen is not benchmarked: 1.2d measures the two lists that
+    // hold 10,000 rows, and a search answers with 200 at most (docs/07 §3.23).
+    override suspend fun search(query: String): List<Message> = error("The benchmark does not search")
+
     override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
 
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")

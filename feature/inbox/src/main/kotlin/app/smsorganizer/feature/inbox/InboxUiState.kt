@@ -29,4 +29,11 @@ sealed interface InboxEvent {
      * carries nothing: the recipient is what the new-message screen asks for.
      */
     data object ComposeNew : InboxEvent
+
+    /**
+     * Search every message (FR-M11, step 1.6a). It carries nothing either: the
+     * search screen opens with an empty field, and what to look for is the
+     * question it asks.
+     */
+    data object Search : InboxEvent
 }

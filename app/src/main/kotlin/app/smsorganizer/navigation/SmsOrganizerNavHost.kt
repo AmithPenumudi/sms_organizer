@@ -13,6 +13,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.smsorganizer.AppContainer
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.telephony.ComposeRequest
 import app.smsorganizer.feature.compose.ComposeRoute
 import app.smsorganizer.feature.compose.ComposeViewModel
@@ -20,17 +22,52 @@ import app.smsorganizer.feature.conversation.ConversationRoute
 import app.smsorganizer.feature.conversation.ConversationViewModel
 import app.smsorganizer.feature.inbox.InboxRoute
 import app.smsorganizer.feature.inbox.InboxViewModel
+import app.smsorganizer.feature.search.SearchRoute
+import app.smsorganizer.feature.search.SearchViewModel
 import kotlinx.serialization.Serializable
 
 /** The conversation list. Its category tabs (FR-S2) become an argument in 2.1. */
 @Serializable
 internal data object Inbox
 
-/** One open thread (docs/03 §3.4). A notification tap opens this (ADR-0007). */
+/**
+ * One open thread (docs/03 §3.4). A notification tap opens this (ADR-0007).
+ *
+ * The two `openAt` arguments say which message to open the thread at, which
+ * only a search result supplies (TC-SRCH-01). Two arguments and not a
+ * [MessageRef], because a route's arguments are its own fields: nesting one
+ * would need a `NavType` written by hand for a pair this reassembles in a line.
+ * Both null is the ordinary case -- every other way into a thread opens it at
+ * its newest message.
+ *
+ * The kind travels as its name rather than as [MessageKind] itself, which a
+ * route can carry. An enum argument has to be kept from R8 by an
+ * `@androidx.annotation.Keep` on the enum, or the minified build obfuscates the
+ * name its serializer writes and navigation breaks in release and only in
+ * release -- and that annotation would put an Android UI library's obfuscation
+ * rules on a data class in `:core:model`, which depends on nothing (docs/03
+ * §1).
+ */
 @Serializable
 internal data class Conversation(
     val threadId: Long,
-)
+    val openAtMessageId: Long? = null,
+    val openAtMessageKind: String? = null,
+) {
+    /**
+     * The message to open at, or null for the newest -- which is also what a
+     * name no [MessageKind] answers to comes to. Null unless *both* arguments
+     * arrived: half of a reference does not name a message, since both tables
+     * number their rows from 1 (docs/04 §3).
+     */
+    val openAt: MessageRef?
+        get() =
+            openAtMessageId?.let { id ->
+                MessageKind.entries
+                    .firstOrNull { it.name == openAtMessageKind }
+                    ?.let { kind -> MessageRef(id = id, kind = kind) }
+            }
+}
 
 /**
  * A message to somebody who is not already a thread (docs/03 §3.4). Both
@@ -44,6 +81,18 @@ internal data class Compose(
 )
 
 /**
+ * Searching every message (docs/03 §3.4, step 1.6a).
+ *
+ * The query is an argument because that section says so, and because the second
+ * way into this screen -- a sender's name, tapped in a thread -- needs no new
+ * plumbing when it arrives. The inbox's magnifying glass supplies none.
+ */
+@Serializable
+internal data class Search(
+    val query: String? = null,
+)
+
+/**
  * The single activity's navigation graph (docs/03 §3.4), with the type-safe
  * routes that section specifies.
  *
@@ -51,9 +100,9 @@ internal data class Compose(
  * parameter rather than something read from the intent here so that the one
  * place that knows the intent's shape is [app.smsorganizer.MainActivity].
  *
- * Only the two destinations that exist are here. `Compose`, `Search`,
- * `Settings` and `Blocked` join as their steps build them, so this graph never
- * offers a route to a screen that has not been written.
+ * Only the destinations that exist are here. `Settings` and `Blocked` join as
+ * their steps build them, so this graph never offers a route to a screen that
+ * has not been written.
  */
 @Composable
 internal fun SmsOrganizerNavHost(
@@ -100,6 +149,7 @@ internal fun SmsOrganizerNavHost(
         inboxDestination(container, navController)
         conversationDestination(container, navController)
         composeDestination(container, navController)
+        searchDestination(container, navController)
     }
 }
 
@@ -117,6 +167,7 @@ private fun NavGraphBuilder.inboxDestination(
         viewModel = viewModel,
         onOpenConversation = { threadId -> navController.navigate(Conversation(threadId)) },
         onComposeNew = { navController.navigate(Compose()) },
+        onSearch = { navController.navigate(Search()) },
     )
 }
 
@@ -124,7 +175,8 @@ private fun NavGraphBuilder.conversationDestination(
     container: AppContainer,
     navController: NavHostController,
 ) = composable<Conversation> { entry ->
-    val threadId = entry.toRoute<Conversation>().threadId
+    val route = entry.toRoute<Conversation>()
+    val threadId = route.threadId
 
     // No key: each back stack entry is its own ViewModelStoreOwner, so two
     // threads opened one after the other get a ViewModel each rather than
@@ -149,6 +201,7 @@ private fun NavGraphBuilder.conversationDestination(
     ConversationRoute(
         viewModel = viewModel,
         onBack = { navController.popBackStack() },
+        openAt = route.openAt,
     )
 }
 
@@ -188,5 +241,43 @@ private fun NavGraphBuilder.composeDestination(
                 popUpTo<Inbox>()
             }
         },
+    )
+}
+
+/**
+ * Search (FR-M11), and the one thing it does: open a thread at the message that
+ * matched (TC-SRCH-01).
+ *
+ * The result's thread is not popped to: back from the thread returns to the
+ * results, because a search is usually more than one message to look at.
+ */
+private fun NavGraphBuilder.searchDestination(
+    container: AppContainer,
+    navController: NavHostController,
+) = composable<Search> { entry ->
+    val query = entry.toRoute<Search>().query
+
+    val viewModel: SearchViewModel =
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer {
+                        SearchViewModel(search = container.search, initialQuery = query.orEmpty())
+                    }
+                },
+        )
+
+    SearchRoute(
+        viewModel = viewModel,
+        onOpenResult = { threadId, openAt ->
+            navController.navigate(
+                Conversation(
+                    threadId = threadId,
+                    openAtMessageId = openAt.id,
+                    openAtMessageKind = openAt.kind.name,
+                ),
+            )
+        },
+        onBack = { navController.popBackStack() },
     )
 }

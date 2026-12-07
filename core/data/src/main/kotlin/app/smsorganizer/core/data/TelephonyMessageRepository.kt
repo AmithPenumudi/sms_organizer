@@ -79,6 +79,27 @@ class TelephonyMessageRepository(
         }
 
     /**
+     * Both tables searched and the matches merged, newest first (FR-M11).
+     *
+     * The same two queries and the same merge as [observeMessages], and *not*
+     * the provider's own `content://mms-sms/search` view: that view serves the
+     * columns the two tables share, which is a row with no parts, no
+     * attachments and no subscription -- and what the user tapped has to open
+     * the thread at the right message in the right table.
+     *
+     * Each half is capped at [SEARCH_LIMIT] before the merge and the merged
+     * list again after it, so an inbox whose SMS alone fill the cap cannot push
+     * every MMS match off the end: the cap is about how long a list is worth
+     * drawing, and both halves get to offer their newest.
+     */
+    override suspend fun search(query: String): List<Message> =
+        withContext(io) {
+            (source.search(query, SEARCH_LIMIT) + mmsSource.search(query, SEARCH_LIMIT))
+                .sortedByDescending { it.timestamp }
+                .take(SEARCH_LIMIT)
+        }
+
+    /**
      * Write first, classify second (`02-architecture.md` §4.1).
      *
      * The row is read back after inserting rather than assembled from what was
@@ -275,5 +296,17 @@ class TelephonyMessageRepository(
     private companion object {
         /** `03-code-structure.md` §3.3: a single incoming SMS fires the observer several times. */
         const val REQUERY_DEBOUNCE_MS = 150L
+
+        /**
+         * `04-data-storage.md` §7: a search answers with at most this many
+         * messages.
+         *
+         * It is here and not a parameter because it is a statement about what is
+         * worth drawing, not about any one caller: a list nobody scrolls to the
+         * end of costs the same whoever asked for it. 200 of the newest is also
+         * what makes the direct `LIKE` affordable up to the ~50,000 messages §7
+         * budgets for.
+         */
+        const val SEARCH_LIMIT = 200
     }
 }

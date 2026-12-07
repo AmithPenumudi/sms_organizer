@@ -11,12 +11,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * @param onOpenConversation navigation, which is the composition root's job.
  * @param onComposeNew the same, for a message to somebody who is not already a
  *   thread (step 1.4e).
+ * @param onSearch the same again, for the search screen (step 1.6a).
  */
 @Composable
 fun InboxRoute(
     viewModel: InboxViewModel,
     onOpenConversation: (Long) -> Unit,
     onComposeNew: () -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -27,6 +29,7 @@ fun InboxRoute(
             when (event) {
                 is InboxEvent.OpenConversation -> onOpenConversation(event.threadId)
                 InboxEvent.ComposeNew -> onComposeNew()
+                InboxEvent.Search -> onSearch()
             }
         },
         modifier = modifier,

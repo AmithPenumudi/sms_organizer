@@ -140,6 +140,26 @@ interface MessageRepository {
     suspend fun clearMmsDownloadFailure(messageId: Long)
 
     /**
+     * Every message whose text or sender matches [query], newest first
+     * (FR-M11, step 1.6a).
+     *
+     * Not a Flow, for the reason [Search] gives: a search is a question asked
+     * once, not a window onto something that changes.
+     *
+     * The match is a substring, case-insensitively for ASCII and exactly for
+     * anything else -- which is the provider's own `LIKE`, and good enough for
+     * Hindi, where there is no case to ignore (docs/04 §7). The result is capped,
+     * because a search for "a" otherwise reads the whole provider into memory to
+     * draw a list nobody scrolls to the end of; the cap is the data layer's and
+     * not the caller's, so there is one answer to "how many" rather than one per
+     * screen.
+     *
+     * An empty list is the ordinary answer. Callers do not pass a blank query:
+     * [Search] stops those before they reach here.
+     */
+    suspend fun search(query: String): List<Message>
+
+    /**
      * Writes a message the user has composed into the outbox, and returns it
      * with the `_id` and `thread_id` the provider assigned
      * (`02-architecture.md` §4.2).

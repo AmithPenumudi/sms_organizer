@@ -79,6 +79,7 @@ dependencies {
     implementation(projects.feature.inbox)
     implementation(projects.feature.conversation)
     implementation(projects.feature.compose)
+    implementation(projects.feature.search)
     implementation(projects.feature.onboarding)
     implementation(projects.feature.settings)
 

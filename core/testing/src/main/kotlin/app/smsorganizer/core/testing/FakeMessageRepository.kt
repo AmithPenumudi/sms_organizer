@@ -237,6 +237,22 @@ class FakeMessageRepository : MessageRepository {
         return rows[messageId]
     }
 
+    /**
+     * What a search answers with, whatever was asked for. The matching itself
+     * is the provider's `LIKE` and is tested against a real one
+     * (`TelephonyMessageRepositorySearchTest`); what a fake is for is the
+     * mapping and the naming above it.
+     */
+    val searchResults = mutableListOf<Message>()
+
+    /** Queries [search] was given, in order, so a caller can be held to what it passed on. */
+    val searchQueries = mutableListOf<String>()
+
+    override suspend fun search(query: String): List<Message> {
+        searchQueries += query
+        return searchResults
+    }
+
     /** Outcomes recorded, in order, as (messageId, outcome). */
     val outcomes = mutableListOf<Pair<Long, SendOutcome>>()
 

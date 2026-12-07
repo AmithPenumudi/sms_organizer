@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.model.ConversationSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -149,6 +150,34 @@ class InboxScreenTest {
 
         compose.onNodeWithText("See you at 7").assertExists()
         compose.onAllNodesWithText("Attachment").assertCountEquals(0)
+    }
+
+    @Test
+    fun `tapping search opens the search screen`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false), onEvent = { events += it })
+
+        compose.onNodeWithTag(InboxTestTags.SEARCH).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.Search)
+    }
+
+    /** TC-UI-03: the magnifying glass has no words of its own. */
+    @Test
+    fun `the search button is described for a screen reader`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        compose.onNodeWithContentDescription("Search").assertExists()
+    }
+
+    @Test
+    fun `search is offered on an inbox with nothing in it`() {
+        showInbox(InboxUiState(isLoading = false))
+
+        // The empty state is a phone whose messages this app cannot see yet,
+        // not a phone with no messages: hiding search there hides it exactly
+        // where somebody might go looking for one.
+        compose.onNodeWithTag(InboxTestTags.SEARCH).assertExists()
     }
 
     private fun showInbox(

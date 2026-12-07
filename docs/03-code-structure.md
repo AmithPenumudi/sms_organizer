@@ -24,6 +24,7 @@ sms_organizer/
 │   ├── inbox/                  Inbox screen + InboxViewModel
 │   ├── conversation/           Conversation screen + ViewModel
 │   ├── compose/                New message screen + ComposeViewModel (contact picker: step 1.6)
+│   ├── search/                 (step 1.6a) Search screen + SearchViewModel
 │   ├── onboarding/             Default-app request, permissions, first scan progress
 │   └── settings/               Settings, blocked senders, auto-clean
 ├── benchmark/                  (step 1.2d) com.android.test - Macrobenchmark: drives the app from outside its process
@@ -68,6 +69,13 @@ Android-side fakes get their own module when phase 1 needs them.
 
 `core:testing` may depend on `model`, `domain` and `classifier`; `core:notifications` on `model` and `domain` (it implements the `Notifier` interface).
 
+`feature:search` was created in step 1.6a. It is an ordinary feature module and
+needed no new rule: the row for `feature:*` above already says what it may see.
+Searching is a screen of its own rather than a mode of the inbox because the two
+show different things -- a thread's last message against one matching message --
+and a list that is sometimes one and sometimes the other is a list whose state
+the user has to work out.
+
 `core:designsystem` gained its `core:model` rule in step 1.4e, when the message
 composer moved there: two features draw one now, and a feature may not import
 another feature, so the component is shared. It takes a `Sim` rather than a
@@ -75,6 +83,12 @@ shape of its own that each screen would map to -- `core:model` is data classes
 with no dependencies, so nothing travels with it. The design system still may
 not see `core:domain`: a component that could reach a repository would be a
 screen.
+
+`formatConversationTimestamp` moved into `core:designsystem` in step 1.6a, out
+of `feature:inbox` where 1.2b wrote it. The inbox and the search results are two
+lists of the same thing, and a message shown as "Mon" in one and "7 Dec" in the
+other is the same kind of mistake as a thread called two different names. It is
+a plain function over `Long`, so it brings nothing with it.
 
 **Any module's *test* code may depend on `core:testing`.** That is what the
 module is for, and it is why `tools/check-module-boundaries.py` reads the
@@ -221,6 +235,20 @@ state is a carrier url in every screenshot of it. `MmsDownloadRequest` is the on
 thing that crosses, and it is in `core:model` so that `core:telephony` can take
 one without depending on `core:data`.
 
+`MessageRepository` gained **`search(query): List<Message>`** in 1.6a. It is the
+only read in this interface that is not a `Flow`, and deliberately: the inbox and
+a thread are windows onto something that changes while they are open, and a
+search is a question asked once. Re-running a `LIKE` over the whole provider
+every time an unrelated message arrives would reorder the list under the user's
+finger to no purpose, and a message that lands afterwards is found by searching
+again. A blank query never reaches it -- `Search` refuses one above -- because
+`LIKE '%%'` is a scan of every message on the phone.
+
+`MessageRef` and `SearchResult` arrived in `core:model` with it. A result has to
+point back at one message, and `content://sms` and `content://mms` both count
+`_id` from 1 (docs/04 §3): the id alone names two. `MessageRef` is that pair,
+and it is also what the label table's `(kind, provider_id)` key will be in 2.1.
+
 `SimRepository` arrived in 1.4d and is the one repository here that is not a
 `Flow`. Everything else in this file reads something that changes while a screen
 is open -- messages arrive, contacts are renamed, the role is taken away -- and a
@@ -289,10 +317,28 @@ Single activity, Navigation Compose with type-safe routes:
 | Route | Args | Screen |
 |---|---|---|
 | `Inbox` | `tab: Category = PERSONAL` | Inbox |
-| `Conversation` | `threadId: Long` | Conversation |
+| `Conversation` | `threadId: Long`, `openAtMessageId: Long?`, `openAtMessageKind: String?` | Conversation |
 | `Compose` | `address: String?`, `body: String?` | New message (also used for `SENDTO` and shared text) |
 | `Search` | `query: String?` | Search |
 | `Settings`, `Blocked`, `Onboarding` | — | — |
+
+`Conversation` grew its two `openAt` arguments in step 1.6a. They say which
+message to open the thread at, and only a search result supplies them
+(TC-SRCH-01); every other way in opens the thread at its newest message. Two
+flat arguments rather than a nested `MessageRef`, because a route's arguments
+are its own fields and nesting one would mean a `NavType` written by hand. The
+kind travels as its *name* and not as `MessageKind`, which a route can carry
+perfectly well: an enum argument has to be kept from R8 with
+`@androidx.annotation.Keep` on the enum or the minified build obfuscates the
+name its serializer writes -- and that annotation would put an Android UI
+library's obfuscation rules on a data class in `core:model`, which depends on
+nothing. Android lint says so itself (`MissingKeepAnnotation`), which is how the
+first version of this was caught.
+
+`Search` is reached from the magnifying glass in the inbox's top bar, which
+supplies no query. The argument is in the route because §3.4 always said it
+would be, and because the second way in -- a sender's name, tapped inside a
+thread -- then needs no new plumbing.
 
 `Compose` is reached three ways: the new-message button on the inbox, a
 `SENDTO` from another app, and a `SEND` of shared text. The last two arrive at

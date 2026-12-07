@@ -1505,10 +1505,51 @@ After the three tests, all 45 are caught.
 | TC-OTPUI-01 | OTP chip copy button copies code; Android 13+ clipboard marked sensitive | ✓ |
 | TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days | ✓ |
 | TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
+| TC-SRCH-02 | A query containing `%`, `_` or `\` finds messages containing those characters, and not everything else | ✓ |
+| TC-SRCH-03 | A photo message is found by the words in it, and not by its SMIL layout part | ✓ |
 | TC-DEL-01 | Delete conversation with undo; undo restores | ✓ |
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
 | TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
 | TC-BLK-03 | Blocking a 10-digit number does not block a DLT sender that happens to contain those digits | ✓ |
+
+**TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
+is four things in a line:
+
+| Where | What it holds |
+|---|---|
+| `TelephonyMessageRepositorySearchTest` (`:core:data`) | The two `LIKE` selections against the real SQL, through `FakeTelephonyProvider`: what matches, what the escaping stops matching, the SMIL part that must not match, the merge, and the cap |
+| `SearchTest` (`:core:domain`) | What a result is called, what it points back at, and the queries that are never sent -- a blank one above all |
+| `SearchViewModelTest` (`:feature:search`) | The typing pause, and what the screen is told while an answer is on its way |
+| `SearchScreenTest` and `ConversationScreenTest` | The three states of the screen, and the half of TC-SRCH-01 after the tap: the thread opens at the message that matched |
+
+`FakeTelephonyProvider` learned `LIKE`, its `ESCAPE` and `OR` for this step. It
+evaluates them rather than ignoring them -- a selection the fake cannot read is a
+selection the test is no longer checking -- so TC-SRCH-02's cases fail here
+rather than on a phone. What that leaves open is whether SQLite's own `LIKE`
+agrees with this one, which is §7.2's row 31.
+
+Two of 1.6a's assertions are about the *query* rather than its answer: that the
+SMS half asks for `date DESC` and the MMS half for `mid DESC`. Ordering rows is
+SQLite's job, and a fake that sorted them would be testing SQLite; what this app
+decides is the clause, and a read that keeps the first 200 rows of a cursor is
+only keeping the newest 200 because of it.
+
+Two more are about a *cost* rather than an answer, which is new here. Each half
+stops reading its cursor at 200 rows and the repository caps the merged list at
+200 as well, so reading either cursor to the end gives, for every input, the same
+list -- no test above the halves can tell the difference, and nor can a user.
+`the SMS half stops reading at the cap it was given` and its MMS twin therefore
+call the two data sources directly with a cap of five. They exist because a
+mutation that deleted each cap survived everything else; the thing they protect
+is the 49,800 rows never read (docs/04 §7).
+
+1.6a's four mutation survivors, for the record, were those two caps, the view
+model's `distinctUntilChanged` (whose test set the typed query twice without
+letting the collector run in between, so a conflating `StateFlow` swallowed the
+pair the test was describing), the words of the prompt state (asserted by tag
+only, and the two states that are not a list are one composable told what to
+say), and the id in a `Conversation` route (every route in the test named message
+`1`, which is also what a reference that had lost its id falls back to).
 
 ### 3.12 UI / screenshot (TC-UI)
 
@@ -1517,6 +1558,7 @@ After the three tests, all 45 are caught.
 | TC-UI-01 | Inbox screenshot: light, dark, font scale 2.0 (Roborazzi baselines) | ✓ |
 | TC-UI-02 | Conversation screenshot with sent/failed/delivered states. Sent and failed from step 1.2c; delivered, the SIM badge and the composer arrived in **1.4d**, which brought the delivery reports and the SIM list that make them exist | ✓ |
 | TC-UI-04 | New-message screenshot: light, dark, font scale 2.0, and empty. Step **1.4e** | ✓ |
+| TC-UI-05 | Search screenshot: light, dark, font scale 2.0, and the empty field. Step **1.6a** | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -1599,6 +1641,21 @@ Three things worth knowing about these four:
 They live in `feature/compose/src/test/screenshots/`, dynamic colour off. No
 clock is pinned here -- unlike the conversation, nothing on this screen is a
 time.
+
+**TC-UI-05 runs from step 1.6a**, in `:feature:search`:
+
+| Baseline | What it covers |
+|---|---|
+| `search_light.png` | Three matches of the shapes this list holds: a saved contact, a photo message whose words came out of its part table, and a DLT sender whose message is four lines of a bank statement -- which is what the two-line limit exists for |
+| `search_dark.png` | The same, dark |
+| `search_font_scale_2.png` | The same at font scale 2.0. This screen breaks differently again: the field shares the bar with two icon buttons, and each row is a name, two lines of message and a time |
+| `search_prompt.png` | What the user sees having tapped the magnifying glass, before typing. It must not be confused with "No messages found", which is a claim about the phone made with no question asked |
+
+They live in `feature/search/src/test/screenshots/`, dynamic colour off, with
+the clock pinned for the reason the inbox's is: a row shows a time.
+
+The inbox baselines were **re-recorded in 1.6a** for the magnifying glass in the
+top bar, and nothing else about the four changed.
 
 `conversation_mms.png` is the one baseline with no real image in it. Coil is
 pointed at a `FakeImageLoaderEngine` that answers every request with one flat
@@ -1957,6 +2014,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 28 | **The same message pushed twice** | 1.5d-i | Leave an MMS undownloaded (data off) for as long as the carrier keeps pushing it, with a debug build attached: does `SmsOrg/Mms` log a second push for the same transaction id, and is it logged as `MMS already in hand` or as a fresh download request? | The free retry in this step -- a second push for a row whose last fetch failed -- is the one behaviour whose *trigger* belongs to the carrier. If Indian carriers never re-push, the path is dead code until 1.5d-ii's button replaces it, and that is worth knowing before writing anything that depends on it |
 | 29 | **The button, against a real carrier** | 1.5d-ii | With mobile data **off**, receive an MMS and let the fetch fail. The bubble says "Download failed" with its size; turn data **on** and tap **Try again**: the words go back to "Not downloaded" at once, and the photo replaces the bubble within seconds. Then repeat with data left **off**: the words go back and then return to "Download failed" | The whole of TC-MMS-03 end to end, and the only place the *timing* is visible: the words changing the moment the column is cleared is this app's, but how long the platform takes to answer, and whether it answers at all with data off, is the carrier's. A Robolectric test asserts the call was made and fetches nothing |
 | 30 | **A message the carrier has dropped** | 1.5d-ii | Leave an MMS undownloaded past its own `exp` (the figure `adb shell content query --uri content://mms --projection _id:exp` gives, in seconds). The bubble should read "No longer available" with **no** button. Then tap where the button was: nothing happens | The expiry is the carrier's promise and only a carrier can let one lapse. What is open is whether Indian carriers set `exp` at all -- a row with no expiry never reaches this state, and if that is the common case then the expired bubble is a path real users rarely see, which is worth knowing before 1.8 adds anything that depends on it |
+| 31 | **TC-SRCH-02 against SQLite itself** | 1.6a | On a phone with a few thousand real messages, search for `50%`, for `_`, and for a word in mixed case; each finds what it should and not the whole inbox. Then search for a word that is only in a photo message's caption | Every `LIKE` in CI is evaluated by `FakeTelephonyProvider`, which is this repo's own reading of `LIKE`, `ESCAPE` and ASCII case folding -- a closed loop in exactly the way docs/07 §3.9 warns about. Whether SQLite agrees, and whether a real provider accepts an `ESCAPE` clause in a selection at all, is only visible on a phone. The MMS half also has a size to it that no fixture can show: the part table on a real phone holds every slide of every photo message ever received |
 
 ### 7.3 Already cleared, for the record
 

@@ -18,7 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,7 +36,9 @@ import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Sim
+import app.smsorganizer.core.model.ref
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
 import java.time.Instant
@@ -51,6 +56,9 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *   bubble (step 1.4c's `RetrySend`).
  * @param onDownload asks for a message still at the carrier, from the button on
  *   its bubble (step 1.5d-ii's `DownloadWaitingMms`).
+ * @param openAt the message to open the thread at, when the user arrived from a
+ *   search result rather than from the inbox (TC-SRCH-01). Null opens the
+ *   thread at its newest message, which is how it is reached every other way.
  * @param now the clock, passed in, so that "Today" means the same thing in a
  *   screenshot as it did when the baseline was recorded (docs/03 §4).
  * @param zone the time zone the day headings are worked out in. Which calendar
@@ -67,6 +75,7 @@ fun ConversationScreen(
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
@@ -99,6 +108,7 @@ fun ConversationScreen(
                     messages = state.messages,
                     sims = state.sims,
                     senderNames = state.senderNames,
+                    openAt = openAt,
                     now = now,
                     zone = zone,
                     onRetry = onRetry,
@@ -156,6 +166,7 @@ private fun Messages(
     messages: List<Message>,
     sims: List<Sim>,
     senderNames: Map<String, String>,
+    openAt: MessageRef?,
     now: Long,
     zone: ZoneId,
     onRetry: (Long) -> Unit,
@@ -166,12 +177,27 @@ private fun Messages(
     val today = remember(now, zone) { Instant.ofEpochMilli(now).atZone(zone).toLocalDate() }
     val listState = rememberLazyListState()
 
-    // A thread opens at its newest message, the way the user left it. Keyed on
-    // the count rather than the list, so a message arriving scrolls down but a
-    // re-read that changes nothing does not yank the list from under a reader
-    // who has scrolled up.
-    LaunchedEffect(items.size) {
-        if (items.isNotEmpty()) listState.scrollToItem(items.lastIndex)
+    // A thread opens at its newest message, the way the user left it -- unless
+    // the user came from a search result, in which case it opens at the message
+    // that matched (TC-SRCH-01). That happens once: having arrived there, this
+    // is an ordinary thread again, and the next message scrolls to the bottom
+    // like any other.
+    //
+    // Keyed on the count rather than the list, so a message arriving scrolls
+    // down but a re-read that changes nothing does not yank the list from under
+    // a reader who has scrolled up.
+    val target = remember(items, openAt) { openAt?.let(items::indexOfMessage) ?: NOT_IN_THE_LIST }
+    var arrived by remember { mutableStateOf(false) }
+
+    LaunchedEffect(items.size, target) {
+        if (items.isNotEmpty()) {
+            if (target != NOT_IN_THE_LIST && !arrived) {
+                listState.scrollToItem(target)
+                arrived = true
+            } else {
+                listState.scrollToItem(items.lastIndex)
+            }
+        }
     }
 
     LazyColumn(
@@ -346,3 +372,20 @@ private fun ConversationScreenPreview() {
 private const val PREVIEW_NOW = 1_796_490_000_000L
 private const val PREVIEW_TODAY = 1_796_472_900_000L
 private const val PREVIEW_YESTERDAY = 1_796_415_000_000L
+
+/**
+ * Where [ref]'s bubble sits in the list, or [NOT_IN_THE_LIST].
+ *
+ * Not the message's own position among the messages: the day headings are items
+ * too (`conversationItems`), so a thread spanning three days has three rows in
+ * it that are nobody's message.
+ */
+private fun List<ConversationItem>.indexOfMessage(ref: MessageRef): Int =
+    indexOfFirst { item -> item is ConversationItem.Bubble && item.message.ref == ref }
+
+/**
+ * What a search result that is no longer here comes to: a message deleted since
+ * the search, or one in a thread this screen is not showing. The thread opens at
+ * its newest message instead, which is better than opening at nothing.
+ */
+private const val NOT_IN_THE_LIST = -1
