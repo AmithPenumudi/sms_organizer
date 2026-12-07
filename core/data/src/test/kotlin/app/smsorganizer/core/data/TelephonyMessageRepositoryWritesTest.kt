@@ -156,7 +156,7 @@ class TelephonyMessageRepositoryWritesTest {
             val repository = repository()
             val stored = repository.insertIncoming(arrived())
 
-            repository.markSeen(stored.message.id)
+            repository.markSeen(stored.message)
 
             // `read` must not be touched: docs/10 §4 wants the system's own
             // notification suppressed, not the message shown as read in an
@@ -169,7 +169,7 @@ class TelephonyMessageRepositoryWritesTest {
 
     private fun TestScope.repository() =
         TelephonyMessageRepository(
-            ApplicationProvider.getApplicationContext<Context>().contentResolver,
+            ApplicationProvider.getApplicationContext<Context>(),
             StandardTestDispatcher(testScheduler),
         )
 

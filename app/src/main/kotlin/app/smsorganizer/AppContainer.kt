@@ -64,7 +64,7 @@ class AppContainer(
     val showsInboxWithoutRole: Boolean get() = overrides?.showsInboxWithoutRole == true
 
     private val messageRepository: MessageRepository by lazy {
-        overrides?.messages ?: TelephonyMessageRepository(application.contentResolver, Dispatchers.IO)
+        overrides?.messages ?: TelephonyMessageRepository(application, Dispatchers.IO)
     }
 
     private val contactRepository: ContactRepository by lazy {

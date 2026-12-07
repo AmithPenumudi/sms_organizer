@@ -247,7 +247,7 @@ class TelephonyMessageRepositorySendTest {
 
     private fun TestScope.repository() =
         TelephonyMessageRepository(
-            ApplicationProvider.getApplicationContext<Context>().contentResolver,
+            ApplicationProvider.getApplicationContext<Context>(),
             StandardTestDispatcher(testScheduler),
         )
 
