@@ -237,6 +237,23 @@ class TelephonyMessageRepositoryWaitingMmsTest {
         }
 
     @Test
+    fun `the failure written on the row is the code the spec gives it`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertWaitingMms(pushed())
+
+            repository.recordMmsDownloadFailure(stored.message.id)
+
+            // 0xC0 and not a figure of our own choosing. The column is the
+            // carrier's `X-Mms-Retrieve-Status`, and anything else that reads
+            // this provider -- the next default SMS app the user installs --
+            // reads it by the spec's ranges: 0x80..0xBF worked, 0xC0 and above
+            // did not. A value of ours that round-trips through our own reader
+            // would look right here and mean nothing to anybody else.
+            assertThat(provider.mmsMessages.single()[Telephony.Mms.RETRIEVE_STATUS]).isEqualTo(0xC0)
+        }
+
+    @Test
     fun `a failure is read by range and not by the one value we write`() =
         runTest {
             val repository = repository()
@@ -249,6 +266,25 @@ class TelephonyMessageRepositoryWaitingMmsTest {
 
             repository.observeMessages(stored.message.threadId).test {
                 assertThat(requireNotNull(awaitItem().single().waiting).failed).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a retrieve status that means the fetch worked is not read as a failure`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertWaitingMms(pushed())
+            // 0x80 is "Ok", and a row can carry it: the platform's own
+            // MmsService writes back the status it got, whatever it was. It is
+            // also the value immediately below the failure range, which is
+            // where a boundary read one value too low shows itself -- the row
+            // would offer to download a message that is on its way.
+            provider.mmsMessages =
+                provider.mmsMessages.map { row -> row + mapOf(Telephony.Mms.RETRIEVE_STATUS to 0x80) }
+
+            repository.observeMessages(stored.message.threadId).test {
+                assertThat(requireNotNull(awaitItem().single().waiting).failed).isFalse()
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -326,6 +362,30 @@ class TelephonyMessageRepositoryWaitingMmsTest {
         }
 
     @Test
+    fun `retiring a row does not take a message that arrived`() =
+        runTest {
+            val repository = repository()
+            val arrived = repository.insertIncomingMms(downloaded())
+
+            // A second message naming the first one's id as the row it
+            // replaces is what a download result that arrives late looks like:
+            // the provider reuses the ids of deleted rows, so the id it still
+            // carries can belong to a message that is here by now. The
+            // `m_type` half of the selection is the only thing standing
+            // between that id and the photo the user is looking at -- the same
+            // guard the failure write has, on the write that cannot be undone.
+            repository.insertIncomingMms(
+                downloaded(messageId = "mid-2@mms.example"),
+                replacing = arrived.message.id,
+            )
+
+            repository.observeMessages(arrived.message.threadId).test {
+                assertThat(awaitItem().map { it.id }).contains(arrived.message.id)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
     fun `a downloaded message with no sender is threaded on the one the push named`() =
         runTest {
             val repository = repository()
@@ -376,28 +436,30 @@ class TelephonyMessageRepositoryWaitingMmsTest {
         subscriptionId = 2,
     )
 
-    private fun downloaded(from: String? = "+919876500000") =
-        IncomingMms(
-            from = from,
-            to = listOf("+919000000000"),
-            subject = null,
-            parts =
-                listOf(
-                    IncomingMmsPart(
-                        contentType = "text/plain",
-                        name = null,
-                        contentId = "<text_0>",
-                        text = "look at this",
-                        data = "look at this".toByteArray(),
-                    ),
+    private fun downloaded(
+        from: String? = "+919876500000",
+        messageId: String = "mid-1@mms.example",
+    ) = IncomingMms(
+        from = from,
+        to = listOf("+919000000000"),
+        subject = null,
+        parts =
+            listOf(
+                IncomingMmsPart(
+                    contentType = "text/plain",
+                    name = null,
+                    contentId = "<text_0>",
+                    text = "look at this",
+                    data = "look at this".toByteArray(),
                 ),
-            sentAt = RECEIVED_AT - 60_000L,
-            receivedAt = RECEIVED_AT,
-            messageId = "mid-1@mms.example",
-            transactionId = "txn-1",
-            bodyContentType = "application/vnd.wap.multipart.related",
-            subscriptionId = 2,
-        )
+            ),
+        sentAt = RECEIVED_AT - 60_000L,
+        receivedAt = RECEIVED_AT,
+        messageId = messageId,
+        transactionId = "txn-1",
+        bodyContentType = "application/vnd.wap.multipart.related",
+        subscriptionId = 2,
+    )
 
     private fun arrivedSms() =
         IncomingSms(
