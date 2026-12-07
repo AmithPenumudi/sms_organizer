@@ -12,6 +12,7 @@ import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
@@ -195,6 +196,13 @@ class TelephonyMessageRepository(
 
     override suspend fun recordMmsDownloadFailure(messageId: Long) {
         withContext(io) { mmsSource.recordDownloadFailure(messageId) }
+    }
+
+    override suspend fun waitingMms(messageId: Long): MmsDownloadRequest? =
+        withContext(io) { mmsSource.waitingMms(messageId) }
+
+    override suspend fun clearMmsDownloadFailure(messageId: Long) {
+        withContext(io) { mmsSource.clearDownloadFailure(messageId) }
     }
 
     override suspend fun message(messageId: Long): Message? = withContext(io) { source.readMessage(messageId) }

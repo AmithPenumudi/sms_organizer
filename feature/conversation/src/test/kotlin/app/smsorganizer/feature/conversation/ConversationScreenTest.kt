@@ -22,6 +22,7 @@ import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Sim
 import coil3.ColorImage
 import coil3.ImageLoader
@@ -405,6 +406,93 @@ class ConversationScreenTest {
         compose.onNodeWithContentDescription("Retry").assertExists()
     }
 
+    @Test
+    fun `a message still at the carrier says so, with how big it is`() {
+        show(state(messages = listOf(waiting())))
+
+        // The size is the carrier's own figure, and it is on screen so that
+        // spending mobile data is the user's choice (step 1.5d-ii).
+        compose.onNodeWithText("Not downloaded \u00b7 240 kB", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(ConversationTestTags.download(WAITING_ROW)).assertExists()
+    }
+
+    @Test
+    fun `tapping the button asks for that message and no other`() {
+        val asked = mutableListOf<Long>()
+        show(
+            state(messages = listOf(received(), waiting())),
+            Events(onDownload = { asked += it }),
+        )
+
+        compose.onNodeWithTag(ConversationTestTags.download(WAITING_ROW)).performClick()
+
+        assertThat(asked).containsExactly(WAITING_ROW)
+    }
+
+    @Test
+    fun `a fetch that failed offers to try again`() {
+        show(state(messages = listOf(waiting(failed = true))))
+
+        compose.onNodeWithText("Download failed \u00b7 240 kB", useUnmergedTree = true).assertExists()
+        // A different word on the button: "Download" on a message nobody has
+        // tried to fetch, "Try again" once one attempt has come back refused.
+        compose.onNodeWithText("Try again").assertExists()
+    }
+
+    @Test
+    fun `a message the carrier no longer holds offers nothing`() {
+        show(state(messages = listOf(waiting(expiresAt = NOW - 1))))
+
+        // Past `exp` there is nothing to fetch, so there is no button: one that
+        // cannot work is worse than none (step 1.5d-ii).
+        compose.onNodeWithText("No longer available", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithTag(ConversationTestTags.download(WAITING_ROW)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `an expired message that also failed says it is gone, not that it failed`() {
+        show(state(messages = listOf(waiting(failed = true, expiresAt = NOW - 1))))
+
+        // Both are true and only one is useful: what the last attempt did stops
+        // mattering once the message is no longer there to attempt.
+        compose.onNodeWithText("No longer available", useUnmergedTree = true).assertExists()
+        compose
+            .onAllNodesWithText("Download failed \u00b7 240 kB", useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    @Test
+    fun `a carrier that said nothing about the size says nothing about the size`() {
+        show(state(messages = listOf(waiting(sizeBytes = 0))))
+
+        // The words alone, with no dot and no figure. 0 in `m_size` is the
+        // carrier not saying (docs/04 Section 2), and "Not downloaded \u00b7 0 B"
+        // would read as a message with nothing in it -- which is a different
+        // thing from one whose size nobody mentioned.
+        compose.onNodeWithText("Not downloaded", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `a message that arrived has no button on it`() {
+        show(state(messages = listOf(imageMms())))
+
+        compose.onAllNodesWithTag(ConversationTestTags.download(1)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a waiting message reads out as one line, waiting included`() {
+        show(state(messages = listOf(waiting())))
+
+        // A waiting message has no picture and no words, so without this the
+        // bubble would read out as a time and nothing else (NFR-7). The button
+        // is a node of its own, as the Retry is.
+        compose
+            .onNodeWithContentDescription(
+                "Received: Not downloaded \u00b7 240 kB, ${bubbleTime(TODAY_1215, UTC)}",
+            ).assertExists()
+        compose.onNodeWithText("Download").assertExists()
+    }
+
     /**
      * The screen's events, so that a case can name the one it cares about and
      * ignore the other four. As a holder rather than five defaulted parameters
@@ -417,6 +505,7 @@ class ConversationScreenTest {
         val onSelectSim: (Int) -> Unit = {},
         val onSend: () -> Unit = {},
         val onRetry: (Long) -> Unit = {},
+        val onDownload: (Long) -> Unit = {},
     )
 
     private fun show(
@@ -431,6 +520,7 @@ class ConversationScreenTest {
                 onSelectSim = events.onSelectSim,
                 onSend = events.onSend,
                 onRetry = events.onRetry,
+                onDownload = events.onDownload,
                 now = NOW,
                 zone = UTC,
             )
@@ -672,6 +762,21 @@ class ConversationScreenTest {
 
     private fun failed() = message(id = 3, body = "Call me", timestamp = TODAY_1232, box = MessageBox.FAILED)
 
+    /**
+     * A message the carrier has announced and nothing has fetched: no body, no
+     * attachments, and everything known about it in [Message.waiting]
+     * (step 1.5d-i).
+     */
+    private fun waiting(
+        failed: Boolean = false,
+        expiresAt: Long? = NOW + 86_400_000L,
+        sizeBytes: Long = 240_000,
+    ) = message(id = WAITING_ROW, body = "", timestamp = TODAY_1215, box = MessageBox.INBOX)
+        .copy(
+            kind = MessageKind.MMS,
+            waiting = MmsWaiting(failed = failed, sizeBytes = sizeBytes, expiresAt = expiresAt),
+        )
+
     private fun delivered() =
         message(id = 2, body = "On my way", timestamp = TODAY_1215, box = MessageBox.SENT)
             .copy(delivery = DeliveryStatus.DELIVERED)
@@ -708,6 +813,9 @@ class ConversationScreenTest {
 
         /** Where an MMS keeps its content: a row of the part table (docs/04 §2). */
         const val PART_URI = "content://mms/part/12"
+
+        /** The `_id` of the row that stands for a message not yet fetched. */
+        const val WAITING_ROW = 11L
 
         /** Portrait, like a photo off a phone, so the height cap is reached. */
         const val PHOTO_COLOUR = 0xFF00695C.toInt()

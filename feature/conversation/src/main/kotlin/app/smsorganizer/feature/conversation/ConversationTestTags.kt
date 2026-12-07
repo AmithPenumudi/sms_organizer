@@ -33,4 +33,12 @@ object ConversationTestTags {
 
     /** The Retry beside a failed bubble. */
     fun retry(messageId: Long) = "conversation:retry:$messageId"
+
+    /**
+     * The button on a message still at the carrier (step 1.5d-ii).
+     *
+     * Only the id, where [bubble] carries the kind too: a waiting message is
+     * always an MMS, because only an MMS arrives announced.
+     */
+    fun download(messageId: Long) = "conversation:download:$messageId"
 }

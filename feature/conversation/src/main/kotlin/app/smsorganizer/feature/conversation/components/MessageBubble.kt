@@ -37,6 +37,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.feature.conversation.ConversationTestTags
 import app.smsorganizer.feature.conversation.R
+import app.smsorganizer.feature.conversation.WaitingState
 import coil3.compose.AsyncImage
 
 /**
@@ -59,6 +60,14 @@ import coil3.compose.AsyncImage
  *   choice of SIM, where saying "SIM 1" on every bubble would be noise (FR-M4).
  * @param onRetry sends a failed message again (step 1.4c's `RetrySend`). Only
  *   reachable from a bubble that failed.
+ * @param waitingState what to say about a message the carrier has announced and
+ *   nothing has fetched, or null for a message whose bytes are here
+ *   (step 1.5d-ii). A waiting bubble has no picture and no words of its own, so
+ *   this *replaces* the content rather than decorating it.
+ * @param onDownload asks for a waiting message, or asks again ([DownloadButton]).
+ *   Inside the bubble, unlike the Retry, which is why the one description is
+ *   cleared on an inner column rather than on the bubble: a control has to stay
+ *   reachable as a node of its own, and "Download" beside a bubble wraps.
  * @param senderName who sent this message, in a thread where that is not
  *   obvious -- a group (`ConversationDetail.senderNames`). Null in a one-to-one
  *   thread, and never set on our own messages, which are "You".
@@ -72,9 +81,12 @@ fun MessageBubble(
     modifier: Modifier = Modifier,
     simLabel: String? = null,
     senderName: String? = null,
+    waitingState: WaitingState? = null,
+    onDownload: () -> Unit = {},
 ) {
     val failed = message.box == MessageBox.FAILED
     val status = statusLabel(message, isOutgoing)
+    val waitingLabel = waitingState?.let { waitingLabel(it, message.waiting?.sizeBytes) }
     val description =
         bubbleDescription(
             message = message,
@@ -83,6 +95,7 @@ fun MessageBubble(
             timeLabel = timeLabel,
             status = status,
             simLabel = simLabel,
+            waitingLabel = waitingLabel,
         )
 
     Row(
@@ -112,36 +125,54 @@ fun MessageBubble(
                     .widthIn(max = MAX_BUBBLE_WIDTH)
                     .clip(RoundedCornerShape(CORNER))
                     .background(bubbleColour(isOutgoing, failed))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .clearAndSetSemantics { contentDescription = description },
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.End,
         ) {
             BubbleContent(
                 message = message,
+                description = description,
                 senderName = senderName,
                 isOutgoing = isOutgoing,
                 failed = failed,
                 timeLabel = timeLabel,
                 status = status,
                 simLabel = simLabel,
+                waitingLabel = waitingLabel,
+                waitingState = waitingState,
             )
+
+            waitingState?.let { state ->
+                DownloadButton(state = state, messageId = message.id, onDownload = onDownload)
+            }
         }
     }
 }
 
 /**
  * What is inside the bubble, top to bottom: who sent it in a group, what came
- * with it, what they wrote, and the line of state underneath.
+ * with it, what they wrote, and the line of state underneath -- all of it under
+ * the one description TalkBack reads.
+ *
+ * The clearing is here rather than on the bubble because the bubble also holds
+ * [DownloadButton], which has to stay reachable as a node of its own: a control
+ * inside a `clearAndSetSemantics` subtree disappears from the tree a screen
+ * reader walks.
  */
 @Composable
-private fun ColumnScope.BubbleContent(
+private fun BubbleContent(
     message: Message,
+    description: String,
     senderName: String?,
     isOutgoing: Boolean,
     failed: Boolean,
     timeLabel: String,
     status: String?,
     simLabel: String?,
+    waitingLabel: String?,
+    waitingState: WaitingState?,
+) = Column(
+    modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+    horizontalAlignment = Alignment.End,
 ) {
     val textColour = textColour(isOutgoing, failed)
 
@@ -158,22 +189,35 @@ private fun ColumnScope.BubbleContent(
         )
     }
 
-    Attachments(attachments = message.attachments, textColour = textColour)
-
-    // Only when there is text. An image MMS with no caption would otherwise get
-    // an empty line between the picture and the time.
-    if (message.body.isNotBlank()) {
+    if (waitingLabel != null) {
         Text(
-            text = message.body,
+            text = waitingLabel,
             style = MaterialTheme.typography.bodyLarge,
-            color = textColour,
-            // The text leans the way the bubble does. The column is set to End
-            // for the footer, and a bubble is normally exactly as wide as its
-            // text, so this never showed before -- but a picture makes the
-            // bubble wider than its caption, and a caption pushed to the right
-            // edge of a *received* bubble reads as somebody else's message.
-            modifier = Modifier.align(if (isOutgoing) Alignment.End else Alignment.Start),
+            // A failed fetch is drawn in `error` for the reason a failed send
+            // is: findable in a long thread without reading every bubble. An
+            // expired message is not an error, it is a fact.
+            color = if (waitingState == WaitingState.FAILED) MaterialTheme.colorScheme.error else textColour,
+            modifier = Modifier.align(Alignment.Start),
         )
+    } else {
+        Attachments(attachments = message.attachments, textColour = textColour)
+
+        // Only when there is text. An image MMS with no caption would otherwise
+        // get an empty line between the picture and the time.
+        if (message.body.isNotBlank()) {
+            Text(
+                text = message.body,
+                style = MaterialTheme.typography.bodyLarge,
+                color = textColour,
+                // The text leans the way the bubble does. The column is set to
+                // End for the footer, and a bubble is normally exactly as wide
+                // as its text, so this never showed before -- but a picture
+                // makes the bubble wider than its caption, and a caption pushed
+                // to the right edge of a *received* bubble reads as somebody
+                // else's message.
+                modifier = Modifier.align(if (isOutgoing) Alignment.End else Alignment.Start),
+            )
+        }
     }
 
     BubbleFooter(
@@ -200,6 +244,7 @@ private fun bubbleDescription(
     timeLabel: String,
     status: String?,
     simLabel: String?,
+    waitingLabel: String?,
 ): String {
     val sender =
         senderName
@@ -212,8 +257,13 @@ private fun bubbleDescription(
         // The picture first and the text after it, in the order they are drawn.
         // Either may be missing: an image MMS usually has no text, and an SMS
         // has no attachments.
-        listOfNotNull(attachmentLabel(message.attachments), message.body.ifBlank { null })
-            .joinToString(", "),
+        // A waiting message has neither a picture nor words, so its line is
+        // the whole of what there is to read out -- and it is what the user
+        // most needs to hear: that there is something here and it has not
+        // arrived (step 1.5d-ii).
+        waitingLabel
+            ?: listOfNotNull(attachmentLabel(message.attachments), message.body.ifBlank { null })
+                .joinToString(", "),
         // Time first, then what became of it, then which SIM: the order a
         // person would say it in, and every part optional.
         listOfNotNull(timeLabel, status, spokenSim).joinToString(", "),

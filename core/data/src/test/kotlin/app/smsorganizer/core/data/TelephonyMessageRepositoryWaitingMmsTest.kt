@@ -311,6 +311,143 @@ class TelephonyMessageRepositoryWaitingMmsTest {
         }
 
     @Test
+    fun `what a second attempt needs comes off the row`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertWaitingMms(pushed())
+
+            val request = repository.waitingMms(stored.message.id)
+
+            // The url to fetch from, the SIM to fetch on and the row to write
+            // the result onto -- read now rather than carried down from the
+            // screen, because a tap happens after the bubble was drawn
+            // (step 1.5d-ii).
+            assertThat(request?.contentLocation).isEqualTo(MMSC_URL)
+            assertThat(request?.subscriptionId).isEqualTo(2)
+            assertThat(request?.messageId).isEqualTo(stored.message.id)
+            // To the second, like every date in this table.
+            assertThat(request?.expiresAt).isEqualTo(EXPIRES_AT / 1000 * 1000)
+        }
+
+    @Test
+    fun `an expiry the carrier never gave is nothing to compare against`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertWaitingMms(pushed(expiresAt = null))
+
+            // Null and not 0: the use case refuses a message whose expiry has
+            // passed, and an expiry at the epoch has always passed.
+            assertThat(repository.waitingMms(stored.message.id)?.expiresAt).isNull()
+        }
+
+    @Test
+    fun `a message that arrived has nothing left to fetch`() =
+        runTest {
+            val repository = repository()
+            val arrived = repository.insertIncomingMms(downloaded())
+
+            // The `m_type` guard again, in the read this time: the provider
+            // reuses the ids of deleted rows, so a button tapped late can name
+            // an id that now belongs to a message the user is reading.
+            assertThat(repository.waitingMms(arrived.message.id)).isNull()
+        }
+
+    @Test
+    fun `a url left on a message that arrived is still nothing to fetch`() =
+        runTest {
+            val repository = repository()
+            val arrived = repository.insertIncomingMms(downloaded())
+            // Without this the test above passes on the *missing* url rather
+            // than on the guard, and the guard could be taken out of the
+            // `WHERE` with every test still green. A retrieve-conf row carrying
+            // a content location is not a hypothetical: the platform's own
+            // fetch writes one, and so does every other messaging app that has
+            // ever held the role on this phone.
+            provider.mmsMessages =
+                provider.mmsMessages.map { row ->
+                    row + mapOf(Telephony.Mms.CONTENT_LOCATION to MMSC_URL)
+                }
+
+            assertThat(repository.waitingMms(arrived.message.id)).isNull()
+        }
+
+    @Test
+    fun `an id the provider has never heard of is nothing to fetch`() =
+        runTest {
+            val repository = repository()
+
+            assertThat(repository.waitingMms(NO_SUCH_ROW)).isNull()
+        }
+
+    @Test
+    fun `a row with nowhere to fetch from is not worth an attempt`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertWaitingMms(pushed())
+            // A notification with no `ct_l` should never have been stored, and
+            // the parser refuses one -- but the row is the provider's and
+            // another app writes rows here too. With no url there is nothing a
+            // second attempt could do.
+            provider.mmsMessages =
+                provider.mmsMessages.map { row -> row + mapOf(Telephony.Mms.CONTENT_LOCATION to null) }
+
+            assertThat(repository.waitingMms(stored.message.id)).isNull()
+        }
+
+    @Test
+    fun `a cleared failure leaves the row waiting again`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertWaitingMms(pushed())
+            repository.recordMmsDownloadFailure(stored.message.id)
+
+            repository.clearMmsDownloadFailure(stored.message.id)
+
+            repository.observeMessages(stored.message.threadId).test {
+                // Still waiting, no longer failed: the row is the only feedback
+                // a tap can give, because the platform reports the outcome of a
+                // fetch and never its progress (step 1.5d-ii).
+                val waiting = requireNotNull(awaitItem().single().waiting)
+                assertThat(waiting.failed).isFalse()
+                assertThat(waiting.sizeBytes).isEqualTo(240_000)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `clearing a failure empties the column rather than claiming success`() =
+        runTest {
+            val repository = repository()
+            val stored = repository.insertWaitingMms(pushed())
+            repository.recordMmsDownloadFailure(stored.message.id)
+
+            repository.clearMmsDownloadFailure(stored.message.id)
+
+            // Null, and not 0x80 ("Ok"): 0x80 is the spec's value for a fetch
+            // that *worked*, and the next messaging app the user installs reads
+            // this column by the spec's ranges (docs/04 Section 2). Through
+            // `waiting.failed` the two are indistinguishable, because 0x80 is
+            // below the failure range -- the same trap the failure value set in
+            // 1.5d-i, from the other side.
+            assertThat(provider.mmsMessages.single()[Telephony.Mms.RETRIEVE_STATUS]).isNull()
+        }
+
+    @Test
+    fun `a failure is not cleared off a message that arrived`() =
+        runTest {
+            val repository = repository()
+            val arrived = repository.insertIncomingMms(downloaded())
+
+            repository.clearMmsDownloadFailure(arrived.message.id)
+
+            // Writing a null retrieve status onto a downloaded message is
+            // harmless today and is the same reused-id bug as the other two
+            // writes, so it carries the same guard rather than relying on the
+            // column going unread.
+            assertThat(provider.mmsMessages.single().containsKey(Telephony.Mms.RETRIEVE_STATUS)).isFalse()
+        }
+
+    @Test
     fun `a downloaded message replaces the row that stood for it`() =
         runTest {
             val repository = repository()
@@ -473,5 +610,8 @@ class TelephonyMessageRepositoryWaitingMmsTest {
         const val RECEIVED_AT = 1_796_490_000_123L
         const val EXPIRES_AT = RECEIVED_AT + 86_400_000L
         const val MMSC_URL = "http://mmsc.example.in/fetch?id=5Cprdz"
+
+        /** An id no row has, which a button tapped on a deleted thread sends. */
+        const val NO_SUCH_ROW = 9_999L
     }
 }

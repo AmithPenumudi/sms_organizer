@@ -3,6 +3,7 @@ package app.smsorganizer.feature.conversation
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
@@ -31,6 +32,7 @@ class ConversationViewModel(
     observeConversation: ObserveConversation,
     private val sendMessage: SendMessage,
     private val retrySend: RetrySend,
+    private val downloadWaitingMms: DownloadWaitingMms,
     simRepository: SimRepository,
     threadId: Long,
 ) : ViewModel() {
@@ -100,6 +102,19 @@ class ConversationViewModel(
     /** The Retry on a failed bubble, which is step 1.4c's `RetrySend`. */
     fun onRetry(messageId: Long) {
         launchReporting("retry") { retrySend(messageId) }
+    }
+
+    /**
+     * The button on a bubble whose message is still at the carrier
+     * (step 1.5d-ii).
+     *
+     * Nothing is held here about the tap. Whether the message is still worth
+     * asking for is a question for the provider, and what the user sees
+     * afterwards is the row changing -- which arrives through the same Flow as
+     * everything else on this screen.
+     */
+    fun onDownload(messageId: Long) {
+        launchReporting("download") { downloadWaitingMms(messageId) }
     }
 
     /**

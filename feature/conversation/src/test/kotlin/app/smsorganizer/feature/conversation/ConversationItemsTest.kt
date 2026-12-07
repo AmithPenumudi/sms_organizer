@@ -2,6 +2,8 @@ package app.smsorganizer.feature.conversation
 
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsWaiting
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import java.time.LocalDate
@@ -82,6 +84,58 @@ class ConversationItemsTest {
         assertThat(message(box = MessageBox.UNKNOWN).isOutgoing).isFalse()
     }
 
+    @Test
+    fun `a message whose bytes are here is not waiting for anything`() {
+        assertThat(message().waitingState(NOW)).isNull()
+    }
+
+    @Test
+    fun `a message the carrier has announced is worth asking for`() {
+        assertThat(message().waiting().waitingState(NOW)).isEqualTo(WaitingState.ASK)
+    }
+
+    @Test
+    fun `a fetch the row says failed is worth asking for again`() {
+        assertThat(message().waiting(failed = true).waitingState(NOW)).isEqualTo(WaitingState.FAILED)
+    }
+
+    @Test
+    fun `a message past the carrier's own expiry is gone`() {
+        assertThat(message().waiting(expiresAt = NOW - 1).waitingState(NOW)).isEqualTo(WaitingState.EXPIRED)
+    }
+
+    @Test
+    fun `being gone outranks having failed`() {
+        // Both are true of a message whose last attempt failed and which has
+        // since expired, and only one of them is useful: a button that cannot
+        // work is worse than no button.
+        val state = message().waiting(failed = true, expiresAt = NOW - 1).waitingState(NOW)
+
+        assertThat(state).isEqualTo(WaitingState.EXPIRED)
+    }
+
+    @Test
+    fun `a message expiring this very millisecond is still worth asking for`() {
+        // `exp` is when the carrier stops holding it. An off-by-one here hides
+        // the button from a message the carrier would still have given us.
+        assertThat(message().waiting(expiresAt = NOW).waitingState(NOW)).isEqualTo(WaitingState.ASK)
+    }
+
+    @Test
+    fun `a carrier that named no expiry has not expired`() {
+        // Null is "the carrier did not say", and a 0 read as an expiry would
+        // make every such message look dropped (step 1.5d-i).
+        assertThat(message().waiting(expiresAt = null).waitingState(NOW)).isEqualTo(WaitingState.ASK)
+    }
+
+    private fun Message.waiting(
+        failed: Boolean = false,
+        expiresAt: Long? = NOW + 86_400_000L,
+    ) = copy(
+        kind = MessageKind.MMS,
+        waiting = MmsWaiting(failed = failed, sizeBytes = 240_000, expiresAt = expiresAt),
+    )
+
     private fun message(
         at: String = "2026-12-04T09:00:00",
         box: MessageBox = MessageBox.INBOX,
@@ -97,5 +151,8 @@ class ConversationItemsTest {
 
     private companion object {
         val KOLKATA: ZoneId = ZoneId.of("Asia/Kolkata")
+
+        /** 5 December 2026, 17:00 UTC, as the screen's own tests use. */
+        const val NOW = 1_796_490_000_000L
     }
 }

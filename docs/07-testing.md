@@ -1257,7 +1257,7 @@ Four classes, 50 runs: 24 new tests in `core:data`, 9 new cases in the push
 receiver (×2 API levels, so 18 runs), 5 in the download receiver, 3 in the
 pipeline. The suite goes from 689 to 739.
 
-`TelephonyMessageRepositoryWaitingMmsTest`, 21 tests, through a real
+`TelephonyMessageRepositoryWaitingMmsTest`, 24 tests, through a real
 `ContentResolver` against `FakeTelephonyProvider` -- a class of its own and not
 more of `TelephonyMessageRepositoryMmsWritesTest`, because it is a different row
 with different columns and a life of its own after the insert.
@@ -1361,6 +1361,128 @@ first mutation in this project that no test *can* catch.
 
 After the three tests, 52 of the 53 are caught.
 
+#### Step 1.5d-ii: the bubble, the tap, and asking again (Robolectric)
+
+The **display** half of TC-MMS-03, and the half a user can see. 1.5d-i proved the
+row exists and can be read back; what is covered here is what a thread says about
+it, what a tap does, and what the two refuse to do.
+
+Seven classes, 48 runs: 7 new tests in `core:domain`, 9 in `core:data`, 7 in
+`core:telephony` (× 2 API levels, so 14 runs), 7 on `waitingState`, 8 on the
+screen, 2 on the ViewModel, and one new screenshot baseline. The suite goes from
+739 to 787.
+
+`DownloadWaitingMmsTest`, 7 tests over `FakeMessageRepository` and a recording
+`MmsFetcher`:
+
+| Test | What it pins down |
+|---|---|
+| `the platform is asked with what the row says, not what the screen knew` | The whole reason the use case re-reads: the url, the SIM and the expiry come off the provider at the moment of the tap, not out of UI state |
+| `the recorded failure is forgotten, so the bubble stops saying it failed` | The only feedback a tap can honestly give, because the platform reports no progress |
+| `the failure is cleared before the platform is asked` | The order, through a repository delegate that records *when* each call arrived. Cleared afterwards, a bubble says "failed" while a fetch is already running, and the second tap pays for the same photo twice |
+| `a row that is no longer waiting is not fetched` | Null out of `waitingMms` ends it: the message arrived, or the row is gone, between the read the screen drew from and the tap |
+| `a message the carrier has stopped holding is not fetched` | Past `exp` the fetch comes back as an error that would be written on the row as a fresh failure. Not spending the user's data on that is the point |
+| `a message that expires this very millisecond is still fetched` | The boundary, and the reason the comparison is strict: `exp` is the carrier's promise, and rounding our way costs the user a message |
+| `a carrier that named no expiry is always worth asking` | A null expiry is "no expiry", not an expiry of 0 -- which is the same trap as the `exp` column reading 0 (1.5d-i) one layer up |
+
+`TelephonyMessageRepositoryWaitingMmsTest` grows by 9, in the same class as
+1.5d-i's and through the same real `ContentResolver`:
+
+| Test | What it pins down |
+|---|---|
+| `what a second attempt needs comes off the row` | `ct_l`, `sub_id` and `exp` in one read, with the expiry converted out of seconds. A read of its own rather than four more columns on the thread query, which runs on every provider change |
+| `an expiry the carrier never gave is nothing to compare against` | Null, not the epoch. Read as an epoch expiry every such message would look dropped and the button would never appear |
+| `a message that arrived has nothing left to fetch` | The `m_type = 130` half of the `WHERE`. SQLite hands a deleted row's `_id` to the next insert, so a tap's id can belong to a message that is here |
+| `a url left on a message that arrived is still nothing to fetch` | The row above has no `ct_l`, so on its own it would pass with the guard taken out. This one puts a content location on the arrived row -- which the platform's own fetch does -- so the guard is what the test is standing on |
+| `an id the provider has never heard of is nothing to fetch` | The empty cursor, which is a different path from a row that fails the guard |
+| `a row with nowhere to fetch from is not worth an attempt` | No `ct_l`, no attempt: the url is the only thing a notification exists for |
+| `a cleared failure leaves the row waiting again` | The row reading back as waiting-and-not-failed, which is the only feedback a tap can give |
+| `clearing a failure empties the column rather than claiming success` | The column itself, asserted null. 0x80 is the spec's "Ok" and is *also* read as not-failed, so the line above passes either way: this is the 1.5d-i trap from the other side |
+| `a failure is not cleared off a message that arrived` | The same guard on the clearing write as on the two 1.5d-i put there, for the same id-reuse reason |
+
+`PlatformMmsFetcherTest`, 7 tests on both ends of the supported range (so 14
+runs), through `ShadowSmsManager` exactly as `MmsWapPushReceiverTest` does. It
+covers the same assembly as the push drives it -- which is the point: the class
+exists because there are now two callers, and a second copy of the assembly is
+how the two tokens stop agreeing.
+
+| Test | What it pins down |
+|---|---|
+| `the carrier's url is handed over untouched, on the row's own SIM` | Nothing in this app parses or rewrites a content location, and a message that arrived on SIM 2 is not fetched on SIM 1's bill |
+| `the PDU is written where the result says it was` | One token, two uris. A mismatch is a message fetched, paid for, and read out of a file nothing wrote |
+| `the result names the row this attempt is for` | The third segment of the data uri, where a fact about *this* download survives the platform's fill-ins (ADR-0008) |
+| `two attempts at the same message do not share a destination` | A token per attempt, so tapping "Try again" while the first answer is in flight cannot land the second answer in the first's file |
+| `the PDU goes somewhere only this app can name` | A `content://` uri on our own unexported authority, 32 hex characters long -- the writer is in another process |
+| `a push with no row of its own is still fetched` | The second entry point: a push naming no sender has no conversation and so no row, and the retrieve-conf usually names its own sender |
+| `a device with no MMS stack is not asked to fetch anything` | The platform call throws rather than failing quietly, and from a button press that would take the screen down |
+
+`ConversationItemsTest` grows by 7 on `Message.waitingState`, which is a pure
+function of the row and the clock -- so the one interesting case, a message that
+expires while the thread is open, is a test and not a wait:
+
+| Test | What it pins down |
+|---|---|
+| `a message whose bytes are here is not waiting for anything` | Null for an ordinary message, which is what keeps the waiting line out of every other bubble |
+| `a message the carrier has announced is worth asking for` | ASK |
+| `a fetch the row says failed is worth asking for again` | FAILED, off `retr_st` read by range (1.5d-i) |
+| `a message past the carrier's own expiry is gone` | EXPIRED |
+| `being gone outranks having failed` | Both are true of an expired message whose last fetch failed, and only one is useful: a button that cannot work is worse than no button |
+| `a message expiring this very millisecond is still worth asking for` | The same strict comparison as the use case's, in the other half of the two-place check |
+| `a carrier that named no expiry has not expired` | A null expiry never reaches the comparison at all |
+
+`ConversationScreenTest` grows by 8, and they are the first tests in this project
+to need `useUnmergedTree = true`: the bubble's text sits under
+`clearAndSetSemantics`, so it is invisible in the merged tree a finder walks by
+default. The tests that *do not* pass it are asserting on the one description
+TalkBack reads, which is the other half of the same design.
+
+| Test | What it pins down |
+|---|---|
+| `a message still at the carrier says so, with how big it is` | The words and the carrier's own size figure, which is what makes spending mobile data the user's choice |
+| `tapping the button asks for that message and no other` | The tag carries the row id, so a thread of waiting messages cannot wire every button to the first one |
+| `a fetch that failed offers to try again` | Different words for the second attempt, because "Download" on a bubble that says "Download failed" reads as though the first tap did nothing |
+| `a message the carrier no longer holds offers nothing` | No button under an expired bubble |
+| `an expired message that also failed says it is gone, not that it failed` | The ranking, as the screen draws it |
+| `a carrier that said nothing about the size says nothing about the size` | 0 in `m_size` is the carrier not saying, and "Not downloaded · 0 B" would read as a message with nothing in it |
+| `a message that arrived has no button on it` | No download control on an ordinary MMS |
+| `a waiting message reads out as one line, waiting included` | The TalkBack description. A waiting message has neither a picture nor words, so without this it reads out as a name, a comma and a time |
+
+`ConversationViewModelTest` grows by 2: `the button on a waiting bubble asks for
+that message` and `a button tapped on a row that is gone changes nothing and does
+not crash` -- the second because `launchReporting` is what stands between a
+provider that throws and a dead screen.
+
+**45 mutations applied one at a time to the eight sources: 41 caught on the
+first run, 3 missed, 1 rejected by the compiler.** All four are worth naming.
+
+- *Clearing a failure writes "Ok".* `putNull` changed to `put(retr_st, 0x80)`
+  and every test still passed, because 0x80 is the bottom of the *success* range
+  and reads back through `waiting.failed` exactly as an absent column does. It is
+  the 1.5d-i trap from the other side: what the app writes and what the app reads
+  agree with each other, and the thing that disagrees is the next messaging app
+  the user installs, which would see a notification row claiming its retrieve
+  worked. `clearing a failure empties the column rather than claiming success`
+  asserts on the column.
+- *The read is not guarded on `m_type`.* `a message that arrived has nothing left
+  to fetch` was passing for the wrong reason: the downloaded row it inserts has
+  no `ct_l`, so `readWaiting` returned null on the missing url rather than on the
+  guard, and the guard could be deleted with the suite green. `a url left on a
+  message that arrived is still nothing to fetch` puts a content location on the
+  arrived row first -- which the platform's own fetch does -- so the guard is
+  what the test now stands on.
+- *A carrier that gave no size reads as "0 B".* `takeIf { it > 0 }` widened to
+  `>= 0`, and nothing noticed: every waiting fixture had a size. 0 in `m_size` is
+  the carrier not saying, and "Not downloaded · 0 B" reads as a message with
+  nothing in it, which is a different claim. `a carrier that said nothing about
+  the size says nothing about the size` closes it.
+- *The waiting line is never drawn.* Rejected by the compiler the first time,
+  which is **not a result**: inverting `if (waitingLabel != null)` loses the
+  smart cast the branch needs. Rewritten as the standard forced-false form
+  (`waitingLabel != null && false`), which keeps the cast and drops the branch,
+  it is caught by five screen tests.
+
+After the three tests, all 45 are caught.
+
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
 | ID | Case | Level | v1 |
@@ -1434,6 +1556,7 @@ it would make a screen reader say the sender twice.
 | `conversation_dark.png` | The same, dark |
 | `conversation_font_scale_2.png` | The same at font scale 2.0 (NFR-7). The list auto-scrolls to the newest message, so the baseline shows the bottom of the thread with nothing clipped |
 | `conversation_empty.png` | The empty state, which must not be confused with loading. The composer is there with its send button disabled: there are no messages, so there is no address to reply to |
+| `conversation_mms_waiting.png` | Step **1.5d-ii**: one thread holding all three things a message that has not been downloaded can say -- "Not downloaded · 240 kB" with a Download under it, "Download failed · 1.9 MB" in the error colour with Try again, and "No longer available" with no button at all. All three at once because they differ by a word and a colour, and what a baseline is for here is that they are *distinguishable* |
 | `conversation_mms.png` | Step **1.5b**: a group thread of MMS -- a photo with a caption under it, a video named rather than played, and the sender's name over each bubble. Two messages and no reply of ours, because the thread opens at its newest message and a third would push the first one's name off the top |
 
 They live in `feature/conversation/src/test/screenshots/`, with dynamic colour
@@ -1832,6 +1955,8 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 26 | **A carrier that says no** | 1.5c-iii | With mobile data **off**, receive an MMS: nothing crashes, nothing appears, and `SmsOrg/Mms` logs a failure code with an `MMS_HTTP_STATUS`. Turn data on and send another: that one arrives. Also check `cache/pdu` is empty after the failure | This is the negative half of row 25 and the input to 1.5d: what the real failure codes are, and whether the platform leaves a part-written PDU behind. TC-MMS-03 ("Tap to download") is 1.5d's row, and what it has to react to is whatever this one observes. A test can set any result code it likes; which codes an Indian carrier actually produces is a finding |
 | 27 | **A message that waits** | 1.5d-i | With mobile data **off**, receive an MMS: the thread goes **bold** and a message with no body appears in it (the button is 1.5d-ii). `adb shell content query --uri content://mms --projection _id:m_type:ct_l:m_size:exp:retr_st` shows one row with `m_type = 130`, a content location, and `retr_st` at 0xC0 or above once the fetch has failed. Turn data on: the row **stays** waiting -- nothing retries by itself -- and a second MMS arrives normally beside it | Row 26 is where a failed download disappeared; this is the same failure with something left behind. What the provider's own columns say is the only way to tell a row this app wrote from one it merely drew: the real `retr_st` a carrier's refusal produces is the figure 1.5d-ii's button reads, and it is a finding, not something a test can decide |
 | 28 | **The same message pushed twice** | 1.5d-i | Leave an MMS undownloaded (data off) for as long as the carrier keeps pushing it, with a debug build attached: does `SmsOrg/Mms` log a second push for the same transaction id, and is it logged as `MMS already in hand` or as a fresh download request? | The free retry in this step -- a second push for a row whose last fetch failed -- is the one behaviour whose *trigger* belongs to the carrier. If Indian carriers never re-push, the path is dead code until 1.5d-ii's button replaces it, and that is worth knowing before writing anything that depends on it |
+| 29 | **The button, against a real carrier** | 1.5d-ii | With mobile data **off**, receive an MMS and let the fetch fail. The bubble says "Download failed" with its size; turn data **on** and tap **Try again**: the words go back to "Not downloaded" at once, and the photo replaces the bubble within seconds. Then repeat with data left **off**: the words go back and then return to "Download failed" | The whole of TC-MMS-03 end to end, and the only place the *timing* is visible: the words changing the moment the column is cleared is this app's, but how long the platform takes to answer, and whether it answers at all with data off, is the carrier's. A Robolectric test asserts the call was made and fetches nothing |
+| 30 | **A message the carrier has dropped** | 1.5d-ii | Leave an MMS undownloaded past its own `exp` (the figure `adb shell content query --uri content://mms --projection _id:exp` gives, in seconds). The bubble should read "No longer available" with **no** button. Then tap where the button was: nothing happens | The expiry is the carrier's promise and only a carrier can let one lapse. What is open is whether Indian carriers set `exp` at all -- a row with no expiry never reaches this state, and if that is the common case then the expired bubble is a path real users rarely see, which is worth knowing before 1.8 adds anything that depends on it |
 
 ### 7.3 Already cleared, for the record
 

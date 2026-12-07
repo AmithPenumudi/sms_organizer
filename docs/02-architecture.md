@@ -252,7 +252,7 @@ sequenceDiagram
   participant MS as MmsService (another process)
   participant PP as MmsPduProvider
   participant D as MmsDownloadedReceiver
-  participant PN as ProcessMmsNotification
+  participant PN as StoreMmsNotification
   participant P as ProcessIncomingMms
   OS->>W: WAP_PUSH_DELIVER (data = notification PDU, subscription)
   W->>W: MmsNotificationParser.parse; is it ours to fetch?
@@ -315,6 +315,56 @@ Rules for the row that outlives a failure (step 1.5d-i):
   notification almost always has it, and it is already stored in the addr table.
   So a message that would have been dropped for naming nobody (step 1.5c-iii)
   gets threaded on the address its own push arrived with.
+
+#### What the user does about it: one button, and a second caller
+
+```mermaid
+sequenceDiagram
+  participant UI as Conversation screen
+  participant VM as ConversationViewModel
+  participant U as DownloadWaitingMms
+  participant T as TelephonyMmsDataSource
+  participant F as PlatformMmsFetcher
+  participant MS as MmsService (another process)
+  UI->>VM: onDownload(messageId)
+  VM->>U: invoke(messageId)
+  U->>T: waitingMms(id) -- ct_l, sub_id, exp, guarded on m_type=130
+  T-->>U: the request, or null
+  U->>U: past exp? stop
+  U->>T: clear retr_st (putNull)
+  U->>F: fetch(request)
+  F->>MS: downloadMultimediaMessage(...) -- the same call the push makes
+  Note over UI: the cleared column arrives back through the thread's Flow
+```
+
+Rules for the tap (step 1.5d-ii):
+
+- **There is no "downloading" state, because the platform does not report one.**
+  `downloadMultimediaMessage` reports the *outcome* of a fetch and never its
+  progress, so a spinner would be this app inventing a fact. What the tap changes
+  instead is the stored failure: clearing `retr_st` turns "Download failed" back
+  into "Not downloaded", through the same provider Flow as every other change on
+  the screen. That survives rotation and process death, which a bit of state in a
+  ViewModel would not.
+- **The row is re-read, not carried.** The screen drew its bubble from a read
+  that has already happened; between that and the tap the message may have
+  arrived, the row may be gone, or the carrier's expiry may have passed. So the
+  tap carries an id and `DownloadWaitingMms` asks the provider -- the same shape
+  as `RetrySend` (§4.2), and for the same reason. It also keeps the MMSC url out
+  of the model the screen holds: it is of no use above the data layer.
+- **The failure is cleared before the platform is asked.** If the clearing works
+  and the asking does not, the user is offered the button again, which is right.
+  The other order leaves a bubble saying the last attempt failed while a new one
+  is already running, and a second tap fetches the same message twice.
+- **The expiry is checked twice, and they are different checks.** The screen
+  hides the button from a message it can see has expired; the use case refuses one
+  that expired while the screen was open. Past `exp` the fetch comes back as an
+  error that would be written on the row as a fresh failure, so the honest thing
+  is not to spend the user's mobile data on it.
+- **One assembly, two callers.** The push and the button both reach the platform
+  through `PlatformMmsFetcher`, because the token the PDU is written under and the
+  token the result names have to be the same one -- and a second copy of that
+  assembly is how they stop being.
 
 ### 4.2 Sending SMS
 

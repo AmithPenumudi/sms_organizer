@@ -14,6 +14,7 @@ import app.smsorganizer.core.model.IncomingMmsPart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.MmsWaiting
 
 /**
@@ -246,6 +247,52 @@ internal class TelephonyMmsDataSource(
         )
 
     /**
+     * Forgets a recorded failure, leaving the row waiting (step 1.5d-ii).
+     *
+     * `putNull` rather than the spec's "Ok": a row whose fetch has been asked
+     * for again has *no* retrieve status, and 0x80 would be a claim that one
+     * worked. A null column reads back as 0 through `getInt`, which is below
+     * the failure range and so already means "nothing has failed".
+     *
+     * Guarded on `m_type = 130` for the reason [recordDownloadFailure] is.
+     *
+     * @return how many rows changed, 0 when there was nothing waiting.
+     */
+    fun clearDownloadFailure(messageId: Long): Int =
+        contentResolver.update(
+            Telephony.Mms.CONTENT_URI,
+            ContentValues().apply { putNull(Telephony.Mms.RETRIEVE_STATUS) },
+            "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.MESSAGE_TYPE} = ?",
+            arrayOf(messageId.toString(), MESSAGE_TYPE_NOTIFICATION_IND.toString()),
+        )
+
+    /**
+     * What a second attempt at this message would need, or null where there is
+     * no longer a waiting row under that id (step 1.5d-ii).
+     *
+     * A read of its own rather than four more columns on [MESSAGE_COLUMNS]: the
+     * MMSC url is of no use to anything above the data layer, and a thread read
+     * runs on every provider change while this runs once, when a button is
+     * tapped.
+     *
+     * `m_type = 130` is in the `WHERE` and not checked afterwards, so a tap
+     * whose id now belongs to a message that arrived reads as null -- the same
+     * guard, in the same place, as the two writes above.
+     *
+     * A row with no `ct_l` is null too: there is nowhere to fetch from, which
+     * makes it a row no attempt can do anything with.
+     */
+    fun waitingMms(messageId: Long): MmsDownloadRequest? =
+        contentResolver
+            .query(
+                Telephony.Mms.CONTENT_URI,
+                WAITING_COLUMNS,
+                "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.MESSAGE_TYPE} = ?",
+                arrayOf(messageId.toString(), MESSAGE_TYPE_NOTIFICATION_IND.toString()),
+                null,
+            )?.use { cursor -> cursor.readWaiting() }
+
+    /**
      * Removes the notification row a downloaded message has replaced.
      *
      * Guarded on `m_type = 130` for the reason [recordDownloadFailure] is, and
@@ -453,6 +500,36 @@ internal class TelephonyMmsDataSource(
                     ),
                 )
             }
+        }
+    }
+
+    /**
+     * The one row [waitingMms] asked for, or null when the query found none.
+     *
+     * The expiry is seconds here as everywhere in this table, and 0 is the
+     * carrier not saying rather than an expiry in 1970 -- the same reading
+     * [readRows] does of the same column.
+     */
+    private fun Cursor.readWaiting(): MmsDownloadRequest? {
+        if (!moveToNext()) return null
+
+        val contentLocation = getString(getColumnIndexOrThrow(Telephony.Mms.CONTENT_LOCATION)).orEmpty()
+
+        // A row with no `ct_l` is not something a download can be asked for:
+        // the url is the only thing a notification is for, and there is nowhere
+        // to fetch from without it.
+        return if (contentLocation.isEmpty()) {
+            null
+        } else {
+            MmsDownloadRequest(
+                messageId = getLong(getColumnIndexOrThrow(Telephony.Mms._ID)),
+                contentLocation = contentLocation,
+                subscriptionId = getInt(getColumnIndexOrThrow(Telephony.Mms.SUBSCRIPTION_ID)),
+                expiresAt =
+                    getLong(getColumnIndexOrThrow(Telephony.Mms.EXPIRY))
+                        .takeIf { it > 0 }
+                        ?.times(MILLIS_PER_SECOND),
+            )
         }
     }
 
@@ -668,6 +745,19 @@ internal class TelephonyMmsDataSource(
                 Telephony.Mms.MESSAGE_SIZE,
                 Telephony.Mms.EXPIRY,
                 Telephony.Mms.RETRIEVE_STATUS,
+            )
+
+        /**
+         * What a second attempt needs (step 1.5d-ii). Not on
+         * [MESSAGE_COLUMNS], because `ct_l` has no reader above the data layer
+         * and a thread read would carry it on every row.
+         */
+        val WAITING_COLUMNS =
+            arrayOf(
+                Telephony.Mms._ID,
+                Telephony.Mms.CONTENT_LOCATION,
+                Telephony.Mms.SUBSCRIPTION_ID,
+                Telephony.Mms.EXPIRY,
             )
 
         val PART_COLUMNS =
