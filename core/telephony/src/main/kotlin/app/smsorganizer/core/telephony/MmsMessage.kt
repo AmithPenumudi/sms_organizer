@@ -9,6 +9,11 @@ package app.smsorganizer.core.telephony
  * message body. One `Log.d(TAG, "$message")` anywhere in the receive path would
  * put all three in logcat, which CLAUDE.md forbids outside debug builds. What
  * they print instead names the shape of the message and nothing a person wrote.
+ *
+ * @param contentType the body's own `Content-Type`. The spec makes it the last
+ *   header and so the frame of the body, and the provider keeps it in a column
+ *   of its own (`ct_t`, docs/04 §2) -- which is what a reader uses to tell a
+ *   multipart from a bare photo without re-deriving it from the parts.
  */
 internal data class MmsMessage(
     val transactionId: String?,
@@ -17,6 +22,7 @@ internal data class MmsMessage(
     val to: List<String>,
     val subject: String?,
     val sentAt: Long,
+    val contentType: String,
     val parts: List<MmsPart>,
 ) {
     override fun toString(): String = "MmsMessage(parts=${parts.size}, sentAt=$sentAt)"

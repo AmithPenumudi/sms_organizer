@@ -2,6 +2,7 @@ package app.smsorganizer
 
 import android.app.Application
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
@@ -9,6 +10,7 @@ import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.notifications.MessageChannel
 import app.smsorganizer.core.notifications.NotificationActionHost
+import app.smsorganizer.core.telephony.MmsReceiveHost
 import app.smsorganizer.core.telephony.SmsReceiveHost
 import app.smsorganizer.core.telephony.SmsSendHost
 import app.smsorganizer.core.telephony.SmsStatusHost
@@ -19,7 +21,7 @@ import kotlinx.coroutines.CoroutineScope
  * and workers run with no activity alive, so the graph has to hang off the
  * `Application` rather than off a screen.
  *
- * It implements the four host interfaces because Android builds a manifest
+ * It implements the five host interfaces because Android builds a manifest
  * receiver -- or a started service -- itself, with no arguments, and neither
  * `core:notifications` nor `core:telephony` can name this class -- each may depend on `core:model`
  * and `core:domain` and nothing else (docs/03 §1). So a receiver asks the
@@ -29,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 class SmsOrganizerApp :
     Application(),
     NotificationActionHost,
+    MmsReceiveHost,
     SmsReceiveHost,
     SmsStatusHost,
     SmsSendHost {
@@ -36,6 +39,8 @@ class SmsOrganizerApp :
         private set
 
     override val markConversationRead: MarkConversationRead get() = container.markConversationRead
+
+    override val processIncomingMms: ProcessIncomingMms get() = container.processIncomingMms
 
     override val processIncomingSms: ProcessIncomingSms get() = container.processIncomingSms
 

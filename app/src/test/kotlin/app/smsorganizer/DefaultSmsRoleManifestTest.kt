@@ -182,6 +182,52 @@ class DefaultSmsRoleManifestTest {
     }
 
     /**
+     * Step 1.5c-iii, and the same failure mode a third time: the platform's MMS
+     * service holds the download-result `PendingIntent` and sends it to a
+     * component by name, so an undeclared receiver means every MMS is fetched
+     * and then silently thrown away -- the push arrives, the carrier is paid for
+     * the data, and nothing appears in the thread.
+     */
+    @Test
+    fun `the MMS download receiver is declared, and not exported`() {
+        val receiver =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_RECEIVERS)
+                .receivers
+                .orEmpty()
+                .single { it.name == MMS_DOWNLOADED_RECEIVER }
+
+        // Android's own MMS stack is the only holder of that `PendingIntent`
+        // and sends it with this app's identity (docs/10 §2.7).
+        assertThat(receiver.exported).isFalse()
+    }
+
+    /**
+     * Step 1.5c-iii. `downloadMultimediaMessage` writes the PDU into a
+     * `content://` uri from **another process**, so an undeclared provider
+     * means every download fails at the write with nothing of ours in the log.
+     */
+    @Test
+    fun `the MMS PDU provider is declared, unexported, and grants per-uri access`() {
+        val provider =
+            packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_PROVIDERS)
+                .providers
+                .orEmpty()
+                .single { it.name == MMS_PDU_PROVIDER }
+
+        // Not exported: nothing may list or guess these uris. Granting per uri
+        // is what lets the platform reach the one it was handed, and nothing
+        // else (docs/10 §2.7).
+        assertThat(provider.exported).isFalse()
+        assertThat(provider.grantUriPermissions).isTrue()
+        // The authority carries the application id, because two providers
+        // cannot claim one on the same phone and the debug build installs
+        // alongside a release one.
+        assertThat(provider.authority).isEqualTo("${context.packageName}.mmspdu")
+    }
+
+    /**
      * Step 1.3c. Android 13+ drops every notification until this is granted,
      * with no exception and nothing in the log, so a missing declaration looks
      * exactly like a broken receive path (docs/08 §7).
@@ -260,6 +306,8 @@ class DefaultSmsRoleManifestTest {
             "app.smsorganizer.core.notifications.NotificationActionReceiver"
         const val DEFAULT_SMS_CHANGED_RECEIVER = "$TELEPHONY_PACKAGE.DefaultSmsChangedReceiver"
         const val SMS_STATUS_RECEIVER = "$TELEPHONY_PACKAGE.SmsStatusReceiver"
+        const val MMS_DOWNLOADED_RECEIVER = "$TELEPHONY_PACKAGE.MmsDownloadedReceiver"
+        const val MMS_PDU_PROVIDER = "$TELEPHONY_PACKAGE.MmsPduProvider"
         const val MAIN_ACTIVITY = "app.smsorganizer.MainActivity"
         val MESSAGING_SCHEMES = listOf("sms", "smsto", "mms", "mmsto")
     }

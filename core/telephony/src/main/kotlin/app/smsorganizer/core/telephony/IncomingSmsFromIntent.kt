@@ -2,9 +2,7 @@ package app.smsorganizer.core.telephony
 
 import android.content.Intent
 import android.provider.Telephony
-import android.telephony.SubscriptionManager
 import app.smsorganizer.core.model.IncomingSms
-import app.smsorganizer.core.model.Message
 
 /**
  * Turns an `SMS_DELIVER` broadcast into one [IncomingSms] (`02-architecture.md`
@@ -41,29 +39,7 @@ internal object IncomingSmsFromIntent {
             // long message past a short one that was sent after it.
             sentAt = first.timestampMillis,
             receivedAt = receivedAt,
-            subscriptionId = subscriptionId(intent),
+            subscriptionId = SubscriptionFromIntent.of(intent),
         )
     }
-
-    /**
-     * Which SIM took the message (FR-M4).
-     *
-     * Two keys, because the documented one arrived in API 22 and the
-     * pre-standard key is still what some OEM builds put on this broadcast.
-     * Reading both costs nothing; guessing wrong attributes a message to the
-     * wrong SIM.
-     */
-    private fun subscriptionId(intent: Intent): Int {
-        val modern =
-            intent.getIntExtra(
-                SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
-                Message.UNKNOWN_SUBSCRIPTION,
-            )
-        if (modern != Message.UNKNOWN_SUBSCRIPTION) return modern
-
-        return intent.getIntExtra(LEGACY_SUBSCRIPTION_EXTRA, Message.UNKNOWN_SUBSCRIPTION)
-    }
-
-    /** What this extra was called before `SubscriptionManager` named it. */
-    private const val LEGACY_SUBSCRIPTION_EXTRA = "subscription"
 }
