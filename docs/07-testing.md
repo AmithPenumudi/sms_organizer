@@ -1194,6 +1194,44 @@ is unexported *and* grants per-uri access -- without the grant the platform
 cannot write the PDU, and with `exported="true"` any app on the phone could read
 one.
 
+**Fifty-three mutations: 51 caught, none surviving, two the compiler rejects.**
+That is the third run. The first reported twenty-two survivors, and the
+difference is worth writing down, because only fourteen of them were what they
+looked like:
+
+- **Two were the harness lying.** A mutation the Kotlin compiler rejects leaves
+  the previous run's result XML in place, which reads as zero failures, which
+  reads as a survivor (§7.4). `if (false)` where a smart cast was carrying a
+  non-null type does not compile, and neither does dropping `override` from an
+  abstract member -- so `IncomingMms.from` being non-null and the provider
+  having to implement `query` are held by the type system, not by a test, and
+  the set now says so instead of pretending they are holes.
+- **Four were code that is not load-bearing**, and it came out. A hand-written
+  table of file modes (the platform's `parseMode` is both shorter and right
+  about `"wa"`); a `Boolean` returned by `MmsDownload.request` that only ever
+  chose between two log strings; a request code derived from the result uri,
+  where the uri itself is already what `filterEquals` compares; and an
+  emptiness check on the PDU that cannot be told apart from the codec's refusal
+  one line below. Each of those is the 1.5c-i pattern again: a mutation that
+  survives is either a missing test or a line that was never doing anything.
+- **One was a test aimed at the wrong thing.** The delete-path traversal named
+  `../../databases/messages.db`, which does not exist, so the *unguarded*
+  `File.delete()` failed anyway and the test passed with the check removed. It
+  now writes a real file one level up and reaches it as `../something-else`.
+  A test that cannot fail is worth less than no test, because it is counted.
+- **The rest were genuine gaps**, and they clustered: nothing inspected the
+  result `PendingIntent` at all -- not that it was passed, not that it was
+  mutable, not that it named the same token as the destination -- and three
+  fields of `IncomingMmsFromPdu`'s mapping (the recipients, the subject, when
+  the message was sent) were never read by any assertion. Eight tests close
+  them.
+
+One more came out of the same run without being a survivor: the feature fake
+set **both** telephony features at every API level, which made the two branches
+of the API 33 split indistinguishable. Setting them the way a real phone of each
+version reports them is what turns `the API 33 feature is asked for on Android 8`
+from a passing mutation into eight failing tests.
+
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
 | ID | Case | Level | v1 |

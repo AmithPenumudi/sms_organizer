@@ -36,5 +36,4 @@ class ShadowDividingSmsManager : ShadowSmsManager() {
     // rightly objects to.
     @Implementation
     fun divideMessage(text: String): ArrayList<String> = arrayListOf(text)
-
 }
