@@ -884,7 +884,8 @@ which is the one planning decision in this step worth writing down.
 |---|---|---|---|
 | 1.5a | Reading MMS: `TelephonyMmsDataSource`, `MessageKind` and attachments in `core:model`, one merged read per thread, and Mark read covering both tables | TC-READ-05 | **implemented 2026-12-05** |
 | 1.5b | Showing it: a text and image bubble in the conversation screen, who sent a group message, and the inbox snippet | TC-MMS-01 and TC-MMS-02, display halves | **implemented 2026-12-05** |
-| 1.5c | Receiving it: the WAP push, the notification PDU, `downloadMultimediaMessage`, persisting the retrieve-conf, then classify and notify | TC-MMS-01 | |
+| 1.5c-i | The PDU codec: WSP primitives, the notification PDU and the downloaded message with its multipart body -- all of it pure Kotlin | TC-MMS-04 | **implemented 2026-12-06** |
+| 1.5c-ii | The plumbing: the WAP push, `downloadMultimediaMessage`, persisting the retrieve-conf, then classify and notify | TC-MMS-01 | |
 | 1.5d | "Tap to download": the deferred path when mobile data is off, and asking again | TC-MMS-03 | |
 
 **Reading comes before receiving**, which is the opposite of the order the step
@@ -970,6 +971,86 @@ What 1.5b settled:
   semantics with one description (step 1.2c), so an image cannot speak for
   itself, and an image MMS usually has no text at all -- without a "Photo" in
   that description the bubble reads out as a name, a comma and a time.
+
+**1.5c is split again, into the codec and the plumbing**, for the same reason
+1.5a came before 1.5b: one of the two halves can be tested properly and the
+other cannot. Reading an MMS PDU is a pure function from bytes to a message --
+every carrier quirk, every truncation, every character set is a JVM test with no
+Android in it. The plumbing around it is a content provider, a system service in
+another process and a broadcast, none of which a JVM test reaches. Put together
+in one PR, the byte-level work would arrive inside a change whose other half can
+only be checked on a phone, and a reviewer would have to take the parser on
+trust. Apart, the codec is 79 tests and the plumbing is a wiring diagram.
+
+What 1.5c-i settled:
+
+- **We write the codec rather than take one.** There are three alternatives and
+  all of them are worse. AOSP's `com.google.android.mms.pdu` is not in the public
+  SDK, so taking it means vendoring a few thousand lines of it. `android-smsmms`
+  vendors exactly that (Apache-2.0, so it is usable) but brings a transport layer
+  and an APN database this app has no use for, against docs/09's "no third-party
+  SMS library". QKSMS is GPL-3.0 and so cannot be copied into this app at all.
+  What we actually need is a reader for the handful of fields a notification and
+  a retrieve-conf carry -- a few hundred lines of logic -- and it is the one part
+  of the receive path that can be tested exhaustively, which is a poor thing to
+  delegate. Both of the Apache-2.0 sources above were read for understanding.
+- **The encoding is decided by the first byte, which is what makes an unknown
+  header safe.** WSP says a value beginning 0x80-0xFF is a one-octet integer,
+  0x20-0x7F is text to the next NUL, 0x1F is a quoted length, and anything else
+  is the length itself (WAP-230-WSP §8.4.2.1). So `WspReader.skipValue()` can
+  step over a header it has never heard of *by shape*, exactly, without knowing
+  what it means. The AOSP-derived parser we read logs an unknown header and then
+  reads its value bytes as the next field codes; a carrier that adds one costs it
+  the rest of the message. Three shapes of unknown header, and a header named in words rather
+  than numbered, are tested in both parsers.
+- **Two of the message's own fields are raw octets, not short-integers.** This
+  cost an afternoon. `X-Mms-Message-Type` 0x82 *is* notification-ind: the 0x80 is
+  not a marker, it is part of the assigned number. Read as a short-integer it
+  comes out as 2, every PDU is rejected as "not a notification", and nothing in
+  the failure points at the cause. `X-Mms-Message-Class` is the same.
+  `X-Mms-MMS-Version` genuinely *is* a short-integer -- 0x92 means 1.2 -- which
+  is what makes the trap convincing. A mutation test for each covers it now.
+- **The declared length wins over where reading stopped.** Every counted value --
+  From, Expiry, an encoded string, a part's headers, a content type -- ends where
+  its length says it ends, and the reader seeks there rather than carrying on
+  from wherever it happened to stop. Without that, one value this app half
+  understands turns every field after it into nonsense; with it, a malformed
+  header costs the message that header. This is tested by declaring values longer
+  than what they carry, which is the only shape that tells the two apart.
+- **`Content-Type` is the frame of a retrieve-conf, not just a header.** The spec
+  puts it last, so the first one found ends the headers and the body begins
+  immediately after. There is no length to check that against, which is why a
+  PDU that stops before `Content-Type` is refused rather than read as a message
+  with no parts.
+- **A part's text is decoded, including its transfer encoding.** Phones send
+  parts raw, but a gateway that re-encodes a text part uses base64 or
+  quoted-printable, and undecoded the message shows the encoding instead of the
+  words. Both are undone; the character set comes from the part's own
+  `charset` parameter, so a Hindi message is read as Hindi and not as mojibake.
+- **A malformed PDU is a return value, not an exception.** `parse` answers
+  `null`. A carrier sending something unreadable is an ordinary event in a
+  broadcast receiver, and the receive path has to keep working; every malformed
+  shape that can be encoded -- including every truncation of a whole PDU, byte by
+  byte -- is tested for `null` rather than for a throw.
+- **Every line of it is load-bearing, and mutation testing is how that is
+  known.** Sixty-two mutations were applied to the four sources one at a time,
+  and the suite catches all sixty-two. Three guards and one branch came *out* of
+  the parser along the way, because no PDU could tell them from the bounds check
+  beneath them, and `WspReaderTest` exists only because six mutations in the
+  primitives survived everything whole messages could throw at them
+  (docs/07 §3.9).
+- **None of the parsed objects can be logged by accident.** `MmsMessage`,
+  `MmsPart` and `MmsNotification` each replace their `toString`, and `MmsPart` is
+  not a data class at all: a generated `toString` prints the subject, the sender
+  and the body, so one `Log.d(TAG, "$message")` anywhere in the receive path
+  would put all three in logcat against CLAUDE.md. What they print instead is the shape of the message
+  -- how many parts, how big, which class -- and nothing a person wrote.
+
+What 1.5c-i did **not** do: nothing calls it yet. No WAP push reaches the
+parser, nothing is downloaded and nothing is written to the provider -- that is
+1.5c-ii. There is no *writer* either, and there will not be one in phase 1:
+`SmsManager.downloadMultimediaMessage` has Android's own MmsService build and
+send the acknowledgement, and sending an MMS is v1.1 (FR-M5).
 
 What 1.5b did **not** do: nothing opens an attachment. Tapping a photo does not
 open a viewer, and there is no save or share -- FR-M5 asks for them to be

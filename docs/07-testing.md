@@ -910,6 +910,7 @@ Widening a module boundary for that is a worse trade than the failed row.
 | TC-MMS-01 | Image MMS received and image displayed | ✓ |
 | TC-MMS-02 | Group MMS shows all participants, replies go to all (send in v1.1) | ✓ |
 | TC-MMS-03 | Mobile data off → MMS shows "Tap to download", downloads later | ✓ |
+| TC-MMS-04 | An MMS PDU is read correctly, and a malformed one is refused rather than crashing the receiver | ✓ |
 
 #### Step 1.5a: reading MMS (Robolectric)
 
@@ -975,6 +976,76 @@ one is allowed to be would pass whatever the code said.
 deduplicated its list. The fix was to move the deduplication so each one is
 load-bearing -- `namesFor` dedupes for the lookups, `titleFor` dedupes for the
 title -- rather than to add a test for a line that was doing nothing.
+
+#### Step 1.5c-i: the MMS PDU codec (pure JVM)
+
+**TC-MMS-04.** `core:telephony` is an Android module, but nothing in the codec
+touches Android, so these are plain JUnit tests with no Robolectric: 79 of them
+over 805 lines of parser, in three classes.
+
+Every PDU in them is **built byte by byte** by `MmsPdu`, a test-only writer, and
+not one is captured from a phone. Two reasons, and the second is why it is worth
+the 409 lines:
+
+- A captured PDU is somebody's real message. CLAUDE.md forbids committing one,
+  and anonymising a binary PDU means rewriting the very fields the parser reads.
+- A writer produces the shapes a capture never would. The carrier that omits the
+  size, the subject in UTF-8, the gateway that base64s its text, the header named
+  in words, the part that declares 99 bytes and carries two, the value whose
+  declared length is longer than what it holds. Those are the cases that fail in
+  production, and none of them is in a capture of a message that worked.
+
+| Class | Tests | What it covers |
+|---|---|---|
+| `MmsNotificationParserTest` | 26 | The WAP push: where to fetch from, who sent it, the size, absolute and relative expiry, the message class in numbers and in words |
+| `MmsMessageParserTest` | 42 | The downloaded message: its headers, the multipart body, text and image parts, character sets, transfer encodings |
+| `WspReaderTest` | 11 | The primitives on their own -- the shapes the spec defines that an Indian carrier's MMS never actually contains |
+
+The ones worth naming:
+
+| Test | What it pins down |
+|---|---|
+| `refuses a truncated PDU at every length rather than throwing` | A loop over every prefix of a whole PDU. A broadcast receiver that throws takes the receive path down; `parse` has to answer `null` for every one of them |
+| `a value declared longer than what it carries does not shift the fields after it` | The single property behind From, Expiry, encoded strings, part headers and content types: the declared length wins. It is the only shape that tells a reader which seeks to the end from one that carries on from wherever it stopped |
+| `a header named in words whose value is not text does not swallow the next field` | An application header is a name then a value (WAP-230-WSP §8.4.2.6). Read the name as a value and the parse steps into the field after it |
+| `refuses a part whose header length overflows` | `0x80000000` as a uintvar. `toInt()` wraps it negative, and a negative offset into the PDU is the one arithmetic bug in a byte parser that reaches outside the array |
+| `reads a part past a header whose value is the wrong shape` | A malformed header costs the message that header, not the part: the data still begins where the length said |
+| `reads a content type written with no length in front of it` | Constrained-media -- the number on its own -- which is how a phone encodes a part with no parameters, and so the commonest encoding of all |
+| `decodes a part a gateway sent quoted-printable` | `=C3=A9` and a soft line break. Undecoded, the message shows the encoding instead of the words |
+| `turns the date into milliseconds` | The MMS tables keep seconds where the SMS table keeps milliseconds (docs/04 §2), and the conversion belongs at the edge, once |
+| `refuses a message whose headers stop before the body` | `Content-Type` is the frame, not a header: there is no length to check the body against, so a PDU that lacks it cannot be read as a message with no parts |
+
+Mutation testing was run over the codec in rounds until nothing survived.
+Sixty-two mutations were applied one at a time -- a single textual change to one
+of the four main sources, the module's tests run against it, the source
+restored -- and against the code as it shipped the count is **62 caught, 0
+survived**. It moved real code rather than only adding tests:
+
+- Three guards came **out**, because no PDU could tell them from the bounds check
+  beneath them: a part-headers length check, a content-type length check, and a
+  ceiling on the number of parts. A guard that cannot be shown to change an
+  answer is a line a reader has to reason about for nothing.
+- One branch came out for the same reason -- untyped content-type parameters were
+  handled specially when stepping over them byte by byte does the same thing,
+  since a parameter name can never collide with a token.
+- Two parsers were made to **agree**. The notification parser stepped over a
+  header named in words; the message parser refused the PDU. Both behaviours are
+  defensible but the difference was an accident, and the tolerant one is right:
+  a carrier that adds one should not lose the message. Neither had a test for it;
+  both do now.
+- `WspReaderTest` exists because six mutations in the primitives survived
+  everything the two parsers could throw at them. A quoted text-string, a
+  five-octet length, a long-integer declaring 31 octets: all defined by the spec,
+  none of them in any MMS header an Indian carrier sends, all of them still the
+  reader's job to get right or refuse. Testing the reader through whole messages
+  could not reach them.
+- The last survivor was the message parser tolerating a header named in words:
+  the notification parser had a test for it and the message parser did not, and
+  the obvious test -- an application header with a text value -- passes either
+  way, because two text strings get stepped over whichever end of them the
+  reader starts at. It takes a header whose value is *not* text to tell the two
+  apart, and then a parser that reads the name as a value swallows the
+  `Content-Type` after it and loses the body.
 
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
@@ -1439,6 +1510,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 19 | **TC-RX-08, reply from the shade** | 1.4f | On a dual-SIM phone, with the phone locked: type a reply into the notification, send it, and watch the notification go while the message appears in the thread -- sent on the SIM the incoming message arrived on. Then do it again from a watch or Android Auto if one is to hand | The mutability of the `PendingIntent` is asserted off-device, but whether the platform's fill-in really carries the text is the same question ADR-0008 left open for delivery reports, and the answer is only visible on a phone. Replying while locked is also the case the `showsUserInterface` flag exists for |
 | 20 | **TC-READ-05**, real provider | 1.5a | A thread holding both an SMS and an MMS from a real phone shows them in the right order | The unit half is closed in CI by 1.5a's `an MMS date in seconds sorts correctly against an SMS date in milliseconds`. What is left is that a real provider really does keep the two columns in different units -- docs/04 §2 says so from Fossify and QKSMS issue history, and a phone is the only thing that can confirm it. Rides along with TC-MMS-01 in 1.5c |
 | 21 | **TC-MMS-01 and TC-MMS-02, display halves** | 1.5b | Open a thread that already holds an image MMS put there by whatever app was the default before this one: the photo is drawn, a caption under it, and in a group thread each bubble carries the sender's name | Nothing here needs 1.5c: these messages are already on the phone, and 1.5a made them readable. What a device adds is a real photo through a real decoder at a real density -- the baseline draws a flat colour -- and real group threads, whose address rows are the part of docs/04 §2 taken from other apps' issue histories rather than from a phone |
+| 22 | **TC-MMS-04**, a real carrier's PDU | 1.5c-i | Once 1.5c-ii can log one: send an image MMS from another phone and confirm the parser reads the notification's content location, sender and size, and the downloaded message's parts, from the bytes an Indian carrier actually sends | Every PDU in CI is one this repo wrote (docs/07 §3.9), which proves the parser matches the spec and not that it matches Jio or Airtel. The field encodings come from OMA-TS-MMS_ENC-V1_3 and from reading two Apache-2.0 implementations, not from a capture. Logging the bytes is itself constrained -- a PDU holds the sender and the subject (CLAUDE.md) -- so this runs on a debug build, against a message sent for the purpose, and the finding is which *fields* were misread, never their contents |
 
 ### 7.3 Already cleared, for the record
 
