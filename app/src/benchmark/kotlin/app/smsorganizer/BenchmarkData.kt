@@ -93,6 +93,11 @@ private class BenchmarkMessageRepository : MessageRepository {
     // hold 10,000 rows, and a search answers with 200 at most (docs/07 §3.23).
     override suspend fun search(query: String): List<Message> = error("The benchmark does not search")
 
+    // Nor does it delete: the measurement is a list of 10,000 being scrolled,
+    // and a benchmark that shortened its own list would stop comparing with its
+    // last run (ADR-0006).
+    override suspend fun deleteConversation(threadId: Long) = error("The benchmark does not delete")
+
     override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
 
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
