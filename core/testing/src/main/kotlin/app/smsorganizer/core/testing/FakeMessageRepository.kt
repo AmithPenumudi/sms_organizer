@@ -3,16 +3,24 @@ package app.smsorganizer.core.testing
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingMms
+import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
+/**
+ * `TooManyFunctions` is suppressed because the interface this stands in for
+ * carries the count (see `MessageRepository`): a fake with fewer methods than
+ * the port is a fake that does not compile.
+ */
+@Suppress("TooManyFunctions")
 class FakeMessageRepository : MessageRepository {
     val conversations = MutableStateFlow<List<Conversation>>(emptyList())
 
@@ -82,15 +90,39 @@ class FakeMessageRepository : MessageRepository {
     /** Set it to make the MMS write fail, as a revoked role or a full disk would. */
     var insertMmsFailure: Throwable? = null
 
-    override suspend fun insertIncomingMms(mms: IncomingMms): StoredMessage {
+    /**
+     * The waiting row each [insertIncomingMms] was told it replaces, in order --
+     * `null` included, which is a download nothing was stored for.
+     */
+    val replacedWaitingIds = mutableListOf<Long?>()
+
+    /**
+     * The sender a waiting row can lend a downloaded message, by row id -- what
+     * the provider's addr table holds (step 1.5d-i). [insertWaitingMms] fills it;
+     * a test can seed it directly for a row it did not write here.
+     */
+    val waitingSenders = mutableMapOf<Long, String>()
+
+    override suspend fun insertIncomingMms(
+        mms: IncomingMms,
+        replacing: Long?,
+    ): StoredMessage {
         insertMmsFailure?.let { throw it }
         insertedMms += mms
+        replacedWaitingIds += replacing
+        // The real repository's resolution, in the same order: what the PDU
+        // said, then the row this download replaces, then nowhere to put it.
+        val from =
+            mms.from
+                ?: replacing?.let { waitingSenders[it] }
+                ?: error("A downloaded MMS with no sender, and no notification row to take one from")
+        if (replacing != null) waitingSenders -= replacing
         return StoredMessage(
             message =
                 Message(
                     id = nextId++,
-                    threadId = threadIdFor(mms.from),
-                    address = mms.from,
+                    threadId = threadIdFor(from),
+                    address = from,
                     body = mms.text,
                     timestamp = mms.receivedAt,
                     box = MessageBox.INBOX,
@@ -100,6 +132,55 @@ class FakeMessageRepository : MessageRepository {
                 ),
             isNew = mms.messageId == null || mms.messageId !in duplicateMmsIds,
         )
+    }
+
+    /** Every push handed to [insertWaitingMms], in order. */
+    val waitingNotifications = mutableListOf<IncomingMmsNotification>()
+
+    /**
+     * What a redelivered push finds, keyed by the carrier's transaction id: a row
+     * still waiting, or the message that has since arrived. Empty means every
+     * push is new.
+     */
+    val knownMms = mutableMapOf<String, Message>()
+
+    /** Set it to make the notification row fail to be written. */
+    var insertWaitingFailure: Throwable? = null
+
+    override suspend fun insertWaitingMms(notification: IncomingMmsNotification): StoredMessage {
+        insertWaitingFailure?.let { throw it }
+        waitingNotifications += notification
+        knownMms[notification.transactionId]?.let { return StoredMessage(it, isNew = false) }
+
+        val message =
+            Message(
+                id = nextId++,
+                threadId = threadIdFor(notification.from),
+                address = notification.from,
+                // No body and no attachments: nothing has been fetched.
+                body = "",
+                timestamp = notification.receivedAt,
+                box = MessageBox.INBOX,
+                isRead = false,
+                subscriptionId = notification.subscriptionId,
+                kind = MessageKind.MMS,
+                waiting =
+                    MmsWaiting(
+                        failed = false,
+                        sizeBytes = notification.sizeBytes,
+                        expiresAt = notification.expiresAt,
+                    ),
+            )
+        waitingSenders[message.id] = notification.from
+        knownMms[notification.transactionId] = message
+        return StoredMessage(message, isNew = true)
+    }
+
+    /** Every row id a download failure was recorded against, in order. */
+    val downloadFailures = mutableListOf<Long>()
+
+    override suspend fun recordMmsDownloadFailure(messageId: Long) {
+        downloadFailures += messageId
     }
 
     /** Every message handed to [insertOutgoing], in order. */

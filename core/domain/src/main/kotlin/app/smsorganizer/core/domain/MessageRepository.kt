@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingMms
+import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.OutgoingSms
@@ -17,7 +18,17 @@ import kotlinx.coroutines.flow.Flow
  * mark delivered, delete. They arrive with the steps that implement them:
  * receiving's with 1.3, sending's with 1.4, and delete with 1.6. A method
  * declared years before its caller is a method nobody tests.
+ *
+ * `TooManyFunctions` is suppressed, and the rule is right about the count. The
+ * split it is asking for -- one port per message kind -- would hand the MMS
+ * receive path two interfaces where it has one, because the pipeline needs
+ * `markSeen` either way, and would change nothing about the single class that
+ * implements both or the single fake that stands in for it. What the count is
+ * really measuring is that one provider is one store (docs/03 §3.1). Worth
+ * revisiting when 2.1 adds the label store, which is a *different* store and a
+ * port of its own.
  */
+@Suppress("TooManyFunctions")
 interface MessageRepository {
     fun observeConversations(): Flow<List<Conversation>>
 
@@ -52,8 +63,52 @@ interface MessageRepository {
      * Android redelivers the download result if the receiver dies mid-work, and
      * a downloaded MMS carries the carrier's own `Message-ID`, which identifies
      * it exactly where an SMS has to be matched on its content.
+     *
+     * @param replacing the id of the [insertWaitingMms] row this download was
+     *   asked for, where there is one. Two things hang off it (step 1.5d-i):
+     *   the row is retired once the message is stored -- **after**, so that a
+     *   crash leaves a row the user can still act on rather than nothing -- and
+     *   it is where the sender comes from when the downloaded message names
+     *   none, which the spec allows and a carrier occasionally does.
+     *
+     * It **throws** when the message names no sender and there is no row to
+     * take one from: an address is what a conversation is asked for, so there
+     * is nowhere to put such a message and nothing to be gained by inventing
+     * somewhere.
      */
-    suspend fun insertIncomingMms(mms: IncomingMms): StoredMessage
+    suspend fun insertIncomingMms(
+        mms: IncomingMms,
+        replacing: Long? = null,
+    ): StoredMessage
+
+    /**
+     * Writes the row that stands for a message the carrier has announced and
+     * nothing has fetched yet (step 1.5d-i, docs/04 §2).
+     *
+     * Called **before** the download is asked for, not after one fails: a
+     * message nobody can see is a message nobody can ask for again, and the
+     * push alone carries the sender, the subject, the size and the expiry.
+     *
+     * Idempotent on the carrier's `tr_id`, because Android redelivers a WAP
+     * push the way it redelivers `SMS_DELIVER`. [StoredMessage.isNew] says which
+     * happened, and when it is false the message that comes back may be the
+     * waiting row *or* the downloaded message -- a push can be redelivered after
+     * the fetch finished. [Message.waiting] is what tells those apart, and the
+     * caller needs to: one of them means a download is already in hand, the
+     * other that there is nothing left to do.
+     */
+    suspend fun insertWaitingMms(notification: IncomingMmsNotification): StoredMessage
+
+    /**
+     * Records that a fetch failed, on the waiting row it was asked for
+     * (step 1.5d-i).
+     *
+     * This is what makes "mobile data was off" something the user can retry
+     * (TC-MMS-03) instead of a line in logcat. A no-op where the row is gone, or
+     * where the id now belongs to a message that did arrive -- which it can,
+     * since the provider reuses the ids of deleted rows.
+     */
+    suspend fun recordMmsDownloadFailure(messageId: Long)
 
     /**
      * Writes a message the user has composed into the outbox, and returns it

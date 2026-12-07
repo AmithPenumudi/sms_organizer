@@ -14,7 +14,11 @@ package app.smsorganizer.core.model
  * parser that produced it lives in `core:telephony` (docs/03 §1).
  *
  * @param from the sender, as the PDU gave it and with `/TYPE=PLMN` already
- *   stripped.
+ *   stripped -- or **null** where the carrier left `From` for the network to
+ *   fill in, which the spec allows. Nothing above the data layer may act on a
+ *   null: the sender is then taken from the notification row this download
+ *   replaces (step 1.5d-i), and a message with neither is not stored at all,
+ *   because there is nothing to ask `getOrCreateThreadId` for.
  * @param to every recipient the message names, which on a one-to-one message is
  *   this phone and nobody else. Kept whole, because which conversation a group
  *   message belongs to is decided from it (docs/04 §2).
@@ -35,7 +39,7 @@ package app.smsorganizer.core.model
  *   `application/vnd.wap.multipart.related`. The provider keeps it in `ct_t`.
  */
 data class IncomingMms(
-    val from: String,
+    val from: String?,
     val to: List<String>,
     val subject: String?,
     val parts: List<IncomingMmsPart>,

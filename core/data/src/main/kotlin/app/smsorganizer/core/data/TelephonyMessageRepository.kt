@@ -8,6 +8,7 @@ import android.provider.Telephony
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingMms
+import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageKind
@@ -42,7 +43,11 @@ import kotlinx.coroutines.withContext
  * downloaded MMS has to ask `Telephony.Threads.getOrCreateThreadId` which
  * conversation it belongs to, and that platform call takes a `Context`. The
  * resolver is taken off it here so there is one source of it rather than two.
+ *
+ * `TooManyFunctions` is suppressed for the reason [MessageRepository] suppresses
+ * it: this is that interface, implemented once, and the count is the port's.
  */
+@Suppress("TooManyFunctions")
 class TelephonyMessageRepository(
     context: Context,
     private val io: CoroutineDispatcher,
@@ -128,22 +133,69 @@ class TelephonyMessageRepository(
      * number at all is stored, because deciding two unrelated photos are the
      * same one is the worse mistake.
      */
-    override suspend fun insertIncomingMms(mms: IncomingMms): StoredMessage =
+    override suspend fun insertIncomingMms(
+        mms: IncomingMms,
+        replacing: Long?,
+    ): StoredMessage =
         withContext(io) {
-            mmsSource.duplicateOf(mms)?.let { return@withContext StoredMessage(it, isNew = false) }
+            // `From` is optional in a retrieve-conf (step 1.5d-i). The push that
+            // announced the message almost always carried one, and it is already
+            // in the addr table of the row this download replaces -- so the
+            // fallback is a read, not a guess.
+            val from =
+                mms.from
+                    ?: replacing?.let { mmsSource.senderOf(it) }
+                    ?: error("A downloaded MMS with no sender, and no notification row to take one from")
+
+            mmsSource.duplicateOf(mms)?.let { stored ->
+                // The message is here, so the row that stood for it is stale
+                // whichever of the two writes put it there.
+                replacing?.let { mmsSource.deleteWaiting(it) }
+                return@withContext StoredMessage(stored, isNew = false)
+            }
 
             val id =
-                mmsSource.insert(mms)
+                mmsSource.insert(mms, from)
                     // Nothing was stored. A fabricated id would be a lie the
                     // notification then acts on, and the message is lost either
                     // way: the receiver logs this and finishes.
                     ?: error("The Telephony provider refused the MMS insert")
+            val message = mmsSource.readMessage(id) ?: error("Inserted MMS row could not be read back")
+
+            // Last, and only once the message is readable: the other order turns
+            // a crash in between into a message the user never sees and can no
+            // longer ask for (docs/06 1.5d-i).
+            replacing?.let { mmsSource.deleteWaiting(it) }
+
+            StoredMessage(message = message, isNew = true)
+        }
+
+    /**
+     * The row for a message still at the carrier, written before the download is
+     * asked for (step 1.5d-i).
+     *
+     * De-duplicated on `tr_id`, which is the only identifier a push carries, and
+     * read back for the reason every insert here is read back: `_id` and
+     * `thread_id` are the provider's to assign, and the id is what the download's
+     * result has to name to be able to complete or fail this row.
+     */
+    override suspend fun insertWaitingMms(notification: IncomingMmsNotification): StoredMessage =
+        withContext(io) {
+            mmsSource.duplicateOf(notification)?.let { return@withContext StoredMessage(it, isNew = false) }
+
+            val id =
+                mmsSource.insert(notification)
+                    ?: error("The Telephony provider refused the MMS notification insert")
 
             StoredMessage(
-                message = mmsSource.readMessage(id) ?: error("Inserted MMS row could not be read back"),
+                message = mmsSource.readMessage(id) ?: error("Inserted MMS notification could not be read back"),
                 isNew = true,
             )
         }
+
+    override suspend fun recordMmsDownloadFailure(messageId: Long) {
+        withContext(io) { mmsSource.recordDownloadFailure(messageId) }
+    }
 
     override suspend fun message(messageId: Long): Message? = withContext(io) { source.readMessage(messageId) }
 

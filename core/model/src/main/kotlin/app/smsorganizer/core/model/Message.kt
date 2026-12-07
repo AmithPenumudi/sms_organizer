@@ -32,6 +32,14 @@ data class Message(
     val kind: MessageKind = MessageKind.SMS,
     /** Empty for every SMS, and for an MMS whose parts have not arrived yet. */
     val attachments: List<Attachment> = emptyList(),
+    /**
+     * Set only on an MMS the carrier has announced and the phone has not
+     * fetched -- the `M-Notification.ind` row of `04-data-storage.md` §2. Null
+     * is the ordinary case and means the message is here: every SMS, and every
+     * MMS with its parts. A message with this set has an empty [body] and no
+     * [attachments], because there is nothing yet to put in them.
+     */
+    val waiting: MmsWaiting? = null,
 ) {
     companion object {
         /** `sub_id` is -1 on single-SIM phones (`04-data-storage.md` §2). */
