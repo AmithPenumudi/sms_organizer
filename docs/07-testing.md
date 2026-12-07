@@ -1246,6 +1246,121 @@ of the API 33 split indistinguishable. Setting them the way a real phone of each
 version reports them is what turns `the API 33 feature is asked for on Android 8`
 from a passing mutation into eight failing tests.
 
+#### Step 1.5d-i: the row for a message that has not arrived (Robolectric)
+
+The **store** half of TC-MMS-03. There is nothing to tap yet -- that is 1.5d-ii
+-- so what is covered here is the row itself: written before the download,
+marked when the fetch fails, retired when the message lands, and read back as a
+message with nothing in it but the wait.
+
+Four classes, 50 runs: 24 new tests in `core:data`, 9 new cases in the push
+receiver (×2 API levels, so 18 runs), 5 in the download receiver, 3 in the
+pipeline. The suite goes from 689 to 739.
+
+`TelephonyMessageRepositoryWaitingMmsTest`, 21 tests, through a real
+`ContentResolver` against `FakeTelephonyProvider` -- a class of its own and not
+more of `TelephonyMessageRepositoryMmsWritesTest`, because it is a different row
+with different columns and a life of its own after the insert.
+
+| Test | What it pins down |
+|---|---|
+| `a waiting message is stored as a notification and not as a message` | `m_type = 130`, and no part rows. Written as 132 the row claims to be a message, and a message with no parts is an empty bubble in the thread |
+| `the row keeps everything a later attempt needs` | `ct_l`, `tr_id`, `m_size`. Without the first the row is a dead end; without the second a redelivered push becomes a second waiting message |
+| `the dates on the row are in seconds` | Both `date` and `exp`, which is the second place in this app where a timestamp is not milliseconds (docs/04 §2). `date` is the push's arrival, because a notification carries none of its own |
+| `a carrier that named no expiry leaves the column alone` | Absent, not 0: a 0 in `exp` is an expiry at the epoch, which would make every such message look as though the carrier had already dropped it |
+| `a waiting message is in the inbox, unread, and on the SIM it arrived on` | Unread from the moment the push arrives, so the thread goes bold whether or not the fetch works -- which is the only thing that makes a failed download visible before 1.5d-ii |
+| `a subject the push carried is kept, with its charset` | The one part of the message itself that arrives before the download |
+| `a waiting message is threaded on its sender alone` | An MMS row carries no address, so the conversation is asked for; a notification names one party |
+| `a message waiting from a number the user has texted lands in that conversation` | The same assertion 1.5c-ii makes for a downloaded message, and it has to hold a second time: a thread of its own would put "something is waiting" next to the conversation it belongs to rather than in it |
+| `the sender of a waiting message is written to the address table` | 137, the from row. It is what the row shows as its sender, what the contact lookup reads -- and what a downloaded message with no `From` of its own borrows |
+| `a waiting message comes back with nothing in it but the wait` | The read side: no body, no attachments, and `waiting` non-null with the size and the expiry. Also that the expiry round-trips to the second, since the column is seconds |
+| `an expiry the carrier never gave is not an expiry in 1970` | `Cursor.getLong` on an absent column is 0, and 0 seconds is the epoch rather than "no expiry" |
+| `a redelivered push does not become a second waiting message` | Android resends `WAP_PUSH_DELIVER` the way it resends `SMS_DELIVER`; the key is `tr_id`, and the second attempt reuses the row |
+| `a push that arrives after the download finds the message, not a row` | The de-duplication deliberately does not require `m_type = 130`: a push redelivered after the fetch finished finds the *message*, with nothing waiting about it, which is how the caller knows not to fetch again |
+| `a failed download is recorded on the row that stood for the message` | `retr_st`, which is what turns "mobile data was off" into something a screen can offer again |
+| `a failure is read by range and not by the one value we write` | A permanent failure (0xE1) is the carrier's answer, not ours. Read by equality against 0xC0 the row would look like a download still in progress, for ever -- the same trap the SMS `status` column set in 1.4d |
+| `a download failure is not written onto a message that arrived` | The `m_type` half of the `WHERE`. The provider reuses the ids of deleted rows, so a late result can name an id that now belongs to a message that is here, and writing a retrieve failure on it would turn a message the user can read into one the screen offers to download again |
+| `the failure written on the row is the code the spec gives it` | 0xC0 exactly, and not a value of our own that round-trips through our own reader. The column is the carrier's `X-Mms-Retrieve-Status`, and the next SMS app the user installs reads it by the spec's ranges |
+| `a retrieve status that means the fetch worked is not read as a failure` | The bottom of the range, 0x80 ("Ok"), which the platform's own MmsService does write back. A boundary one value too low would offer to download a message that is on its way |
+| `retiring a row does not take a message that arrived` | The same `m_type` guard as the row above, on the write that cannot be undone: the delete |
+| `a downloaded message replaces the row that stood for it` | One message in the thread afterwards, not two -- the row and the message are the same message |
+| `a provider that refuses the message keeps the row that stood for it` | Why the delete goes last. The other order leaves the user with neither the message nor anything to ask for it again with |
+| `a redelivered download still retires the row` | The stale row goes whichever of the two writes the message got there by |
+| `a downloaded message with no sender is threaded on the one the push named` | The 1.5c-iii deferral closed: `From` is optional in a retrieve-conf, and the row has the address the push arrived with |
+| `a downloaded message with no sender and no row is refused` | And when there is no row, it still is: an address is what a conversation is asked for, and a message in a conversation with nobody in it is one no screen can open |
+
+`MmsWapPushReceiverTest` grows by 9 cases, each on both ends of the supported
+range, and its host is now an `Application` implementing `MmsReceiveHost` with an
+unconfined scope -- so the store and the download request both finish before
+`onReceive` returns, which is the real order and not a rearrangement of it. Its
+`processIncomingMms` is left `lateinit` and unset on purpose: the push path must
+never reach the pipeline, and a `lateinit` nobody reads is the cheapest
+assertion of that there is.
+
+| Test | What it pins down |
+|---|---|
+| `the waiting message is stored before the platform is asked for it` | The order the whole step rests on: a message nobody can see is a message nobody can ask for again |
+| `what the carrier said about the message is kept on the row` | Subject, size, and the expiry resolved against *this row's own* arrival time -- which is what one clock reading per push buys |
+| `the row remembers which SIM the push arrived on` | The downloaded PDU does not say, so the row is the only record, and a message belongs to that SIM's conversation |
+| `the platform is told which row the download belongs to` | The third segment of the result uri. A failed download brings back no PDU and so no transaction id, which is exactly when the row is needed |
+| `a push whose row cannot be written is fetched anyway` | The message matters more than the row: a failed write is logged and stepped over, which is 1.5c-iii's behaviour unchanged |
+| `a push that names nobody is fetched without a row` | No sender, no conversation to ask for, so no row -- and the download is still worth making, because the message usually names its own sender |
+| `a redelivered push is not fetched a second time` | Fetching twice spends the user's mobile data twice on one photo |
+| `a push for a message whose download failed is fetched again` | The exception to the line above, and the one retry the user does not have to ask for |
+| `a push for a message that has already arrived is not fetched` | The other half of the `tr_id` lookup: the row that comes back has nothing waiting about it |
+
+`MmsDownloadedReceiverTest` grows by 5:
+
+| Test | What it pins down |
+|---|---|
+| `a failed download is written on the row that stood for the message` | Nothing was written, so there is nothing to store -- and the row is all the user has left |
+| `a PDU the codec cannot read fails the row too` | A fetch that "worked" and brought back nonsense is the same outcome from the user's side as one that did not work |
+| `a failed download with no row to mark changes nothing` | A download asked for without a row has nothing to write a failure on, and nothing to crash over |
+| `a stored message retires the row that stood for it` | The id travels from the uri into the write, or the row stays and the thread shows the message twice |
+| `a message naming no sender is threaded on the one the push named` | The receiver is the only place that knows whether there is a row to fall back on, which is why the refusal moved here out of `IncomingMmsFromPdu` |
+
+`ProcessIncomingMmsTest` grows by 3: `the row that stood for the message is
+retired by the download`, `a download that stood for no row says so` (null is a
+case the write path is told about rather than left to guess at), and `a message
+that names no sender is classified on the one the push named` -- which is why
+the classifier is given the *stored* message's address and not the PDU's.
+
+**No test file of their own for `StoreMmsNotification` and
+`RecordMmsDownloadFailure`.** Each is one call to the repository; a test for one
+would assert that a function calls the function it exists to call. Both are
+exercised for real -- the real use case over the fake repository -- by the two
+receiver tests, which is where the decisions around them live.
+
+**53 mutations applied one at a time to the five sources: 49 caught on the
+first run, 3 missed, 1 rejected by the compiler.** All four are worth naming,
+because three of them were tests that should have existed and the fourth is the
+first mutation in this project that no test *can* catch.
+
+- *A delete can take a message that arrived.* `recordDownloadFailure` had a test
+  for its `_id = ? AND m_type = 130` guard and `deleteWaiting` did not -- on the
+  write that cannot be undone. `retiring a row does not take a message that
+  arrived` closes it.
+- *Nothing is ever retired.* Rejected by the compiler the first time, which is
+  not a result: a mutation that does not build has been neither caught nor
+  missed. Rewritten as `fun deleteWaiting(messageId: Long): Int = 0`, it is
+  caught by two tests.
+- *The failure value means success.* `RETRIEVE_STATUS_ERROR` changed from 0xC0
+  to 0x80 and every test still passed, because the constant is both what we
+  write and what we read by range: the round trip is consistent with itself
+  whatever the number is. Nothing pinned the *spec's* figure, which is the only
+  thing that matters to the next app to read this provider. Two tests now do --
+  one on the value written, one on 0x80 at the bottom of the range.
+- *Two clock readings for one push* **survives, and is left alone.** The push
+  receiver reads the clock once and passes that one instant to both the row's
+  `date` and the expiry resolution; reading it twice instead changes nothing any
+  test can see, because Robolectric's clock does not advance between two
+  statements and a real phone's advances by less than a millisecond. The
+  mutation is not an argument for taking the local variable out -- doing that
+  would *add* a call -- so it is recorded here instead of being closed with an
+  assertion that could only be written against the implementation.
+
+After the three tests, 52 of the 53 are caught.
+
 ### 3.10 Database and keys (TC-DB, TC-KEY)
 
 | ID | Case | Level | v1 |
@@ -1715,6 +1830,9 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 
 | 25 | **The platform really writes into our provider** | 1.5c-iii | Receive an image MMS with mobile data on: the photo appears in the thread within seconds, and with a debug build `SmsOrg/Mms` logs the push, the download request and `RESULT_OK` in that order. Then `adb shell run-as app.smsorganizer.debug ls cache/pdu` after it has landed: **empty** | The one thing in the step no JVM test can reach. `downloadMultimediaMessage` hands the fetch to a service in another process, which then has to open a uri of an unexported provider of ours and write a PDU into it. Every link in that -- the `grantUriPermissions` grant, the mode the service opens with, the token surviving the round trip on the result intent's data uri -- is platform behaviour. Robolectric's `ShadowSmsManager` records that the call was *made* and fetches nothing |
 | 26 | **A carrier that says no** | 1.5c-iii | With mobile data **off**, receive an MMS: nothing crashes, nothing appears, and `SmsOrg/Mms` logs a failure code with an `MMS_HTTP_STATUS`. Turn data on and send another: that one arrives. Also check `cache/pdu` is empty after the failure | This is the negative half of row 25 and the input to 1.5d: what the real failure codes are, and whether the platform leaves a part-written PDU behind. TC-MMS-03 ("Tap to download") is 1.5d's row, and what it has to react to is whatever this one observes. A test can set any result code it likes; which codes an Indian carrier actually produces is a finding |
+| 27 | **A message that waits** | 1.5d-i | With mobile data **off**, receive an MMS: the thread goes **bold** and a message with no body appears in it (the button is 1.5d-ii). `adb shell content query --uri content://mms --projection _id:m_type:ct_l:m_size:exp:retr_st` shows one row with `m_type = 130`, a content location, and `retr_st` at 0xC0 or above once the fetch has failed. Turn data on: the row **stays** waiting -- nothing retries by itself -- and a second MMS arrives normally beside it | Row 26 is where a failed download disappeared; this is the same failure with something left behind. What the provider's own columns say is the only way to tell a row this app wrote from one it merely drew: the real `retr_st` a carrier's refusal produces is the figure 1.5d-ii's button reads, and it is a finding, not something a test can decide |
+| 28 | **The same message pushed twice** | 1.5d-i | Leave an MMS undownloaded (data off) for as long as the carrier keeps pushing it, with a debug build attached: does `SmsOrg/Mms` log a second push for the same transaction id, and is it logged as `MMS already in hand` or as a fresh download request? | The free retry in this step -- a second push for a row whose last fetch failed -- is the one behaviour whose *trigger* belongs to the carrier. If Indian carriers never re-push, the path is dead code until 1.5d-ii's button replaces it, and that is worth knowing before writing anything that depends on it |
+
 ### 7.3 Already cleared, for the record
 
 | Test | Step | Result |

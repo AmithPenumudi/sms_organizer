@@ -887,7 +887,7 @@ which is the one planning decision in this step worth writing down.
 | 1.5c-i | The PDU codec: WSP primitives, the notification PDU and the downloaded message with its multipart body -- all of it pure Kotlin | TC-MMS-04 | **implemented 2026-12-06** |
 | 1.5c-ii | Storing one: the MMS write path across the three tables, and the receive pipeline over it -- store, classify, notify | TC-MMS-01, store half | **implemented 2026-12-07** |
 | 1.5c-iii | The Android plumbing: the WAP push, `downloadMultimediaMessage` and the download result | TC-MMS-01 | **implemented 2026-12-07** |
-| 1.5d-i | A row for the message that has not arrived: the `M-Notification.ind` row, the failure written on it, and the sender it lends back | TC-MMS-03, store half | |
+| 1.5d-i | A row for the message that has not arrived: the `M-Notification.ind` row, the failure written on it, and the sender it lends back | TC-MMS-03, store half | **implemented 2026-12-07** |
 | 1.5d-ii | "Tap to download": what the user sees of a waiting message, and asking again | TC-MMS-03, display half | |
 
 **Reading comes before receiving**, which is the opposite of the order the step
@@ -1211,10 +1211,14 @@ run these at all: the tests that were missing were missing around the result
 What 1.5c-iii did **not** do, all of it 1.5d:
 
 - **No retry, and no "tap to download".** A failed fetch is logged and the PDU
-  dropped; a push the carrier marked deferred is not fetched at all. Both need
-  the same thing first: a row in the provider for a message that has *not* been
-  downloaded (AOSP writes `m_type = 130` and the notification's own fields), so
-  there is something to retry from and something for the UI to put a button on.
+  dropped, and nothing asks again. (This bullet read "a push the carrier marked
+  deferred is not fetched at all" until 1.5d-i, and that was wrong: the one push
+  this step declines to fetch is an `isAutomatic` one, which is the spec's
+  *message class* -- machine traffic -- and has nothing to do with deferral. See
+  1.5d-i below.) Both need the same thing first: a row in the provider for a
+  message that has *not* been downloaded (AOSP writes `m_type = 130` and the
+  notification's own fields), so there is something to retry from and something
+  for the UI to put a button on.
   Half-building that here would have been a design 1.5d owns, decided by the step
   that does not use it.
 - **No acknowledgement of our own.** MmsService sends the `M-NotifyResp.ind`
@@ -1281,6 +1285,19 @@ What 1.5d-i settles:
   of the settings in 1.8. docs/02 §4.1 said otherwise until this step and was
   wrong: `isAutomatic` is the spec's *message class*, which is machine traffic,
   and has never been about what the user allows.
+
+Held to the same standard as the rest of 1.5: **53 mutations applied one at a
+time to the five sources, 52 caught, one surviving** (docs/07 §3.9 names all
+four of the first run's holes). Three of them were tests that should have been
+written: the delete had no guard test although the failure write did, and
+nothing pinned `retr_st`'s *spec* value -- 0xC0 could be changed to 0x80 and
+every test still passed, because the constant is both what this app writes and
+what it reads by range, so the round trip agreed with itself whatever the number
+was. That is the trap a round-trip test cannot see and a second reader of the
+provider would hit immediately. The survivor is the first in this project that
+no test can catch: reading the clock twice per push instead of once changes
+nothing observable, and the fix would be to add a call rather than remove one,
+so it is recorded instead of closed.
 
 What 1.5d-i does **not** do, all of it 1.5d-ii: nothing draws the waiting
 message, nothing taps it, and nothing refuses a download whose `exp` has passed
