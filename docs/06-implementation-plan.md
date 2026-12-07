@@ -1196,6 +1196,17 @@ What 1.5c-iii settled:
   a message, which is why it is a row in 1.5d's list and not a decision this step
   claims to have finished.
 
+Held to the same standard as the two steps before it: **53 mutations applied
+one at a time to the seven sources, 51 caught, none surviving, two rejected by
+the compiler** (docs/07 §3.9 for what the first run got wrong and why). Four
+things came *out* of the code because a mutation showed nothing could tell the
+difference -- a mode table the platform's own `parseMode` does better, a
+`Boolean` return that only chose a log string, a request code that duplicated
+what the data uri already says, and an emptiness check the codec below it
+already makes. That is the 1.5c-i pattern a third time, and it is the reason to
+run these at all: the tests that were missing were missing around the result
+`PendingIntent`, which is the one object in the step that no happy path touches.
+
 What 1.5c-iii did **not** do, all of it 1.5d:
 
 - **No retry, and no "tap to download".** A failed fetch is logged and the PDU
