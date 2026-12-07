@@ -6,6 +6,7 @@ import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.Notifier
@@ -23,6 +24,7 @@ import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
+import app.smsorganizer.core.telephony.PlatformMmsFetcher
 import app.smsorganizer.core.telephony.PlatformSimRepository
 import app.smsorganizer.core.telephony.SmsSender
 import app.smsorganizer.core.telephony.SmsStatusReceiver
@@ -229,5 +231,17 @@ class AppContainer(
      */
     val recordMmsDownloadFailure: RecordMmsDownloadFailure by lazy {
         RecordMmsDownloadFailure(messageRepository)
+    }
+
+    /**
+     * The button on a waiting bubble (step 1.5d-ii).
+     *
+     * [PlatformMmsFetcher] is the only implementation of the port and is built
+     * here rather than injected, like the rest of the Android edge in this
+     * container: it is `SmsManager`, a `content://` uri and a `PendingIntent`,
+     * and a test that swapped it would be testing nothing.
+     */
+    val downloadWaitingMms: DownloadWaitingMms by lazy {
+        DownloadWaitingMms(messageRepository, PlatformMmsFetcher(application))
     }
 }

@@ -26,6 +26,16 @@
     <string name="conversation_sim_spoken">on %1$s</string>
     <!-- Putting a failed message back in the outbox and sending it again. -->
     <string name="conversation_retry">Retry</string>
+    <!-- A message the carrier has announced and nothing has fetched yet
+         (TC-MMS-03). The size is the carrier's own figure and is shown so that
+         spending mobile data is the user's choice (docs/06 §1.5d-ii). -->
+    <string name="conversation_mms_waiting">Not downloaded</string>
+    <string name="conversation_mms_failed">Download failed</string>
+    <!-- Past the carrier's own expiry: the message is gone, not retriable. -->
+    <string name="conversation_mms_expired">No longer available</string>
+    <string name="conversation_mms_download">Download</string>
+    <string name="conversation_mms_try_again">Try again</string>
+
     <!-- What TalkBack says in place of a picture, which cannot speak for itself:
          an image MMS usually carries no text at all, so without this the bubble
          reads out as a name, a comma and a time (NFR-7). -->

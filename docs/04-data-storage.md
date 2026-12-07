@@ -118,7 +118,7 @@ which is a row of its own and not a flag on the one above:
 | `tr_id` | The carrier's transaction id, and what the insert de-duplicates on: Android redelivers a WAP push the way it redelivers `SMS_DELIVER`, and a second push must not become a second waiting message |
 | `exp` | **Seconds**, like `date` -- when the carrier stops holding the message. Absolute by the time it gets here: a relative expiry was resolved against the push's arrival by the parser, because a duration on its own says nothing |
 | `m_size` | How big the carrier says it is, in bytes. A hint to show on the button, never a figure to allocate against |
-| `retr_st` | Absent until a download fails, and `0xC0` (transient failure) after one. Read by **range** and not by equality, exactly like the SMS `status` column above: `>= 0xC0` is a failure, and the spec's named values are the first of each range rather than the only one in it |
+| `retr_st` | Absent until a download fails, and `0xC0` (transient failure) after one. Read by **range** and not by equality, exactly like the SMS `status` column above: `>= 0xC0` is a failure, and the spec's named values are the first of each range rather than the only one in it. Asking again sets it back to **null**, not to 0x80 ("Ok"), which would claim a fetch that has not happened; a null column reads back as 0, below the failure range (step 1.5d-ii) |
 | `date` | **Seconds**, and the moment the push arrived: a notification carries no `Date` of its own, so there is nothing else to sort it by |
 | `sub`, `sub_cs` | The subject, where the notification carried one -- the one part of the message itself that arrives before the download |
 | `thread_id`, `msg_box`, `read`, `seen`, `sub_id` | As a downloaded message's, and for the same reasons. Unread the moment it arrives, so the thread goes bold whether or not the fetch works |
@@ -132,6 +132,16 @@ When the download lands, the retrieve-conf is written as a **new row** and this
 one is deleted, which is what AOSP does: the two rows differ in their columns,
 their parts and their addresses, so an update would be an insert with extra
 steps and a half-updated row if it failed part-way.
+
+**Reading one back to ask again** (step 1.5d-ii) is a query of its own, for
+`_id`, `ct_l`, `sub_id` and `exp`, with `m_type = 130` in the `WHERE` and not
+checked afterwards -- the same guard, in the same place, as the writes above,
+because SQLite hands a deleted row's `_id` to the next insert. A tap whose id now
+belongs to a message that has arrived therefore reads as no row at all, and so
+does one whose row has no `ct_l`: there is nowhere to fetch from, which makes it
+a row no attempt can do anything with. The four columns are not added to the
+thread read instead: that one runs on every provider change, this one runs when a
+button is tapped, and the MMSC url is of no use above the data layer.
 
 **Which addresses decide the conversation**: the sender always, and the other
 recipients only when there is more than one of them -- a one-to-one message's

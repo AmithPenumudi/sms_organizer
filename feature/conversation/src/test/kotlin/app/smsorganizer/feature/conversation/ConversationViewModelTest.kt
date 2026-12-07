@@ -1,12 +1,14 @@
 package app.smsorganizer.feature.conversation
 
 import app.cash.turbine.test
+import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.testing.FakeContactRepository
@@ -30,6 +32,9 @@ class ConversationViewModelTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
     private val sims = FakeSimRepository()
+
+    /** Every waiting row the screen asked for, through the real use case. */
+    private val asked = mutableListOf<MmsDownloadRequest>()
 
     @Before
     fun setMainDispatcher() {
@@ -480,6 +485,47 @@ class ConversationViewModelTest {
                 .contains(SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
         }
 
+    @Test
+    fun `the button on a waiting bubble asks for that message`() =
+        runTest {
+            messages.waitingRequests[WAITING_ROW] =
+                MmsDownloadRequest(
+                    messageId = WAITING_ROW,
+                    contentLocation = "http://mmsc.example.in/fetch?id=5Cprdz",
+                    subscriptionId = 2,
+                    expiresAt = NOW + 86_400_000L,
+                )
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDownload(WAITING_ROW)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            // Through the real use case, so what is asserted is that the id the
+            // bubble carries reaches the provider read and the platform call --
+            // not that a lambda was invoked (step 1.5d-ii).
+            assertThat(asked.map { it.messageId }).containsExactly(WAITING_ROW)
+            assertThat(messages.clearedDownloadFailures).containsExactly(WAITING_ROW)
+        }
+
+    @Test
+    fun `a button tapped on a row that is gone changes nothing and does not crash`() =
+        runTest {
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                // The thread was deleted, or the message arrived while the
+                // finger was on its way down. Nothing in the map is that case.
+                model.onDownload(WAITING_ROW)
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(asked).isEmpty()
+        }
+
     private fun viewModel(
         threadId: Long = 7,
         saved: Map<String, Contact> = emptyMap(),
@@ -487,6 +533,7 @@ class ConversationViewModelTest {
         observeConversation = ObserveConversation(messages, FakeContactRepository(saved)),
         sendMessage = SendMessage(messages, gateway) { NOW },
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
+        downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
         simRepository = sims,
         threadId = threadId,
     )
@@ -513,6 +560,9 @@ class ConversationViewModelTest {
 
         /** The clock `SendMessage` is given, so a sent row's time is predictable. */
         const val NOW = 1_796_490_000_000L
+
+        /** The `_id` of a row standing for a message not yet fetched. */
+        const val WAITING_ROW = 11L
 
         val JIO = sim(id = 3, slot = 0, name = "Jio")
         val AIRTEL = sim(id = 8, slot = 1, name = "Airtel")

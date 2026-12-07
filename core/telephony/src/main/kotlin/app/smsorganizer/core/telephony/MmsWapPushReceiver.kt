@@ -198,9 +198,13 @@ class MmsWapPushReceiver : BroadcastReceiver() {
      * PDU does not say which SIM fetched it, and a message belongs to that
      * SIM's conversation (docs/04 §2).
      *
-     * The size is logged and not acted on. It is a hint from the carrier, and
-     * refusing a large message on the strength of it is a decision for 1.5d-ii,
-     * where there is a button to leave the message behind.
+     * The size is logged and not acted on here. It is a hint from the carrier,
+     * and it is 1.5d-ii's bubble that puts it in front of the user -- beside a
+     * button, so that spending the data is a choice rather than a refusal this
+     * receiver makes on their behalf.
+     *
+     * The assembly itself lives in [PlatformMmsFetcher], because the button is
+     * the second caller of it (step 1.5d-ii).
      */
     private fun ask(
         context: Context,
@@ -208,19 +212,11 @@ class MmsWapPushReceiver : BroadcastReceiver() {
         subscriptionId: Int,
         waitingId: Long?,
     ) {
-        val token = MmsPduProvider.newToken()
-        TelephonyLog.info(
-            TelephonyLog.RX,
-            "MMS download requested (${notification.sizeBytes} bytes, sub=$subscriptionId, row=$waitingId)",
-        )
-        MmsDownload(context).request(
+        TelephonyLog.info(TelephonyLog.RX, "MMS waiting at the carrier (${notification.sizeBytes} bytes)")
+        PlatformMmsFetcher(context).fetch(
             contentLocation = notification.contentLocation,
-            // The same token on both: where the PDU is written, and what the
-            // result says it is about. A result naming a file nothing wrote is
-            // a message fetched, paid for and never read.
-            destination = MmsPduProvider.uriFor(context, token),
             subscriptionId = subscriptionId,
-            result = MmsDownloadedReceiver.downloadedIntent(context, subscriptionId, token, waitingId),
+            waitingId = waitingId,
         )
     }
 
