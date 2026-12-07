@@ -252,17 +252,21 @@ sequenceDiagram
   participant MS as MmsService (another process)
   participant PP as MmsPduProvider
   participant D as MmsDownloadedReceiver
+  participant PN as ProcessMmsNotification
   participant P as ProcessIncomingMms
   OS->>W: WAP_PUSH_DELIVER (data = notification PDU, subscription)
   W->>W: MmsNotificationParser.parse; is it ours to fetch?
+  W->>PN: IncomingMmsNotification(from, subject, ct_l, tr_id, exp, size)
+  PN->>PN: insert the M-Notification.ind row (m_type=130, read=0)
+  PN-->>W: the waiting message's id
   W->>PP: mint a token, build content://<pkg>.mmspdu/pdu/<token>
-  W->>MS: downloadMultimediaMessage(url, uri, result PendingIntent)
+  W->>MS: downloadMultimediaMessage(url, uri, result PendingIntent(sub, token, waiting id))
   MS->>MS: HTTP GET over the carrier's MMSC
   MS->>PP: write the M-Retrieve.conf PDU
   MS->>D: the PendingIntent, resultCode + MMS_HTTP_STATUS
   D->>PP: read the PDU; delete it when done
-  D->>P: IncomingMms(from, text, parts, messageId, subId, ...)
-  P->>P: store, classify, notify, mark seen (above)
+  D->>P: IncomingMms(from, text, parts, messageId, subId, ...) + the waiting id
+  P->>P: store, classify, notify, mark seen (above); delete the waiting row
 ```
 
 Rules for this half (step 1.5c-iii):
@@ -282,11 +286,35 @@ Rules for this half (step 1.5c-iii):
 - **The PDU is deleted either way.** It is the whole of somebody's message --
   body, photo and sender -- sitting in a cache directory, so the `finally` that
   removes it runs after a store that failed as surely as after one that worked.
-- **A push the user has to accept is not fetched.** An auto-download push is
-  fetched at once; a deferred one (`isAutomatic == false`) is left alone, and the
-  row that lets the user tap to fetch it is 1.5d / TC-MMS-03.
-- **Nothing here retries.** A failed download is logged and dropped. Retrying
-  needs a pending row in the provider to retry *from*, which is the same 1.5d.
+- **Only machine traffic is left unfetched.** The spec's "auto" message class is
+  how a carrier pushes its own content to a phone, and such a push is dropped
+  before anything is stored (`MmsNotification.isAutomatic`). Everything a person
+  sent is fetched at once: v1 has no "download MMS automatically" setting to
+  defer it with -- settings are step 1.8 -- so what actually stops a download is
+  a failure, and that is what the next block gives somewhere to live.
+
+Rules for the row that outlives a failure (step 1.5d-i):
+
+- **The row goes in before the download is asked for**, which is what AOSP does
+  and the reason it does it: a message nobody can see is a message the user
+  cannot ask for again. From the push arriving, the sender, the subject, the size
+  and the expiry are known, and that is enough for a thread, a bold inbox row and
+  a button (docs/04 §2 for the columns).
+- **A failure is written on that row, not logged and forgotten.** `retr_st` gets
+  the spec's transient-failure value, which is what makes "mobile data was off"
+  a thing the user can retry (TC-MMS-03) instead of a line in logcat.
+- **A download that works replaces the row**, as a new insert and a delete: the
+  retrieve-conf has different columns, parts and addresses, so an update would be
+  an insert with extra steps. The delete is the last thing, so a crash leaves the
+  waiting row rather than nothing.
+- **A redelivered push is not a second waiting message.** The de-duplication key
+  is the carrier's `tr_id`, the same way a downloaded message's is its
+  `Message-ID`.
+- **The waiting row lends its sender to the download.** `From` is optional in a
+  retrieve-conf and a carrier may leave it for the network to fill in; the
+  notification almost always has it, and it is already stored in the addr table.
+  So a message that would have been dropped for naming nobody (step 1.5c-iii)
+  gets threaded on the address its own push arrived with.
 
 ### 4.2 Sending SMS
 

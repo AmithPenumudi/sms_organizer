@@ -33,8 +33,20 @@ class ProcessIncomingMms(
 ) {
     private val classifyAndNotify = ClassifyAndNotify(messages, contacts, classify, notifier, reportFailure)
 
-    suspend operator fun invoke(mms: IncomingMms) {
-        val stored = messages.insertIncomingMms(mms)
+    /**
+     * @param replacing the waiting row this download was asked for, where there
+     *   was one (step 1.5d-i). The repository retires it once the message is
+     *   stored, and takes the sender from it when the downloaded message names
+     *   none -- which is why the classifier is given the address the *stored*
+     *   message came back with rather than the one the PDU carried: after the
+     *   fallback those are not always the same string, and the one in the
+     *   provider is the one the conversation is under.
+     */
+    suspend operator fun invoke(
+        mms: IncomingMms,
+        replacing: Long? = null,
+    ) {
+        val stored = messages.insertIncomingMms(mms, replacing)
         if (!stored.isNew) {
             // Android redelivers the download result if the receiver dies before
             // finishing. The message is already in the thread and the user has
@@ -43,6 +55,6 @@ class ProcessIncomingMms(
             return
         }
 
-        classifyAndNotify(stored.message, address = mms.from, body = mms.text)
+        classifyAndNotify(stored.message, address = stored.message.address, body = mms.text)
     }
 }

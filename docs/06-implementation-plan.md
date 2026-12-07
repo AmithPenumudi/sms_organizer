@@ -887,7 +887,8 @@ which is the one planning decision in this step worth writing down.
 | 1.5c-i | The PDU codec: WSP primitives, the notification PDU and the downloaded message with its multipart body -- all of it pure Kotlin | TC-MMS-04 | **implemented 2026-12-06** |
 | 1.5c-ii | Storing one: the MMS write path across the three tables, and the receive pipeline over it -- store, classify, notify | TC-MMS-01, store half | **implemented 2026-12-07** |
 | 1.5c-iii | The Android plumbing: the WAP push, `downloadMultimediaMessage` and the download result | TC-MMS-01 | **implemented 2026-12-07** |
-| 1.5d | "Tap to download": the deferred path when mobile data is off, and asking again | TC-MMS-03 | |
+| 1.5d-i | A row for the message that has not arrived: the `M-Notification.ind` row, the failure written on it, and the sender it lends back | TC-MMS-03, store half | **implemented 2026-12-07** |
+| 1.5d-ii | "Tap to download": what the user sees of a waiting message, and asking again | TC-MMS-03, display half | |
 
 **Reading comes before receiving**, which is the opposite of the order the step
 is written in above. Two reasons, and the second is the stronger one:
@@ -1210,15 +1211,101 @@ run these at all: the tests that were missing were missing around the result
 What 1.5c-iii did **not** do, all of it 1.5d:
 
 - **No retry, and no "tap to download".** A failed fetch is logged and the PDU
-  dropped; a push the carrier marked deferred is not fetched at all. Both need
-  the same thing first: a row in the provider for a message that has *not* been
-  downloaded (AOSP writes `m_type = 130` and the notification's own fields), so
-  there is something to retry from and something for the UI to put a button on.
+  dropped, and nothing asks again. (This bullet read "a push the carrier marked
+  deferred is not fetched at all" until 1.5d-i, and that was wrong: the one push
+  this step declines to fetch is an `isAutomatic` one, which is the spec's
+  *message class* -- machine traffic -- and has nothing to do with deferral. See
+  1.5d-i below.) Both need the same thing first: a row in the provider for a
+  message that has *not* been downloaded (AOSP writes `m_type = 130` and the
+  notification's own fields), so there is something to retry from and something
+  for the UI to put a button on.
   Half-building that here would have been a design 1.5d owns, decided by the step
   that does not use it.
 - **No acknowledgement of our own.** MmsService sends the `M-NotifyResp.ind`
   and, after a download, the `M-Acknowledge.ind`. There is no PDU *writer* in
   this app and there will not be one until sending an MMS, which is v1.1 (FR-M5).
+
+1.5d is split for the reason 1.5a and 1.5b were, and along the same line: the
+storage and the pipeline first, the screen second. A waiting message has to
+exist, be read back and be completable before a button has anything to do, and
+the two halves have different tests -- a provider fake and a receiver on one
+side, a screenshot and a tap on the other.
+
+What 1.5d-i settles:
+
+- **The row goes in before the download is asked for**, not after one fails.
+  That is AOSP's order and the reason for it is the user's: a message nobody can
+  see is a message nobody can ask for again, and from the push alone the sender,
+  the subject, the size and the expiry are all known (docs/04 §2). It also makes
+  the failure path a one-column update instead of a second write path, and it is
+  what gives a slow fetch something to show while it runs.
+- **Two rows for one message, briefly, and the delete goes last.** The
+  retrieve-conf is a new insert and the notification row is then deleted, because
+  the two rows differ in their columns, their parts and their addresses -- an
+  update would be an insert with extra steps and a half-written row if it failed
+  part-way. Ordering the delete last means a crash leaves the waiting row
+  standing, which the user can still act on; the other order loses the message
+  entirely.
+- **A waiting row is de-duplicated on `tr_id`, a downloaded one on `Message-ID`.**
+  Android redelivers a WAP push the way it redelivers `SMS_DELIVER`, so the
+  insert has to be idempotent, and the transaction id is the only identifier a
+  notification carries. The two keys are different fields of different PDUs and
+  neither is a substitute for the other.
+- **The failure is a column, and it is read by range.** `retr_st` gets `0xC0`,
+  the spec's transient-failure value, and a row counts as failed at `0xC0` and
+  above rather than at that exact number: the named values in
+  OMA-TS-MMS_ENC-V1_3 are the first of each range, which is the same trap the SMS
+  `status` column set in 1.4d and the same reading (docs/04 §2).
+- **The waiting id travels in the download result's data uri**, beside the
+  subscription and the token. 1.5c-iii already established that a `PendingIntent`
+  tells two downloads apart by `Intent.filterEquals` and so by the data uri, and
+  that extras put on it are the platform's to fill in -- so the one place a fact
+  about *this* download survives is that uri. A failed download has no PDU and
+  therefore no `tr_id`, which is exactly when the id is needed.
+- **`IncomingMms.from` becomes nullable, and the sender is resolved in the use
+  case.** A retrieve-conf may leave `From` for the network to fill in, and the
+  notification that preceded it almost always has it -- but it is in the addr
+  table, and `core:telephony` cannot read the provider (docs/03 §1). So the PDU
+  layer reports what the PDU says, `ProcessIncomingMms` asks the waiting row for
+  a sender when there is none, and only a message with neither is dropped. That
+  is the 1.5c-iii deferral closed.
+- **A waiting message is not notified about.** The thread goes bold the moment
+  the push arrives, and the notification is posted when the *message* arrives --
+  one alert per photo. A fetch that fails leaves a bold thread and 1.5d-ii's
+  bubble, which is the honest amount of noise for "something is waiting and the
+  network would not give it to us".
+- **Nothing retries by itself.** A failed download is not re-asked by the app:
+  retrying on a timer means spending the user's mobile data without being asked,
+  and doing it properly means a scheduled job and a backoff that v1 has nowhere
+  to put. The user asks, which is 1.5d-ii.
+- **There is no "download automatically" setting to defer against.** TC-MMS-03
+  says "mobile data off", and with mobile data off the platform's own fetch
+  fails -- it does not decline to start. So the deferred case and the failed case
+  are one case in v1, and a real auto-download preference belongs with the rest
+  of the settings in 1.8. docs/02 §4.1 said otherwise until this step and was
+  wrong: `isAutomatic` is the spec's *message class*, which is machine traffic,
+  and has never been about what the user allows.
+
+Held to the same standard as the rest of 1.5: **53 mutations applied one at a
+time to the five sources, 52 caught, one surviving** (docs/07 §3.9 names all
+four of the first run's holes). Three of them were tests that should have been
+written: the delete had no guard test although the failure write did, and
+nothing pinned `retr_st`'s *spec* value -- 0xC0 could be changed to 0x80 and
+every test still passed, because the constant is both what this app writes and
+what it reads by range, so the round trip agreed with itself whatever the number
+was. That is the trap a round-trip test cannot see and a second reader of the
+provider would hit immediately. The survivor is the first in this project that
+no test can catch: reading the clock twice per push instead of once changes
+nothing observable, and the fix would be to add a call rather than remove one,
+so it is recorded instead of closed.
+
+What 1.5d-i does **not** do, all of it 1.5d-ii: nothing draws the waiting
+message, nothing taps it, and nothing refuses a download whose `exp` has passed
+-- the expiry is stored and carried into the model, and the button that hides
+itself is where it is read. The inbox snippet for a thread whose last message is
+waiting still says "Attachment", because the conversation list reads the
+provider's own `snippet` column and nothing else (docs/04 §2); telling it apart
+needs a per-thread read the inbox deliberately does not do.
 
 What 1.5b did **not** do: nothing opens an attachment. Tapping a photo does not
 open a viewer, and there is no save or share -- FR-M5 asks for them to be

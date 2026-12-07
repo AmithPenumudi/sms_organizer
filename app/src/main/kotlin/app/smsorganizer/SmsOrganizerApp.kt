@@ -4,10 +4,12 @@ import android.app.Application
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
+import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.notifications.MessageChannel
 import app.smsorganizer.core.notifications.NotificationActionHost
 import app.smsorganizer.core.telephony.MmsReceiveHost
@@ -44,6 +46,8 @@ class SmsOrganizerApp :
 
     override val processIncomingSms: ProcessIncomingSms get() = container.processIncomingSms
 
+    override val recordMmsDownloadFailure: RecordMmsDownloadFailure get() = container.recordMmsDownloadFailure
+
     override val recordSendStatus: RecordSendStatus get() = container.recordSendStatus
 
     override val replyToConversation: ReplyToConversation get() = container.replyToConversation
@@ -51,6 +55,8 @@ class SmsOrganizerApp :
     override val retrySend: RetrySend get() = container.retrySend
 
     override val sendMessage: SendMessage get() = container.sendMessage
+
+    override val storeMmsNotification: StoreMmsNotification get() = container.storeMmsNotification
 
     override val applicationScope: CoroutineScope get() = container.applicationScope
 

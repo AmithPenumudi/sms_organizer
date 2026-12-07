@@ -108,6 +108,31 @@ is where the provider takes it from. A part carries `ct`, `seq`, `name` and `cl`
 provider's own storage and only the provider may put a file there. `seq` is -1
 for the SMIL layout part and counts from 0 for the slides.
 
+What a message that has **not** been downloaded is stored as (step 1.5d-i),
+which is a row of its own and not a flag on the one above:
+
+| Column | Written as |
+|---|---|
+| `m_type` | 130, `M-Notification.ind`. The row *is* the notification, and 130 is what every other messaging app reads as "the bytes are not here yet". No platform constant, for the reason 132 has none |
+| `ct_l` | Where to fetch it from. The one column a retry cannot be done without |
+| `tr_id` | The carrier's transaction id, and what the insert de-duplicates on: Android redelivers a WAP push the way it redelivers `SMS_DELIVER`, and a second push must not become a second waiting message |
+| `exp` | **Seconds**, like `date` -- when the carrier stops holding the message. Absolute by the time it gets here: a relative expiry was resolved against the push's arrival by the parser, because a duration on its own says nothing |
+| `m_size` | How big the carrier says it is, in bytes. A hint to show on the button, never a figure to allocate against |
+| `retr_st` | Absent until a download fails, and `0xC0` (transient failure) after one. Read by **range** and not by equality, exactly like the SMS `status` column above: `>= 0xC0` is a failure, and the spec's named values are the first of each range rather than the only one in it |
+| `date` | **Seconds**, and the moment the push arrived: a notification carries no `Date` of its own, so there is nothing else to sort it by |
+| `sub`, `sub_cs` | The subject, where the notification carried one -- the one part of the message itself that arrives before the download |
+| `thread_id`, `msg_box`, `read`, `seen`, `sub_id` | As a downloaded message's, and for the same reasons. Unread the moment it arrives, so the thread goes bold whether or not the fetch works |
+
+There is no `ct_t` and there are no part rows: a notification has no body. The
+sender **does** go in the addr table as a 137 row, which is what gives the row a
+conversation, a name in the thread -- and a sender to lend back to a downloaded
+message whose own `From` the carrier left for the network to fill in.
+
+When the download lands, the retrieve-conf is written as a **new row** and this
+one is deleted, which is what AOSP does: the two rows differ in their columns,
+their parts and their addresses, so an update would be an insert with extra
+steps and a half-updated row if it failed part-way.
+
 **Which addresses decide the conversation**: the sender always, and the other
 recipients only when there is more than one of them -- a one-to-one message's
 single recipient is this phone. AOSP removes its own number from a group's

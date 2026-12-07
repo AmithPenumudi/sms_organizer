@@ -77,6 +77,15 @@ class FakeTelephonyProvider : ContentProvider() {
         val args: List<String>,
     )
 
+    /** Every `delete`, as (uri, selection, args). */
+    val deletes = mutableListOf<Delete>()
+
+    data class Delete(
+        val uri: Uri,
+        val selection: String?,
+        val args: List<String>,
+    )
+
     /** How many times the `canonical-addresses` table has been read. */
     fun canonicalAddressReads() = queriedUris.count { it.pathSegments.firstOrNull() == "canonical-addresses" }
 
@@ -337,11 +346,34 @@ class FakeTelephonyProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String? = null
 
+    /**
+     * Removes the rows a selection names, and the parts and addresses of any MMS
+     * among them -- which is what the real provider does, and what makes a
+     * delete of the wrong row show up as missing content rather than as a row
+     * that is merely absent (step 1.5d-i).
+     *
+     * By index and not by value, for the reason [update] is: two rows can be
+     * equal maps, and "delete every row equal to this one" is not a WHERE.
+     */
     override fun delete(
         uri: Uri,
         selection: String?,
         selectionArgs: Array<out String>?,
-    ): Int = 0
+    ): Int {
+        deletes += Delete(uri, selection, selectionArgs?.toList().orEmpty())
+        if (uri.authority != MMS_AUTHORITY) {
+            val wanted = messages.indicesMatching(selection, selectionArgs).toSet()
+            messages = messages.filterIndexed { index, _ -> index !in wanted }
+            return wanted.size
+        }
+
+        val wanted = mmsMessages.indicesMatching(selection, selectionArgs).toSet()
+        val gone = wanted.mapNotNull { index -> mmsMessages[index][Telephony.Mms._ID] as? Long }.toSet()
+        mmsMessages = mmsMessages.filterIndexed { index, _ -> index !in wanted }
+        mmsParts = mmsParts.filterNot { row -> (row[Telephony.Mms.Part.MSG_ID] as? Long) in gone }
+        mmsAddresses = mmsAddresses.filterNot { row -> (row[Telephony.Mms.Addr.MSG_ID] as? Long) in gone }
+        return wanted.size
+    }
 
     /** `content://sms/7` addresses one row; `content://sms` and `content://sms/inbox` do not. */
     private fun List<Map<String, Any?>>.withIdFrom(uri: Uri): List<Map<String, Any?>> {
