@@ -9,10 +9,12 @@ import android.net.Uri
 import android.provider.Telephony
 import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.IncomingMms
+import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingMmsPart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsWaiting
 
 /**
  * All reads of `content://mms` and the two tables under it, and the only class
@@ -153,14 +155,111 @@ internal class TelephonyMmsDataSource(
      * of itself, which is why it is reported rather than swallowed: the
      * alternative is a photo that silently never appears.
      */
-    fun insert(mms: IncomingMms): Long? {
-        val threadId = Telephony.Threads.getOrCreateThreadId(context, mms.threadRecipients())
+    fun insert(
+        mms: IncomingMms,
+        from: String,
+    ): Long? {
+        val threadId = Telephony.Threads.getOrCreateThreadId(context, mms.threadRecipients(from))
         val messageId = contentResolver.insert(Telephony.Mms.CONTENT_URI, mms.toContentValues(threadId)).id()
         return messageId?.also { id ->
             writeParts(id, mms.parts)
-            writeAddresses(id, mms)
+            writeAddresses(id, from, mms.to)
         }
     }
+
+    /**
+     * Writes the row that stands for a message the carrier has announced and
+     * nothing has fetched: `m_type = 130` and the push's own fields (docs/04 §2,
+     * step 1.5d-i), plus one address row so the thread has a sender.
+     *
+     * The same thread lookup as [insert] and for the same reason, and the same
+     * `null` when the provider refuses the row. No parts: there is no body.
+     */
+    fun insert(notification: IncomingMmsNotification): Long? {
+        val threadId = Telephony.Threads.getOrCreateThreadId(context, setOf(notification.from))
+        val messageId =
+            contentResolver.insert(Telephony.Mms.CONTENT_URI, notification.toContentValues(threadId)).id()
+        return messageId?.also { id ->
+            contentResolver.insert(addressUri(id), addressValues(notification.from, ADDRESS_TYPE_FROM))
+        }
+    }
+
+    /**
+     * The row this push would duplicate, or null if there is none.
+     *
+     * Matched on the carrier's `tr_id`, which is the only identifier a
+     * notification carries. It deliberately does **not** also require
+     * `m_type = 130`: a push redelivered after the download already finished
+     * should find the *downloaded* message and be recognised as old news, and
+     * that row carries the same transaction id (docs/04 §2). What the caller
+     * does with the two cases differs -- one is still waiting, the other is
+     * here -- and [Message.waiting] is what says which.
+     */
+    fun duplicateOf(notification: IncomingMmsNotification): Message? =
+        contentResolver
+            .query(
+                Telephony.Mms.CONTENT_URI,
+                MESSAGE_COLUMNS,
+                "${Telephony.Mms.TRANSACTION_ID} = ?",
+                arrayOf(notification.transactionId),
+                null,
+            )?.use { it.readRows().firstOrNull() }
+            ?.let { row -> readMessage(row.id) }
+
+    /**
+     * Who a message says it is from, straight out of the address table.
+     *
+     * The one thing a downloaded message needs from the notification row it
+     * replaces: `From` is optional in a retrieve-conf, and the push that
+     * preceded it almost always had one (step 1.5d-i). Cheaper than reading the
+     * whole message back, and it is all the caller wants.
+     */
+    fun senderOf(messageId: Long): String? =
+        contentResolver
+            .query(addressUri(messageId), ADDRESS_COLUMNS, null, null, null)
+            ?.use { cursor -> cursor.readAddresses() }
+            ?.firstOrNull { it.type == ADDRESS_TYPE_FROM }
+            ?.address
+
+    /**
+     * Records that a fetch failed, on the row that stands for the message.
+     *
+     * `retr_st` gets the spec's **transient** failure value: a retry is the
+     * point of writing it at all (TC-MMS-03), and a permanent one would be a
+     * claim about the carrier this app cannot make from a result code.
+     *
+     * Filtered on `m_type = 130` as well as the id, and that guard is not
+     * decoration: SQLite reuses a deleted row's `_id`, so by the time a late
+     * download result arrives the id it carries may belong to a message that is
+     * *here*. Writing a retrieve failure onto that row would turn a message the
+     * user can read into one the screen offers to download again.
+     *
+     * @return how many rows changed: 0 when the row is gone or is not a
+     *   notification.
+     */
+    fun recordDownloadFailure(messageId: Long): Int =
+        contentResolver.update(
+            Telephony.Mms.CONTENT_URI,
+            ContentValues().apply { put(Telephony.Mms.RETRIEVE_STATUS, RETRIEVE_STATUS_ERROR) },
+            "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.MESSAGE_TYPE} = ?",
+            arrayOf(messageId.toString(), MESSAGE_TYPE_NOTIFICATION_IND.toString()),
+        )
+
+    /**
+     * Removes the notification row a downloaded message has replaced.
+     *
+     * Guarded on `m_type = 130` for the reason [recordDownloadFailure] is, and
+     * here the guard is the difference between retiring a stale row and deleting
+     * one of the user's messages.
+     *
+     * @return how many rows went, which is 0 when there was nothing to retire.
+     */
+    fun deleteWaiting(messageId: Long): Int =
+        contentResolver.delete(
+            Telephony.Mms.CONTENT_URI,
+            "${Telephony.Mms._ID} = ? AND ${Telephony.Mms.MESSAGE_TYPE} = ?",
+            arrayOf(messageId.toString(), MESSAGE_TYPE_NOTIFICATION_IND.toString()),
+        )
 
     /**
      * The addresses that decide which conversation a received message is part of.
@@ -178,7 +277,7 @@ internal class TelephonyMmsDataSource(
      * one participant too many -- recorded in docs/06 1.5c-ii, and it never
      * costs the user a message.
      */
-    private fun IncomingMms.threadRecipients(): Set<String> =
+    private fun IncomingMms.threadRecipients(from: String): Set<String> =
         buildSet {
             add(from)
             if (to.size > 1) addAll(to)
@@ -220,11 +319,12 @@ internal class TelephonyMmsDataSource(
      */
     private fun writeAddresses(
         messageId: Long,
-        mms: IncomingMms,
+        from: String,
+        to: List<String>,
     ) {
         val uri = addressUri(messageId)
-        contentResolver.insert(uri, addressValues(mms.from, ADDRESS_TYPE_FROM))
-        mms.to.forEach { recipient -> contentResolver.insert(uri, addressValues(recipient, ADDRESS_TYPE_TO)) }
+        contentResolver.insert(uri, addressValues(from, ADDRESS_TYPE_FROM))
+        to.forEach { recipient -> contentResolver.insert(uri, addressValues(recipient, ADDRESS_TYPE_TO)) }
     }
 
     /**
@@ -317,6 +417,10 @@ internal class TelephonyMmsDataSource(
         val box = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_BOX)
         val read = getColumnIndexOrThrow(Telephony.Mms.READ)
         val subId = getColumnIndexOrThrow(Telephony.Mms.SUBSCRIPTION_ID)
+        val type = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_TYPE)
+        val size = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_SIZE)
+        val expiry = getColumnIndexOrThrow(Telephony.Mms.EXPIRY)
+        val retrieveStatus = getColumnIndexOrThrow(Telephony.Mms.RETRIEVE_STATUS)
         return buildList {
             while (moveToNext()) {
                 add(
@@ -328,6 +432,24 @@ internal class TelephonyMmsDataSource(
                         box = getInt(box).toMessageBox(),
                         isRead = getInt(read) != 0,
                         subscriptionId = getInt(subId),
+                        waiting =
+                            if (getInt(type) == MESSAGE_TYPE_NOTIFICATION_IND) {
+                                MmsWaiting(
+                                    // By range and not by equality: the spec's
+                                    // named values are the first of each range
+                                    // (docs/04 §2), the same reading the SMS
+                                    // `status` column needs. A null column reads
+                                    // as 0 through `getInt`, which is "nothing
+                                    // has failed" and is the right answer.
+                                    failed = getInt(retrieveStatus) >= RETRIEVE_STATUS_ERROR,
+                                    sizeBytes = getLong(size),
+                                    // Seconds, like `date`. 0 is the carrier not
+                                    // saying, not an expiry in 1970.
+                                    expiresAt = getLong(expiry).takeIf { it > 0 }?.times(MILLIS_PER_SECOND),
+                                )
+                            } else {
+                                null
+                            },
                     ),
                 )
             }
@@ -371,6 +493,8 @@ internal class TelephonyMmsDataSource(
         val box: MessageBox,
         val isRead: Boolean,
         val subscriptionId: Int,
+        /** Non-null only for an `M-Notification.ind` row: a message not yet fetched. */
+        val waiting: MmsWaiting?,
     )
 
     private data class PartRow(
@@ -401,6 +525,7 @@ internal class TelephonyMmsDataSource(
         subscriptionId = subscriptionId,
         kind = MessageKind.MMS,
         attachments = parts.filterNot { it.isText || it.isLayout }.map { it.toAttachment() },
+        waiting = waiting,
     )
 
     private fun PartRow.toAttachment() =
@@ -487,6 +612,23 @@ internal class TelephonyMmsDataSource(
         const val MESSAGE_TYPE_RETRIEVE_CONF = 132
 
         /**
+         * `m_type`: 130 is `M-Notification.ind`, the push that says a message is
+         * waiting (OMA-TS-MMS_ENC-V1_3 §6.2). The row *is* the notification, and
+         * 130 is what every other messaging app reads as "the bytes are not here
+         * yet" -- so a row this app leaves behind is one the next default SMS app
+         * can still fetch. No platform constant, for the reason 132 has none.
+         */
+        const val MESSAGE_TYPE_NOTIFICATION_IND = 130
+
+        /**
+         * `retr_st`: `X-Mms-Retrieve-Status` transient failure, 0xC0, and also
+         * the bottom of the failure range. Everything from here up is a fetch
+         * that did not work -- 0xC0..0xDF transient, 0xE0 and above permanent --
+         * which is why the read is a comparison and not an equality (docs/04 §2).
+         */
+        const val RETRIEVE_STATUS_ERROR = 0xC0
+
+        /**
          * UTF-8's IANA MIBenum, which is what the character-set columns hold.
          * The parser has already decoded every string by the time it gets here,
          * so this says what the text *is* rather than what arrived -- and a
@@ -520,6 +662,12 @@ internal class TelephonyMmsDataSource(
                 Telephony.Mms.MESSAGE_BOX,
                 Telephony.Mms.READ,
                 Telephony.Mms.SUBSCRIPTION_ID,
+                // The four that say the bytes are not here yet, and what a
+                // later attempt would need (step 1.5d-i, docs/04 §2).
+                Telephony.Mms.MESSAGE_TYPE,
+                Telephony.Mms.MESSAGE_SIZE,
+                Telephony.Mms.EXPIRY,
+                Telephony.Mms.RETRIEVE_STATUS,
             )
 
         val PART_COLUMNS =
@@ -564,6 +712,43 @@ internal class TelephonyMmsDataSource(
                 put(Telephony.Mms.CONTENT_TYPE, bodyContentType)
                 messageId?.let { put(Telephony.Mms.MESSAGE_ID, it) }
                 transactionId?.let { put(Telephony.Mms.TRANSACTION_ID, it) }
+                subject?.let {
+                    put(Telephony.Mms.SUBJECT, it)
+                    put(Telephony.Mms.SUBJECT_CHARSET, CHARSET_UTF_8)
+                }
+            }
+
+        /**
+         * The row for a message that has not been fetched (docs/04 §2).
+         *
+         * Shorter than the one above by everything the download would have
+         * brought: no `ct_t`, no `m_id`, no parts. What it adds is the three
+         * columns a later attempt needs -- where to fetch it, how big it is and
+         * how long the carrier will hold it -- and `tr_id`, which is what says
+         * two pushes are one message.
+         *
+         * `retr_st` is deliberately absent rather than written as 0: the column
+         * means "how the last attempt went", and no attempt has been made.
+         */
+        fun IncomingMmsNotification.toContentValues(threadId: Long) =
+            ContentValues().apply {
+                put(Telephony.Mms.THREAD_ID, threadId)
+                // Seconds, like every other date in this table, and the push's
+                // arrival: a notification carries no `Date` of its own.
+                put(Telephony.Mms.DATE, receivedAt / MILLIS_PER_SECOND)
+                put(Telephony.Mms.MESSAGE_BOX, Telephony.Mms.MESSAGE_BOX_INBOX)
+                // Unread the moment it arrives, so the thread goes bold whether
+                // or not the fetch that follows works.
+                put(Telephony.Mms.READ, 0)
+                put(Telephony.Mms.SEEN, 0)
+                put(Telephony.Mms.SUBSCRIPTION_ID, subscriptionId)
+                put(Telephony.Mms.MESSAGE_TYPE, MESSAGE_TYPE_NOTIFICATION_IND)
+                put(Telephony.Mms.CONTENT_LOCATION, contentLocation)
+                put(Telephony.Mms.TRANSACTION_ID, transactionId)
+                put(Telephony.Mms.MESSAGE_SIZE, sizeBytes)
+                // Seconds again, and absent where the carrier did not say --
+                // which is not the same as an expiry at the epoch.
+                expiresAt?.let { put(Telephony.Mms.EXPIRY, it / MILLIS_PER_SECOND) }
                 subject?.let {
                     put(Telephony.Mms.SUBJECT, it)
                     put(Telephony.Mms.SUBJECT_CHARSET, CHARSET_UTF_8)

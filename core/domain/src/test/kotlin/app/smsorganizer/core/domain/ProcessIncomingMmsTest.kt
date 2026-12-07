@@ -203,6 +203,46 @@ class ProcessIncomingMmsTest {
             assertThat(failures.single().first).isEqualTo("markSeen")
         }
 
+    @Test
+    fun `the row that stood for the message is retired by the download`() =
+        runTest {
+            process()(downloaded(), replacing = WAITING_ROW)
+
+            // The row and the message are the same message, and both in the
+            // thread is what the hand-off of this id prevents (step 1.5d-i).
+            assertThat(messages.replacedWaitingIds).containsExactly(WAITING_ROW)
+        }
+
+    @Test
+    fun `a download that stood for no row says so`() =
+        runTest {
+            process()(downloaded())
+
+            // A push that named nobody is fetched without a row, so null is a
+            // case the write path has to be told about rather than guess at.
+            assertThat(messages.replacedWaitingIds).containsExactly(null)
+        }
+
+    @Test
+    fun `a message that names no sender is classified on the one the push named`() =
+        runTest {
+            // `From` is optional in a retrieve-conf, and the row this download
+            // replaces has the address in the provider. So what the classifier
+            // and the notification see is the *stored* message's sender, not the
+            // PDU's -- which is null here.
+            messages.waitingSenders[WAITING_ROW] = "+919876500000"
+            val seen = mutableListOf<SmsInput>()
+
+            process(classify = { input ->
+                seen += input
+                Classifier().classify(input)
+            })(downloaded(from = null), replacing = WAITING_ROW)
+
+            val shown = notifier.shown.single()
+            assertThat(seen.single().address).isEqualTo("+919876500000")
+            assertThat(shown.message.address).isEqualTo("+919876500000")
+        }
+
     private fun process(
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
@@ -215,7 +255,7 @@ class ProcessIncomingMmsTest {
     )
 
     private fun downloaded(
-        from: String = "+919876500000",
+        from: String? = "+919876500000",
         subject: String? = null,
         parts: List<IncomingMmsPart> = listOf(layoutPart(), textPart("look at this"), imagePart()),
     ) = IncomingMms(
@@ -259,5 +299,8 @@ class ProcessIncomingMmsTest {
 
     private companion object {
         const val SENT_AT = 1_796_490_000_000L
+
+        /** The `_id` of the row that stood for a message while it was being fetched. */
+        const val WAITING_ROW = 42L
     }
 }

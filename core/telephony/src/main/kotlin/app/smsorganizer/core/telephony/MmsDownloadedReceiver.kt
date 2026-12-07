@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.net.toUri
+import app.smsorganizer.core.model.IncomingMms
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -22,11 +23,17 @@ import java.io.IOException
  * broadcast receiver's ~10 s is nowhere near a carrier fetch over mobile data.
  *
  * **Which download this is, is in the intent's data uri** --
- * `smsorganizer://mms-download/{subscriptionId}/{token}` -- and not only in
- * extras, for the reason `SmsStatusReceiver` gives: `PendingIntent` decides
- * whether two intents are the same without looking at extras
+ * `smsorganizer://mms-download/{subscriptionId}/{token}/{waitingId}` -- and not
+ * only in extras, for the reason `SmsStatusReceiver` gives: `PendingIntent`
+ * decides whether two intents are the same without looking at extras
  * (`Intent.filterEquals`), so two MMS arriving close together would be one
  * `PendingIntent` and the second would be written over the first.
+ *
+ * The third segment is the row [MmsWapPushReceiver] wrote for the waiting
+ * message (step 1.5d-i), and the uri is the only place it can travel: a failed
+ * download brings back no PDU, so there is no transaction id to find the row by
+ * at the moment the row is most needed -- which is precisely when the fetch did
+ * not work.
  *
  * Not exported. The only holder of the `PendingIntent` is the platform's own
  * MmsService, and a `PendingIntent` is sent with this app's identity.
@@ -68,30 +75,21 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
         code: Int,
         intent: Intent,
     ) {
-        val pdu = context.contentResolver.readPdu(download.uri(context))
-        if (code != Activity.RESULT_OK || pdu == null) {
-            // The HTTP status is the one useful thing on a failed download, and
-            // it arrives as a fill-in extra -- which is why the `PendingIntent`
-            // is mutable (ADR-0008, and [downloadedIntent] below).
-            TelephonyLog.warn(
-                TelephonyLog.RX,
-                "MMS download failed (code=$code, http=${intent.httpStatus()}, bytes=${pdu?.size ?: -1})",
-            )
-            context.discard(download)
-            return
-        }
-
-        val mms = IncomingMmsFromPdu.parse(pdu, download.subscriptionId, receivedAt = System.currentTimeMillis())
-        if (mms == null) {
-            // The codec already logged the byte count and nothing else.
-            context.discard(download)
-            return
-        }
+        val message = context.downloadedPdu(download, code, intent)?.let { pdu -> messageIn(pdu, download) }
 
         val pendingResult = goAsync()
         host.applicationScope.launch {
             try {
-                host.processIncomingMms(mms)
+                if (message == null) {
+                    // No message, so the row that stands for it is all the user
+                    // has: mark it, and a screen can offer to try again
+                    // (TC-MMS-03). With no row there is nothing to mark and the
+                    // message is simply lost, which is what 1.5d-i exists to
+                    // make rare.
+                    download.waitingId?.let { host.recordMmsDownloadFailure(it) }
+                } else {
+                    host.processIncomingMms(message, replacing = download.waitingId)
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Exception) {
@@ -106,6 +104,51 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
                 pendingResult?.finish()
             }
         }
+    }
+
+    /**
+     * The bytes the platform wrote, or null when it is reporting a failure.
+     *
+     * The HTTP status is the one useful thing on a failed download, and it
+     * arrives as a fill-in extra -- which is why the `PendingIntent` is mutable
+     * (ADR-0008, and [downloadedIntent] below).
+     */
+    private fun Context.downloadedPdu(
+        download: Download,
+        code: Int,
+        intent: Intent,
+    ): ByteArray? {
+        val pdu = contentResolver.readPdu(download.uri(this))
+        if (code == Activity.RESULT_OK && pdu != null) return pdu
+
+        TelephonyLog.warn(
+            TelephonyLog.RX,
+            "MMS download failed (code=$code, http=${intent.httpStatus()}, bytes=${pdu?.size ?: -1})",
+        )
+        return null
+    }
+
+    /**
+     * The message in those bytes, or null when there is nothing storable in
+     * them.
+     *
+     * Two ways to be null, and the codec logs the first itself (a PDU it cannot
+     * read, by byte count and nothing else). The second is a message whose
+     * `From` the carrier left for the network to fill in *and* a download with
+     * no waiting row to take a sender from: an address is what a conversation is
+     * asked for, so such a message has nowhere to go. With a row, it is not
+     * refused at all -- the row's own sender stands in (step 1.5d-i).
+     */
+    private fun messageIn(
+        pdu: ByteArray,
+        download: Download,
+    ): IncomingMms? {
+        val mms = IncomingMmsFromPdu.parse(pdu, download.subscriptionId, receivedAt = System.currentTimeMillis())
+        if (mms != null && mms.from == null && download.waitingId == null) {
+            TelephonyLog.warn(TelephonyLog.RX, "downloaded MMS names no sender, and no waiting row to take one from")
+            return null
+        }
+        return mms
     }
 
     /**
@@ -141,6 +184,12 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
     private data class Download(
         val subscriptionId: Int,
         val token: String,
+        /**
+         * The waiting row this download was asked for, or null when there is
+         * none -- a push that named no sender, or one that arrived before the
+         * object graph existed (step 1.5d-i).
+         */
+        val waitingId: Long?,
     ) {
         fun uri(context: Context): Uri = MmsPduProvider.uriFor(context, token)
 
@@ -150,7 +199,14 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
 
                 val subscriptionId = data.pathSegments.getOrNull(0)?.toIntOrNull()
                 val token = data.pathSegments.getOrNull(1)
-                return if (subscriptionId == null || token == null) null else Download(subscriptionId, token)
+                return if (subscriptionId == null || token == null) {
+                    null
+                } else {
+                    // A missing third segment is a download asked for without a
+                    // row, not a malformed uri: there is nothing to complete,
+                    // and the message itself is still worth storing.
+                    Download(subscriptionId, token, data.pathSegments.getOrNull(2)?.toLongOrNull())
+                }
             }
         }
     }
@@ -183,8 +239,9 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
             context: Context,
             subscriptionId: Int,
             token: String,
+            waitingId: Long? = null,
         ): PendingIntent {
-            val uri = "$SCHEME://$AUTHORITY/$subscriptionId/$token"
+            val uri = "$SCHEME://$AUTHORITY/$subscriptionId/$token" + waitingId?.let { "/$it" }.orEmpty()
             val intent =
                 Intent(context, MmsDownloadedReceiver::class.java)
                     .setAction(ACTION_MMS_DOWNLOADED)

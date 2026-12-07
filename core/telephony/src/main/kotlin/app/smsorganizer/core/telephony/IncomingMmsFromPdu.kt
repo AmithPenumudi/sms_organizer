@@ -26,7 +26,11 @@ internal object IncomingMmsFromPdu {
      *   through the download because the PDU does not say: a message is
      *   fetched over one SIM's data connection and belongs to that SIM's
      *   conversation (docs/04 §2).
-     * @return null for a PDU the codec cannot read, or one with no sender.
+     * @return null for a PDU the codec cannot read. A message with no sender
+     *   is **not** refused here any more (step 1.5d-i): the notification row the
+     *   download replaces usually names one, and only the caller knows whether
+     *   there is such a row -- so [MmsDownloadedReceiver] is where a message
+     *   with nobody to thread it on is dropped.
      */
     fun parse(
         pdu: ByteArray,
@@ -38,30 +42,26 @@ internal object IncomingMmsFromPdu {
         }
 
     /**
-     * **The one decision here: a message with no `From` is refused.**
+     * A mapping and nothing else, now that the sender is not decided here.
      *
-     * The field is optional in the spec, and a carrier leaves it out when it
+     * `From` is optional in the spec, and a carrier leaves it out when it
      * expects the network to fill the sender in -- the `insert-address-token`
-     * case (docs/04 §2). Everything above this needs an address: it is what the
-     * thread is asked for, what the contact lookup uses, and what a
-     * notification is titled with. Inventing one would put the message in a
-     * conversation with nobody in it, which no screen in this app can open, so
-     * refusing it and saying so in the log is the honest answer. Rare enough
-     * that 1.5d, which adds the pending-notification row, is where it could be
-     * shown to the user instead.
+     * case (docs/04 §2). Until step 1.5d-i that was refused in this object,
+     * because everything above needs an address: it is what the thread is asked
+     * for, what the contact lookup uses and what a notification is titled with.
+     * It is passed through now, because the notification row the download
+     * replaces has an address in the provider's addr table and this module
+     * cannot read it (docs/03 §1). So the PDU layer says what the PDU says, the
+     * data layer supplies the fallback, and a message with neither is dropped by
+     * [MmsDownloadedReceiver] -- the only place that knows whether there was a
+     * row to fall back on.
      */
     private fun MmsMessage.toIncoming(
         subscriptionId: Int,
         receivedAt: Long,
-    ): IncomingMms? {
-        val sender = from
-        if (sender == null) {
-            TelephonyLog.warn(TelephonyLog.RX, "downloaded MMS names no sender; nothing to thread it on")
-            return null
-        }
-
-        return IncomingMms(
-            from = sender,
+    ): IncomingMms =
+        IncomingMms(
+            from = from,
             to = to,
             subject = subject,
             parts = parts.map { part -> part.toIncoming() },
@@ -72,7 +72,6 @@ internal object IncomingMmsFromPdu {
             bodyContentType = contentType,
             subscriptionId = subscriptionId,
         )
-    }
 
     private fun MmsPart.toIncoming() =
         IncomingMmsPart(

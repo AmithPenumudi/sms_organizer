@@ -10,6 +10,8 @@ import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.ProcessIncomingMms
+import app.smsorganizer.core.domain.RecordMmsDownloadFailure
+import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
@@ -57,7 +59,9 @@ class MmsDownloadedReceiverTest {
     class HostApplication :
         Application(),
         MmsReceiveHost {
+        override lateinit var storeMmsNotification: StoreMmsNotification
         override lateinit var processIncomingMms: ProcessIncomingMms
+        override lateinit var recordMmsDownloadFailure: RecordMmsDownloadFailure
         override lateinit var applicationScope: CoroutineScope
     }
 
@@ -84,9 +88,10 @@ class MmsDownloadedReceiverTest {
         code: Int,
         subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
         contacts: ContactRepository = FakeContactRepository(emptyMap()),
+        waitingId: Long? = null,
     ) {
         installHost(contacts)
-        app.sendOrderedBroadcast(resultIntent(subscriptionId), null, null, null, code, null, null)
+        app.sendOrderedBroadcast(resultIntent(subscriptionId, waitingId), null, null, null, code, null, null)
         ShadowLooper.idleMainLooper()
         testScheduler.advanceUntilIdle()
     }
@@ -105,6 +110,8 @@ class MmsDownloadedReceiverTest {
                 notifier = notifier,
                 reportFailure = { stage, failure -> failures += stage to failure },
             )
+        app.storeMmsNotification = StoreMmsNotification(messages)
+        app.recordMmsDownloadFailure = RecordMmsDownloadFailure(messages)
         app.applicationScope = this
     }
 
@@ -449,6 +456,70 @@ class MmsDownloadedReceiverTest {
             assertThat(messages.insertedMms).isEmpty()
         }
 
+    @Test
+    fun `a failed download is written on the row that stood for the message`() =
+        runTest {
+            // Nothing was written, so there is nothing to store -- and the row
+            // is all the user has left. Marked, it can be offered again
+            // (TC-MMS-03); unmarked, the message is gone without a word.
+            deliver(FAILED, waitingId = WAITING_ROW)
+
+            assertThat(messages.downloadFailures).containsExactly(WAITING_ROW)
+            assertThat(messages.insertedMms).isEmpty()
+        }
+
+    @Test
+    fun `a PDU the codec cannot read fails the row too`() =
+        runTest {
+            // The platform says the fetch worked and the bytes are not a
+            // message. From the user's side that is the same outcome as a fetch
+            // that did not work, and the row has to say so either way.
+            write(byteArrayOf(0x8C.toByte(), 0x84.toByte(), 0x00))
+
+            deliver(Activity.RESULT_OK, waitingId = WAITING_ROW)
+
+            assertThat(messages.downloadFailures).containsExactly(WAITING_ROW)
+        }
+
+    @Test
+    fun `a failed download with no row to mark changes nothing`() =
+        runTest {
+            // A push that named no sender is fetched without a row (1.5d-i), so
+            // there is nothing to write a failure on and nothing to crash over.
+            deliver(FAILED)
+
+            assertThat(messages.downloadFailures).isEmpty()
+            assertThat(messages.insertedMms).isEmpty()
+        }
+
+    @Test
+    fun `a stored message retires the row that stood for it`() =
+        runTest {
+            write(MmsPdu.retrieveConf())
+
+            deliver(Activity.RESULT_OK, waitingId = WAITING_ROW)
+
+            assertThat(messages.replacedWaitingIds).containsExactly(WAITING_ROW)
+            assertThat(messages.downloadFailures).isEmpty()
+        }
+
+    @Test
+    fun `a message naming no sender is threaded on the one the push named`() =
+        runTest {
+            // The spec allows a retrieve-conf to leave `From` to the network.
+            // The push that preceded it named the sender, and that row is where
+            // the address comes from -- so this message is stored rather than
+            // dropped, which is what 1.5c-iii could not do.
+            messages.waitingSenders[WAITING_ROW] = "+919876500000"
+            write(MmsPdu.retrieveConf(from = null))
+
+            deliver(Activity.RESULT_OK, waitingId = WAITING_ROW)
+
+            assertThat(messages.insertedMms.single().from).isNull()
+            assertThat(notifier.shown).hasSize(1)
+            assertThat(failures).isEmpty()
+        }
+
     private fun write(pdu: ByteArray) {
         app.contentResolver.openOutputStream(pduUri())?.use { it.write(pdu) }
     }
@@ -461,9 +532,20 @@ class MmsDownloadedReceiverTest {
 
     private fun pduUri(): Uri = MmsPduProvider.uriFor(app, token)
 
-    private fun resultIntent(subscriptionId: Int): Intent =
+    /**
+     * The uri the platform answers on: the subscription, the token and -- since
+     * step 1.5d-i -- the row that stands for the waiting message, where there is
+     * one. A download asked for without a row has two segments, which is what
+     * every test written before 1.5d-i sends.
+     */
+    private fun resultIntent(
+        subscriptionId: Int,
+        waitingId: Long? = null,
+    ): Intent =
         Intent(MmsDownloadedReceiver.ACTION_MMS_DOWNLOADED)
-            .setData("$SCHEME://mms-download/$subscriptionId/$token".toUri())
+            .setData(
+                ("$SCHEME://mms-download/$subscriptionId/$token" + waitingId?.let { "/$it" }.orEmpty()).toUri(),
+            )
 
     private companion object {
         const val SCHEME = "smsorganizer"
@@ -471,6 +553,9 @@ class MmsDownloadedReceiverTest {
 
         /** `SmsManager.MMS_ERROR_UNSPECIFIED`, which is what a failure usually is. */
         const val FAILED = 1
+
+        /** The `_id` of a waiting row, as the result uri's third segment carries it. */
+        const val WAITING_ROW = 42L
         val PHOTO = ByteArray(64) { index -> (index * 3).toByte() }
         val PERSONAL = Classification(Category.PERSONAL, Reason.DEFAULT, confidence = 1f)
     }

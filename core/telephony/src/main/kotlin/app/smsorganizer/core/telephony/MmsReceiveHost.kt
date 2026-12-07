@@ -1,6 +1,8 @@
 package app.smsorganizer.core.telephony
 
 import app.smsorganizer.core.domain.ProcessIncomingMms
+import app.smsorganizer.core.domain.RecordMmsDownloadFailure
+import app.smsorganizer.core.domain.StoreMmsNotification
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -14,9 +16,19 @@ import kotlinx.coroutines.CoroutineScope
  * `Application` to an interface it does not use is a cast that fails for a
  * reason nobody looking at it would guess -- which is exactly the failure
  * docs/08 §7 has a row for. `SmsOrganizerApp` implements both.
+ *
+ * Both MMS receivers reach it, which is why the three use cases are on one
+ * interface: [MmsWapPushReceiver] stores the waiting row before asking for the
+ * download (step 1.5d-i) and [MmsDownloadedReceiver] either completes it or
+ * writes the failure on it. Splitting them would mean two casts to two
+ * interfaces that only ever have one implementation between them.
  */
 interface MmsReceiveHost {
+    val storeMmsNotification: StoreMmsNotification
+
     val processIncomingMms: ProcessIncomingMms
+
+    val recordMmsDownloadFailure: RecordMmsDownloadFailure
 
     /**
      * A scope that outlives one broadcast, for the reason
