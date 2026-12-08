@@ -12,13 +12,18 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Resolves numbers to contacts through `ContactsContract.PhoneLookup`, with the
- * in-memory cache `02-architecture.md` §3.2 asks for.
+ * The contacts provider, in both directions: numbers resolved to contacts
+ * through `ContactsContract.PhoneLookup`, and names resolved to numbers through
+ * `Phone.CONTENT_FILTER_URI` (step 1.6b). The in-memory cache
+ * `02-architecture.md` §3.2 asks for is on the first of those only, for the
+ * reason [numbersNamed] gives.
  *
  * `PhoneLookup` rather than a query over the phone table because it is the
  * platform's own number matcher: `+91 98765 43210`, `098765 43210` and
  * `9876543210` are one contact to it, and reimplementing that for India would be
- * a bug factory.
+ * a bug factory. It is also strictly number-to-contact -- "this query is highly
+ * optimized", and optimized for exactly that -- which is why the other direction
+ * needs a different URI rather than the same one read backwards.
  *
  * The cache is not an optimisation to tune later. Every lookup is an IPC round
  * trip into another app's provider, and the inbox resolves a name for every row
@@ -53,6 +58,83 @@ class PhoneLookupContactRepository(
         if (!address.couldBeAPhoneNumber()) return null
         val known = cache[address] ?: withContext(io) { queryPhoneLookup(address) }?.also { cache[address] = it }
         return known?.contact
+    }
+
+    /**
+     * The numbers of the contacts whose display name matches [name] (FR-M11,
+     * step 1.6b, TC-SRCH-04).
+     *
+     * `Phone.CONTENT_FILTER_URI` is the only filter URI the platform documents
+     * that returns numbers at all. `Contacts.CONTENT_FILTER_URI` matches "various
+     * parts of the contact name" too, but its rows are aggregate contacts and
+     * carry no number column, so it would answer the question and then leave the
+     * answer unusable.
+     *
+     * The filter goes in as a path segment, which is what the documentation
+     * asks for; `appendPath` encodes it, so a name with a `/` or a `?` in it is
+     * a name and not more URI. **What counts as a match is the provider's**:
+     * the page says the filter applies to display names and never says whether
+     * that is a prefix, a substring or a token, and the two platforms this is
+     * tested on could differ. This class does not emulate it -- a fake that did
+     * would be testing the fake -- so the test asserts the URI asked for and
+     * `07 §7.2` carries the row that a phone still owes.
+     *
+     * `search_phone_number=0` turns off the half of that filter this app does
+     * not want. The URI matches numbers as well as names by default, and step
+     * 1.6a already matches `content://sms.address` against the query directly:
+     * leaving it on would answer a typed number twice, once by this app's rule
+     * and once by the contacts provider's, and the second answer can only find
+     * messages the first already found. `search_display_name=1` is the default
+     * and is sent anyway, because which of the two searches this is asking for
+     * is the whole point of the call and a reader should not have to know a
+     * default to see it.
+     *
+     * Capped at [NAME_NUMBER_LIMIT] while reading the cursor, like every other
+     * capped read here, and for the extra reason ADR-0009 gives: each number
+     * kept is another `LIKE` against every row of a message-store scan. No
+     * `limit` query parameter is used, because the contacts URIs document none
+     * and a provider may quote or reject one smuggled into `sortOrder`.
+     *
+     * **Not cached, unlike [lookup].** A search is a question asked once
+     * (docs/06 1.6a), and the keys here would be every prefix of every name the
+     * user has ever typed -- "S", "Sa", "Sak" -- so the cache would grow by one
+     * entry per keystroke to save one round trip per 250 ms of typing. There is
+     * nothing to invalidate either way: the observer above clears the number
+     * cache, and this read simply asks again.
+     *
+     * No projection beyond [Phone.NUMBER]: `DISPLAY_NAME_PRIMARY` would say
+     * which contact each number belongs to, and nothing needs it -- what a
+     * result is called is resolved from the address it arrived at, by [lookup],
+     * the same rule the inbox and the thread title use. The page does not
+     * explicitly guarantee the inherited columns on filter results, which is
+     * another reason not to read one that buys nothing.
+     */
+    override suspend fun numbersNamed(name: String): List<String> = withContext(io) { queryNumbersNamed(name) }
+
+    /** Empty when the read was refused, which leaves a search matching bodies and addresses. */
+    @Suppress("SwallowedException")
+    private fun queryNumbersNamed(name: String): List<String> =
+        try {
+            contentResolver
+                .query(nameFilterUri(name), NUMBER_PROJECTION, null, null, null)
+                ?.use { cursor -> cursor.readNumbers(NAME_NUMBER_LIMIT) }
+                .orEmpty()
+        } catch (denied: SecurityException) {
+            // The same degradation as `lookup`, and nothing is cached, so the
+            // answer changes the moment the user grants the permission again.
+            // Nothing is logged: there is no logger in this module, and the name
+            // the user typed is not something to put in a log line anyway
+            // (CLAUDE.md).
+            emptyList()
+        }
+
+    private fun Cursor.readNumbers(limit: Int): List<String> {
+        val number = getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+        return buildList {
+            while (size < limit && moveToNext()) {
+                getString(number)?.let { add(it) }
+            }
+        }
     }
 
     /**
@@ -96,10 +178,42 @@ class PhoneLookupContactRepository(
                 ContactsContract.PhoneLookup.PHOTO_URI,
             )
 
+        val NUMBER_PROJECTION = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER)
+
+        /**
+         * How many of one name's numbers a search will look for.
+         *
+         * Twenty because of what each one costs on the other side: a number
+         * becomes a trailing `LIKE` on `address`, which no index can serve, so it
+         * is one more string comparison against every row the search already
+         * scans -- about a million more comparisons at the 50,000 messages
+         * docs/04 §6 budgets for, an order of magnitude under the two `%...%`
+         * scans running anyway. It is also past the point where the query is
+         * still a name: twenty people whose names contain what was typed means
+         * two or three characters were typed.
+         *
+         * Which twenty is **arbitrary**, and that is worth saying out loud,
+         * because it is unlike the message cap. A capped search keeps the newest
+         * 200 because it asked the provider for `date DESC`; this URI documents
+         * no useful order and says in as many words that it "doesn't sort
+         * results based on contacts frequency", and the columns one could sort
+         * on are not guaranteed to be there. So a one-letter query finds some of
+         * the people it matches rather than all of them (ADR-0009).
+         */
+        const val NAME_NUMBER_LIMIT = 20
+
         fun lookupUri(address: String): Uri =
             ContactsContract.PhoneLookup.CONTENT_FILTER_URI
                 .buildUpon()
                 .appendPath(address)
+                .build()
+
+        fun nameFilterUri(name: String): Uri =
+            ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI
+                .buildUpon()
+                .appendPath(name)
+                .appendQueryParameter(ContactsContract.CommonDataKinds.Phone.SEARCH_DISPLAY_NAME_KEY, "1")
+                .appendQueryParameter(ContactsContract.CommonDataKinds.Phone.SEARCH_PHONE_NUMBER_KEY, "0")
                 .build()
     }
 }

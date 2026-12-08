@@ -248,8 +248,23 @@ class FakeMessageRepository : MessageRepository {
     /** Queries [search] was given, in order, so a caller can be held to what it passed on. */
     val searchQueries = mutableListOf<String>()
 
-    override suspend fun search(query: String): List<Message> {
+    /**
+     * The contact numbers [search] was given, in order, one list per call.
+     *
+     * Recorded rather than matched on, for the reason [searchResults] is not
+     * filtered: which `address` values a number stands for is a `LIKE` in the
+     * provider and is tested against a real one. What a fake can hold a caller
+     * to is that it passed the numbers on at all -- a `Search` that resolved a
+     * name and then dropped it would otherwise look exactly like one that works.
+     */
+    val searchNumbers = mutableListOf<List<String>>()
+
+    override suspend fun search(
+        query: String,
+        numbers: List<String>,
+    ): List<Message> {
         searchQueries += query
+        searchNumbers += numbers
         return searchResults
     }
 
