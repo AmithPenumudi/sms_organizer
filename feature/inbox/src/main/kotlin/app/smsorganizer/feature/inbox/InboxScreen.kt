@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.inbox
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +70,7 @@ fun InboxScreen(
                 onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
             )
         },
+        snackbarHost = { UndoDeleteBar(isOffered = state.isDeletePending, onEvent = onEvent) },
         floatingActionButton = {
             // The only way into the new-message screen from inside the app; the
             // other way in is a `SENDTO` from another app (FR-M8). Drawn in
@@ -93,31 +97,133 @@ fun InboxScreen(
             }
 
             else -> {
-                LazyColumn(
-                    modifier =
-                        Modifier
-                            .padding(insets)
-                            .fillMaxSize()
-                            .testTag(InboxTestTags.CONVERSATION_LIST),
-                    // Room under the last row for the button to float over.
-                    // Without it the newest-but-one conversation's time sits
-                    // behind the button and cannot be read at all, because a
-                    // list that exactly fills the screen has nothing to scroll.
-                    contentPadding = PaddingValues(bottom = LIST_BOTTOM_INSET),
-                ) {
-                    // Keyed by thread id: without a key, a new message at the top
-                    // re-composes every row below it instead of moving them.
-                    items(items = state.conversations, key = { it.threadId }) { conversation ->
-                        ConversationRow(
-                            conversation = conversation,
-                            timeLabel = formatConversationTimestamp(conversation.timestamp, now),
-                            onClick = { onEvent(InboxEvent.OpenConversation(conversation.threadId)) },
-                            modifier = Modifier.testTag(InboxTestTags.conversationRow(conversation.threadId)),
-                        )
-                    }
-                }
+                ConversationList(
+                    conversations = state.conversations,
+                    onEvent = onEvent,
+                    now = now,
+                    modifier = Modifier.padding(insets),
+                )
             }
         }
+    }
+}
+
+/**
+ * The conversations themselves, extracted from [InboxScreen] when the undo bar
+ * took it past detekt's method length -- which is the right place to split it:
+ * everything above is the frame the inbox is drawn in, and this is the inbox.
+ */
+@Composable
+private fun ConversationList(
+    conversations: List<ConversationSummary>,
+    onEvent: (InboxEvent) -> Unit,
+    now: Long,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .testTag(InboxTestTags.CONVERSATION_LIST),
+        // Room under the last row for the button to float over. Without it the
+        // newest-but-one conversation's time sits behind the button and cannot
+        // be read at all, because a list that exactly fills the screen has
+        // nothing to scroll.
+        contentPadding = PaddingValues(bottom = LIST_BOTTOM_INSET),
+    ) {
+        // Keyed by thread id: without a key, a new message at the top
+        // re-composes every row below it instead of moving them.
+        items(items = conversations, key = { it.threadId }) { conversation ->
+            ConversationListItem(conversation = conversation, onEvent = onEvent, now = now)
+        }
+    }
+}
+
+/**
+ * One row and the menu its long press opens (step 1.6c).
+ *
+ * Whether the menu is open is `remember`ed here rather than held in
+ * [InboxUiState]: it is one row's transient state, it means nothing after the
+ * row leaves the screen, and putting it in the state would make opening a menu a
+ * reason to re-emit the whole inbox. The *delete* that the menu asks for is the
+ * ViewModel's, because that one outlives the row and the screen.
+ *
+ * `Box` so the menu is anchored to this row and not to the list: a
+ * `DropdownMenu` positions itself against its parent, and in a `LazyColumn`'s
+ * item that parent has to be something that exists. It adds no size of its own,
+ * so the baselines of TC-UI-01 are unchanged by it.
+ */
+@Composable
+private fun ConversationListItem(
+    conversation: ConversationSummary,
+    onEvent: (InboxEvent) -> Unit,
+    now: Long,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Box {
+        ConversationRow(
+            conversation = conversation,
+            timeLabel = formatConversationTimestamp(conversation.timestamp, now),
+            onClick = { onEvent(InboxEvent.OpenConversation(conversation.threadId)) },
+            onLongClick = { menuOpen = true },
+            modifier = Modifier.testTag(InboxTestTags.conversationRow(conversation.threadId)),
+        )
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.inbox_delete)) },
+                onClick = {
+                    // Closed first, so the menu is not left hanging over the
+                    // snackbar that answers the tap.
+                    menuOpen = false
+                    onEvent(
+                        InboxEvent.DeleteConversation(
+                            threadId = conversation.threadId,
+                            // What this row is showing, which is what the user
+                            // is deciding about: a message that arrives
+                            // afterwards is measured against it (ADR-0009).
+                            lastMessageAt = conversation.timestamp,
+                        ),
+                    )
+                },
+                modifier = Modifier.testTag(InboxTestTags.deleteConversation(conversation.threadId)),
+            )
+        }
+    }
+}
+
+/**
+ * The undo offer, for as long as the delete has not happened (step 1.6c).
+ *
+ * A `Snackbar` drawn from state rather than one shown through a
+ * `SnackbarHostState`, because the thing that decides how long the offer stands
+ * is the pending delete itself. A host's own duration would be a second timer
+ * for the same window, and two timers for one window eventually disagree -- an
+ * offer still on screen for a delete that has already happened, or gone from one
+ * that has not.
+ */
+@Composable
+private fun UndoDeleteBar(
+    isOffered: Boolean,
+    onEvent: (InboxEvent) -> Unit,
+) {
+    if (!isOffered) return
+
+    Snackbar(
+        modifier =
+            Modifier
+                .padding(SNACKBAR_MARGIN)
+                .testTag(InboxTestTags.UNDO_BAR),
+        action = {
+            TextButton(
+                onClick = { onEvent(InboxEvent.UndoDelete) },
+                modifier = Modifier.testTag(InboxTestTags.UNDO),
+            ) {
+                Text(stringResource(R.string.inbox_undo))
+            }
+        },
+    ) {
+        Text(stringResource(R.string.inbox_conversation_deleted))
     }
 }
 
@@ -277,3 +383,6 @@ private const val PREVIEW_NOW = 1_796_490_000_000L
  * can be scrolled out from under it.
  */
 private val LIST_BOTTOM_INSET = 88.dp
+
+/** What `SnackbarHost` would have put round the bar, now that nothing does. */
+private val SNACKBAR_MARGIN = 12.dp

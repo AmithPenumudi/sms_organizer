@@ -210,6 +210,29 @@ internal class TelephonySmsDataSource(
         )
 
     /**
+     * Removes every SMS of one thread, and returns how many rows went
+     * (FR-M10, step 1.6c).
+     *
+     * `thread_id = ?` and nothing else in the selection: no box, no read flag,
+     * no date. The user asked for the conversation, which is every row in it --
+     * a failed send and a message still in the outbox included. Filtering on
+     * `type` would leave rows the conversation screen draws and the inbox
+     * counts, so the thread would come back half-deleted, which looks exactly
+     * like a delete that did not work.
+     *
+     * The MMS half is [TelephonyMmsDataSource.deleteThread], and the two are
+     * deliberately not one method, for the reason the two `markThreadRead`s are
+     * not: different tables, different column names, and this class is the only
+     * place that knows these ones (docs/02 §3.3).
+     */
+    fun deleteThread(threadId: Long): Int =
+        contentResolver.delete(
+            Telephony.Sms.CONTENT_URI,
+            "${Telephony.Sms.THREAD_ID} = ?",
+            arrayOf(threadId.toString()),
+        )
+
+    /**
      * Records a send outcome against one row, and returns how many rows changed.
      *
      * Which column each outcome touches is decided here, because column names

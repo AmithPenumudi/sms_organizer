@@ -13,6 +13,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  *   thread (step 1.4e).
  * @param onSearch the same again, for the search screen (step 1.6a).
  * @param onOpenBlocked the same again, for the Blocked folder (step 1.6d).
+ *
+ * Deleting is **not** one of these. It does not navigate anywhere and it has to
+ * outlive the composition -- the undo window is a timer the ViewModel holds
+ * (step 1.6c) -- so it goes straight back to it.
  */
 @Composable
 fun InboxRoute(
@@ -33,6 +37,8 @@ fun InboxRoute(
                 InboxEvent.ComposeNew -> onComposeNew()
                 InboxEvent.Search -> onSearch()
                 InboxEvent.OpenBlocked -> onOpenBlocked()
+                is InboxEvent.DeleteConversation -> viewModel.onDelete(event.threadId, event.lastMessageAt)
+                InboxEvent.UndoDelete -> viewModel.onUndoDelete()
             }
         },
         modifier = modifier,

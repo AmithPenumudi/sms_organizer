@@ -9,6 +9,7 @@ import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MessageRepository
@@ -164,6 +165,15 @@ class AppContainer(
 
     val markConversationRead: MarkConversationRead by lazy {
         MarkConversationRead(messageRepository, notifier)
+    }
+
+    /**
+     * Deleting a conversation (FR-M10, step 1.6c). It takes the notifier as well
+     * as the provider because the notification id is the thread id, so a deleted
+     * conversation's notification has to come down with it (docs/02 §3.4).
+     */
+    val deleteConversation: DeleteConversation by lazy {
+        DeleteConversation(messageRepository, notifier)
     }
 
     /**

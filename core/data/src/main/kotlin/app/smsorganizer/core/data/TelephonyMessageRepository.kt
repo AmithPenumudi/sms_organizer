@@ -263,6 +263,23 @@ class TelephonyMessageRepository(
     }
 
     /**
+     * Both tables, SMS first, because a thread is both (FR-M10, step 1.6c).
+     *
+     * There is no transaction across two provider uris and nothing to build one
+     * out of, so a delete that fails half-way leaves the other half of the
+     * thread behind. That is the honest failure here and it is the recoverable
+     * one: the conversation is still in the inbox and the user can ask again.
+     * The order makes the common failure the smaller one -- losing the SMS role
+     * mid-delete stops the first statement, so nothing goes at all.
+     */
+    override suspend fun deleteConversation(threadId: Long) {
+        withContext(io) {
+            source.deleteThread(threadId)
+            mmsSource.deleteThread(threadId)
+        }
+    }
+
+    /**
      * Emits [read] once, then again whenever [uri] changes.
      *
      * The debounce covers the re-queries, not the first read: `debounce` waits

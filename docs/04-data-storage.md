@@ -158,6 +158,47 @@ not read the part table, so it cannot tell a photo from a video from a vCard
 either: the inbox draws a neutral "Attachment" in place of a blank line (step
 1.5b) rather than guessing at "Photo".
 
+### 2.1 What deleting a conversation touches (step 1.6c)
+
+A conversation is not one delete, for the same reason reading one is not one
+query: the thread lives in two tables and one of them has two tables under it.
+
+| What | Where it goes | Who deletes it |
+|---|---|---|
+| The thread's SMS | `content://sms`, `thread_id = ?` | This app, one statement |
+| The thread's MMS, downloaded (`m_type` 132) and still waiting (130) alike | `content://mms`, `thread_id = ?` | This app, one statement, **with no `m_type` guard** -- unlike every other write to this table, because here the user asked for all of it |
+| Each MMS's `part` rows | `content://mms/part` | The provider, with the message they hang off |
+| Each MMS's `addr` rows | `content://mms/{id}/addr` | The provider, likewise |
+| **The file behind `part._data`** | The provider's own storage | The provider, and nothing else can: `_data` is a path this app may not open (§2), so there is no version of this where the app deletes the photo itself |
+| The `threads` row | `content://mms-sms/conversations` | The provider's own triggers, when its last message goes. Nothing in this app may write that table |
+
+Two consequences follow from the right-hand column, and both are worth saying
+out loud because they are the difference between a deleted photo and a photo
+that is merely unlisted.
+
+- **The delete is sent to `content://mms` and not to the `mms-sms` union
+  view.** Both would take the rows. Only the first is the provider that owns the
+  part files, and AOSP's own implementation of it is where the `_data` files are
+  removed. Which uri is asked is therefore the only influence this app has over
+  whether a deleted picture message is still on the disk afterwards -- and "the
+  photo survived the conversation" is a privacy defect in this app (NFR-1), not
+  untidiness. That a real provider does remove the file is the one part of this
+  a phone still has to confirm: docs/07 §7.2, row 32.
+- **An empty thread row is the provider's business.** AOSP removes a thread once
+  its last message has gone. If an OEM build leaves one, the inbox will draw it
+  -- a row with an empty `snippet`, which since step 1.5b reads as
+  **"Attachment"**, because an empty snippet is how an image MMS looks (§2).
+  Nothing in this app guesses at that today: filtering the conversation list on
+  `message_count = 0` would hide the whole inbox on a provider that does not
+  keep that column, which is a far worse failure than a stale row. It is
+  docs/07 §7.2 row 33, and the filter is what that row would justify.
+
+What the delete deliberately does **not** narrow by: `type`/`msg_box`, `read`,
+or date. The user asked for the conversation, so a failed send and a message
+still in the outbox go with the rest. The status report for an outbox row that
+has gone then finds no row, which is already the documented answer for
+`message(messageId)` returning null (docs/03 §3.1).
+
 Known OEM differences to handle (from Fossify/QKSMS issue history; verify on device):
 - Some Xiaomi/MIUI builds add extra columns or reject unknown ones on insert: insert only the documented columns.
 - `sub_id` may be `-1` on single-SIM phones.

@@ -1399,8 +1399,8 @@ has, and a mistake in either is not undoable by closing the screen.
 |---|---|---|---|
 | 1.6a | Search: the two `LIKE` reads, `Search`, `feature:search`, and the thread opening at the message that matched | TC-SRCH-01..03, TC-UI-05 | **implemented 2026-12-07** |
 | 1.6b | Search by contact name: finding "Sakura" when the provider only knows `+919876500000` | TC-SRCH-04 | not started |
-| 1.6c | Delete a conversation, with undo | TC-DEL-01 | not started |
-| 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | **implemented 2026-12-07** |
+| 1.6c | Delete a conversation, with undo | TC-DEL-01 | **implemented 2026-12-07** |
+| 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | **implemented 2026-12-08** |
 
 **1.6b is a step of its own and not part of 1.6a** because it is a different
 query in the opposite direction. 1.6a matches the provider's `address` column,
@@ -1525,6 +1525,125 @@ the UI would be a second, different matcher that could disagree with the first.
 There are no filters -- by category, by sender, by date -- and no search history:
 one field, one list. Searching by contact name is 1.6b, deleting a result is
 1.6c, and FTS4 is a phase-5 decision that needs its own ADR (docs/04 §7).
+
+What 1.6c settles:
+
+- **Undo is a delay, not a restore.** The provider delete is irreversible and it
+  is not only rows -- an MMS's parts go with it, and the files behind
+  `part._data` go with those, files this app may not even open (docs/04 §2.1).
+  So the alternative design, delete-then-put-back, cannot put back what it took:
+  `_id` and `thread_id` are the provider's to assign and a re-inserted SMS is
+  **re-threaded** from its address, `Message` carries neither `date_sent` nor
+  `error_code` to write back, and an MMS would have to be held in this app's
+  memory, photo and all, for as long as the snackbar stood. That is a lossy copy
+  presented as an undo, and it is ADR-0002 the wrong way round. Instead nothing
+  is deleted while the offer is up. ADR-0009 has the whole argument and the three
+  questions a deferred delete owes answers to.
+- **The conversation is hidden in exactly one place.** `InboxUiState` leaves out
+  the thread whose delete is pending; the provider never hears about it, so for
+  those ten seconds every other app on the phone -- and this app's own search --
+  still sees the messages. That is the honest reading: they have not been
+  deleted.
+- **If the process dies inside the window, the delete does not happen.** The
+  window is a timer in `InboxViewModel` and nothing else, because there is
+  nothing to persist -- the provider is untouched. The failure direction is the
+  one that costs the user a tap rather than their messages, and making it durable
+  needs a store this app does not have until 2.1 and a second source of truth
+  about what the inbox holds, which is an ADR of its own rather than a line in
+  this step.
+- **A message arriving in the thread cancels the delete.** The thread comes back
+  with the new message in it, and the user may delete it again having seen what
+  they are deleting -- the same rule, for the same reason, that 2.5 gives
+  archiving: a delete that swallowed a message the user never saw is
+  indistinguishable from losing one (NFR-3). What that leaves is the gap between
+  the provider's notification and the delete statement, which no API available to
+  this app closes; the rule turns a ten-second exposure into a millisecond one.
+- **A second delete commits the first.** Its offer has just been taken off the
+  screen by the new one, and an offer the user can no longer accept has expired.
+- **A thread is two deletes.** SMS under `content://sms`, MMS under
+  `content://mms`, each `thread_id = ?`, because a thread is two tables with
+  different column names (docs/04 §2.1). The MMS one is the **only** write to
+  that table with no `m_type` guard: the user asked for the conversation, so a
+  message still waiting at the carrier goes with the ones that arrived -- a guard
+  would leave the thread in the inbox, bold, holding a message nobody can read.
+- **The uri is `content://mms` and not the `mms-sms` union view**, which would
+  serve the same delete. The part rows hanging off an MMS carry `_data` paths to
+  files only the provider can remove, and AOSP removes them in that provider's
+  own `delete`. Which provider is asked is the only influence this app has over
+  whether a deleted photo is still on the disk, and "the photo outlived the
+  conversation" is a privacy defect here, not untidiness (NFR-1). That a real
+  provider keeps its side of it is docs/07 §7.2 row 32 -- the one thing in this
+  step a phone still owes.
+- **The thread row is the provider's.** Nothing in this app may write
+  `content://mms-sms/conversations`, so a conversation stops existing when the
+  provider's triggers say its last message has gone. If an OEM build leaves an
+  empty row, the inbox draws it -- as **"Attachment"**, because an empty snippet
+  is how an image MMS looks (step 1.5b). Nothing guesses at that: filtering the
+  list on `message_count = 0` would empty the whole inbox on a provider that does
+  not keep the column, which is a much worse failure than a stale row. Row 33 of
+  §7.2 is what a filter would have to be justified by.
+- **The notification goes with the conversation, and only if the delete worked.**
+  The notification id is the thread id (docs/02 §3.4), so one left showing is a
+  tappable way into a thread that is not there. The cancel is deliberately **not**
+  in a `finally`, which is where `MarkConversationRead` puts its: there, a failed
+  write still had to take the notification down, because the user had asked for
+  the message to be read; here a failed delete means the messages are still on
+  the phone and the notification still points at something real.
+- **The undo bar is drawn from the state, not shown through a
+  `SnackbarHostState`.** A host's own duration would be a second timer for the
+  same window, and two timers for one window eventually disagree -- an offer on
+  screen for a delete that has happened, or gone from one that has not. One
+  number, in `InboxViewModel`, which is also what decides when the rows go.
+- **The way in is a long press.** Not a swipe, which 2.5 wants for archive and
+  which cannot mean two destructive things; not a control on every row, which
+  there is no room for at font scale 2.0 (TC-UI-01); not selection mode, which is
+  FR-M18 and step 1.7 -- and which will probably replace this menu when it lands.
+
+Held to the same standard as the rest of phase 1: **43 mutations applied one at
+a time to the eight sources, 37 caught on the first run, 6 survived, 0 rejected
+by the compiler.** All but one are caught after one test added, two changed, and
+two pieces of code deleted (docs/07 §3.11 names them).
+
+Two of the six were the same lesson 1.6a learned about caps, in a different
+place: **a value that is correct by coincidence cannot be seen from above it.**
+`stateIn`'s initial value was written out as `InboxUiState()` while `stateFrom`
+computed the identical thing for "nothing read yet", so a mutation that made
+`stateFrom` never report loading changed no observable state at all -- the
+initial value said "loading" anyway. The fix was not a test: it was to make the
+initial value *be* `stateFrom(null, null)`, so there is one statement of what a
+state is and the mutation now breaks the first assertion in the file. The other
+was `withContext(io)` on the delete, which no test could see because a test
+dispatcher runs the work wherever it likes; that one did get a test, and it needs
+a dispatcher that reports whether it was used rather than anything about the
+answer.
+
+The third is the finding worth keeping: **the pending delete carried a field
+nothing ever read.** `PendingDelete.lastMessageAt` was set on every delete and
+compared against never -- what an arrival is measured against is the value the
+window's own job closed over. The mutation that zeroed the field survived
+because the field was dead, so the right answer was to delete it rather than to
+test it, and `pending` is now a thread id. The other three were ordinary holes:
+a message arriving in a *different* conversation (the test had another thread,
+but never gave it a newer message), and the menu left open behind the bar.
+
+The one survivor is **the `CancellationException` rethrow in `commit`**, and it
+is left in. Without it, a window cancelled mid-delete -- by an undo or by a
+second delete -- is caught by the `catch (Exception)` below it and logged as a
+failed delete, and the job runs on until its next suspension point throws again.
+Nothing observable comes of that but a misleading log line, and the only way to
+reach it from a test is a repository that suspends inside the delete, which
+means a latch in the shared fake for one assertion about a log. Worth recording
+rather than worth testing -- and worth noting that
+`ConversationViewModel.launchReporting` has the same shape **without** the
+rethrow, which is a pre-existing question for whoever next touches it.
+
+What 1.6c does **not** do: it does not delete a *message* (FR-M18, step 1.7),
+and it does not delete from inside a conversation -- the way in is a long press
+in the inbox and nothing else. Nothing is archived, blocked or muted here. There
+is no multi-select, no confirmation dialogue (docs/10 §5 chose undo instead), and
+no label rows are cleaned up, because the app database arrives in 2.1 and that is
+the step where "message deleted in our app → label deleted in the same use case"
+(docs/04 §3) becomes something to do.
 
 What 1.6d settles:
 
