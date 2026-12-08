@@ -235,6 +235,22 @@ state is a carrier url in every screenshot of it. `MmsDownloadRequest` is the on
 thing that crosses, and it is in `core:model` so that `core:telephony` can take
 one without depending on `core:data`.
 
+`MessageRepository` gained **`deleteConversation(threadId)`** in 1.6c, and it is
+not the `delete(smsIds: List<Long>)` the sketch above names. Two reasons, and the
+second is the real one:
+
+- A conversation is not a list of SMS ids. It is rows in two tables whose ids
+  both count from 1 (docs/04 §3), so a list of ids says nothing about which table
+  to delete from -- the same fact that made `markSeen` take a `Message` rather
+  than an id in 1.5c-ii, in a third place.
+- The ids would have to be read first, which means reading every message of the
+  thread -- bodies and all -- to delete it. `thread_id = ?` is one statement per
+  table and reads nothing (ADR-0009).
+
+The sketch's signature is still the right one for FR-M18's "delete these
+messages", which is step 1.7, and the two will live side by side: one takes a
+conversation, the other takes a selection.
+
 `MessageRepository` gained **`search(query): List<Message>`** in 1.6a. It is the
 only read in this interface that is not a `Flow`, and deliberately: the inbox and
 a thread are windows onto something that changes while they are open, and a

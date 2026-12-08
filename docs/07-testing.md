@@ -1551,6 +1551,54 @@ only, and the two states that are not a list are one composable told what to
 say), and the id in a `Conversation` route (every route in the test named message
 `1`, which is also what a reference that had lost its id falls back to).
 
+**TC-DEL-01 runs from step 1.6c**, and it is in three places because deleting a
+conversation is three different claims:
+
+| Where | What it holds |
+|---|---|
+| `TelephonyMessageRepositoryDeleteTest` (`:core:data`) | What a delete actually removes: both tables, every box, a waiting MMS as well as a downloaded one, the parts and addresses that go with a photo -- and that the selection names `thread_id` and the uri names `content://mms` rather than the union view |
+| `DeleteConversationTest` (`:core:domain`) | That the notification goes with the messages, and that it does **not** go when the provider refuses -- the one place this differs from `MarkConversationRead`, which cancels in a `finally` |
+| `InboxViewModelTest` (`:feature:inbox`) | The undo window itself: hidden but not deleted, deleted when the window runs out, kept when undo is tapped, kept when a message arrives in the thread, and committed when a second delete replaces the offer |
+| `InboxScreenTest`, `InboxScreenshotTest` | The long press, the one-item menu, the bar and its Undo -- and a baseline of the bar, which is the only visible thing the step adds |
+
+The window is driven with **virtual time**: `advanceTimeBy` on the scheduler
+`Dispatchers.setMain` hands `runTest`, never a real delay. A test that slept
+would be a ten-second test, and one that slept a little less than the window
+would be a flaky one -- so both edges are asserted a millisecond apart.
+
+Two things about those tests are there to stop them passing for the wrong
+reason, and both are 1.6a's lessons applied rather than rediscovered:
+
+- Every one of them puts a **collector on `uiState` first**, through a
+  `collecting()` helper. `uiState` is `WhileSubscribed`, so with nobody
+  collecting, the provider is never read and the undo window never sees an
+  arrival: the assertions would be about an inbox that was never loaded.
+- The arrival test calls **`runCurrent()` after setting the conversation list**.
+  The window is a collector of a `StateFlow`, and two values set without a yield
+  between them arrive as one -- which is exactly how 1.6a's
+  `distinctUntilChanged` test came to describe a pair that never reached the
+  code under test.
+
+1.6c's six mutation survivors, for the record: the `stateIn` initial value and
+`stateFrom` saying the same thing about "still loading" by coincidence (fixed by
+making one of them *be* the other, not by a test); `withContext(io)` on the
+delete, invisible from its answer, now pinned by `the delete runs on the
+dispatcher the repository was given` -- which asks a dispatcher whether it was
+used, because nothing about the rows can say; `PendingDelete.lastMessageAt`,
+which was dead data and was deleted rather than tested; a message arriving in a
+*different* conversation, which the "some other reason" test now covers; the
+long-press menu left open behind the undo bar; and the `CancellationException`
+rethrow in `commit`, which is the one still standing -- reaching it needs a
+repository that suspends inside the delete, which means a latch in the shared
+fake for one assertion about a log line.
+
+What `FakeTelephonyProvider` needed for this step: **nothing**. It has evaluated
+`delete` selections and cascaded an MMS's parts and addresses since 1.5d-i, which
+is what the waiting row's retirement needed, and a conversation's delete is the
+same two things at thread scope. What it cannot say is whether a real provider
+removes the **file** behind `part._data` -- §7.2 row 32 -- or whether a thread row
+outlives its last message (row 33).
+
 ### 3.12 UI / screenshot (TC-UI)
 
 | ID | Case | v1 |
@@ -2015,6 +2063,8 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 29 | **The button, against a real carrier** | 1.5d-ii | With mobile data **off**, receive an MMS and let the fetch fail. The bubble says "Download failed" with its size; turn data **on** and tap **Try again**: the words go back to "Not downloaded" at once, and the photo replaces the bubble within seconds. Then repeat with data left **off**: the words go back and then return to "Download failed" | The whole of TC-MMS-03 end to end, and the only place the *timing* is visible: the words changing the moment the column is cleared is this app's, but how long the platform takes to answer, and whether it answers at all with data off, is the carrier's. A Robolectric test asserts the call was made and fetches nothing |
 | 30 | **A message the carrier has dropped** | 1.5d-ii | Leave an MMS undownloaded past its own `exp` (the figure `adb shell content query --uri content://mms --projection _id:exp` gives, in seconds). The bubble should read "No longer available" with **no** button. Then tap where the button was: nothing happens | The expiry is the carrier's promise and only a carrier can let one lapse. What is open is whether Indian carriers set `exp` at all -- a row with no expiry never reaches this state, and if that is the common case then the expired bubble is a path real users rarely see, which is worth knowing before 1.8 adds anything that depends on it |
 | 31 | **TC-SRCH-02 against SQLite itself** | 1.6a | On a phone with a few thousand real messages, search for `50%`, for `_`, and for a word in mixed case; each finds what it should and not the whole inbox. Then search for a word that is only in a photo message's caption | Every `LIKE` in CI is evaluated by `FakeTelephonyProvider`, which is this repo's own reading of `LIKE`, `ESCAPE` and ASCII case folding -- a closed loop in exactly the way docs/07 §3.9 warns about. Whether SQLite agrees, and whether a real provider accepts an `ESCAPE` clause in a selection at all, is only visible on a phone. The MMS half also has a size to it that no fixture can show: the part table on a real phone holds every slide of every photo message ever received |
+| 32 | **A deleted photo's file is really gone** | 1.6c | Receive an image MMS, note its part ids with `adb shell content query --uri content://mms/{id}/part --projection _id:ct:_data`, then delete the conversation from the inbox and let the undo expire. Re-run the query: no rows. Then check the paths the first query printed are gone from disk (`adb shell run-as`, or `adb shell ls` on an emulator with root) | This is a privacy claim, not a tidiness one (NFR-1): `_data` is a file inside the provider's own storage that this app may not open and so can never delete itself (docs/04 §2.1). All CI can show is that the part *rows* go, which `FakeTelephonyProvider` decides. If an OEM provider keeps the file, a deleted picture message is still on the phone and this step has a defect that only a device can find |
+| 33 | **A thread row that outlives its last message** | 1.6c | Delete a conversation, let the undo expire, then `adb shell content query --uri content://mms-sms/conversations?simple=true --projection _id:message_count:snippet` and look for the thread id. Also just look at the inbox: a surviving row draws as **"Attachment"**, because an empty snippet is how an image MMS looks (docs/04 §2). While there, check `message_count` is a real number on every live thread | Nothing in this app may write the `threads` table, so whether an empty one survives is the provider's own triggers' business and only a phone can answer it. The second half is what a fix would depend on: filtering the inbox on `message_count = 0` would hide every conversation on a build that does not keep that column, which is why the filter is not there yet |
 
 ### 7.3 Already cleared, for the record
 
