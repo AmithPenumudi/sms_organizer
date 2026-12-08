@@ -1400,7 +1400,7 @@ has, and a mistake in either is not undoable by closing the screen.
 | 1.6a | Search: the two `LIKE` reads, `Search`, `feature:search`, and the thread opening at the message that matched | TC-SRCH-01..03, TC-UI-05 | **implemented 2026-12-07** |
 | 1.6b | Search by contact name: finding "Sakura" when the provider only knows `+919876500000` | TC-SRCH-04 | not started |
 | 1.6c | Delete a conversation, with undo | TC-DEL-01 | not started |
-| 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | not started |
+| 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | **implemented 2026-12-07** |
 
 **1.6b is a step of its own and not part of 1.6a** because it is a different
 query in the opposite direction. 1.6a matches the provider's `address` column,
@@ -1525,6 +1525,133 @@ the UI would be a second, different matcher that could disagree with the first.
 There are no filters -- by category, by sender, by date -- and no search history:
 one field, one list. Searching by contact name is 1.6b, deleting a result is
 1.6c, and FTS4 is a phase-5 decision that needs its own ADR (docs/04 §7).
+
+What 1.6d settles:
+
+- **A block is a sender, not a message and not a thread.** `SENDER_PROFILE.blocked`
+  is where docs/04 §3 already put it, so what the user blocks is whoever sends,
+  on every route they reach the phone by and in every thread they appear in.
+  docs/02 §4.1 used to describe a blocked message as "labelled `blocked=true`";
+  there is no such column and no label table until 2.1, and the sentence is
+  corrected there.
+- **The key is the brand, because `SenderParser` already says so.** `blockKey`
+  is the `senderKey` overrides are stored against (TC-SP-08, TC-SP-09) plus the
+  *kind* of thing it is. So `AX-HDFCBK-T`, `VM-HDFCBK-T`, `VM-HDFCBK` and a bare
+  `HDFCBK` are one blocked sender (TC-BLK-02), and `+919876543210`,
+  `09876543210` and `+91 98765 43210` are another. A second notion of who a
+  sender is would be a second answer to the question the classifier has been
+  answering since 0.2a.
+- **The kind is half of the key, and TC-BLK-03 is why.** A registered DLT brand
+  may be digits -- the pattern is `[A-Z0-9]{2,6}` -- so `56767` can be a short
+  code *and* a brand, and `987654` is a legal brand that reads like part of the
+  number `9876543210`. Two senders are the same sender when their keys are equal
+  **and** their kinds agree, never because one string contains the other. An
+  address of no recognisable shape gets `OTHER` and matches only itself.
+- **A person-number block keys on the last ten digits**, which is
+  `SenderParser`'s existing rule and the length of an Indian mobile number.
+  1.6b is independently normalising numbers to match them against the contacts
+  provider; the two may want reconciling once both have landed, and this step
+  deliberately does not depend on that work.
+- **The block is consulted once, in the tail both arrival paths share.**
+  `ClassifyAndNotify` is where the message is already stored and the
+  notification has not been built yet, so one line covers SMS and MMS -- and an
+  MMS, whose sender is in a table of its own and may be the one its *waiting
+  row* lent it (docs/04 §2), is asked about by the address the stored message is
+  under. Putting it in `core:notifications` instead would have meant the rule
+  living in two places, since a blocked sender is not a notification built
+  differently but a notification not built.
+- **Stored, never announced.** FR-M12 asks for the message to be kept, so the
+  write has already happened by the time anything consults the block; nothing
+  the receive path can do afterwards would unwrite it. `seen` is still set, for
+  the reason docs/10 §4 gives: some Android versions post a "new message"
+  notification of their own for an unseen row, which would undo the block on
+  exactly those phones. `read` is not touched -- the Blocked folder shows what
+  has not been looked at.
+- **The Blocked folder is a filtered view, and so is the inbox.** There is no
+  second store to put a blocked message in: it is in the Telephony provider like
+  every other message (which also means another SMS app on the same phone shows
+  it, as it shows everything). So one predicate -- `Conversation.blockedBy` --
+  decides both lists, and the inbox keeps what the folder drops. A blocked
+  message that still showed in the inbox would not be blocked, and two separate
+  filters are two things that can disagree.
+- **A thread is blocked when every one of its senders is.** One blocked member
+  of a group would otherwise hide the messages of people the user has not
+  blocked. Their notifications are still suppressed one message at a time, which
+  is what FR-M12 actually asks for. A thread whose recipient row has gone names
+  nobody and is never blocked -- an empty list answers "are they all blocked?"
+  with yes.
+- **Blocking is offered where the sender is unambiguous.** The overflow in a
+  thread, and only in a one-to-one thread: blocking "the sender" of a group would
+  have to ask which of them, and a picker is not something this step builds. The
+  route leaves the thread afterwards, because the screen looks identical after a
+  block and the inbox it was opened from no longer holds it.
+- **Blocked messages stay searchable, which is how a block is undone.** FR-P2
+  says hidden conversations are out of search; FR-M12 says nothing of the kind,
+  and search reads the provider, which still holds every blocked message. That is
+  deliberate: it is a second way back to a thread the inbox no longer shows,
+  beside the Blocked folder itself.
+- **Where the Blocked folder lives.** `feature:settings`, which docs/03 §1
+  already assigns "blocked senders", reached from the inbox's overflow and from
+  the `Blocked` route the nav graph was holding open for it. Settings itself is
+  still step 1.8.
+
+What 1.6d does **not** do, and the first one matters to a user:
+
+- **A block does not survive the process.** The store is
+  `InMemoryBlockedSenderRepository`, because `sender_profile` arrives with the
+  encrypted database in 2.1 -- which is the plan's own decision for this step,
+  not an oversight. Block a spammer, reboot the phone, and the next message from
+  them notifies as if nothing had happened. Nothing is lost but the setting: the
+  messages were never deleted, and they are in the inbox again rather than in the
+  folder. 2.1 replaces the class and the behaviour stops.
+- Nothing is blocked from a notification, from the inbox row or from a number
+  the user types in; there is no block list of raw keys, no "block and delete"
+  and no report-as-spam. Blocking from a group thread is not offered (above).
+  Unblocking is one tap in the folder, with no confirmation and no undo
+  snackbar, because the thing it undoes is itself reversible in one tap.
+- The label 2.1 will want for a blocked message is not written, for the reason
+  every other label in phase 1 is not: there is nowhere to put it. `ScanInbox`
+  classifies it later like any other unlabelled message.
+
+Held to the same standard as the rest of phase 1: **39 mutations applied one at
+a time to the thirteen sources this step touches, 35 caught on the first run, 4
+survived, and none was rejected by the compiler.** All four survivors are worth
+the space, because two of them were code to delete and two were holes:
+
+- **Two were lines no test could tell the difference about, and both are now
+  gone.** `blockedBy` opened with `if (addresses.isEmpty()) return emptyList()`
+  -- deleting it changed nothing, because `all` on an empty list is true and
+  what the function then returns is the empty list, which is its own way of
+  saying "not in the folder". The thread with no recipient row left stays in the
+  inbox either way. The second was a `.distinct()` on the keys: the provider's
+  recipient list does not name anybody twice, so it had nothing to remove. A
+  mutation that *does* duplicate the keys is caught, by the group row that
+  asserts it rests on two senders -- which is the difference between removing a
+  duplicate and removing the code that would have.
+- **One was a real hole in the store.** Replacing `blocked.update { it + key }`
+  with `blocked.value = setOf(key)` passed everything: no test blocked two
+  senders through `InMemoryBlockedSenderRepository` itself, only through the
+  fake. In the app that mutation means blocking a second spammer quietly
+  unblocks the first. Two tests now block two senders and unblock one of them.
+- **One was a real hole in the screen.** `ConversationViewModel.onBlockSender`
+  could take `state.title` instead of `state.recipient` with the suite green,
+  because every thread in its tests had no saved contact, so the bar's words and
+  the thread's address were the same string. For a saved contact they are not,
+  and blocking the *name* would store an unparseable address that blocks nobody.
+  The test now opens a thread with a contact in it.
+
+Re-run after those changes -- the two deleted lines cannot be deleted twice, so
+their mutations were rewritten as the opposite change -- **all 4 are caught**,
+and so are the 35 from the first run.
+
+Two mutations the step was written to answer are worth naming because they are
+the requirement: blocking on the whole header instead of the brand fails
+TC-BLK-02 in four places, and matching a key by containment -- in either of the
+two places that compare one -- fails TC-BLK-03. A third, suppressing the
+notification *before* the message is written, is caught by the test that asserts
+a blocked message is stored at all; the inverse mutation, one that stored
+nothing, has no textual form here, because the write happens before the block is
+consulted and this use case has no way to undo it.
 
 ### 1.7 Message actions and contacts
 - Forward, copy, select several conversations or messages for delete / mark read, mark everything read, message details, add an unsaved number to contacts (FR-M17, FR-M18, FR-M20).

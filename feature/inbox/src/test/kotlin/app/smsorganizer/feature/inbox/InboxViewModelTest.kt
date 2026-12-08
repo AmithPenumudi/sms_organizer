@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
@@ -83,7 +84,7 @@ class InboxViewModelTest {
         }
 
     private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
-        InboxViewModel(ObserveInbox(messages, FakeContactRepository(saved)))
+        InboxViewModel(ObserveInbox(messages, FakeContactRepository(saved), FakeBlockedSenderRepository()))
 
     private fun conversation(snippet: String = "snippet") =
         Conversation(

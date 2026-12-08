@@ -8,7 +8,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +59,10 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *   bubble (step 1.4c's `RetrySend`).
  * @param onDownload asks for a message still at the carrier, from the button on
  *   its bubble (step 1.5d-ii's `DownloadWaitingMms`).
+ * @param onBlockSender blocks whoever this thread is with (FR-M12, step
+ *   1.6d). Offered from the overflow rather than as an icon, because it is one
+ *   tap away from hiding every message a sender ever sends and a bare icon in a
+ *   bar is tapped by accident.
  * @param openAt the message to open the thread at, when the user arrived from a
  *   search result rather than from the inbox (TC-SRCH-01). Null opens the
  *   thread at its newest message, which is how it is reached every other way.
@@ -74,6 +81,7 @@ fun ConversationScreen(
     onSend: () -> Unit,
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
+    onBlockSender: () -> Unit,
     modifier: Modifier = Modifier,
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
@@ -81,7 +89,14 @@ fun ConversationScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { ConversationTopBar(title = state.title, onBack = onBack) },
+        topBar = {
+            ConversationTopBar(
+                title = state.title,
+                canBlockSender = state.canBlockSender,
+                onBack = onBack,
+                onBlockSender = onBlockSender,
+            )
+        },
         bottomBar = {
             MessageComposer(
                 draft = state.draft,
@@ -121,17 +136,22 @@ fun ConversationScreen(
 }
 
 /**
- * Who the thread is with, and the way out of it.
+ * Who the thread is with, the way out of it, and what can be done to the sender.
  *
  * @param title the resolved name or number, which may be blank: a thread whose
  *   recipients have all been deleted from contacts still has to be openable, and
  *   still has to say something in the bar.
+ * @param canBlockSender whether this thread has one sender to block
+ *   (`ConversationUiState.canBlockSender`). No menu at all when it does not,
+ *   rather than a disabled item: an empty menu is a button that does nothing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationTopBar(
     title: String,
+    canBlockSender: Boolean,
     onBack: () -> Unit,
+    onBlockSender: () -> Unit,
 ) {
     val unknownSender = stringResource(R.string.conversation_unknown_sender)
 
@@ -158,7 +178,45 @@ private fun ConversationTopBar(
                 )
             }
         },
+        actions = {
+            if (canBlockSender) {
+                SenderMenu(onBlockSender = onBlockSender)
+            }
+        },
     )
+}
+
+/**
+ * The overflow, and the one thing in it: Block (FR-M12).
+ *
+ * The menu closes before the block is reported, so the thread is not left with
+ * an open menu over a screen the route is about to leave.
+ */
+@Composable
+private fun SenderMenu(onBlockSender: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+
+    IconButton(
+        onClick = { expanded = true },
+        modifier = Modifier.testTag(ConversationTestTags.MENU),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.MoreVert,
+            // No words of its own, so it carries what TalkBack reads (TC-UI-03).
+            contentDescription = stringResource(R.string.conversation_menu),
+        )
+    }
+
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.conversation_block_sender)) },
+            onClick = {
+                expanded = false
+                onBlockSender()
+            },
+            modifier = Modifier.testTag(ConversationTestTags.BLOCK_SENDER),
+        )
+    }
 }
 
 @Composable
@@ -362,6 +420,7 @@ private fun ConversationScreenPreview() {
             onSend = {},
             onRetry = {},
             onDownload = {},
+            onBlockSender = {},
             now = PREVIEW_NOW,
             zone = ZoneId.of("UTC"),
         )

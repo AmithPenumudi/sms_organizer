@@ -13,5 +13,9 @@ object InboxTestTags {
     const val COMPOSE = "inbox:compose"
     const val SEARCH = "inbox:search"
 
+    /** The overflow in the bar, and the Blocked folder inside it (step 1.6d). */
+    const val MENU = "inbox:menu"
+    const val BLOCKED = "inbox:blocked"
+
     fun conversationRow(threadId: Long) = "inbox:conversation:$threadId"
 }

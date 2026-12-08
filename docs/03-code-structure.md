@@ -76,6 +76,14 @@ show different things -- a thread's last message against one matching message --
 and a list that is sometimes one and sometimes the other is a list whose state
 the user has to work out.
 
+`feature:settings` got its first screen in step 1.6d, and it is not the settings
+screen: the **Blocked folder** (FR-M12), which §1's table has assigned to this
+module since phase 0.1. It needed no new rule either -- it draws
+`BlockedConversation`s from `core:domain` and nothing else -- and it is reached
+from the inbox's overflow through the `Blocked` route the nav graph had been
+holding open. Settings itself is still step 1.8, which is why the module's build
+file names Roborazzi and a test fixture and no preferences library yet.
+
 `core:designsystem` gained its `core:model` rule in step 1.4e, when the message
 composer moved there: two features draw one now, and a feature may not import
 another feature, so the component is shared. It takes a `Sim` rather than a
