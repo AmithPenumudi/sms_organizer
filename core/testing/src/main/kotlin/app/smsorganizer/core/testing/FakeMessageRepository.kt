@@ -282,6 +282,27 @@ class FakeMessageRepository : MessageRepository {
     /** The kind of each message marked seen, in the same order as [markedSeen]. */
     val markedSeenKinds = mutableListOf<MessageKind>()
 
+    /** Threads whose conversation was deleted, in order (step 1.6c). */
+    val deletedThreads = mutableListOf<Long>()
+
+    /** Set it to make the delete fail, as a revoked SMS role would. */
+    var deleteFailure: Throwable? = null
+
+    /**
+     * Records the delete **and** takes the thread out of [conversations], which
+     * is what the provider's own change notification does a moment later.
+     *
+     * The second half is what makes "still there before the window, gone after"
+     * an assertion about the list the screen draws rather than only about this
+     * fake's log: a delete that left the row in place would let a test pass with
+     * the thread hidden by the undo state alone (step 1.6c).
+     */
+    override suspend fun deleteConversation(threadId: Long) {
+        deleteFailure?.let { throw it }
+        deletedThreads += threadId
+        conversations.value = conversations.value.filterNot { it.threadId == threadId }
+    }
+
     /** Threads marked read, in order. */
     val markedRead = mutableListOf<Long>()
 

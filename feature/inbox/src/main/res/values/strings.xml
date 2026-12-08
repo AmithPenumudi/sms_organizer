@@ -27,4 +27,12 @@
          not "Photo": the inbox reads the conversation list, not the part table,
          so it does not know what kind of attachment it is. -->
     <string name="inbox_attachment">Attachment</string>
+    <!-- The one item in a conversation's long-press menu (FR-M10). -->
+    <string name="inbox_delete">Delete</string>
+    <!-- The undo bar, which is up for exactly as long as the delete has not
+         happened yet (step 1.6c, ADR-0009). It says "deleted" in the past tense
+         because that is what the user asked for and what they will get; the
+         delay is this app's business, not theirs. -->
+    <string name="inbox_conversation_deleted">Conversation deleted</string>
+    <string name="inbox_undo">Undo</string>
 </resources>
