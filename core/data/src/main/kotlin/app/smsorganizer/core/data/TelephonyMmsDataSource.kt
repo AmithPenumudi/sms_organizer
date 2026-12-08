@@ -554,6 +554,7 @@ internal class TelephonyMmsDataSource(
         val id = getColumnIndexOrThrow(Telephony.Mms._ID)
         val thread = getColumnIndexOrThrow(Telephony.Mms.THREAD_ID)
         val date = getColumnIndexOrThrow(Telephony.Mms.DATE)
+        val sent = getColumnIndexOrThrow(Telephony.Mms.DATE_SENT)
         val box = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_BOX)
         val read = getColumnIndexOrThrow(Telephony.Mms.READ)
         val subId = getColumnIndexOrThrow(Telephony.Mms.SUBSCRIPTION_ID)
@@ -569,6 +570,14 @@ internal class TelephonyMmsDataSource(
                         threadId = getLong(thread),
                         // Seconds to milliseconds, once, here. TC-READ-05.
                         timestamp = getLong(date) * MILLIS_PER_SECOND,
+                        // The other date column, in the same unit as the first
+                        // and therefore needing the same multiplication: read
+                        // raw and shown, an MMS would be dated to roughly the
+                        // year 58,000 (step 1.7a, docs/04 §2). 0 is the sender's
+                        // network not saying rather than a message sent in
+                        // 1970, which is the same reading the SMS half of this
+                        // column gets -- and the whole point of TC-DET-01.
+                        sentAt = getLong(sent).takeIf { it > 0 }?.times(MILLIS_PER_SECOND),
                         box = getInt(box).toMessageBox(),
                         isRead = getInt(read) != 0,
                         subscriptionId = getInt(subId),
@@ -677,6 +686,7 @@ internal class TelephonyMmsDataSource(
         val id: Long,
         val threadId: Long,
         val timestamp: Long,
+        val sentAt: Long?,
         val box: MessageBox,
         val isRead: Boolean,
         val subscriptionId: Int,
@@ -707,6 +717,7 @@ internal class TelephonyMmsDataSource(
         // slides of a slideshow, and two sentences run together read as one.
         body = parts.filter { it.isText }.mapNotNull { it.text }.joinToString(separator = "\n"),
         timestamp = timestamp,
+        sentAt = sentAt,
         box = box,
         isRead = isRead,
         subscriptionId = subscriptionId,
@@ -846,6 +857,9 @@ internal class TelephonyMmsDataSource(
                 Telephony.Mms._ID,
                 Telephony.Mms.THREAD_ID,
                 Telephony.Mms.DATE,
+                // Beside `date` for FR-M20, which shows the two times a
+                // message has (step 1.7a).
+                Telephony.Mms.DATE_SENT,
                 Telephony.Mms.MESSAGE_BOX,
                 Telephony.Mms.READ,
                 Telephony.Mms.SUBSCRIPTION_ID,
