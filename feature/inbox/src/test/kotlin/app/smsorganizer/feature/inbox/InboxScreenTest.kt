@@ -2,12 +2,15 @@ package app.smsorganizer.feature.inbox
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.model.ConversationSummary
@@ -178,6 +181,78 @@ class InboxScreenTest {
         // not a phone with no messages: hiding search there hides it exactly
         // where somebody might go looking for one.
         compose.onNodeWithTag(InboxTestTags.SEARCH).assertExists()
+    }
+
+    // ---- Deleting, with undo (step 1.6c, TC-DEL-01) ----
+
+    @Test
+    fun `a long press on a conversation offers to delete it`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
+
+        compose.onNodeWithTag(InboxTestTags.deleteConversation(threadId = 7)).assertExists()
+    }
+
+    @Test
+    fun `nothing is offered until it is asked for`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        // An ordinary tap opens the thread. A Delete sitting on every row is a
+        // destructive action one mis-tap away, which docs/10 §5 answers with
+        // undo and not with a dialogue -- but it still has to be asked for.
+        compose.onAllNodesWithText("Delete").assertCountEquals(0)
+    }
+
+    @Test
+    fun `tapping Delete asks for the conversation as the row showed it`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            onEvent = { events += it },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
+        compose.onNodeWithTag(InboxTestTags.deleteConversation(threadId = 7)).performClick()
+
+        // The timestamp travels with the request: the delete does not happen
+        // yet, and a message arriving inside the undo window has to be told
+        // apart from the thread the user was looking at (ADR-0009).
+        assertThat(events).containsExactly(InboxEvent.DeleteConversation(threadId = 7, lastMessageAt = SENT))
+        // And the menu goes, or it is left hanging over the undo bar that
+        // answers the tap.
+        compose.onAllNodesWithTag(InboxTestTags.deleteConversation(threadId = 7)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a pending delete is on offer to undo`() {
+        showInbox(InboxUiState(conversations = emptyList(), isLoading = false, isDeletePending = true))
+
+        compose.onNodeWithTag(InboxTestTags.UNDO_BAR).assertExists()
+        compose.onNodeWithText("Conversation deleted").assertExists()
+        compose.onNodeWithText("Undo").assertExists()
+    }
+
+    @Test
+    fun `an inbox with nothing pending has no undo bar`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        // The bar is drawn from the pending delete and from nothing else, so
+        // there is no second timer that could leave it up (step 1.6c).
+        compose.onAllNodesWithText("Undo").assertCountEquals(0)
+    }
+
+    @Test
+    fun `tapping Undo asks to keep the conversation`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(isLoading = false, isDeletePending = true),
+            onEvent = { events += it },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.UNDO).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.UndoDelete)
     }
 
     private fun showInbox(

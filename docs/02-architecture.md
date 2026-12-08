@@ -133,6 +133,7 @@ Supporting (not required by the role, but needed):
 | `MoveConversation` | Write a sender override and re-label that sender's messages. |
 | `ScanInbox` | Classify every message without a label (or with an old `classifierVersion`). |
 | `ArchiveConversation`, `PinConversation`, `MuteConversation` | Write `CONVERSATION_META` (FR-M15, FR-M16, FR-M19). Archiving is undone by an incoming message, not only by the user. |
+| `DeleteConversation` | Deletes a whole thread and takes its notification down (FR-M10, step 1.6c). Not undoable, and nothing in it tries to be: the undo the requirement asks for is a *delay* in front of it, held by `InboxViewModel`, so by the time this runs the decision is final (ADR-0009). |
 | `ForwardMessage`, `DeleteMessages`, `MarkRead` | The bulk and single message actions of FR-M18, taking a list so the UI's selection mode has one call rather than a loop. |
 | `ScheduleMessage` | Store a pending send, arm the alarm, re-arm after boot, cancel or edit before it fires (FR-M21). |
 | `ExportMessages`, `ImportMessages` | Read or write the SMS Backup & Restore XML through a `Uri` the user picked, de-duplicating on import (FR-B1..B4, ADR-0005). |
