@@ -1507,6 +1507,7 @@ After the three tests, all 45 are caught.
 | TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
 | TC-SRCH-02 | A query containing `%`, `_` or `\` finds messages containing those characters, and not everything else | ✓ |
 | TC-SRCH-03 | A photo message is found by the words in it, and not by its SMIL layout part | ✓ |
+| TC-SRCH-04 | A saved contact's name finds their messages whatever format the number arrived in; a short code saved as a contact is not matched on a short tail; a revoked `READ_CONTACTS` still searches body and sender | ✓ |
 | TC-DEL-01 | Delete conversation with undo; undo restores | ✓ |
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
 | TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
@@ -1528,6 +1529,38 @@ selection the test is no longer checking -- so TC-SRCH-02's cases fail here
 rather than on a phone. What that leaves open is whether SQLite's own `LIKE`
 agrees with this one, which is §7.2's row 31.
 
+**TC-SRCH-04 runs from step 1.6b**, in three of those same four places, because
+finding a contact by name is a second provider rather than a second column:
+
+| Where | What it holds |
+|---|---|
+| `PhoneLookupContactRepositoryTest` (`:core:data`) | The contacts half: that a name resolves to *every* number saved under it, the filter URI asked for and its `search_phone_number=0`, a name with a `/` in it staying one path segment, the cap of 20, a revoked `READ_CONTACTS` resolving to nothing, and that nothing about a name search is cached |
+| `TelephonyMessageRepositorySearchTest` (`:core:data`) | The join, against the real SQL: that one saved number finds `+919876500000`, `09876500000` and `9876500000`; that a different ten digits does not match however much of the front it shares; that punctuation in the saved number is dropped; that a short code is left out of the selection entirely; that one number saved twice is one clause; that a row matching both the text and a number is one result; and that a photo is not found by its sender's name |
+| `SearchTest` (`:core:domain`) | That what was typed goes to the contacts provider as a name and the numbers it returns reach the message store -- and that a blank query reaches *neither* provider |
+
+Three things about how it is tested are worth stating, because each is a place
+where an easier test would have been worthless:
+
+- **The contacts filter's matching is not emulated.** The platform documents
+  that `Phone.CONTENT_FILTER_URI` filters on display names and never says whether
+  that is a prefix, a substring or a token. `FakeContactsProvider` therefore keys
+  its rows on the exact filter term, and the test asserts the **URI this app
+  asks for** -- the same reason `PhoneLookup`'s number matching is pinned by its
+  URI rather than reimplemented. A fake that chose one of the three would be
+  asserting on a platform behaviour this repo invented. §7.2 carries what a phone
+  owes.
+- **The suffix rule is tested through a real `LIKE`.** `FakeTelephonyProvider`
+  needed no widening for 1.6b: the selection is still all-`OR`, and the parser
+  1.6a gave it already reads a `LIKE` with no `ESCAPE` clause after it. So
+  `%9876500000` is matched by this repo's reading of SQLite's `LIKE` and not by a
+  Kotlin `endsWith` standing in for one.
+- **One of the assertions is on the selection rather than the answer.** `one
+  number saved twice is one clause in the selection` checks the statement text,
+  because de-duplicating the suffixes changes no answer anywhere: two identical
+  patterns return the same rows as one. What they cost is a comparison per row of
+  a scan no index can serve, and that is only visible in the statement
+  (ADR-0009). It is the same shape of evidence as 1.6a's two cursor caps.
+
 Two of 1.6a's assertions are about the *query* rather than its answer: that the
 SMS half asks for `date DESC` and the MMS half for `mid DESC`. Ordering rows is
 SQLite's job, and a fake that sorted them would be testing SQLite; what this app
@@ -1542,6 +1575,29 @@ list -- no test above the halves can tell the difference, and nor can a user.
 call the two data sources directly with a cap of five. They exist because a
 mutation that deleted each cap survived everything else; the thing they protect
 is the 49,800 rows never read (docs/04 §7).
+
+1.6b's two survivors, for the record, were the **count** of suffix clauses in
+the selection and the **set of addresses** the naming pass looks up. Repeating
+the clause "at most once" instead of once per pattern passed the whole suite,
+because the only test that gave the join more than one number gave it two
+spellings of the *same* number, which collapse to one pattern by design -- a
+contact with a mobile and a landline never reached it, and the mutant finds the
+mobile, which looks like a working search. `a contact with two numbers is
+searched for by both of them` closes it, asserting the statement as well as the
+answer. The second survivor changed no answer at all: naming results from the
+matched addresses *plus* the numbers the name resolved to builds map entries
+nothing reads, at one contacts round trip each, so the only evidence is the
+lookup count -- `resolving a name costs no contact lookup beyond the matches`
+extends the guard `forty messages from one sender are one contact lookup`
+already established next door.
+
+One test here exists because of a mutation that *was* caught, which is worth
+saying: nine digits instead of ten dies only against an address differing from
+the contact's in the **first** of its ten digits. `+918876500000` and
+`+919876500000` are two ordinary Indian mobiles, and without that decoy in `a
+number that is not the contact's is not matched on its tail`, eight, nine and
+ten digits were all indistinguishable to the suite -- the constant ADR-0009
+argues for would have been unpinned by every test in the repo.
 
 1.6a's four mutation survivors, for the record, were those two caps, the view
 model's `distinctUntilChanged` (whose test set the typed query twice without
@@ -2015,6 +2071,9 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 29 | **The button, against a real carrier** | 1.5d-ii | With mobile data **off**, receive an MMS and let the fetch fail. The bubble says "Download failed" with its size; turn data **on** and tap **Try again**: the words go back to "Not downloaded" at once, and the photo replaces the bubble within seconds. Then repeat with data left **off**: the words go back and then return to "Download failed" | The whole of TC-MMS-03 end to end, and the only place the *timing* is visible: the words changing the moment the column is cleared is this app's, but how long the platform takes to answer, and whether it answers at all with data off, is the carrier's. A Robolectric test asserts the call was made and fetches nothing |
 | 30 | **A message the carrier has dropped** | 1.5d-ii | Leave an MMS undownloaded past its own `exp` (the figure `adb shell content query --uri content://mms --projection _id:exp` gives, in seconds). The bubble should read "No longer available" with **no** button. Then tap where the button was: nothing happens | The expiry is the carrier's promise and only a carrier can let one lapse. What is open is whether Indian carriers set `exp` at all -- a row with no expiry never reaches this state, and if that is the common case then the expired bubble is a path real users rarely see, which is worth knowing before 1.8 adds anything that depends on it |
 | 31 | **TC-SRCH-02 against SQLite itself** | 1.6a | On a phone with a few thousand real messages, search for `50%`, for `_`, and for a word in mixed case; each finds what it should and not the whole inbox. Then search for a word that is only in a photo message's caption | Every `LIKE` in CI is evaluated by `FakeTelephonyProvider`, which is this repo's own reading of `LIKE`, `ESCAPE` and ASCII case folding -- a closed loop in exactly the way docs/07 §3.9 warns about. Whether SQLite agrees, and whether a real provider accepts an `ESCAPE` clause in a selection at all, is only visible on a phone. The MMS half also has a size to it that no fixture can show: the part table on a real phone holds every slide of every photo message ever received |
+| 32 | **What the contacts name filter actually matches** | 1.6b | On a phone with real contacts, search a contact's full name, then their first name alone, then three letters from the *middle* of it, then the same in the wrong case. Record which of the four find their messages | `Phone.CONTENT_FILTER_URI` is documented as filtering on display names and **never says whether that is a prefix, a substring or a token**, so this repo has no right to an opinion: `FakeContactsProvider` keys its rows on the exact filter term and the test asserts only the URI asked for (ADR-0009). What the provider does with that URI -- and whether two OEM builds do the same thing -- is the one part of 1.6b with no CI answer at all. If it turns out to be prefix-only, "middle of the name" never works and that is a UI expectation to set, not a bug to fix |
+| 33 | **The ten-digit join against real traffic** | 1.6b | Pick a contact who has texted from more than one format (or save their number with `+91` while the thread's messages arrived with a leading `0`), search their name, and check every message in the thread is found. Then check a contact saved with a landline or a short code | The suffix rule is the whole of ADR-0009 and CI only ever sees synthetic addresses this repo wrote. What a real Indian inbox holds in `address` across several years and two SIMs -- `+91`, `0`, bare, spaced, and the occasional eleven-digit oddity -- is the thing the rule is a bet about |
+| 34 | **Search with `READ_CONTACTS` revoked** | 1.6b | Revoke contacts in Settings, search a contact's name (expect: nothing by name, but their messages still found by any word in them), then grant it again and search once more without restarting the app | The degradation and the absence of caching are both asserted against a fake that throws `SecurityException` on command. That a real provider refuses the *filter* URI the same way it refuses `PhoneLookup` -- rather than returning an empty cursor, or throwing something else -- is a platform behaviour |
 
 ### 7.3 Already cleared, for the record
 

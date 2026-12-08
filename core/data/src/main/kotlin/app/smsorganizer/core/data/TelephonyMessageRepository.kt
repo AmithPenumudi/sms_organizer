@@ -91,10 +91,21 @@ class TelephonyMessageRepository(
      * list again after it, so an inbox whose SMS alone fill the cap cannot push
      * every MMS match off the end: the cap is about how long a list is worth
      * drawing, and both halves get to offer their newest.
+     *
+     * [numbers] reach the SMS half only, and that is the provider's shape rather
+     * than a decision (step 1.6b). An MMS row carries no address at all: the
+     * sender lives in `content://mms/{id}/addr`, reachable one message at a
+     * time, so there is no column to put a `LIKE` on -- the same wall step 1.6a
+     * hit trying to search photos by sender (docs/04 §7). A photo from Sakura is
+     * found by the words in it, and finding it by her name would need the whole
+     * addr table walked, which is one query per message on the phone.
      */
-    override suspend fun search(query: String): List<Message> =
+    override suspend fun search(
+        query: String,
+        numbers: List<String>,
+    ): List<Message> =
         withContext(io) {
-            (source.search(query, SEARCH_LIMIT) + mmsSource.search(query, SEARCH_LIMIT))
+            (source.search(query, numbers, SEARCH_LIMIT) + mmsSource.search(query, SEARCH_LIMIT))
                 .sortedByDescending { it.timestamp }
                 .take(SEARCH_LIMIT)
         }

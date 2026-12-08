@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowContentResolver
 
 /**
- * Searching the provider (step 1.6a, **TC-SRCH-01..03**).
+ * Searching the provider (steps 1.6a and 1.6b, **TC-SRCH-01..04**).
  *
  * Through a real `ContentResolver` and real cursors, with
  * [FakeTelephonyProvider] standing in for the provider, for the reason the other
@@ -272,7 +272,7 @@ class TelephonyMessageRepositorySearchTest {
     fun `the SMS half stops reading at the cap it was given`() {
         provider.messages = List(250) { smsRow(body = "here are the keys") }
 
-        val found = TelephonySmsDataSource(context().contentResolver).search("keys", limit = 5)
+        val found = TelephonySmsDataSource(context().contentResolver).search("keys", numbers = emptyList(), limit = 5)
 
         // The repository caps the merged list too, so a half that read its whole
         // cursor would answer with the same 200 and nothing above it would
@@ -295,6 +295,174 @@ class TelephonyMessageRepositorySearchTest {
         // answers one message at a time.
         assertThat(found).hasSize(5)
     }
+
+    @Test
+    fun `a saved contact's number finds their messages, in any format it arrived in`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    smsRow(address = "+919876500000", body = "on my way"),
+                    smsRow(address = "09876500000", body = "running late"),
+                    smsRow(address = "9876500000", body = "outside"),
+                    smsRow(address = "+919876511111", body = "wrong person"),
+                )
+
+            // What the contacts provider hands back, and what the message store
+            // holds, agree on nothing but the last ten digits: `+91`, a leading
+            // zero and neither are three ways of writing one subscriber, and the
+            // same person's messages arrive under all three over the years
+            // (ADR-0009).
+            val results = repository().search("Sakura", numbers = listOf("+91 98765 00000"))
+
+            assertThat(results.map { it.body })
+                .containsExactly("outside", "running late", "on my way")
+        }
+
+    @Test
+    fun `a number that is not the contact's is not matched on its tail`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    smsRow(address = "+919876511111", body = "wrong number"),
+                    // Differs from the contact's number in the *first* of its ten
+                    // digits and in nothing else. Indian mobiles start 6, 7, 8 or
+                    // 9, so this is an ordinary other subscriber -- and it is what
+                    // makes the suffix length testable: nine digits would match it
+                    // and ten does not.
+                    smsRow(address = "+918876500000", body = "a different subscriber"),
+                )
+
+            // The suffix is the whole subscriber number and not a fragment of
+            // one: ten digits that differ are a different person, however much
+            // of the front they share.
+            assertThat(repository().search("Sakura", numbers = listOf("+919876500000"))).isEmpty()
+        }
+
+    @Test
+    fun `a contact's number is matched on its digits, not on how it is punctuated`() =
+        runTest {
+            provider.messages = listOf(smsRow(address = "+919876500000", body = "on my way"))
+
+            // An address book is full of `(` `)` `-` and spaces, and none of
+            // them reach the provider's address column. Matched raw, this
+            // pattern -- `%+91-98765 00000` -- finds nothing at all.
+            assertThat(repository().search("Sakura", numbers = listOf("+91-98765 00000"))).hasSize(1)
+        }
+
+    @Test
+    fun `a short code saved as a contact is not matched on a short tail`() =
+        runTest {
+            // A body with nothing of the query in it, so that the only thing
+            // that could match this row is the suffix clause.
+            provider.messages = listOf(smsRow(address = "+919876500121", body = "Rs.500.00 debited from a/c XX1234"))
+
+            // `121` as a `LIKE` tail would match one number in a thousand,
+            // including this one. The rule only holds for a full ten-digit
+            // subscriber number, so a shorter one is left out of the selection
+            // entirely -- a short code is still found by typing its digits,
+            // which is step 1.6a's address match (ADR-0009).
+            assertThat(repository().search("Railways", numbers = listOf("121"))).isEmpty()
+        }
+
+    @Test
+    fun `one number saved twice is one clause in the selection`() =
+        runTest {
+            provider.messages = listOf(smsRow(address = "+919876500000", body = "on my way"))
+
+            val results = repository().search("Sakura", numbers = listOf("+919876500000", "098765 00000"))
+
+            // One message, not two: the de-duplication is on the *suffix* and
+            // not on the number, because two spellings of one number are what
+            // the suffix exists to collapse. Asserting on the selection as well
+            // as the answer, because a duplicate clause is a comparison per row
+            // of a scan that cannot use an index, and the answer alone would
+            // look identical.
+            assertThat(results).hasSize(1)
+            val sms = provider.queries.single { it.uri == Telephony.Sms.CONTENT_URI }
+            assertThat(sms.selection).isEqualTo(
+                "${Telephony.Sms.BODY} LIKE ? ESCAPE '\\' OR " +
+                    "${Telephony.Sms.ADDRESS} LIKE ? ESCAPE '\\' OR " +
+                    "${Telephony.Sms.ADDRESS} LIKE ?",
+            )
+        }
+
+    @Test
+    fun `a contact with two numbers is searched for by both of them`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    smsRow(address = "+919876500000", body = "on my way"),
+                    smsRow(address = "+918022223333", body = "calling from the office"),
+                )
+
+            val results = repository().search("Sakura", numbers = listOf("+91 98765 00000", "080 2222 3333"))
+
+            // A mobile and a landline under one name, which is what the phone
+            // table hands back: one row per number. A clause for the first
+            // number only would find the mobile and look exactly like a working
+            // search -- so this asserts the statement as well as the answer.
+            assertThat(results.map { it.body }).containsExactly("on my way", "calling from the office")
+            val sms = provider.queries.single { it.uri == Telephony.Sms.CONTENT_URI }
+            assertThat(sms.selection).isEqualTo(
+                "${Telephony.Sms.BODY} LIKE ? ESCAPE '\\' OR " +
+                    "${Telephony.Sms.ADDRESS} LIKE ? ESCAPE '\\' OR " +
+                    "${Telephony.Sms.ADDRESS} LIKE ? OR " +
+                    "${Telephony.Sms.ADDRESS} LIKE ?",
+            )
+        }
+
+    @Test
+    fun `a message matching both the query and a contact's number is one result`() =
+        runTest {
+            provider.messages = listOf(smsRow(address = "+919876500000", body = "Sakura left the keys here"))
+
+            // One row, three matching clauses, one `OR`. Two queries whose
+            // results were concatenated -- the obvious way to add a second kind
+            // of match -- would show the user the same message twice.
+            assertThat(repository().search("Sakura", numbers = listOf("+919876500000"))).hasSize(1)
+        }
+
+    @Test
+    fun `a contact's photo message is not found by their name`() =
+        runTest {
+            val mms = mmsRow()
+            provider.mmsMessages = listOf(mms)
+            provider.mmsParts = listOf(textPart(mms, "here are the keys to the flat"))
+            provider.mmsAddresses = listOf(address(mms, "+919876500000"))
+
+            // Not a decision: an MMS row carries no address column at all, so
+            // there is nothing to put a `LIKE` on. The sender lives in
+            // `content://mms/{id}/addr`, which the provider answers one message
+            // at a time, and step 1.6a hit the same wall searching photos by
+            // sender (docs/04 §7). Her photo is still found by the words in it.
+            assertThat(repository().search("Sakura", numbers = listOf("+919876500000"))).isEmpty()
+            assertThat(repository().search("keys")).hasSize(1)
+        }
+
+    @Test
+    fun `a contact's messages come back merged with the query's, newest first`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    smsRow(address = "+919876500000", body = "on my way", date = 1_700_000_300_000L),
+                    smsRow(address = "AX-HDFCBK-T", body = "Sakura Apartments maintenance", date = 1_700_000_100_000L),
+                )
+
+            val results = repository().search("Sakura", numbers = listOf("+919876500000"))
+
+            // One list, ordered by time and not by which clause matched. The
+            // user typed one thing into one field (docs/06 1.6b).
+            assertThat(results.map { it.body })
+                .containsExactly("on my way", "Sakura Apartments maintenance")
+                .inOrder()
+        }
+
+    /**
+     * A search with no saved contact behind it, which is what every case from
+     * step 1.6a is: the numbers a name resolves to are the contacts provider's
+     * answer, and these tests are about the message store.
+     */
+    private suspend fun TelephonyMessageRepository.search(query: String) = search(query, numbers = emptyList())
 
     private fun context() = ApplicationProvider.getApplicationContext<Context>()
 
