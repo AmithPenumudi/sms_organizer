@@ -131,6 +131,8 @@ Supporting (not required by the role, but needed):
 | `ObserveInbox(category)` | Combine conversations from the provider with labels from the app DB into `Flow<List<ConversationSummary>>`. |
 | `ObserveConversation(threadId)` | Messages of one thread + labels + OTP chips. Also what to call the sender of each message, for a thread more than one person has sent to -- empty otherwise, so the screen asks one question rather than deciding what a group is (step 1.5b). |
 | `MoveConversation` | Write a sender override and re-label that sender's messages. |
+| `BlockSender`, `UnblockSenders` | Add or remove a sender in `BlockedSenderRepository` (FR-M12, step 1.6d). `BlockSender` takes the address a message arrived from and asks `SenderParser` who that is, which is the one rule in it; `UnblockSenders` takes the keys a Blocked row carries, because a thread can rest on more than one. |
+| `ObserveBlocked` | The Blocked folder: the conversations `ObserveInbox` leaves out, with the keys that put them there. One predicate decides both (`Conversation.blockedBy`), so the two lists cannot show the same thread. |
 | `ScanInbox` | Classify every message without a label (or with an old `classifierVersion`). |
 | `ArchiveConversation`, `PinConversation`, `MuteConversation` | Write `CONVERSATION_META` (FR-M15, FR-M16, FR-M19). Archiving is undone by an incoming message, not only by the user. |
 | `ForwardMessage`, `DeleteMessages`, `MarkRead` | The bulk and single message actions of FR-M18, taking a list so the UI's selection mode has one call rather than a loop. |
@@ -150,6 +152,7 @@ Supporting (not required by the role, but needed):
 | `KeyManager` | Creates and unwraps the database passphrase with Android Keystore. |
 | `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. A thread is read from both tables and merged here, then sorted -- not through the provider's own union view (`content://mms-sms/conversations/{id}`), which serves only the columns the two tables share and so leaves out the part table, i.e. the body of every MMS in it. Mark read writes to both, because the thread's unread flag is computed from both -- and marking one message seen takes the `Message`, not its id: both tables count `_id` from 1 (docs/04 §3), so an id alone does not say which table to write to. |
 | `LabelRepository` | Facade over `AppDatabase` for labels and sender overrides. |
+| `BlockedSenderRepository` | Who the user has blocked (FR-M12). `InMemoryBlockedSenderRepository` is the only implementation in phase 1 and holds the set in a `StateFlow`: `sender_profile` arrives with the database in 2.1, so a block does not survive the process (step 1.6d). |
 | `SettingsRepository` | Jetpack DataStore (Proto or Preferences) for user settings: theme (FR-U1), app lock (FR-P1), auto-clean (FR-S8). Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. |
 | `CallStateRepository` | `Flow<Boolean>`: is a call in progress (FR-S10). Reads `AudioManager.getMode()`, which needs **no permission** and is also true for app-based calls; `TelephonyManager` would need `READ_PHONE_STATE` and see cellular calls only. It can say that a call is happening, never who is calling. |
 | `BackupRepository` | Serialises to and parses the SMS Backup & Restore XML; the file itself is a SAF `Uri`, so no storage permission (ADR-0005). |
@@ -221,7 +224,15 @@ Rules for this flow:
 - **Write first, classify second.** The message must be in the provider before anything that can fail. If classification crashes, the message is still saved and `ScanInbox` will label it later.
 - **Idempotency.** Android can redeliver after a crash. Before inserting, check for an existing row with the same `address`, `body` and `date_sent` within ±2 s in the last 5 minutes. If found, reuse it.
 - **Budget.** `goAsync()` gives ~10 s. Insert + classify + label is < 50 ms with rules; ML (phase 2b) has a 200 ms timeout and falls back to the rules result.
-- **Blocked sender.** Still written to the provider (so nothing is lost) but labelled `blocked=true` and not notified.
+- **Blocked sender.** Still written to the provider (so nothing is lost) and not
+  notified. What is stored is the *sender*, not a label on the message:
+  `sender_profile.blocked` keyed on `SenderParser`'s brand-or-digits key
+  (`04-data-storage.md` §3), which is why blocking `AX-HDFCBK-T` also silences
+  `VM-HDFCBK-T` (FR-M12). The block is consulted in `ClassifyAndNotify`, after
+  the write and before anything is classified or shown, so the SMS and the MMS
+  paths honour it in one place. `seen` is still set: an unseen row is what some
+  Android versions post their own notification for. Until 2.1 the set lives in
+  memory only (step 1.6d), so a restart forgets it.
 
 #### An incoming MMS is the same four steps and a different arrival
 

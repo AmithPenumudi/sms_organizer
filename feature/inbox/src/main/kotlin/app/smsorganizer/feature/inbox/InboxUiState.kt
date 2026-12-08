@@ -36,4 +36,11 @@ sealed interface InboxEvent {
      * question it asks.
      */
     data object Search : InboxEvent
+
+    /**
+     * Open the Blocked folder (FR-M12, step 1.6d). It carries nothing: the
+     * folder reads the whole blocked set, and there is nothing about this
+     * screen's state that narrows it.
+     */
+    data object OpenBlocked : InboxEvent
 }

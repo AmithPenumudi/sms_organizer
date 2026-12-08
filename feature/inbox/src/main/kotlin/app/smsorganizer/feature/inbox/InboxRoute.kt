@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * @param onComposeNew the same, for a message to somebody who is not already a
  *   thread (step 1.4e).
  * @param onSearch the same again, for the search screen (step 1.6a).
+ * @param onOpenBlocked the same again, for the Blocked folder (step 1.6d).
  */
 @Composable
 fun InboxRoute(
@@ -19,6 +20,7 @@ fun InboxRoute(
     onOpenConversation: (Long) -> Unit,
     onComposeNew: () -> Unit,
     onSearch: () -> Unit,
+    onOpenBlocked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -30,6 +32,7 @@ fun InboxRoute(
                 is InboxEvent.OpenConversation -> onOpenConversation(event.threadId)
                 InboxEvent.ComposeNew -> onComposeNew()
                 InboxEvent.Search -> onSearch()
+                InboxEvent.OpenBlocked -> onOpenBlocked()
             }
         },
         modifier = modifier,

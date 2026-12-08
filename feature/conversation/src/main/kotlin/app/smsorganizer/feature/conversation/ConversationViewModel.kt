@@ -3,6 +3,7 @@ package app.smsorganizer.feature.conversation
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
@@ -26,13 +27,21 @@ import kotlinx.coroutines.launch
  * derived from the thread on every emission, which is the whole reason the
  * combine is here -- a picked SIM has to survive the next message arriving.
  *
- * Deleting is still step 1.6.
+ * Deleting is still step 1.6c.
+ *
+ * `LongParameterList` is suppressed, and the rule is counting what the
+ * composition root hands this class: five use cases, the SIM list, and which
+ * thread it is. The parameter object it asks for would be the same seven things
+ * in a bag, with a type nobody else has a use for -- the wiring here is manual
+ * and lives in `AppContainer` (ADR-0003).
  */
+@Suppress("LongParameterList")
 class ConversationViewModel(
     observeConversation: ObserveConversation,
     private val sendMessage: SendMessage,
     private val retrySend: RetrySend,
     private val downloadWaitingMms: DownloadWaitingMms,
+    private val blockSender: BlockSender,
     simRepository: SimRepository,
     threadId: Long,
 ) : ViewModel() {
@@ -115,6 +124,27 @@ class ConversationViewModel(
      */
     fun onDownload(messageId: Long) {
         launchReporting("download") { downloadWaitingMms(messageId) }
+    }
+
+    /**
+     * Blocks whoever this thread is with (FR-M12, step 1.6d).
+     *
+     * The address comes from the newest message, which is the same address a
+     * reply would go to (`ConversationUiState.recipient`) -- the one answer this
+     * screen already treats as "the other party". Which sender that is, and
+     * what blocking them means, is `BlockSender`'s: this is a tap, not a rule.
+     *
+     * Nothing changes on this screen afterwards, and nothing is meant to: the
+     * thread's messages are still there to read. What changes is the inbox,
+     * which the thread has left, and that is why the route leaves the screen
+     * with it.
+     */
+    fun onBlockSender() {
+        val state = uiState.value
+        if (!state.canBlockSender) return
+
+        val sender = state.recipient
+        launchReporting("block") { blockSender(sender) }
     }
 
     /**

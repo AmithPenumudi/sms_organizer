@@ -180,6 +180,42 @@ class InboxScreenTest {
         compose.onNodeWithTag(InboxTestTags.SEARCH).assertExists()
     }
 
+    /**
+     * FR-M12's way back: the Blocked folder is the only place a block can be
+     * undone while there is no app database (docs/06 §1.6), so the inbox has to
+     * offer a way in.
+     */
+    @Test
+    fun `the overflow opens the Blocked folder`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            onEvent = { event -> events += event },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.BLOCKED).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.OpenBlocked)
+    }
+
+    /** TC-UI-03: the overflow has no words of its own. */
+    @Test
+    fun `the overflow is announced to a screen reader`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        compose.onNodeWithContentDescription("More options").assertExists()
+    }
+
+    @Test
+    fun `the Blocked folder is reachable from an inbox with nothing in it`() {
+        showInbox(InboxUiState(isLoading = false))
+
+        // For the reason search is: an empty inbox is where somebody wonders
+        // where their messages went, and a sender they blocked is one answer.
+        compose.onNodeWithTag(InboxTestTags.MENU).assertExists()
+    }
+
     private fun showInbox(
         state: InboxUiState,
         onEvent: (InboxEvent) -> Unit = {},
