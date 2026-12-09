@@ -1653,7 +1653,8 @@ thread the inbox no longer shows.
 | TC-UI-02 | Conversation screenshot with sent/failed/delivered states. Sent and failed from step 1.2c; delivered, the SIM badge and the composer arrived in **1.4d**, which brought the delivery reports and the SIM list that make them exist | ✓ |
 | TC-UI-04 | New-message screenshot: light, dark, font scale 2.0, and empty. Step **1.4e** | ✓ |
 | TC-UI-05 | Search screenshot: light, dark, font scale 2.0, and the empty field. Step **1.6a** | ✓ |
-| TC-UI-06 | Blocked folder screenshot: light, dark, font scale 2.0, and nothing blocked. Step **1.6d** | ✓ |
+| TC-UI-06 | Message details screenshot: light, dark, and font scale 2.0. Step **1.7a**. Captured as the dialog's own node -- a dialog is a window of its own, and `onRoot` is the thread behind it | ✓ |
+| TC-UI-07 | Blocked folder screenshot: light, dark, font scale 2.0, and nothing blocked. Step **1.6d** | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -1777,7 +1778,7 @@ The conversation baselines were **not** re-recorded, and that is the point:
 `core:designsystem`, and the four baselines verifying untouched is what says
 the move was only a move.
 
-**TC-UI-06 runs from step 1.6d**, in `:feature:settings`:
+**TC-UI-07 runs from step 1.6d**, in `:feature:settings`:
 
 | Baseline | What it covers |
 |---|---|
@@ -1845,6 +1846,67 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+
+**TC-DET-01 and TC-FWD-02 run from step 1.7a**, across four modules, because
+what a bubble's long press offers is two unrelated claims that happen to share a
+menu: what the provider knows about a message, and what ends up on the
+clipboard.
+
+| Where | What it holds |
+|---|---|
+| `TelephonyMessageRepositorySentAtTest` (`:core:data`) | The second date column: that `date` and `date_sent` come back as *different* values and not each other's, that a null and a 0 both read as "nothing" rather than as 1 January 1970, and that the MMS half is in **seconds** like its neighbour |
+| `MessageDetailsTest` (`:feature:conversation`) | Which fact goes on which line and which of them is missing: the two times by direction, the four states a SIM can be in, and a received message having no delivery report whatever its `status` column holds |
+| `SensitiveBodyTest` (`:core:domain`) | That "is this a one-time code" is `OtpExtractor`'s question and not a second one -- an amount is the case that separates the two |
+| `SensitiveClipboardTest` (`:core:designsystem`) | The clipboard write itself, against a real `ClipboardManager`: exactly the text and nothing with it, no label, the flag set when it should be, and **the API-33 guard**, which is why this test chooses the level it runs at |
+| `ConversationActionsTest` (`:feature:conversation`) | The two of them through the screen: the long press, the menu, what reaches the clipboard, and the five lines of the dialog |
+| `ConversationScreenshotTest` | TC-UI-06, the dialog in light, in dark and at font scale 2.0 |
+
+Three things about those tests are there to stop them passing for the wrong
+reason.
+
+- **Both times are asserted together, never one of them.** Either column holds
+  a plausible moment, so a test that checked only `sentAt` would pass just as
+  well with the two swapped -- which is the one mistake this screen can make
+  that nobody looking at it could see.
+- **The clipboard guard is tested at its own layer.** `ConversationActionsTest`
+  runs at one API level and can see that an OTP is flagged and a plain message
+  is not; whether the version check exists at all is only visible from a test
+  that chooses the level, which is 1.6a's lesson about a guard applied below and
+  repeated above.
+- **`MessageBubble` clears its own semantics**, so a bubble's words are only
+  findable with `useUnmergedTree = true`. The dialog's are not: it is the one
+  place in this screen where a word in the merged tree is the dialog's line and
+  not the bubble's, and the "Delivered" assertion depends on exactly that.
+
+The four-state SIM is worth naming, because two of the states look like one
+absence and are not. `NotRecorded` is no `sub_id` on the row, which is every row
+on a single-SIM phone (`sub_id` is -1, docs/04 §2) and every row written before
+1.4d. `Gone` is a `sub_id` no SIM in the phone answers to -- the SIM has been
+taken out. `Unknown` is a `sub_id` with no SIM list to check it against, which is
+what a refused `READ_PHONE_STATE` looks like (`SimRepository` reports it as an
+empty list and never as an error), and saying "no longer in this phone" for it
+would be inventing a SIM that may well still be in the tray.
+
+What `FakeTelephonyProvider` needed for this step: **nothing**. It has served a
+projection a test's rows do not carry since 1.2a -- a missing column comes back
+null, which is exactly the case `date_sent` needed. What it cannot say is
+whether Indian carriers populate the column at all, which is §7.2's row 34.
+
+1.7a's one mutation survivor, for the record: **the `isNull` check in
+`TelephonySmsDataSource.sentAtOf`**. `Cursor.getLong` on a null column returns 0
+on every cursor CI can produce, and the `takeIf { it > 0 }` beside it already
+turns 0 into null, so deleting the check changes no answer. What it protects is
+the case the platform declines to promise -- `getLong`'s result on a null is
+documented as implementation-defined -- on exactly the rows this feature is
+about, the ones with no `date_sent`. Reaching it needs a cursor written to
+throw, and so a mode in `FakeTelephonyProvider` that exists for one assertion.
+Left in and recorded, the way 1.6c left its `CancellationException` rethrow.
+
+**TC-OTPUI-01 above is not implemented and 1.7a did not implement it.** It is
+2.3's row -- the OTP chip needs the label store 2.1 brings -- and the only part
+of it that exists today is the clipboard helper this step wrote, which was put
+in `core:designsystem` for that reason: when the chip arrives it copies through
+the same function and inherits the same flag.
 
 ### 3.17 Organise (TC-ARCH, TC-PIN, TC-MUTE) — step 2.5
 
@@ -2132,7 +2194,10 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 31 | **TC-SRCH-02 against SQLite itself** | 1.6a | On a phone with a few thousand real messages, search for `50%`, for `_`, and for a word in mixed case; each finds what it should and not the whole inbox. Then search for a word that is only in a photo message's caption | Every `LIKE` in CI is evaluated by `FakeTelephonyProvider`, which is this repo's own reading of `LIKE`, `ESCAPE` and ASCII case folding -- a closed loop in exactly the way docs/07 §3.9 warns about. Whether SQLite agrees, and whether a real provider accepts an `ESCAPE` clause in a selection at all, is only visible on a phone. The MMS half also has a size to it that no fixture can show: the part table on a real phone holds every slide of every photo message ever received |
 | 32 | **A deleted photo's file is really gone** | 1.6c | Receive an image MMS, note its part ids with `adb shell content query --uri content://mms/{id}/part --projection _id:ct:_data`, then delete the conversation from the inbox and let the undo expire. Re-run the query: no rows. Then check the paths the first query printed are gone from disk (`adb shell run-as`, or `adb shell ls` on an emulator with root) | This is a privacy claim, not a tidiness one (NFR-1): `_data` is a file inside the provider's own storage that this app may not open and so can never delete itself (docs/04 §2.1). All CI can show is that the part *rows* go, which `FakeTelephonyProvider` decides. If an OEM provider keeps the file, a deleted picture message is still on the phone and this step has a defect that only a device can find |
 | 33 | **A thread row that outlives its last message** | 1.6c | Delete a conversation, let the undo expire, then `adb shell content query --uri content://mms-sms/conversations?simple=true --projection _id:message_count:snippet` and look for the thread id. Also just look at the inbox: a surviving row draws as **"Attachment"**, because an empty snippet is how an image MMS looks (docs/04 §2). While there, check `message_count` is a real number on every live thread | Nothing in this app may write the `threads` table, so whether an empty one survives is the provider's own triggers' business and only a phone can answer it. The second half is what a fix would depend on: filtering the inbox on `message_count = 0` would hide every conversation on a build that does not keep that column, which is why the filter is not there yet |
-| 34 | **A real carrier's headers, against a real block** | 1.6d | On a phone with real traffic: block a bank from one of its threads, then wait for the same brand to arrive through another operator's route (`AX-` and `VM-` prefixes on the same six letters) and confirm neither notifies and both sit in the Blocked folder. Then block a 10-digit sender and confirm no DLT brand goes quiet with it | Every header in CI is one this repo typed. Whether Indian operators really send one brand under several prefixes -- and whether the headers they send match `SenderParser`'s pattern at all once roaming, `-G` government traffic and older suffix-less headers are in the mix -- is a finding about the network, not about this code. The blocked set is in memory until 2.1, so this row is one sitting: a reboot clears it |
+| 34 | **`date_sent`, against a real carrier** | 1.7a | On a phone with real messages: open the details of a few received SMS from different senders -- a bank, a person, a promotional header -- and see whether **Sent** reads as a time or as "Unknown". Then `adb shell content query --uri content://sms --projection _id:date:date_sent --where "date_sent=0"` and count how many rows have nothing in the column. Do the same for one MMS, where the column is in seconds | Whether Indian carriers populate `date_sent` at all is the whole question FR-M20's "exact sent time" rests on, and nothing off-device can answer it: every row in CI is one this repo wrote. If the answer is "almost never", then "Unknown" is the common reading of that line rather than the rare one, and 1.7b onwards should know that before anything else is built on the column -- it is also the de-duplication key the receive path matches on (docs/02 §4.1) |
+| 35 | **The sensitive clipboard, as the phone actually renders it** | 1.7a | On Android 13+: copy a message holding an OTP from the bubble's menu, then open the clipboard preview (long-press any text field, or the Gboard clipboard). The text should be hidden or dotted until it is pasted. Copy an ordinary message and confirm it is **not** hidden. Then repeat on an Android 12 phone, where there is no flag: the copy must still work | `ClipDescription.EXTRA_IS_SENSITIVE` is documented as a *hint* to the clipboard UI, not a guarantee, and whether a given OEM's preview honours it is an observation rather than something a test can decide. Robolectric can say the flag is on the clip and nothing more |
+| 36 | **TC-SEL-03's other half** | 1.7d | Once 2.5 has brought mute (FR-M19) and archive (FR-M15): mute one thread, archive another, leave a third unread, then use *Mark everything read* and confirm all three unread counts clear | The test as written names muted and archived threads, and in phase 1 neither exists -- so 1.7d can only satisfy the half about the threads the inbox holds. This row is the remainder, and it is **not** a device limitation but a sequencing one: it is waiting for a feature, not for a phone, and it should be struck out of this list and into §3.16 when 2.5 lands |
+| 37 | **A real carrier's headers, against a real block** | 1.6d | On a phone with real traffic: block a bank from one of its threads, then wait for the same brand to arrive through another operator's route (`AX-` and `VM-` prefixes on the same six letters) and confirm neither notifies and both sit in the Blocked folder. Then block a 10-digit sender and confirm no DLT brand goes quiet with it | Every header in CI is one this repo typed. Whether Indian operators really send one brand under several prefixes -- and whether the headers they send match `SenderParser`'s pattern at all once roaming, `-G` government traffic and older suffix-less headers are in the mix -- is a finding about the network, not about this code. The blocked set is in memory until 2.1, so this row is one sitting: a reboot clears it |
 
 ### 7.3 Already cleared, for the record
 

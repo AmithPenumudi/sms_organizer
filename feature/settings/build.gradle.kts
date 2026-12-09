@@ -11,7 +11,7 @@ dependencies {
     testImplementation(projects.core.testing)
 
     // Compose tests on the JVM, as `:feature:inbox` does it: Robolectric runs
-    // the screen, so TC-UI-06 and TC-UI-03 (docs/07 §3.12) fail in CI on every
+    // the screen, so TC-UI-07 and TC-UI-03 (docs/07 §3.12) fail in CI on every
     // push rather than waiting for an emulator.
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

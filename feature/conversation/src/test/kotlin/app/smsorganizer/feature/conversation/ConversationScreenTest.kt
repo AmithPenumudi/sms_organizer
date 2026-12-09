@@ -935,6 +935,9 @@ class ConversationScreenTest {
         address = "+919876500000",
         body = body,
         timestamp = timestamp,
+        // The sender's network's claim, which is a different clock from the
+        // one above and the pair FR-M20's details screen shows (step 1.7a).
+        sentAt = SENT_MS,
         box = box,
         isRead = true,
     )
@@ -964,6 +967,13 @@ class ConversationScreenTest {
 
         /** 5 December 2026, 17:00 UTC, and messages earlier the same day. */
         const val NOW = 1_796_490_000_000L
+
+        /**
+         * What every fixture's `date_sent` says: a minute and a half before
+         * `TODAY_0941`, so a details screen showing one column for the other
+         * shows a visibly different time (step 1.7a).
+         */
+        const val SENT_MS = 1_796_463_570_000L
         const val TODAY_0941 = 1_796_463_660_000L
         const val TODAY_1215 = 1_796_472_900_000L
         const val TODAY_1232 = 1_796_473_920_000L

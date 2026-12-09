@@ -1777,6 +1777,170 @@ consulted and this use case has no way to undo it.
 - Nothing here needs the app database: every one of these actions reads or writes the provider, or opens the contacts app with an intent. That is why they come before phase 2 and archive does not.
 - **Done when:** TC-FWD-*, TC-SEL-*, TC-DET-*, TC-CONT-* pass.
 
+Split, for the reason 1.2 to 1.6 were: six features that share a step and
+nothing else. Nine test cases (docs/07 §3.16) is not a step, it is a phase of
+one, and the bullet above hides that four of the six touch different screens.
+
+They are in this order for the reason 1.6's three were: **reads before writes,
+destructive last.** Details and copy take nothing and change nothing -- the
+first draws columns the provider already holds, the second puts a body on the
+clipboard. Forwarding writes a message. Adding a contact hands the user to
+another app, which is a write this app cannot see the result of. Selection mode
+deletes, and it goes last for a second reason as well: TC-SEL-01 ("delete
+three, one undo restores all three") is 1.6c's undo window with a set in place
+of a thread id, so it is cheapest once that is in `main`.
+
+| Step | What | Tests | Status |
+|---|---|---|---|
+| 1.7a | Message details, and copying a message's text | TC-DET-01, TC-FWD-02 | **implemented 2026-12-08** |
+| 1.7b | Forward a message to another conversation | TC-FWD-01 | not started |
+| 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | not started |
+| 1.7d | Selection mode: several conversations or messages for delete / mark read, and mark everything read | TC-SEL-01..04 | not started |
+
+**Details and copy are one step and not two** because they are the same gesture
+on the same bubble: a long press that offers both, and a menu with one item in
+it would be built twice. They also share the one thing in this step that is not
+a read -- `Message.sentAt`, the `date_sent` column, which details needs and
+which nothing had read before (docs/04 §2).
+
+**TC-SEL-03 cannot be fully satisfied in phase 1, and 1.7d must not pretend
+otherwise.** It reads "Mark everything read clears every unread count,
+including muted and archived threads". Muting is FR-M19 and archiving is
+FR-M15; neither exists yet and §2.5 is where both arrive, so in phase 1 there
+is no muted thread and no archived thread for the claim to be about. 1.7d
+implements the half it can -- every thread the inbox holds goes read -- and
+docs/07 §7.2 row 34 carries the other half until 2.5 can close it. What 1.7d
+must **not** do is add a `muted` or `archived` column to make the test
+assertable: that is 2.5's design decision and FR-M19's own requirement, and a
+flag written by the step that marks threads read is a flag nothing reads.
+
+
+What 1.7a settles:
+
+- **A message has two times, and one of them is usually missing.** `date` is
+  when this phone wrote the row; `date_sent` is what the sender's network
+  claims (docs/04 §2). FR-M20 asks for both, so `Message` gained `sentAt` --
+  and it is `Long?` rather than `Long`, because the column is null, 0 or absent
+  far more often than it is a time and `Cursor.getLong` turns all three into 0.
+  A details screen that rendered that zero would say a message was sent on
+  1 January 1970, which is the blank TC-DET-01 exists to forbid. The two data
+  sources fold 0 in with null, each on its own side of the seconds/milliseconds
+  divide.
+- **The MMS column is in seconds, like its neighbour.** The same multiplication
+  `date` has had since 1.5a, in the same place, for the same reason: read raw,
+  a photo message is dated to roughly the year 58,000. It is one line of code
+  and it is in this list because the mistake is invisible until somebody opens
+  the details of an MMS.
+- **A received message has no delivery status, whatever its `status` column
+  says.** A delivery report is something the *sender* asks for; the column on an
+  incoming row holds whatever the app that wrote the row left in it. The bubble
+  has made that judgement since 1.2c, and the details screen makes it again
+  rather than inheriting it, because this screen is reached without going
+  through that one.
+- **"No delivery report" is an answer, not an absence.** Most messages never
+  had a report asked for and most carriers return none when one was, so the
+  common case is the one the line has to read well in. Every value on the screen
+  has words for the same reason: a blank answers nothing while looking like a
+  bug, and a details screen is opened precisely when something about a message
+  is in doubt.
+- **The SIM has four states, not two.** A `sub_id` no SIM answers to is a SIM
+  that has been taken out. No `sub_id` at all is a row nobody recorded one on --
+  which is every row on a single-SIM phone and every row written before 1.4d. A
+  `sub_id` with no SIM list to check it against is a refused `READ_PHONE_STATE`,
+  which `SimRepository` reports as an empty list and never as an error. Saying
+  "no longer in this phone" for the last one would invent a SIM that is probably
+  still in the tray.
+- **The sender address is shown unresolved, and that is the feature.** FR-M20
+  says "as it arrived", and for an Indian inbox that is usually a DLT header
+  rather than a number -- a thread titled "HDFC" is exactly where being able to
+  check `AX-HDFCBK-T` is worth something. It is also the sentence worth pairing
+  with CLAUDE.md's logging rule, which forbids the *other* thing: putting a full
+  number in a log outside a debug build. Nothing this step adds logs anything.
+- **Copy puts exactly the body on the clipboard.** No sender in front of it, no
+  time after it, nothing trimmed -- and no clip *label* either, which is the
+  only other string a clip carries and which some paste UIs show: the only
+  labels worth having would name the sender.
+- **What counts as an OTP is `OtpExtractor`'s question and is asked once.**
+  `holdsOneTimeCode` in `core:domain` is three words long and delegates, because
+  a second notion of "does this hold a code" would disagree with the first on
+  exactly the messages that matter -- an amount, a year and a masked account
+  number are the three things that extractor spends most of its rules refusing.
+  What crosses the boundary is a `Boolean`: nothing above it has any business
+  holding the digits.
+- **The sensitive flag is a hint, and it is guarded.**
+  `ClipDescription.EXTRA_IS_SENSITIVE` is API 33 and this app's minSdk is 26, so
+  on most phones there is nothing to set and the copy still has to happen --
+  refusing to copy would take the feature away to protect the user from their
+  own paste. Android documents the flag as a rendering hint asking the clipboard
+  UI to redact the text, not as security; what it buys is the preview toast and
+  the clipboard history not showing somebody's bank OTP to whoever is looking at
+  the screen. Whether a given OEM's preview honours it is docs/07 §7.2 row 35.
+- **The helper is in `core:designsystem` and the decision is not.** Two screens
+  copy a message's words -- the bubble now, the OTP chip in 2.3 -- a feature may
+  not import another feature, and the flag is the kind of thing that gets set in
+  one copy of the code and forgotten in the other. The design system may not see
+  `core:domain`, so what it takes is a `Boolean` somebody else decided.
+- **The clipboard write is done in the screen, and that is the one departure
+  from "state in, events out" in this step.** The rule's subject (docs/03 §2) is
+  the ViewModel, and there is still none here. A clipboard is not state: nothing
+  comes back from it, there is no failure the user can act on and nothing to
+  persist, which puts it in the same family as the `AsyncImage` a bubble draws
+  its photo with. Routing it through the ViewModel would buy an interface, an
+  implementation of it in a module with no other reason to exist, and a fake, to
+  move four lines further from the button that causes them.
+- **The way in is a long press *and* a tap.** The long press is what 1.6c
+  taught in the inbox. The tap is there because a long press alone is invisible
+  to a screen reader unless something declares it, and a bubble has no other tap
+  action in v1 for it to compete with. When 1.7d brings selection mode the long
+  press starts a selection and the tap keeps the menu.
+- **The dialog's body scrolls, and that was found by looking at the baseline
+  rather than by thinking about it.** At font scale 2.0 five labelled rows do
+  not fit the height a dialog is allowed on a short phone, and `AlertDialog`
+  does not scroll its own body: the SIM and the delivery status were simply cut
+  off with nothing to say so. The same look found a second thing worth writing
+  down -- a `CompositionLocalProvider(LocalDensity)` wrapped around a dialog
+  **does not reach inside it**, because a dialog is a window with a composition
+  of its own, so the first font-scale baseline recorded was pixel-for-pixel
+  identical to the light one. The scale is set on the configuration now, and the
+  scroll is pinned by a `performScrollTo`, which throws when there is nothing to
+  scroll.
+
+
+Held to the same standard as the rest of phase 1: **42 mutations applied one at
+a time to the eight sources that hold behaviour, 41 caught on the first run, 1
+survived, 0 rejected by the compiler.** Two anchors had moved under ktlint's
+reformatting -- a `when` branch it had wrapped in braces -- and were rewritten
+rather than counted, the way 1.6a's one was. The other three files this step
+touches hold no behaviour to mutate: `Message` gained a field,
+`ConversationTestTags` gained three names, and `BubbleColours.kt` is 1.2c's
+palette moved out of `MessageBubble.kt` unchanged, which is what kept that file
+inside detekt's eleven functions when the long press needed a tenth.
+
+The survivor is **the `isNull` check in `TelephonySmsDataSource.sentAtOf`**, and
+it is left in. Removing it changes nothing any test can see, and nothing any
+*cursor in this repository* can see either: `Cursor.getLong` on a null column
+returns 0 on every implementation CI can produce, and `takeIf { it > 0 }` on the
+next line already turns that into null. What the check buys is the case the
+platform will not promise -- `Cursor.getLong`'s result on a null is documented as
+implementation-defined, so an OEM provider is within its rights to throw, and
+the rows it would throw on are exactly the ones this feature is about: the
+carriers that send no `date_sent` at all. Reaching that from a test means a
+cursor written to throw, which means teaching `FakeTelephonyProvider` a mode
+that exists for one assertion. Worth recording rather than worth testing, which
+is where 1.6c left its own last survivor -- and worth noting that the check also
+keeps this read looking like `deliveryStatusAt` three lines below it, where the
+same `isNull` is load-bearing because there 0 means "delivered".
+
+Two of the 41 are worth naming for what they say about the tests rather than
+the code. **Dropping `date_sent` from the projection failed 75 of 149 tests in
+`:core:data`**, not 1: `getColumnIndexOrThrow` is what the reader uses, so a
+column missing from the projection takes every read of that table with it. That
+is the shape a mistake in a projection really has, and it is worth knowing it is
+loud rather than silent. And **"a long press no longer opens the menu" failed 15
+tests**, because the tap and the long press are the same handler: the pair that
+makes the menu reachable with a screen reader also means neither can be deleted
+quietly.
+
 ### 1.8 Settings and theme (`feature:settings`, `core:datastore`)
 - The Settings screen, DataStore, and the first preference in it: Light / Dark / follow the system (FR-U1), read by `SmsOrganizerTheme`, which today only follows the system.
 - Small on purpose, and early on purpose: it is the screen every later preference needs somewhere to live (auto-clean in 2.3, app lock in 2.8), and it is the cheapest thing in the backlog that the user sees.

@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * TC-UI-06 (docs/07 §3.12): the Blocked folder in light, in dark, at font scale
+ * TC-UI-07 (docs/07 §3.12): the Blocked folder in light, in dark, at font scale
  * 2.0, and with nothing in it, against baselines committed next to this test.
  *
  * Font scale 2.0 is what this screen breaks at, differently from the inbox: a
