@@ -277,6 +277,7 @@ class ConversationActionsTest {
                     onSend = {},
                     onRetry = {},
                     onDownload = {},
+                    onBlockSender = {},
                     now = NOW,
                     zone = UTC,
                 )

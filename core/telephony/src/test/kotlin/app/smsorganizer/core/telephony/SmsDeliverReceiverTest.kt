@@ -8,6 +8,7 @@ import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -53,6 +54,7 @@ class SmsDeliverReceiverTest {
                 contacts = contacts,
                 classify = { input -> classify(input) },
                 notifier = notifier,
+                blockedSenders = FakeBlockedSenderRepository(),
                 reportFailure = { stage, failure -> failures += stage to failure },
             )
         app.applicationScope = this

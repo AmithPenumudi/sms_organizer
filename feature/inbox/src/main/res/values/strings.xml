@@ -15,6 +15,12 @@
     <!-- The magnifying glass in the bar; its description is what TalkBack
          reads, since the icon has no words of its own. -->
     <string name="inbox_search">Search</string>
+    <!-- The overflow in the bar; an icon with no words of its own, so this is
+         what TalkBack reads. -->
+    <string name="inbox_menu">More options</string>
+    <!-- The way into the Blocked folder (FR-M12). The word is the folder's own
+         name, which is what the screen it opens is called. -->
+    <string name="inbox_blocked">Blocked</string>
     <!-- Stands in for the preview line when the last message has no text: an
          image MMS leaves the provider's `snippet` empty (docs/04 §2), and a
          blank line reads as a row that failed to load. The word is deliberately

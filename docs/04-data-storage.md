@@ -284,6 +284,22 @@ has no place to put it.
 purpose: one silences a sender wherever it appears, the other silences one
 thread (FR-M19). Blocking is neither; it hides the messages (FR-M12).
 
+**`sender_profile` will need the sender's *kind* beside its key**, which step
+1.6d found and 2.1 has to act on. `sender_key` alone is not unique across the
+kinds of thing a sender can be: a registered DLT brand may be digits
+(`[A-Z0-9]{2,6}`), so the short code `56767` and the brand of `AX-56767-T` would
+be one row here and are two different senders -- which is exactly what TC-BLK-03
+is about. In phase 1 the blocked set is in memory and keyed on
+`SenderBlockKey(kind, value)`; when this table is built, the primary key is that
+pair, or `sender_key` carries the kind as a prefix. The same question applies to
+`override_category`, which has been keyed on `sender_key` alone since 0.2a and
+has the same collision in it.
+
+**Nothing about a blocked sender is stored at all until then** (step 1.6d): the
+set lives in one `StateFlow` in the app's process, so it is empty again after
+every restart. The messages are untouched either way -- a block decides who is
+notified and which folder a conversation is read into, never what is kept.
+
 A scheduled message (FR-M21) is **not** written to the provider until it is
 sent. A row in `content://sms` with a future date would show up in the thread,
 be counted as a message, and be read by every other app on the phone as one
