@@ -4,8 +4,21 @@ import app.smsorganizer.core.model.SearchResult
 import app.smsorganizer.core.model.ref
 
 /**
- * Search across every message, by what it says and who sent it (FR-M11,
- * TC-SRCH-01).
+ * Search across every message, by what it says, who sent it, and the name the
+ * sender is saved under (FR-M11, TC-SRCH-01, TC-SRCH-04).
+ *
+ * Two providers, in opposite directions. The message store is asked what
+ * contains the query; the contacts provider is asked which numbers answer to it
+ * as a *name*, because `AX-HDFCBK-T` is how an Indian inbox addresses a bank but
+ * `+919876500000` is all it knows about Sakura. Composing the two is this layer's
+ * job and not the data layer's: a message repository that reached into contacts
+ * would be two providers in one class (docs/02 §3.2).
+ *
+ * The two reads are sequential and not concurrent, because the second needs the
+ * first: which numbers to look for has to be known before the message store can
+ * be asked. One contacts round trip per search is also not the cost worth
+ * parallelising -- the view model already spends 250 ms waiting for the typing
+ * to stop.
  *
  * Not a Flow, unlike every other read in this app. The inbox and a thread are
  * windows onto something that changes while they are open -- messages arrive,
@@ -30,7 +43,13 @@ class Search(
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
 
-        val matches = messages.search(trimmed)
+        // The name question first, because its answer is part of the message
+        // question. Empty for most searches -- nobody is saved as "debited" --
+        // and empty as well when `READ_CONTACTS` has been revoked, which leaves
+        // the body and address halves answering on their own rather than
+        // failing (docs/06 1.6b).
+        val numbers = contacts.numbersNamed(trimmed)
+        val matches = messages.search(trimmed, numbers)
         // One lookup per person rather than per result: a search for a bank's
         // name matches forty messages from one sender, and forty contact-provider
         // round trips is the N+1 read this app avoids everywhere else.

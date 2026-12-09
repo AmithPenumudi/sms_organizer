@@ -15,7 +15,9 @@ import org.robolectric.shadows.ShadowContentResolver
 
 /**
  * TC-READ-03 (docs/07 §3.6) at the repository level: the name a saved number
- * resolves to, and the cache `02-architecture.md` §3.2 specifies around it.
+ * resolves to, and the cache `02-architecture.md` §3.2 specifies around it --
+ * and, from step 1.6b, **TC-SRCH-04**'s other direction: the numbers a name
+ * resolves to.
  *
  * Every lookup is one IPC round trip to another app's provider, and a first scan
  * of a 50,000-message inbox (docs/04 §6) looks up the same few hundred senders
@@ -138,6 +140,120 @@ class PhoneLookupContactRepositoryTest {
             repository.lookup("+919876500000")
 
             assertThat(provider.queriedUris).hasSize(2)
+        }
+
+    @Test
+    fun `a name resolves to the numbers saved under it`() =
+        runTest {
+            provider.numbersByName = mapOf("Sakura" to listOf("+919876500000", "080 2222 3333"))
+
+            // Every number, not the first: a contact with a mobile and a
+            // landline has sent messages from one of them and the search does
+            // not know which.
+            assertThat(repository().numbersNamed("Sakura"))
+                .containsExactly("+919876500000", "080 2222 3333")
+                .inOrder()
+        }
+
+    @Test
+    fun `a name nobody is saved under resolves to nothing`() =
+        runTest {
+            // The ordinary case: most of what is typed into a search field is
+            // not a person's name.
+            assertThat(repository().numbersNamed("debited")).isEmpty()
+        }
+
+    /**
+     * `Phone.CONTENT_FILTER_URI` is the only filter URI the platform documents
+     * that returns numbers: `Contacts.CONTENT_FILTER_URI` also matches names but
+     * its rows are aggregate contacts with no number column, and `PhoneLookup`
+     * only goes the other way.
+     *
+     * Asserting on the URI is the only honest way to pin this down here. What
+     * counts as a name match -- prefix, substring, token -- is undocumented, so
+     * emulating it in the fake would be asserting on a platform behaviour this
+     * repo invented. What this app *asks for* is its own decision and belongs in
+     * a test; what the provider does with it is §7.2's row for a phone.
+     */
+    @Test
+    fun `a name is filtered through the phone table, with the number half turned off`() =
+        runTest {
+            repository().numbersNamed("Sakura")
+
+            val expected =
+                ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI
+                    .buildUpon()
+                    .appendPath("Sakura")
+                    // Names, not numbers. Step 1.6a already matches the message
+                    // store's own `address` column against what was typed, so
+                    // leaving the provider's number matching on would answer a
+                    // typed number a second time and find nothing new.
+                    .appendQueryParameter("search_display_name", "1")
+                    .appendQueryParameter("search_phone_number", "0")
+                    .build()
+            assertThat(provider.queriedUris.single()).isEqualTo(expected)
+        }
+
+    @Test
+    fun `a name with a slash in it is a name and not more URI`() =
+        runTest {
+            provider.numbersByName = mapOf("Ravi/Priya" to listOf("+919876500000"))
+
+            // The filter goes in as a path segment, which the documentation asks
+            // for and `appendPath` encodes. Concatenated raw it would become two
+            // segments and address a different query altogether.
+            assertThat(repository().numbersNamed("Ravi/Priya")).containsExactly("+919876500000")
+        }
+
+    @Test
+    fun `a name is asked for at most twenty numbers`() =
+        runTest {
+            provider.numbersByName = mapOf("a" to List(25) { index -> "+9198765${index.toString().padStart(5, '0')}" })
+
+            // Every number kept becomes another trailing `LIKE` against every
+            // row of a message-store scan that no index can serve (ADR-0010),
+            // and nothing downstream caps this list -- the message cap applies
+            // to the answer, not to the question. A one-letter query is also
+            // past the point of being a name.
+            assertThat(repository().numbersNamed("a")).hasSize(20)
+        }
+
+    /**
+     * The same degradation as a number lookup's, and the reason it is a test of
+     * its own:
+     * a search is the one place where losing `READ_CONTACTS` could reasonably
+     * have been made an error, and it is not one. The body and address halves
+     * still answer (docs/06 1.6b).
+     */
+    @Test
+    fun `a revoked READ_CONTACTS resolves a name to nothing and is not cached`() =
+        runTest {
+            provider.numbersByName = mapOf("Sakura" to listOf("+919876500000"))
+            provider.denyAccess = true
+            val repository = repository()
+
+            assertThat(repository.numbersNamed("Sakura")).isEmpty()
+
+            // Granted again mid-session, which is what the permission dialog
+            // does, and the next search has to see it: nothing about a name
+            // search is cached, so there is nothing to invalidate.
+            provider.denyAccess = false
+            assertThat(repository.numbersNamed("Sakura")).containsExactly("+919876500000")
+        }
+
+    @Test
+    fun `the same name searched twice is asked twice`() =
+        runTest {
+            provider.numbersByName = mapOf("Sakura" to listOf("+919876500000"))
+            val repository = repository()
+
+            repeat(times = 4) { repository.numbersNamed("Sakura") }
+
+            // Deliberately uncached, unlike the number lookups above. A search
+            // is a question asked once (docs/06 1.6a), and the keys would be
+            // every prefix of every name ever typed -- one cache entry per
+            // keystroke to save one round trip per 250 ms of typing.
+            assertThat(provider.queriedUris).hasSize(4)
         }
 
     private fun TestScope.repository() =
