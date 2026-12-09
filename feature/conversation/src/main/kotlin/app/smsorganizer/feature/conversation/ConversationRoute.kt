@@ -13,6 +13,11 @@ import app.smsorganizer.core.model.MessageRef
  *   else the user can do here is the ViewModel's: sending, choosing a SIM,
  *   retrying a message that failed and asking again for one still at the
  *   carrier. Deleting is step 1.6c.
+ * @param onSenderBlocked called once the block has been asked for (FR-M12,
+ *   step 1.6d), so that the thread is left behind. Navigation, so the route
+ *   does not decide it: a screen that looked exactly the same after a block
+ *   would say nothing happened, and the thread is no longer in the inbox the
+ *   user would back out to.
  * @param openAt the message to open the thread at, which a search result
  *   carries and nothing else does (TC-SRCH-01).
  */
@@ -20,6 +25,7 @@ import app.smsorganizer.core.model.MessageRef
 fun ConversationRoute(
     viewModel: ConversationViewModel,
     onBack: () -> Unit,
+    onSenderBlocked: () -> Unit,
     modifier: Modifier = Modifier,
     openAt: MessageRef? = null,
 ) {
@@ -33,6 +39,10 @@ fun ConversationRoute(
         onSend = viewModel::onSend,
         onRetry = viewModel::onRetry,
         onDownload = viewModel::onDownload,
+        onBlockSender = {
+            viewModel.onBlockSender()
+            onSenderBlocked()
+        },
         modifier = modifier,
         openAt = openAt,
     )

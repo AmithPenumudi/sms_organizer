@@ -2,6 +2,13 @@
 <!-- Every string this screen shows, ready for Hindi later (docs/03 §4). -->
 <resources>
     <string name="conversation_back">Back</string>
+    <!-- The overflow in the bar; an icon with no words of its own, so this is
+         what TalkBack reads. -->
+    <string name="conversation_menu">More options</string>
+    <!-- FR-M12. "Sender" and not "this conversation": what is blocked is
+         whoever sends, on every route they reach the phone by, and their other
+         threads go quiet too. -->
+    <string name="conversation_block_sender">Block sender</string>
     <string name="conversation_today">Today</string>
     <string name="conversation_yesterday">Yesterday</string>
     <string name="conversation_unknown_sender">Unknown sender</string>

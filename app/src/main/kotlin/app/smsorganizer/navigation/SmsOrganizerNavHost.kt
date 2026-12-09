@@ -24,6 +24,8 @@ import app.smsorganizer.feature.inbox.InboxRoute
 import app.smsorganizer.feature.inbox.InboxViewModel
 import app.smsorganizer.feature.search.SearchRoute
 import app.smsorganizer.feature.search.SearchViewModel
+import app.smsorganizer.feature.settings.BlockedRoute
+import app.smsorganizer.feature.settings.BlockedViewModel
 import kotlinx.serialization.Serializable
 
 /** The conversation list. Its category tabs (FR-S2) become an argument in 2.1. */
@@ -93,6 +95,13 @@ internal data class Search(
 )
 
 /**
+ * The Blocked folder (FR-M12, step 1.6d). No arguments: it is the whole blocked
+ * set, and there is only ever one of it.
+ */
+@Serializable
+internal data object Blocked
+
+/**
  * The single activity's navigation graph (docs/03 §3.4), with the type-safe
  * routes that section specifies.
  *
@@ -100,9 +109,9 @@ internal data class Search(
  * parameter rather than something read from the intent here so that the one
  * place that knows the intent's shape is [app.smsorganizer.MainActivity].
  *
- * Only the destinations that exist are here. `Settings` and `Blocked` join as
- * their steps build them, so this graph never offers a route to a screen that
- * has not been written.
+ * Only the destinations that exist are here. `Blocked` joined in step 1.6d;
+ * `Settings` joins when step 1.8 builds it, so this graph never offers a route
+ * to a screen that has not been written.
  */
 @Composable
 internal fun SmsOrganizerNavHost(
@@ -150,6 +159,7 @@ internal fun SmsOrganizerNavHost(
         conversationDestination(container, navController)
         composeDestination(container, navController)
         searchDestination(container, navController)
+        blockedDestination(container, navController)
     }
 }
 
@@ -171,6 +181,7 @@ private fun NavGraphBuilder.inboxDestination(
         onOpenConversation = { threadId -> navController.navigate(Conversation(threadId)) },
         onComposeNew = { navController.navigate(Compose()) },
         onSearch = { navController.navigate(Search()) },
+        onOpenBlocked = { navController.navigate(Blocked) },
     )
 }
 
@@ -194,6 +205,7 @@ private fun NavGraphBuilder.conversationDestination(
                             sendMessage = container.sendMessage,
                             retrySend = container.retrySend,
                             downloadWaitingMms = container.downloadWaitingMms,
+                            blockSender = container.blockSender,
                             simRepository = container.simRepository,
                             threadId = threadId,
                         )
@@ -204,6 +216,12 @@ private fun NavGraphBuilder.conversationDestination(
     ConversationRoute(
         viewModel = viewModel,
         onBack = { navController.popBackStack() },
+        // Blocking a sender takes the thread out of the inbox (FR-M12), so the
+        // screen it was opened from is a screen the thread is no longer on.
+        // Popping is the same thing Back does: whatever the thread was reached
+        // from -- the inbox, a search result, the Blocked folder itself -- is
+        // where the user goes, and each of those re-reads its own list.
+        onSenderBlocked = { navController.popBackStack() },
         openAt = route.openAt,
     )
 }
@@ -244,6 +262,38 @@ private fun NavGraphBuilder.composeDestination(
                 popUpTo<Inbox>()
             }
         },
+    )
+}
+
+/**
+ * The Blocked folder (FR-M12, step 1.6d): the conversations the inbox is
+ * hiding, and the only way back out of a block.
+ *
+ * A blocked thread opens like any other -- blocking hid the conversation, it
+ * did not delete the messages -- and the thread is not popped to, because the
+ * folder is usually more than one row to deal with.
+ */
+private fun NavGraphBuilder.blockedDestination(
+    container: AppContainer,
+    navController: NavHostController,
+) = composable<Blocked> {
+    val viewModel: BlockedViewModel =
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer {
+                        BlockedViewModel(
+                            observeBlocked = container.observeBlocked,
+                            unblockSenders = container.unblockSenders,
+                        )
+                    }
+                },
+        )
+
+    BlockedRoute(
+        viewModel = viewModel,
+        onOpenConversation = { threadId -> navController.navigate(Conversation(threadId)) },
+        onBack = { navController.popBackStack() },
     )
 }
 
