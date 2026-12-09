@@ -1709,6 +1709,14 @@ What 1.6d settles:
   and search reads the provider, which still holds every blocked message. That is
   deliberate: it is a second way back to a thread the inbox no longer shows,
   beside the Blocked folder itself.
+- **The thread's bar moved into `components/`.** Merging 1.7a brought this
+  step's overflow and that step's per-bubble actions menu into one file, which
+  took `ConversationScreen.kt` to detekt's eleven-function limit. The bar and
+  its menu went into `components/ConversationTopBar.kt` -- the same split 1.6c
+  made in the inbox and for the same reason: what is left in the screen file is
+  the frame the thread is drawn in. Nothing about the bar changed in the move,
+  which is what the six conversation baselines verifying untouched says.
+
 - **Where the Blocked folder lives.** `feature:settings`, which docs/03 §1
   already assigns "blocked senders", reached from the inbox's overflow and from
   the `Blocked` route the nav graph was holding open for it. Settings itself is
