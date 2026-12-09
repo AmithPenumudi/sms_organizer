@@ -21,6 +21,12 @@ import app.smsorganizer.core.model.SmsInput
  *
  * @param classify the classifier's `classify`, as a function for the reason
  *   [ProcessIncomingSms] gives.
+ * @param blockedSenders who the user has silenced (FR-M12). A blocked sender
+ *   who sends a photo is not notified either, and the address it is asked about
+ *   is the one the *stored* message came back with -- an MMS carries its sender
+ *   in a table of its own and a carrier may leave it out altogether
+ *   (`04-data-storage.md` §2), so that is the only address the thread is
+ *   actually under.
  * @param reportFailure where a swallowed failure goes, with no default, for the
  *   reason [ProcessIncomingSms] gives.
  */
@@ -29,9 +35,11 @@ class ProcessIncomingMms(
     contacts: ContactRepository,
     classify: (SmsInput) -> Classification,
     notifier: Notifier,
+    blockedSenders: BlockedSenderRepository,
     reportFailure: (String, Throwable) -> Unit,
 ) {
-    private val classifyAndNotify = ClassifyAndNotify(messages, contacts, classify, notifier, reportFailure)
+    private val classifyAndNotify =
+        ClassifyAndNotify(messages, contacts, classify, notifier, blockedSenders, reportFailure)
 
     /**
      * @param replacing the waiting row this download was asked for, where there

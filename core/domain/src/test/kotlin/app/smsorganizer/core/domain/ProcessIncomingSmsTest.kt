@@ -1,12 +1,14 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.classifier.Classifier
+import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SmsInput
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -15,7 +17,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
 /**
- * TC-UC-01, TC-UC-02 and the notification half of TC-UC-03 (docs/07 §3.4).
+ * TC-UC-01, TC-UC-02 and the notification half of TC-UC-03 (docs/07 §3.4), and
+ * TC-UC-04 / TC-BLK-01..03's receive half from step 1.6d (docs/07 §3.11).
  *
  * The order these assert is the one thing that matters most here: the message is
  * in the provider before anything that can fail has run (`02-architecture.md`
@@ -24,6 +27,7 @@ import org.junit.jupiter.api.Test
 class ProcessIncomingSmsTest {
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
+    private val blocked = FakeBlockedSenderRepository()
     private val failures = mutableListOf<Pair<String, Throwable>>()
 
     @Test
@@ -130,6 +134,7 @@ class ProcessIncomingSmsTest {
         contacts = contacts,
         classify = classify,
         notifier = notifier,
+        blockedSenders = blocked,
         reportFailure = { component, failure -> failures += component to failure },
     )
 
@@ -166,6 +171,92 @@ class ProcessIncomingSmsTest {
             // its own, which is not worth losing either of those over.
             assertThat(notifier.shown).hasSize(1)
             assertThat(failures.single().first).isEqualTo("markSeen")
+        }
+
+    /**
+     * TC-BLK-01 and TC-UC-04. The message is in the provider -- blocking hides a
+     * sender, it does not throw their messages away, and FR-M12 says so -- and
+     * the user is not told.
+     */
+    @Test
+    fun `a blocked sender's message is stored and never notified`() =
+        runTest {
+            blocked.blockAddress("AX-HDFCBK-T")
+
+            process()(arrived(address = "AX-HDFCBK-T", body = "FLAT 60% OFF"))
+
+            assertThat(messages.inserted).hasSize(1)
+            assertThat(messages.inserted.single().body).isEqualTo("FLAT 60% OFF")
+            assertThat(notifier.shown).isEmpty()
+            assertThat(failures).isEmpty()
+        }
+
+    /**
+     * `seen` is set for a blocked message too. The one notification FR-M12 has
+     * to prevent is this app's, but some Android versions post their own for an
+     * unseen row (docs/10 §4), which would undo the block on exactly those
+     * phones.
+     */
+    @Test
+    fun `a blocked sender's message is marked seen`() =
+        runTest {
+            blocked.blockAddress("AX-HDFCBK-T")
+
+            process()(arrived(address = "AX-HDFCBK-T"))
+
+            assertThat(messages.markedSeen).containsExactly(messages.nextId - 1)
+        }
+
+    /** TC-BLK-02: one brand, two operator routes, one blocked sender. */
+    @Test
+    fun `blocking one operator route blocks the brand's other routes`() =
+        runTest {
+            blocked.blockAddress("AX-HDFCBK-T")
+
+            process()(arrived(address = "VM-HDFCBK-T"))
+
+            assertThat(messages.inserted).hasSize(1)
+            assertThat(notifier.shown).isEmpty()
+        }
+
+    /**
+     * TC-BLK-03. `987654` is a legal registered brand -- a DLT brand may be
+     * digits -- and reads like part of the blocked number. It is a different
+     * sender, and the bank it belongs to still has to get through.
+     */
+    @Test
+    fun `blocking a number does not block a DLT sender whose brand is those digits`() =
+        runTest {
+            blocked.blockAddress("+919876543210")
+
+            process()(arrived(address = "AD-987654-P", body = "Rs.2,499.00 debited from a/c XX1234"))
+
+            assertThat(notifier.shown).hasSize(1)
+        }
+
+    @Test
+    fun `a sender nobody blocked is notified`() =
+        runTest {
+            blocked.blockAddress("JD-SWIGGY-P")
+
+            process()(arrived(address = "AX-HDFCBK-T"))
+
+            assertThat(notifier.shown).hasSize(1)
+        }
+
+    /**
+     * The address as it arrived, not a normalised copy of it: whoever the
+     * provider says the message is from is who the block is about, and asking
+     * about anything else is how a block stops matching the sender it was made
+     * for.
+     */
+    @Test
+    fun `the block is asked about the sender the message arrived from`() =
+        runTest {
+            process()(arrived(address = "  vm-airtel-s  "))
+
+            assertThat(blocked.asked)
+                .containsExactly(SenderParser.blockKey("  vm-airtel-s  "))
         }
 
     private fun arrived(

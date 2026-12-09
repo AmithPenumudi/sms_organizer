@@ -13,6 +13,10 @@ object InboxTestTags {
     const val COMPOSE = "inbox:compose"
     const val SEARCH = "inbox:search"
 
+    /** The overflow in the bar, and the Blocked folder inside it (step 1.6d). */
+    const val MENU = "inbox:menu"
+    const val BLOCKED = "inbox:blocked"
+
     /** The undo bar a pending delete puts up, and the one action on it (step 1.6c). */
     const val UNDO_BAR = "inbox:undoBar"
     const val UNDO = "inbox:undo"

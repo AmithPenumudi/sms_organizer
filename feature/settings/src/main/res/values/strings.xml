@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every string this screen shows, ready for Hindi later (docs/03 §4). -->
+<resources>
+    <string name="blocked_title">Blocked</string>
+    <string name="blocked_back">Back</string>
+    <!-- Read out while the folder is still being read; not the same as empty. -->
+    <string name="blocked_loading">Loading blocked conversations</string>
+    <string name="blocked_empty">Nothing is blocked</string>
+    <!-- Says where blocking is done, since this screen cannot do it, and says
+         what blocking costs: no notification, and the thread leaves the inbox
+         (FR-M12). -->
+    <string name="blocked_empty_explanation">Block a sender from their conversation. Their messages stop notifying you and move here.</string>
+    <!-- Lets the sender back in. "Unblock" and not "Restore": nothing was
+         deleted, so there is nothing to bring back. -->
+    <string name="blocked_unblock">Unblock</string>
+    <!-- Shown when a thread has no recipient left to name. -->
+    <string name="blocked_unknown_sender">Unknown sender</string>
+    <!-- Stands in for the preview line when the last message has no text, for
+         the reason the inbox has one: an image MMS leaves the provider's
+         `snippet` empty (docs/04 §2). -->
+    <string name="blocked_attachment">Attachment</string>
+</resources>

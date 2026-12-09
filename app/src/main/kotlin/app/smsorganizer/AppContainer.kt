@@ -3,14 +3,18 @@ package app.smsorganizer
 import android.app.Application
 import android.util.Log
 import app.smsorganizer.core.classifier.Classifier
+import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
+import app.smsorganizer.core.domain.BlockSender
+import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.Notifier
+import app.smsorganizer.core.domain.ObserveBlocked
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ProcessIncomingMms
@@ -24,6 +28,7 @@ import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
+import app.smsorganizer.core.domain.UnblockSenders
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
 import app.smsorganizer.core.telephony.PlatformMmsFetcher
@@ -79,6 +84,20 @@ class AppContainer(
     }
 
     /**
+     * Who the user has blocked (FR-M12, step 1.6d). In memory, so it is empty
+     * again after every restart: the `sender_profile` table that remembers it
+     * arrives in 2.1 (docs/06 §1.6, `InMemoryBlockedSenderRepository`).
+     *
+     * One instance for the whole app, which is the only thing holding the
+     * feature together while there is no store: the receive path, the inbox and
+     * the Blocked folder all have to be looking at the same set, and two
+     * instances would mean a sender blocked from a thread that still notifies.
+     */
+    private val blockedSenderRepository: BlockedSenderRepository by lazy {
+        InMemoryBlockedSenderRepository()
+    }
+
+    /**
      * Both repositories are private: the inbox needs the use case, not the
      * repositories, and keeping them in here is what stops a screen from
      * reaching past it later.
@@ -88,7 +107,24 @@ class AppContainer(
      * `AppDispatchers` holder docs/03 §3.2 sketches arrives when something other
      * than a test needs to swap it.
      */
-    val observeInbox: ObserveInbox by lazy { ObserveInbox(messageRepository, contactRepository) }
+    val observeInbox: ObserveInbox by lazy {
+        ObserveInbox(messageRepository, contactRepository, blockedSenderRepository)
+    }
+
+    /**
+     * The Blocked folder (FR-M12, step 1.6d): the same provider data the inbox
+     * reads, kept rather than dropped. There is no second store for it to come
+     * from -- a blocked message is written to the Telephony provider like any
+     * other (docs/02 §4.1).
+     */
+    val observeBlocked: ObserveBlocked by lazy {
+        ObserveBlocked(messageRepository, contactRepository, blockedSenderRepository)
+    }
+
+    /** Blocking a sender from one of their threads, and letting them back in. */
+    val blockSender: BlockSender by lazy { BlockSender(blockedSenderRepository) }
+
+    val unblockSenders: UnblockSenders by lazy { UnblockSenders(blockedSenderRepository) }
 
     val observeConversation: ObserveConversation by lazy {
         ObserveConversation(messageRepository, contactRepository)
@@ -204,6 +240,7 @@ class AppContainer(
             contacts = contactRepository,
             classify = classifier::classify,
             notifier = notifier,
+            blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
         )
     }
@@ -225,6 +262,7 @@ class AppContainer(
             contacts = contactRepository,
             classify = classifier::classify,
             notifier = notifier,
+            blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
         )
     }
