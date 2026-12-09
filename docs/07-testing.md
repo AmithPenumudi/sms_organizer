@@ -1655,6 +1655,52 @@ same two things at thread scope. What it cannot say is whether a real provider
 removes the **file** behind `part._data` -- §7.2 row 32 -- or whether a thread row
 outlives its last message (row 33).
 
+**TC-BLK-01..03 run from step 1.6d**, and the step is one question asked in
+four places:
+
+| Where | What it holds |
+|---|---|
+| `SenderBlockKeyTest` (`:core:classifier`) | Who a blocked sender *is*: every operator route to one brand reduced to one key, a number to its last ten digits, and the two cases that need the kind -- a brand made of digits, and an address of no recognisable shape |
+| `BlockSenderTest`, `ProcessIncomingSmsTest`, `ProcessIncomingMmsTest` (`:core:domain`) | What blocking stores, and the receive half of TC-BLK-01: stored, marked seen, never notified -- for a photo as well as for text |
+| `ObserveInboxTest` and `ObserveBlockedTest` (`:core:domain`) | The two folders, and that they are one predicate: what the inbox drops is what the Blocked folder holds, group threads and nameless threads included |
+| `InMemoryBlockedSenderRepositoryTest` (`:core:data`) | The store itself, which is all there is until 2.1: two senders blocked at once, a kind that is part of the key, and a block reaching a list that is already open |
+| `BlockedViewModelTest`, `BlockedScreenTest`, `ConversationScreenTest`, `ConversationViewModelTest`, `InboxScreenTest` | The folder's three states and its Unblock, the overflow that blocks a thread and the two threads that are not offered one, and the way into the folder |
+
+Three things about these are worth saying out loud.
+
+**TC-BLK-03 is a test about a collision that looks unlikely until it is
+spelled out.** A registered DLT brand may be digits (`[A-Z0-9]{2,6}`), so
+`987654` is a legal brand and reads like part of the number `9876543210`, and
+`56767` can be a short code *and* a brand. Both cases are in
+`SenderBlockKeyTest` and both are a mutation away: matching keys by containment,
+or dropping the kind, passes every other test in the suite.
+
+**The two folders are tested as complements, not as two lists.** `the folder and
+the inbox between them hold every conversation, once` reads both through the
+same four conversations and asserts the partition. It is the assertion that
+makes "filter the Blocked list and forget the inbox" a change no test can miss,
+and it is cheaper than the pair of near-identical suites that would otherwise be
+needed.
+
+**1.6d's four mutation survivors, for the record**, since two of them changed
+the code rather than the tests. `blockedBy`'s empty-addresses guard and its
+`.distinct()` were both lines nothing could observe the deletion of -- the first
+because an empty key list is already this function's "not blocked", the second
+because the provider's recipient list holds no duplicates -- and both are gone.
+The other two were holes: `InMemoryBlockedSenderRepository` had no test that
+blocked *two* senders, so replacing the set instead of adding to it passed
+(`blocking a second sender keeps the first`, `unblocking one sender leaves the
+others blocked`), and `ConversationViewModel` could block `state.title` instead
+of `state.recipient`, because no test had a saved contact in the thread and the
+two strings were the same (`blocking a saved contact's thread blocks their
+number, not their name`).
+
+**What a blocked message is still in is the provider.** Nothing here asserts
+that a blocked message is hidden from search, because it is not: FR-P2 says that
+about *hidden* conversations and FR-M12 does not say it about blocked ones, and
+while the blocked set lives only in memory, search is the second way back to a
+thread the inbox no longer shows.
+
 ### 3.12 UI / screenshot (TC-UI)
 
 | ID | Case | v1 |
@@ -1664,6 +1710,7 @@ outlives its last message (row 33).
 | TC-UI-04 | New-message screenshot: light, dark, font scale 2.0, and empty. Step **1.4e** | ✓ |
 | TC-UI-05 | Search screenshot: light, dark, font scale 2.0, and the empty field. Step **1.6a** | ✓ |
 | TC-UI-06 | Message details screenshot: light, dark, and font scale 2.0. Step **1.7a**. Captured as the dialog's own node -- a dialog is a window of its own, and `onRoot` is the thread behind it | ✓ |
+| TC-UI-07 | Blocked folder screenshot: light, dark, font scale 2.0, and nothing blocked. Step **1.6d** | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -1786,6 +1833,26 @@ The conversation baselines were **not** re-recorded, and that is the point:
 1.4e moved the composer out of `feature:conversation` into
 `core:designsystem`, and the four baselines verifying untouched is what says
 the move was only a move.
+
+**TC-UI-07 runs from step 1.6d**, in `:feature:settings`:
+
+| Baseline | What it covers |
+|---|---|
+| `blocked_light.png` | The three shapes this folder holds: a promotional DLT brand, an unsaved 10-digit number, and a group thread every member of which is blocked -- whose row rests on two keys and whose last message is a photo, so it draws "Attachment" |
+| `blocked_dark.png` | The same, dark |
+| `blocked_font_scale_2.png` | The same at font scale 2.0. This screen breaks differently from the inbox: each row is a name, two lines of message, a time **and** a button, all competing for one width. Nothing clips; the text truncates and Unblock keeps its place |
+| `blocked_empty.png` | Nothing blocked, which must not be confused with a folder still being read -- and which is the one place in the app that says where blocking is done, since this screen cannot do it |
+
+They live in `feature/settings/src/test/screenshots/`, dynamic colour off, with
+the clock pinned for the reason the inbox's is: a row shows a time.
+
+The inbox baselines were **re-recorded in 1.6d** for the overflow beside the
+magnifying glass, and nothing else about the four changed. Four of the six
+conversation baselines were re-recorded for the overflow in that screen's bar --
+and the two that were **not** are the interesting half: `conversation_empty.png`
+has no thread to block and `conversation_mms.png` is a group, and a group is
+exactly where this step does not offer a block. The baselines say so without a
+word.
 
 ### 3.13 ML (TC-ML), phase 2b
 
@@ -2189,6 +2256,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 37 | **What the contacts name filter actually matches** | 1.6b | On a phone with real contacts, search a contact's full name, then their first name alone, then three letters from the *middle* of it, then the same in the wrong case. Record which of the four find their messages | `Phone.CONTENT_FILTER_URI` is documented as filtering on display names and **never says whether that is a prefix, a substring or a token**, so this repo has no right to an opinion: `FakeContactsProvider` keys its rows on the exact filter term and the test asserts only the URI asked for (ADR-0010). What the provider does with that URI -- and whether two OEM builds do the same thing -- is the one part of 1.6b with no CI answer at all. If it turns out to be prefix-only, "middle of the name" never works and that is a UI expectation to set, not a bug to fix |
 | 38 | **The ten-digit join against real traffic** | 1.6b | Pick a contact who has texted from more than one format (or save their number with `+91` while the thread's messages arrived with a leading `0`), search their name, and check every message in the thread is found. Then check a contact saved with a landline or a short code | The suffix rule is the whole of ADR-0010 and CI only ever sees synthetic addresses this repo wrote. What a real Indian inbox holds in `address` across several years and two SIMs -- `+91`, `0`, bare, spaced, and the occasional eleven-digit oddity -- is the thing the rule is a bet about |
 | 39 | **Search with `READ_CONTACTS` revoked** | 1.6b | Revoke contacts in Settings, search a contact's name (expect: nothing by name, but their messages still found by any word in them), then grant it again and search once more without restarting the app | The degradation and the absence of caching are both asserted against a fake that throws `SecurityException` on command. That a real provider refuses the *filter* URI the same way it refuses `PhoneLookup` -- rather than returning an empty cursor, or throwing something else -- is a platform behaviour |
+| 40 | **A real carrier's headers, against a real block** | 1.6d | On a phone with real traffic: block a bank from one of its threads, then wait for the same brand to arrive through another operator's route (`AX-` and `VM-` prefixes on the same six letters) and confirm neither notifies and both sit in the Blocked folder. Then block a 10-digit sender and confirm no DLT brand goes quiet with it | Every header in CI is one this repo typed. Whether Indian operators really send one brand under several prefixes -- and whether the headers they send match `SenderParser`'s pattern at all once roaming, `-G` government traffic and older suffix-less headers are in the mix -- is a finding about the network, not about this code. The blocked set is in memory until 2.1, so this row is one sitting: a reboot clears it |
 
 ### 7.3 Already cleared, for the record
 

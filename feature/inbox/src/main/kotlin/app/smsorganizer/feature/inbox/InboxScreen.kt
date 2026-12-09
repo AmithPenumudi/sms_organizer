@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -63,7 +64,12 @@ fun InboxScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { InboxTopBar(onSearch = { onEvent(InboxEvent.Search) }) },
+        topBar = {
+            InboxTopBar(
+                onSearch = { onEvent(InboxEvent.Search) },
+                onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
+            )
+        },
         snackbarHost = { UndoDeleteBar(isOffered = state.isDeletePending, onEvent = onEvent) },
         floatingActionButton = {
             // The only way into the new-message screen from inside the app; the
@@ -222,15 +228,24 @@ private fun UndoDeleteBar(
 }
 
 /**
- * What the inbox is called, and the way into search.
+ * What the inbox is called, the way into search, and the way into the folders
+ * that are not the inbox.
  *
  * The magnifying glass is in the bar rather than a field at the top of the
  * list, because a field in a scrolling list is either pinned there -- costing a
  * row's worth of every screen -- or gone the moment the user scrolls past it.
+ *
+ * Blocked is in the overflow and not an icon of its own: it is a place the user
+ * goes once, to undo something, and the bar of the screen they are in all day
+ * is not where that belongs. Settings will join it there in step 1.8 (docs/03
+ * §1).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxTopBar(onSearch: () -> Unit) {
+private fun InboxTopBar(
+    onSearch: () -> Unit,
+    onOpenBlocked: () -> Unit,
+) {
     TopAppBar(
         title = { Text(stringResource(R.string.inbox_title)) },
         actions = {
@@ -245,8 +260,45 @@ private fun InboxTopBar(onSearch: () -> Unit) {
                     contentDescription = stringResource(R.string.inbox_search),
                 )
             }
+
+            InboxMenu(onOpenBlocked = onOpenBlocked)
         },
     )
+}
+
+/**
+ * The overflow, and the one thing in it: the Blocked folder (FR-M12,
+ * step 1.6d).
+ *
+ * The menu closes before the event goes up, so the user does not come back from
+ * the folder to a menu they left open.
+ */
+@Composable
+private fun InboxMenu(onOpenBlocked: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+
+    IconButton(
+        onClick = { expanded = true },
+        modifier = Modifier.testTag(InboxTestTags.MENU),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.MoreVert,
+            // No words of its own, so it carries the description TalkBack reads
+            // (TC-UI-03).
+            contentDescription = stringResource(R.string.inbox_menu),
+        )
+    }
+
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_blocked)) },
+            onClick = {
+                expanded = false
+                onOpenBlocked()
+            },
+            modifier = Modifier.testTag(InboxTestTags.BLOCKED),
+        )
+    }
 }
 
 @Composable

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +46,7 @@ import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.model.ref
+import app.smsorganizer.feature.conversation.components.ConversationTopBar
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
@@ -63,6 +65,10 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *   bubble (step 1.4c's `RetrySend`).
  * @param onDownload asks for a message still at the carrier, from the button on
  *   its bubble (step 1.5d-ii's `DownloadWaitingMms`).
+ * @param onBlockSender blocks whoever this thread is with (FR-M12, step
+ *   1.6d). Offered from the overflow rather than as an icon, because it is one
+ *   tap away from hiding every message a sender ever sends and a bare icon in a
+ *   bar is tapped by accident.
  * @param openAt the message to open the thread at, when the user arrived from a
  *   search result rather than from the inbox (TC-SRCH-01). Null opens the
  *   thread at its newest message, which is how it is reached every other way.
@@ -81,6 +87,7 @@ fun ConversationScreen(
     onSend: () -> Unit,
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
+    onBlockSender: () -> Unit,
     modifier: Modifier = Modifier,
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
@@ -88,7 +95,14 @@ fun ConversationScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { ConversationTopBar(title = state.title, onBack = onBack) },
+        topBar = {
+            ConversationTopBar(
+                title = state.title,
+                canBlockSender = state.canBlockSender,
+                onBack = onBack,
+                onBlockSender = onBlockSender,
+            )
+        },
         bottomBar = {
             MessageComposer(
                 draft = state.draft,
@@ -125,47 +139,6 @@ fun ConversationScreen(
             }
         }
     }
-}
-
-/**
- * Who the thread is with, and the way out of it.
- *
- * @param title the resolved name or number, which may be blank: a thread whose
- *   recipients have all been deleted from contacts still has to be openable, and
- *   still has to say something in the bar.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ConversationTopBar(
-    title: String,
-    onBack: () -> Unit,
-) {
-    val unknownSender = stringResource(R.string.conversation_unknown_sender)
-
-    TopAppBar(
-        title = {
-            Text(
-                text = title.ifBlank { unknownSender },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        navigationIcon = {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.testTag(ConversationTestTags.BACK),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    // The only thing in this bar with no text of its own, so it
-                    // carries the description TalkBack reads (TC-UI-03).
-                    // AutoMirrored so it points the right way in a
-                    // right-to-left locale.
-                    contentDescription = stringResource(R.string.conversation_back),
-                )
-            }
-        },
-    )
 }
 
 @Composable
@@ -456,6 +429,7 @@ private fun ConversationScreenPreview() {
             onSend = {},
             onRetry = {},
             onDownload = {},
+            onBlockSender = {},
             now = PREVIEW_NOW,
             zone = ZoneId.of("UTC"),
         )
