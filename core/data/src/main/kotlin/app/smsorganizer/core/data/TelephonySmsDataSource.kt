@@ -70,12 +70,26 @@ internal class TelephonySmsDataSource(
             .orEmpty()
 
     /**
-     * The messages whose body or sender contains [query], newest first, at most
-     * [limit] of them (FR-M11, docs/04 §7).
+     * The messages whose body or sender contains [query], or that came from one
+     * of [numbers], newest first, at most [limit] of them (FR-M11, docs/04 §7).
      *
-     * Both columns in one selection rather than two queries: `address` is where
-     * a DLT header like `AX-HDFCBK-T` lives, so for an Indian inbox it is as
-     * much a part of what the user remembers about a message as the body is.
+     * Body and address in one selection rather than two queries: `address` is
+     * where a DLT header like `AX-HDFCBK-T` lives, so for an Indian inbox it is
+     * as much a part of what the user remembers about a message as the body is.
+     *
+     * [numbers] are the contacts the query names, and they are ORed onto the
+     * same selection for the same reason -- one row that matches two ways is one
+     * result, where two queries concatenated would show the user the same
+     * message twice. Each becomes a `LIKE` on the tail of `address` rather than
+     * an `=`, because the two providers disagree about how to write a phone
+     * number; `addressSuffixPatterns` is where that is argued, and ADR-0010 is
+     * what it costs.
+     *
+     * The selection is therefore built and not a constant, which is new here --
+     * every other statement in this class is fixed text with `?` in it. It stays
+     * safe because the only thing concatenated is the fixed clause
+     * [ADDRESS_SUFFIX_CLAUSE], once per pattern: the patterns themselves are
+     * bound arguments like any other.
      *
      * The cap is applied while **reading the cursor** and not as a `LIMIT`
      * smuggled into the sort order. A provider is free to quote or reject what
@@ -86,15 +100,17 @@ internal class TelephonySmsDataSource(
      */
     fun search(
         query: String,
+        numbers: List<String>,
         limit: Int,
     ): List<Message> {
         val pattern = likeContains(query)
+        val suffixes = addressSuffixPatterns(numbers)
         return contentResolver
             .query(
                 Telephony.Sms.CONTENT_URI,
                 MESSAGE_COLUMNS,
-                SEARCH_SELECTION,
-                arrayOf(pattern, pattern),
+                SEARCH_SELECTION + ADDRESS_SUFFIX_CLAUSE.repeat(suffixes.size),
+                (listOf(pattern, pattern) + suffixes).toTypedArray(),
                 "${Telephony.Sms.DATE} DESC",
             )?.use { it.readMessages(limit) }
             .orEmpty()
@@ -325,6 +341,22 @@ internal class TelephonySmsDataSource(
         val SEARCH_SELECTION =
             "${Telephony.Sms.BODY} LIKE ?$LIKE_ESCAPE_CLAUSE OR " +
                 "${Telephony.Sms.ADDRESS} LIKE ?$LIKE_ESCAPE_CLAUSE"
+
+        /**
+         * One saved contact's number, ORed onto [SEARCH_SELECTION] (step 1.6b).
+         *
+         * No `ESCAPE` after it, alone among the `LIKE`s in this app, because the
+         * pattern bound to it is a `%` and ten digits and has nothing in it to
+         * escape -- `addressSuffixPatterns` says why that is true by
+         * construction rather than by luck.
+         *
+         * A trailing wildcard, so SQLite cannot use an index on `address` for
+         * it. Neither could it for the two clauses above, which are
+         * `%...%`: this adds comparisons to a scan that was already happening,
+         * and the number of them is why the caller caps how many numbers arrive
+         * (ADR-0010).
+         */
+        val ADDRESS_SUFFIX_CLAUSE = " OR ${Telephony.Sms.ADDRESS} LIKE ?"
 
         val DUPLICATE_SELECTION =
             "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.BODY} = ? AND " +

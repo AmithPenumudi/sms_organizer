@@ -1398,7 +1398,7 @@ has, and a mistake in either is not undoable by closing the screen.
 | Step | What | Tests | Status |
 |---|---|---|---|
 | 1.6a | Search: the two `LIKE` reads, `Search`, `feature:search`, and the thread opening at the message that matched | TC-SRCH-01..03, TC-UI-05 | **implemented 2026-12-07** |
-| 1.6b | Search by contact name: finding "Sakura" when the provider only knows `+919876500000` | TC-SRCH-04 | not started |
+| 1.6b | Search by contact name: finding "Sakura" when the provider only knows `+919876500000` | TC-SRCH-04 | **implemented 2026-12-07** |
 | 1.6c | Delete a conversation, with undo | TC-DEL-01 | **implemented 2026-12-07** |
 | 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | **implemented 2026-12-08** |
 
@@ -1525,6 +1525,135 @@ the UI would be a second, different matcher that could disagree with the first.
 There are no filters -- by category, by sender, by date -- and no search history:
 one field, one list. Searching by contact name is 1.6b, deleting a result is
 1.6c, and FTS4 is a phase-5 decision that needs its own ADR (docs/04 §7).
+
+What 1.6b settles:
+
+- **The lookup was never the hard part; the join was.**
+  `Phone.CONTENT_FILTER_URI` answers "which numbers belong to a contact whose
+  display name matches this" and is the only filter URI the platform documents
+  that returns numbers at all -- `Contacts.CONTENT_FILTER_URI` matches names too
+  but its rows are aggregate contacts with no number column, and `PhoneLookup`
+  only goes the direction 1.2a already uses. What has no documented answer is how
+  to turn a number the *user typed into their address book* into something that
+  matches a column holding what *arrived on the network*. Contacts hold
+  `+91 98765 00000`; `address` holds `+919876500000` this week and `09876500000`
+  next (docs/04 §2 says the column is never normalised, and ADR-0002 says whose
+  column it is). `WHERE address IN (...)` on raw strings misses most of what it
+  should, and misses it silently.
+- **The join is a number's last ten digits, as a trailing `LIKE`,** which is
+  **ADR-0010** -- and it is not a new rule. `SenderParser.phoneSenderKey` already
+  keys a category override on the last ten digits so `+919876543210` and
+  `09876543210` are one sender (docs/05 §4). 1.6b matches that rather than
+  inventing a second answer to the same question. The two constants are
+  duplicated and not shared, because `:core:data` may not depend on
+  `:core:classifier` (docs/03 §1) and moving a classifier internal into
+  `:core:model` to share one integer is a bigger change to the module graph than
+  the integer is worth; both carry a comment naming the other.
+- **A number that cannot supply ten digits is left out of the selection
+  entirely.** What makes a suffix valid is a fixed-length subscriber number at
+  the end of every spelling of it, and a short code -- `121`, `56767` -- has no
+  such tail: `%121` matches one number in a thousand. The cost is that a contact
+  saved under a short code is not findable by *name*; it is still findable by
+  number, because 1.6a matches `address` against the query directly.
+- **How many numbers reach the selection is capped at 20, and this cap is the
+  opposite end from 1.6a's 200.** A trailing `LIKE` cannot use an index, so each
+  number is one more comparison against every row of a scan that was already
+  happening -- and unlike a result list, that is a cost the implementation cannot
+  trim after the fact. Capped while reading the contacts cursor, because no
+  contacts URI documents a `limit` parameter either. **Which 20 is arbitrary**,
+  and that is worth saying because 1.6a's 200 are not: those are the newest,
+  because the query asks for `date DESC`. This URI documents no useful order, says
+  it "doesn't sort results based on contacts frequency", and does not guarantee
+  the columns one might sort on -- so a one-letter query finds *some* of the
+  people it matches. By two or three characters it is a name again.
+- **`search_phone_number=0`.** The filter URI matches numbers as well as names by
+  default, and 1.6a already matches `address` against what was typed: leaving it
+  on would answer a typed number twice, once by this app's rule and once by the
+  contacts provider's, and the second answer can only find messages the first
+  already found. `search_display_name=1` is the default and is sent anyway,
+  because which of the two searches is being asked for is the whole point of the
+  call.
+- **`NORMALIZED_NUMBER` is never read**, although it is the obvious column for
+  this. It is E.164 and documented nullable -- "left null if the provider fails
+  to infer it" -- and under a suffix rule it cannot change the answer, because the
+  last ten digits of `+919876500000` and of `098765 00000` are the same ten
+  digits. Nor is `DISPLAY_NAME_PRIMARY`: what a result is *called* still comes
+  from the address it arrived at, by the same `ContactNaming` rule as the inbox
+  and the thread title, so a result cannot name somebody the thread it opens
+  calls somebody else.
+- **One list, not two.** A name search and a body/address search compose into one
+  selection and one result list, ordered by time rather than by which clause
+  matched. The user typed one thing into one field (1.6a's own rule), and a
+  message that matches both the text and a number is one result -- which two
+  queries whose answers were concatenated could not promise. The screen is
+  unchanged by this step, and so are its four Roborazzi baselines.
+- **The composition lives in `Search`, not in the repository.** The use case
+  already holds both ports; a message repository that reached into contacts would
+  be two providers in one class (docs/02 §3.2). The two reads are sequential
+  because the second needs the first, and the contacts round trip is not the cost
+  worth parallelising behind a view model that already waits 250 ms for typing to
+  stop.
+- **A revoked `READ_CONTACTS` narrows a search rather than failing it.** The name
+  half answers with no numbers, the body and address halves answer as they always
+  did, and nothing is cached -- so granting the permission mid-session is visible
+  on the next search. The same shape as 1.2a's lookup, and the reason the name
+  read is *not* cached at all is separate: a search is a question asked once, and
+  the keys would be every prefix of every name ever typed, one entry per keystroke
+  to save one round trip per 250 ms.
+- **`FakeTelephonyProvider` needed no widening.** The selection is still all-`OR`,
+  and the parser 1.6a gave it already reads a `LIKE` with no `ESCAPE` clause after
+  it -- which this one has, alone in the app, because a pattern of `%` and ten
+  characters that have been through `Char::isDigit` has nothing in it to escape.
+  `FakeContactsProvider` did grow a second URI, and deliberately does **not**
+  emulate the name matching: the platform never documents whether that filter is a
+  prefix, a substring or a token, so the test asserts the URI this app asks for
+  and docs/07 §7.2 carries what a phone owes.
+
+Held to the same standard as the rest of phase 1: **27 mutations applied one at
+a time to the five sources, 25 caught on the first run and 2 survived.** All 27
+are caught after two tests added and one changed. None failed to compile, so
+none had to be rewritten -- which is less a credit than a consequence of what
+this step is: a selection built from a list, so most of what there is to break is
+an off-by-one in the list rather than a reshaped type.
+
+The first survivor is the one worth the step's name. `ADDRESS_SUFFIX_CLAUSE` is
+repeated once per pattern, and **replacing `suffixes.size` with "at most one"
+changed no test**: the only case that fed the selection more than one number fed
+it `+919876500000` and `098765 00000`, which are one number written twice and
+collapse to one pattern by design. A contact with a mobile *and* a landline --
+two rows under one name, which is exactly what the phone table hands back, and
+what `PhoneLookupContactRepositoryTest` had been seeding all along -- never
+reached the join. The mutant found the mobile, and a search that finds a person's
+mobile and silently not their landline looks like a working search. `a contact
+with two numbers is searched for by both of them` is the fix, and it asserts the
+statement as well as the answer.
+
+The second is the same shape as 1.6a's cursor caps: a **cost that no answer
+reveals.** Naming the results from `matches.map { it.address } + numbers` instead
+of the addresses alone survived everything, because `namesFor` builds a map and
+the screen only ever reads the entries for addresses that matched -- the extra
+ones are a contacts round trip each, computed and thrown away. The only evidence
+is the number of lookups, which is why the fix extends the guard the file already
+had for the N+1 next door (`forty messages from one sender are one contact
+lookup`) rather than adding a new kind of assertion.
+
+Worth recording about the 25 that were caught the first time: the two mutations
+on `SUFFIX_DIGITS` both died, and nine digits died only because of a decoy added
+while writing the tests -- an address differing from the contact's in the *first*
+of its ten digits (`+918876500000` against `+919876500000`, two ordinary Indian
+mobiles). Without it, nine digits and ten were indistinguishable, and so would
+eight have been: the constant ADR-0010 argues for would have been unpinned by
+the whole suite.
+
+What 1.6b does **not** do: a photo message is still not findable by its sender's
+name, and that is the provider's shape rather than a decision -- an MMS row has no
+address column, the sender lives in `content://mms/{id}/addr` one message at a
+time, and so there is no column to put this `LIKE` on either (the same wall 1.6a
+hit searching photos by sender). Sakura's photo is found by the words in it.
+Nothing marks a result as having matched by name rather than by text: there is
+still one list and no highlighting, for 1.6a's reason. There is no search by a
+contact's email, nickname or organisation, no "add this number to contacts" from
+a result (that is 1.7, FR-M17), and no change to the screen at all.
 
 What 1.6c settles:
 
@@ -1668,9 +1797,15 @@ What 1.6d settles:
   address of no recognisable shape gets `OTHER` and matches only itself.
 - **A person-number block keys on the last ten digits**, which is
   `SenderParser`'s existing rule and the length of an Indian mobile number.
-  1.6b is independently normalising numbers to match them against the contacts
-  provider; the two may want reconciling once both have landed, and this step
-  deliberately does not depend on that work.
+  1.6b had the same problem from the other side -- matching a contact's saved
+  number against whatever the network put in `address` -- and reached the same
+  answer: ADR-0010 joins on the last ten digits *because* `SenderParser` already
+  keys a sender on them. So the two rules agree by construction rather than by
+  luck, and the reconciliation this step expected to owe is paid. What a short
+  code costs differs between them, and sensibly: 1.6b leaves one out of a
+  contact-name join, because a number with no ten-digit tail has nothing to
+  match on, while a block keeps it as a `NUMBER` key of its own digits -- there
+  is no join there, only an equality.
 - **The block is consulted once, in the tail both arrival paths share.**
   `ClassifyAndNotify` is where the message is already stored and the
   notification has not been built yet, so one line covers SMS and MMS -- and an
