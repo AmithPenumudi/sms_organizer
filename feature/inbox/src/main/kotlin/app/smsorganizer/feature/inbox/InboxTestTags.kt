@@ -13,5 +13,12 @@ object InboxTestTags {
     const val COMPOSE = "inbox:compose"
     const val SEARCH = "inbox:search"
 
+    /** The undo bar a pending delete puts up, and the one action on it (step 1.6c). */
+    const val UNDO_BAR = "inbox:undoBar"
+    const val UNDO = "inbox:undo"
+
     fun conversationRow(threadId: Long) = "inbox:conversation:$threadId"
+
+    /** The Delete item in one row's long-press menu. */
+    fun deleteConversation(threadId: Long) = "inbox:delete:$threadId"
 }

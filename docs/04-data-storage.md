@@ -49,12 +49,23 @@ Columns we use from `Telephony.Sms` (exact names, accessed only in `TelephonySms
 | `address` | Sender / recipient (e.g. `AX-HDFCBK-T`, `+919876543210`) |
 | `body` | Text |
 | `date` | Received/sent time (ms) |
-| `date_sent` | Time the sender's phone/SMSC sent it (used for de-duplication) |
+| `date_sent` | Time the sender's phone/SMSC sent it. Used for de-duplication (`02-architecture.md` §4.1) and, since step 1.7a, shown on the details screen (FR-M20). **Often absent**: null or 0, and 0 is also what `Cursor.getLong` returns for a null -- see below |
 | `type` | 1 inbox, 2 sent, 4 outbox, 5 failed, 6 queued |
 | `read`, `seen` | Unread badges; `seen` stops the system re-notifying |
 | `status` | Delivery report status: a 3GPP TS 23.040 TP-Status, or -1 for "none asked for or none back yet". Read by **range**, not by equality (`DeliveryStatus`, step 1.4d): `< 0` none, `0..31` delivered, `32..63` the service centre is still trying, `>= 64` not delivered. `STATUS_COMPLETE`, `STATUS_PENDING` and `STATUS_FAILED` are the first value of each range, not the only one. A **null** column reads as none, which has to be said out loud: `Cursor.getInt` on a null returns 0, and 0 is "delivered" |
 | `error_code` | Send failure reason |
 | `sub_id` | SIM subscription id (dual SIM) |
+
+**`date` and `date_sent` are two different clocks, and the second one is
+optional** (step 1.7a). `date` is when this phone wrote the row; `date_sent` is
+what the sender's network claims. A carrier may send no timestamp at all, the
+platform writes a literal 0 in its place, and this app deliberately writes none
+for a message the user composed (`OutgoingSms`). So the column has three ways of
+saying nothing and only one of saying something, and `Cursor.getLong` collapses
+the first three into **0** -- which, rendered, is 1 January 1970. `Message.sentAt`
+is therefore `Long?` and the data source folds 0 and null together: a details
+screen that printed the zero would be inventing a fact (TC-DET-01). `content://mms`
+has the same column in **seconds**, like its `date` neighbour.
 
 MMS: `content://mms` (`_id`, `thread_id`, `date` in **seconds**, `msg_box`, `read`, `sub_id`), parts in `content://mms/part` (`mid`, `ct`, `text`, `_data`), addresses in `content://mms/{id}/addr` (`type` 137 = from, 151 = to).
 
@@ -157,6 +168,47 @@ picture and nothing else -- which is the common MMS. The conversation list does
 not read the part table, so it cannot tell a photo from a video from a vCard
 either: the inbox draws a neutral "Attachment" in place of a blank line (step
 1.5b) rather than guessing at "Photo".
+
+### 2.1 What deleting a conversation touches (step 1.6c)
+
+A conversation is not one delete, for the same reason reading one is not one
+query: the thread lives in two tables and one of them has two tables under it.
+
+| What | Where it goes | Who deletes it |
+|---|---|---|
+| The thread's SMS | `content://sms`, `thread_id = ?` | This app, one statement |
+| The thread's MMS, downloaded (`m_type` 132) and still waiting (130) alike | `content://mms`, `thread_id = ?` | This app, one statement, **with no `m_type` guard** -- unlike every other write to this table, because here the user asked for all of it |
+| Each MMS's `part` rows | `content://mms/part` | The provider, with the message they hang off |
+| Each MMS's `addr` rows | `content://mms/{id}/addr` | The provider, likewise |
+| **The file behind `part._data`** | The provider's own storage | The provider, and nothing else can: `_data` is a path this app may not open (§2), so there is no version of this where the app deletes the photo itself |
+| The `threads` row | `content://mms-sms/conversations` | The provider's own triggers, when its last message goes. Nothing in this app may write that table |
+
+Two consequences follow from the right-hand column, and both are worth saying
+out loud because they are the difference between a deleted photo and a photo
+that is merely unlisted.
+
+- **The delete is sent to `content://mms` and not to the `mms-sms` union
+  view.** Both would take the rows. Only the first is the provider that owns the
+  part files, and AOSP's own implementation of it is where the `_data` files are
+  removed. Which uri is asked is therefore the only influence this app has over
+  whether a deleted picture message is still on the disk afterwards -- and "the
+  photo survived the conversation" is a privacy defect in this app (NFR-1), not
+  untidiness. That a real provider does remove the file is the one part of this
+  a phone still has to confirm: docs/07 §7.2, row 32.
+- **An empty thread row is the provider's business.** AOSP removes a thread once
+  its last message has gone. If an OEM build leaves one, the inbox will draw it
+  -- a row with an empty `snippet`, which since step 1.5b reads as
+  **"Attachment"**, because an empty snippet is how an image MMS looks (§2).
+  Nothing in this app guesses at that today: filtering the conversation list on
+  `message_count = 0` would hide the whole inbox on a provider that does not
+  keep that column, which is a far worse failure than a stale row. It is
+  docs/07 §7.2 row 33, and the filter is what that row would justify.
+
+What the delete deliberately does **not** narrow by: `type`/`msg_box`, `read`,
+or date. The user asked for the conversation, so a failed send and a message
+still in the outbox go with the rest. The status report for an outbox row that
+has gone then finds no row, which is already the documented answer for
+`message(messageId)` returning null (docs/03 §3.1).
 
 Known OEM differences to handle (from Fossify/QKSMS issue history; verify on device):
 - Some Xiaomi/MIUI builds add extra columns or reject unknown ones on insert: insert only the documented columns.
@@ -347,7 +399,7 @@ column:
   what arrived, and the same person arrives as `+919876500000` one week and
   `09876500000` the next. Each number becomes one `address LIKE '%<ten digits>'`
   ORed onto the same selection -- one statement, so a row that matches the text
-  *and* a number is one result. ADR-0009 is the decision, including why ten, why
+  *and* a number is one result. ADR-0010 is the decision, including why ten, why
   a number shorter than ten digits is left out entirely, and why this is the one
   `LIKE` in the app with no `ESCAPE` after it.
 - **How many numbers reach the selection is capped at 20, by the caller.** This

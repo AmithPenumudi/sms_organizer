@@ -211,7 +211,7 @@ class PhoneLookupContactRepositoryTest {
             provider.numbersByName = mapOf("a" to List(25) { index -> "+9198765${index.toString().padStart(5, '0')}" })
 
             // Every number kept becomes another trailing `LIKE` against every
-            // row of a message-store scan that no index can serve (ADR-0009),
+            // row of a message-store scan that no index can serve (ADR-0010),
             // and nothing downstream caps this list -- the message cap applies
             // to the answer, not to the question. A one-letter query is also
             // past the point of being a name.

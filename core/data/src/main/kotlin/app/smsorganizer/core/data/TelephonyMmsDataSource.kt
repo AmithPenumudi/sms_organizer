@@ -373,6 +373,35 @@ internal class TelephonyMmsDataSource(
         )
 
     /**
+     * Removes every MMS of one thread, and returns how many rows went
+     * (FR-M10, step 1.6c).
+     *
+     * **No `m_type` guard**, unlike every other write in this class and unlike
+     * [deleteWaiting] in particular. There the guard is what keeps a stale id
+     * from deleting one of the user's messages; here the user asked for the
+     * whole conversation, so a message that arrived (132) and one still at the
+     * carrier (130) both go. A guard would leave the waiting rows behind, and a
+     * waiting row is a thread in the inbox with a bold line in it -- the thread
+     * the user just deleted, back with a message they cannot read.
+     *
+     * The part rows and the address rows are **not** deleted here, and that is
+     * not an omission. They belong to the message above them -- they are
+     * inserted under its own uri (docs/04 §2) -- and AOSP's provider deletes
+     * them with it, along with the files behind `part._data`, which no app but
+     * the provider can open or remove. So the delete is sent to `content://mms`,
+     * the table those files hang off, rather than to the `mms-sms` union view:
+     * which uri is asked is the only influence this app has over a deleted
+     * photo's bytes on disk (docs/04 §2.1, and docs/07 §7.2 for the row that
+     * confirms it on a phone).
+     */
+    fun deleteThread(threadId: Long): Int =
+        contentResolver.delete(
+            Telephony.Mms.CONTENT_URI,
+            "${Telephony.Mms.THREAD_ID} = ?",
+            arrayOf(threadId.toString()),
+        )
+
+    /**
      * The addresses that decide which conversation a received message is part of.
      *
      * The sender always; the other recipients only when there is more than one
@@ -525,6 +554,7 @@ internal class TelephonyMmsDataSource(
         val id = getColumnIndexOrThrow(Telephony.Mms._ID)
         val thread = getColumnIndexOrThrow(Telephony.Mms.THREAD_ID)
         val date = getColumnIndexOrThrow(Telephony.Mms.DATE)
+        val sent = getColumnIndexOrThrow(Telephony.Mms.DATE_SENT)
         val box = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_BOX)
         val read = getColumnIndexOrThrow(Telephony.Mms.READ)
         val subId = getColumnIndexOrThrow(Telephony.Mms.SUBSCRIPTION_ID)
@@ -540,6 +570,14 @@ internal class TelephonyMmsDataSource(
                         threadId = getLong(thread),
                         // Seconds to milliseconds, once, here. TC-READ-05.
                         timestamp = getLong(date) * MILLIS_PER_SECOND,
+                        // The other date column, in the same unit as the first
+                        // and therefore needing the same multiplication: read
+                        // raw and shown, an MMS would be dated to roughly the
+                        // year 58,000 (step 1.7a, docs/04 §2). 0 is the sender's
+                        // network not saying rather than a message sent in
+                        // 1970, which is the same reading the SMS half of this
+                        // column gets -- and the whole point of TC-DET-01.
+                        sentAt = getLong(sent).takeIf { it > 0 }?.times(MILLIS_PER_SECOND),
                         box = getInt(box).toMessageBox(),
                         isRead = getInt(read) != 0,
                         subscriptionId = getInt(subId),
@@ -648,6 +686,7 @@ internal class TelephonyMmsDataSource(
         val id: Long,
         val threadId: Long,
         val timestamp: Long,
+        val sentAt: Long?,
         val box: MessageBox,
         val isRead: Boolean,
         val subscriptionId: Int,
@@ -678,6 +717,7 @@ internal class TelephonyMmsDataSource(
         // slides of a slideshow, and two sentences run together read as one.
         body = parts.filter { it.isText }.mapNotNull { it.text }.joinToString(separator = "\n"),
         timestamp = timestamp,
+        sentAt = sentAt,
         box = box,
         isRead = isRead,
         subscriptionId = subscriptionId,
@@ -817,6 +857,9 @@ internal class TelephonyMmsDataSource(
                 Telephony.Mms._ID,
                 Telephony.Mms.THREAD_ID,
                 Telephony.Mms.DATE,
+                // Beside `date` for FR-M20, which shows the two times a
+                // message has (step 1.7a).
+                Telephony.Mms.DATE_SENT,
                 Telephony.Mms.MESSAGE_BOX,
                 Telephony.Mms.READ,
                 Telephony.Mms.SUBSCRIPTION_ID,

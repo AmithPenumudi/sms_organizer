@@ -52,14 +52,36 @@ class InboxScreenshotTest {
     @Test
     fun emptyInbox() = capture("inbox_empty") { Inbox(darkTheme = false, conversations = emptyList()) }
 
+    /**
+     * The one thing step 1.6c puts on the screen (TC-DEL-01).
+     *
+     * A baseline of its own because the undo bar is the whole visible surface of
+     * a delete: it is what tells the user something happened and the only way
+     * back from it, and the four baselines above cannot see it -- a conversation
+     * list looks the same whether or not a delete is pending, which is the
+     * point. The deleted thread is missing from the list here, as it is on the
+     * screen while the offer stands.
+     */
+    @Test
+    fun inboxWithAPendingDelete() =
+        capture("inbox_delete_undo") {
+            Inbox(darkTheme = false, conversations = SEEDED_CONVERSATIONS.drop(1), isDeletePending = true)
+        }
+
     @Composable
     private fun Inbox(
         darkTheme: Boolean,
         conversations: List<ConversationSummary> = SEEDED_CONVERSATIONS,
+        isDeletePending: Boolean = false,
     ) {
         SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             InboxScreen(
-                state = InboxUiState(conversations = conversations, isLoading = false),
+                state =
+                    InboxUiState(
+                        conversations = conversations,
+                        isLoading = false,
+                        isDeletePending = isDeletePending,
+                    ),
                 onEvent = {},
                 now = NOW,
             )

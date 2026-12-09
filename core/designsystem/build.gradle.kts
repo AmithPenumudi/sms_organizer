@@ -14,4 +14,11 @@ dependencies {
     // has -- it is what lets a component take a `Sim` instead of a shape of its
     // own that every screen would have to map to.
     implementation(projects.core.model)
+
+    // The clipboard helper writes through a real `ClipboardManager`, and the
+    // API-33 guard on the sensitive flag is only visible from a test that can
+    // choose the API level it runs at (docs/07 §3.16). The screens that call it
+    // are tested on Robolectric too, but a guard repeated above is a guard
+    // nothing below is checking -- step 1.6a's lesson.
+    testImplementation(libs.robolectric)
 }

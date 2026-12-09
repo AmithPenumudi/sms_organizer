@@ -33,7 +33,7 @@ interface ContactRepository {
      * Numbers as the contacts provider holds them -- `+91 98765 00000`,
      * `098765 00000`, whatever the user typed when they saved it. Turning one of
      * those into something that matches the message store's `address` column is
-     * the data layer's problem and not the caller's (ADR-0009), because how an
+     * the data layer's problem and not the caller's (ADR-0010), because how an
      * address is matched is a fact about that table.
      *
      * What counts as a match is the contacts provider's own rule, and it is

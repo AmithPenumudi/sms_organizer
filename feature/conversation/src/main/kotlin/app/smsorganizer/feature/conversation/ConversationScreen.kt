@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.conversation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -34,6 +38,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
+import app.smsorganizer.core.designsystem.copyToClipboard
+import app.smsorganizer.core.domain.holdsOneTimeCode
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
@@ -41,6 +47,7 @@ import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.model.ref
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
+import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -226,29 +233,116 @@ private fun Messages(
                 }
 
                 is ConversationItem.Bubble -> {
-                    val message = item.message
-                    MessageBubble(
-                        message = message,
-                        timeLabel = bubbleTime(message.timestamp, zone),
-                        isOutgoing = message.isOutgoing,
-                        onRetry = { onRetry(message.id) },
-                        modifier =
-                            Modifier.testTag(ConversationTestTags.bubble(message.kind, message.id)),
-                        simLabel = simLabel(message.subscriptionId, sims),
-                        // Only on what arrived: our own messages are "You",
-                        // whoever else is in the thread, and in a group they
-                        // carry the address they were sent *to*, which would
-                        // name the wrong person.
-                        senderName = if (message.isOutgoing) null else senderNames[message.address],
-                        // The clock the rest of the screen already takes, for
-                        // the same reason: a message that expires has to look
-                        // the same in a screenshot as it did when the baseline
-                        // was recorded (step 1.5d-ii).
-                        waitingState = message.waitingState(now),
-                        onDownload = { onDownload(message.id) },
+                    MessageRow(
+                        message = item.message,
+                        sims = sims,
+                        senderNames = senderNames,
+                        now = now,
+                        zone = zone,
+                        onRetry = onRetry,
+                        onDownload = onDownload,
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * One bubble, the menu its long press opens, and the details that menu can ask
+ * for (step 1.7a).
+ *
+ * Whether the menu is open, and whether the details are, is `remember`ed here
+ * rather than held in [ConversationUiState] -- the same decision the inbox made
+ * for its own long-press menu in 1.6c, for the same two reasons: it is one
+ * row's transient state that means nothing once the row scrolls away, and
+ * putting it in the state would make opening a menu a reason to re-emit the
+ * whole thread.
+ *
+ * **The copy is done here and not sent out as an event**, which is the one place
+ * this screen departs from "state in, events out" (docs/03 §2) and is worth the
+ * sentence. The rule's subject is the ViewModel -- no screen may hold one, and
+ * none does. A clipboard is not state and nothing comes back from it: it is
+ * an effect with no result, no failure the user can act on and nothing to
+ * persist, in the same family as the `AsyncImage` a bubble draws its photo with.
+ * Routing it through the ViewModel would buy an interface, an implementation of
+ * it in a module that has no other reason to exist and a fake, to move four
+ * lines further from the button that causes them. What *is* kept out of here is the
+ * decision -- whether these words are a one-time code is `holdsOneTimeCode` in
+ * `core:domain`, next to the extractor that defines what an OTP is.
+ *
+ * `Box` so the menu is anchored to this bubble and not to the list, which is
+ * what a `DropdownMenu` positions itself against (step 1.6c).
+ */
+@Composable
+private fun MessageRow(
+    message: Message,
+    sims: List<Sim>,
+    senderNames: Map<String, String>,
+    now: Long,
+    zone: ZoneId,
+    onRetry: (Long) -> Unit,
+    onDownload: (Long) -> Unit,
+) {
+    val context = LocalContext.current
+    var menuOpen by remember { mutableStateOf(false) }
+    var detailsOpen by remember { mutableStateOf(false) }
+
+    Box {
+        MessageBubble(
+            message = message,
+            timeLabel = bubbleTime(message.timestamp, zone),
+            isOutgoing = message.isOutgoing,
+            onRetry = { onRetry(message.id) },
+            modifier = Modifier.testTag(ConversationTestTags.bubble(message.kind, message.id)),
+            simLabel = simLabel(message.subscriptionId, sims),
+            // Only on what arrived: our own messages are "You", whoever else is
+            // in the thread, and in a group they carry the address they were
+            // sent *to*, which would name the wrong person.
+            senderName = if (message.isOutgoing) null else senderNames[message.address],
+            // The clock the rest of the screen already takes, for the same
+            // reason: a message that expires has to look the same in a
+            // screenshot as it did when the baseline was recorded (step
+            // 1.5d-ii).
+            waitingState = message.waitingState(now),
+            onDownload = { onDownload(message.id) },
+            onShowActions = { menuOpen = true },
+        )
+
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversation_copy)) },
+                onClick = {
+                    // Closed first, for 1.6c's reason: a menu left open hangs
+                    // over whatever answers the tap.
+                    menuOpen = false
+                    // Exactly the body. Not the body with the sender in front
+                    // of it, not with the time after it, and not trimmed --
+                    // what the user asked to copy is the message (TC-FWD-02).
+                    copyToClipboard(
+                        context = context,
+                        text = message.body,
+                        isSensitive = holdsOneTimeCode(message.body),
+                    )
+                },
+                modifier = Modifier.testTag(ConversationTestTags.copy(message.kind, message.id)),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversation_details)) },
+                onClick = {
+                    menuOpen = false
+                    detailsOpen = true
+                },
+                modifier = Modifier.testTag(ConversationTestTags.details(message.kind, message.id)),
+            )
+        }
+
+        if (detailsOpen) {
+            MessageDetailsDialog(
+                details = messageDetails(message, sims),
+                onDismiss = { detailsOpen = false },
+                zone = zone,
+            )
         }
     }
 }

@@ -41,4 +41,37 @@ object ConversationTestTags {
      * always an MMS, because only an MMS arrives announced.
      */
     fun download(messageId: Long) = "conversation:download:$messageId"
+
+    /** What is known about one message, and the way out of it (step 1.7a). */
+    const val DETAILS = "conversation:details"
+    const val DETAILS_CLOSE = "conversation:details:close"
+
+    /**
+     * The part of a bubble that opens its menu (step 1.7a) -- the bubble
+     * itself, which is a node inside [bubble] rather than [bubble] itself: the
+     * tag a caller passes lands on the full-width row a bubble sits in, and a
+     * received bubble does not reach that row's middle, so a gesture aimed at
+     * the row's centre would miss the message.
+     */
+    fun actions(
+        kind: MessageKind,
+        messageId: Long,
+    ) = "conversation:actions:$kind:$messageId"
+
+    /**
+     * The two items in a bubble's long-press menu (step 1.7a).
+     *
+     * Keyed on the kind as well as the id, for [bubble]'s reason: a thread can
+     * hold an SMS 42 and an MMS 42, and a test that opened both menus would
+     * otherwise be matching two nodes.
+     */
+    fun copy(
+        kind: MessageKind,
+        messageId: Long,
+    ) = "conversation:copy:$kind:$messageId"
+
+    fun details(
+        kind: MessageKind,
+        messageId: Long,
+    ) = "conversation:detailsItem:$kind:$messageId"
 }

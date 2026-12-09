@@ -160,7 +160,10 @@ private fun NavGraphBuilder.inboxDestination(
 ) = composable<Inbox> {
     val viewModel: InboxViewModel =
         viewModel(
-            factory = viewModelFactory { initializer { InboxViewModel(container.observeInbox) } },
+            factory =
+                viewModelFactory {
+                    initializer { InboxViewModel(container.observeInbox, container.deleteConversation) }
+                },
         )
 
     InboxRoute(

@@ -12,7 +12,8 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0006](0006-benchmark-data-in-memory-not-in-the-provider.md) | The benchmark's 10,000 messages are generated in memory in a `benchmark` build type, instead of being seeded into the device's SMS provider | Accepted |
 | [0007](0007-notification-tap-is-an-explicit-intent.md) | A notification tap opens a conversation through an explicit intent at `MainActivity`, not a Navigation Compose URI deep link | Accepted |
 | [0008](0008-delivery-report-pending-intent-is-mutable.md) | The delivery report's `PendingIntent` is mutable, so the status report PDU reaches the receiver; every other one stays `FLAG_IMMUTABLE` | Accepted |
-| [0009](0009-contact-name-search-joins-on-a-ten-digit-suffix.md) | A contact-name search joins the contacts provider to the message store on a number's last ten digits, as a trailing `LIKE` | Accepted |
+| [0009](0009-delete-is-deferred-not-restored.md) | Undo on a deleted conversation delays the provider delete; it does not delete and restore | Accepted |
+| [0010](0010-contact-name-search-joins-on-a-ten-digit-suffix.md) | A contact-name search joins the contacts provider to the message store on a number's last ten digits, as a trailing `LIKE` | Accepted |
 
 Template:
 
