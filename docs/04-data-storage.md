@@ -399,3 +399,38 @@ tables being what they are:
   (§3), so tapping a result carries `MessageRef` and not an id, or a search
   result for a photo would open the thread at whichever text message shares its
   number.
+
+**What step 1.6b added**, which is a second provider rather than a second
+column:
+
+- **A name is a question for the contacts provider, asked before the message
+  store.** `Phone.CONTENT_FILTER_URI` is the only filter URI the platform
+  documents that returns numbers, and it answers with the numbers of the
+  contacts whose display name matches. `search_phone_number=0` turns off its
+  number matching, because the clause above already matches `address` against
+  what was typed and the contacts provider's version of that can only find
+  messages this one already finds.
+- **The two providers are joined on a number's last ten digits.** They agree on
+  nothing else: contacts hold the number as the user typed it, `address` holds
+  what arrived, and the same person arrives as `+919876500000` one week and
+  `09876500000` the next. Each number becomes one `address LIKE '%<ten digits>'`
+  ORed onto the same selection -- one statement, so a row that matches the text
+  *and* a number is one result. ADR-0010 is the decision, including why ten, why
+  a number shorter than ten digits is left out entirely, and why this is the one
+  `LIKE` in the app with no `ESCAPE` after it.
+- **How many numbers reach the selection is capped at 20, by the caller.** This
+  is the opposite end from the 200: a trailing `LIKE` cannot use an index, so
+  every number is another comparison against every row of a scan that was
+  already happening, and that cost cannot be capped after the fact the way a
+  result list can. Capped while reading the contacts cursor, because no contacts
+  URI documents a `limit` parameter either. Which 20 is arbitrary -- that URI
+  documents no useful order and says it does not sort by contact frequency --
+  unlike the newest 200, which is ordered by `date DESC`.
+- **A photo is not findable by its sender's name**, for the same reason it is not
+  findable by its sender at all: an MMS row has no address column, so there is
+  nothing to put this `LIKE` on either. The numbers reach the SMS half and stop
+  there.
+- **A revoked `READ_CONTACTS` narrows the search instead of failing it.** No
+  numbers come back, the body and address clauses run as they always did, and
+  nothing is cached -- so granting the permission mid-session is visible on the
+  next search.

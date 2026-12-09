@@ -140,24 +140,43 @@ interface MessageRepository {
     suspend fun clearMmsDownloadFailure(messageId: Long)
 
     /**
-     * Every message whose text or sender matches [query], newest first
-     * (FR-M11, step 1.6a).
+     * Every message whose text or sender matches [query], or that came from one
+     * of [numbers], newest first (FR-M11, steps 1.6a and 1.6b).
      *
      * Not a Flow, for the reason [Search] gives: a search is a question asked
      * once, not a window onto something that changes.
      *
-     * The match is a substring, case-insensitively for ASCII and exactly for
-     * anything else -- which is the provider's own `LIKE`, and good enough for
-     * Hindi, where there is no case to ignore (docs/04 §7). The result is capped,
-     * because a search for "a" otherwise reads the whole provider into memory to
-     * draw a list nobody scrolls to the end of; the cap is the data layer's and
-     * not the caller's, so there is one answer to "how many" rather than one per
-     * screen.
+     * The match on [query] is a substring, case-insensitively for ASCII and
+     * exactly for anything else -- which is the provider's own `LIKE`, and good
+     * enough for Hindi, where there is no case to ignore (docs/04 §7). The
+     * result is capped, because a search for "a" otherwise reads the whole
+     * provider into memory to draw a list nobody scrolls to the end of; the cap
+     * is the data layer's and not the caller's, so there is one answer to "how
+     * many" rather than one per screen.
+     *
+     * One list and not two. A message that matches both the text and a number
+     * appears once, which two queries concatenated could not promise, and the
+     * user typed one thing into one field: that a saved contact's name reaches
+     * the message store by a different route is this layer's problem, not
+     * something to show them two lists about.
+     *
+     * @param numbers phone numbers whose messages match whatever [query] does --
+     *   in practice the numbers of the contacts [query] names, which is how a
+     *   search for "Sakura" finds a message the provider only knows as
+     *   `+919876500000`. As the contacts provider holds them: deciding which
+     *   `address` values one of them stands for is this port's implementation to
+     *   do, because it is a fact about that table (ADR-0010). An empty list is
+     *   the ordinary case. **Bounded by the caller**, unlike the result cap:
+     *   every number is another comparison against every row scanned, so a list
+     *   of them is a cost the implementation cannot cap after the fact.
      *
      * An empty list is the ordinary answer. Callers do not pass a blank query:
      * [Search] stops those before they reach here.
      */
-    suspend fun search(query: String): List<Message>
+    suspend fun search(
+        query: String,
+        numbers: List<String>,
+    ): List<Message>
 
     /**
      * Writes a message the user has composed into the outbox, and returns it

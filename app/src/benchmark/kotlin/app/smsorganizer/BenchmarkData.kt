@@ -91,7 +91,10 @@ private class BenchmarkMessageRepository : MessageRepository {
 
     // The search screen is not benchmarked: 1.2d measures the two lists that
     // hold 10,000 rows, and a search answers with 200 at most (docs/07 §3.23).
-    override suspend fun search(query: String): List<Message> = error("The benchmark does not search")
+    override suspend fun search(
+        query: String,
+        numbers: List<String>,
+    ): List<Message> = error("The benchmark does not search")
 
     // Nor does it delete: the measurement is a list of 10,000 being scrolled,
     // and a benchmark that shortened its own list would stop comparing with its
@@ -126,6 +129,12 @@ private class BenchmarkMessageRepository : MessageRepository {
  */
 private class BenchmarkContactRepository : ContactRepository {
     override suspend fun lookup(address: String): Contact? = null
+
+    // Nobody is saved, so no name resolves to a number -- and the search screen
+    // is not benchmarked anyway. Empty rather than a throw, unlike the writes on
+    // the message repository: this one is a read with an honest empty answer,
+    // which is the same answer a phone with no contacts gives.
+    override suspend fun numbersNamed(name: String): List<String> = emptyList()
 }
 
 private fun generateConversations(): List<Conversation> {
