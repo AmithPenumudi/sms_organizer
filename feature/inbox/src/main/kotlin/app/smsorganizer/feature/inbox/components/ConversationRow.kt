@@ -1,7 +1,7 @@
 package app.smsorganizer.feature.inbox.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,19 +33,25 @@ import app.smsorganizer.feature.inbox.R
  *
  * @param timeLabel already formatted, so this stays a pure drawing function and
  *   a screenshot of it does not change with the clock.
+ * @param onLongClick what a long press asks for: the row's one action, which is
+ *   delete (step 1.6c). A long press rather than a control of its own because
+ *   the row has no room for one at font scale 2.0 (TC-UI-01), and rather than a
+ *   swipe because swipe is archive's in step 2.5 and a gesture cannot mean two
+ *   destructive things.
  */
 @Composable
 fun ConversationRow(
     conversation: ConversationSummary,
     timeLabel: String,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 // docs/10 §5.2: 48 dp is the floor for anything tappable. A row
                 // with two lines of text at a large font scale needs more than
                 // that, which is why this is heightIn and not height.

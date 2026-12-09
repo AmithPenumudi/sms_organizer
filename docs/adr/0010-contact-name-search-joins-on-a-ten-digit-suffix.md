@@ -1,4 +1,4 @@
-# 0009. A contact-name search joins the two providers on a ten-digit number suffix
+# 0010. A contact-name search joins the two providers on a ten-digit number suffix
 Date: 2026-12-07 · Status: Accepted
 
 ## Context

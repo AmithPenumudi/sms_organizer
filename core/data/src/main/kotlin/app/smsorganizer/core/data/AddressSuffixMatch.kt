@@ -2,7 +2,7 @@ package app.smsorganizer.core.data
 
 /**
  * Contact phone [numbers], turned into the `LIKE` patterns that find the
- * messages they sent (step 1.6b, ADR-0009), each pattern at most once.
+ * messages they sent (step 1.6b, ADR-0010), each pattern at most once.
  *
  * The two sides of this join never agree on spelling. The contacts provider
  * hands back whatever the user typed when they saved the number -- `+91 98765
@@ -19,7 +19,7 @@ package app.smsorganizer.core.data
  * this app's rule for the same problem in another place:
  * `SenderParser.phoneSenderKey` keys a user's category override on the last ten
  * digits, so `+919876543210` and `09876543210` are one sender. 1.6b matches it
- * rather than inventing a second answer, and ADR-0009 records what both cost.
+ * rather than inventing a second answer, and ADR-0010 records what both cost.
  *
  * The digits are taken from the number itself and `NORMALIZED_NUMBER` is never
  * read, although the contacts provider offers it: that column is the E.164 form,
@@ -41,7 +41,7 @@ package app.smsorganizer.core.data
  * would match every number that happens to end in 121 -- one in a thousand of
  * them. Those senders are not lost to search: step 1.6a already matches
  * `address` against the query directly, so a short code is found by typing it.
- * What is lost is finding one by the *name* it is saved under, which ADR-0009
+ * What is lost is finding one by the *name* it is saved under, which ADR-0010
  * states as the price.
  *
  * Every pattern is a `%` followed by [SUFFIX_DIGITS] characters that have been
@@ -61,11 +61,11 @@ internal fun addressSuffixPatterns(numbers: List<String>): List<String> =
 
 /**
  * The length of an Indian mobile number, which is what makes the suffix rule
- * true (ADR-0009). The same constant as `SenderParser.SENDER_KEY_PHONE_DIGITS`,
+ * true (ADR-0010). The same constant as `SenderParser.SENDER_KEY_PHONE_DIGITS`,
  * in a module that cannot see it: `:core:data` may not depend on
  * `:core:classifier` (docs/03 §1), and moving a classifier internal into
  * `:core:model` to share one integer would be a bigger change to the module
- * graph than the integer is worth. ADR-0009 names the duplication so the next
+ * graph than the integer is worth. ADR-0010 names the duplication so the next
  * person to touch either finds the other.
  */
 internal const val SUFFIX_DIGITS = 10

@@ -311,7 +311,7 @@ class TelephonyMessageRepositorySearchTest {
             // holds, agree on nothing but the last ten digits: `+91`, a leading
             // zero and neither are three ways of writing one subscriber, and the
             // same person's messages arrive under all three over the years
-            // (ADR-0009).
+            // (ADR-0010).
             val results = repository().search("Sakura", numbers = listOf("+91 98765 00000"))
 
             assertThat(results.map { it.body })
@@ -360,7 +360,7 @@ class TelephonyMessageRepositorySearchTest {
             // including this one. The rule only holds for a full ten-digit
             // subscriber number, so a shorter one is left out of the selection
             // entirely -- a short code is still found by typing its digits,
-            // which is step 1.6a's address match (ADR-0009).
+            // which is step 1.6a's address match (ADR-0010).
             assertThat(repository().search("Railways", numbers = listOf("121"))).isEmpty()
         }
 

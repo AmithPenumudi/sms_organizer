@@ -90,7 +90,7 @@ class PhoneLookupContactRepository(
      * default to see it.
      *
      * Capped at [NAME_NUMBER_LIMIT] while reading the cursor, like every other
-     * capped read here, and for the extra reason ADR-0009 gives: each number
+     * capped read here, and for the extra reason ADR-0010 gives: each number
      * kept is another `LIKE` against every row of a message-store scan. No
      * `limit` query parameter is used, because the contacts URIs document none
      * and a provider may quote or reject one smuggled into `sortOrder`.
@@ -198,7 +198,7 @@ class PhoneLookupContactRepository(
          * no useful order and says in as many words that it "doesn't sort
          * results based on contacts frequency", and the columns one could sort
          * on are not guaranteed to be there. So a one-letter query finds some of
-         * the people it matches rather than all of them (ADR-0009).
+         * the people it matches rather than all of them (ADR-0010).
          */
         const val NAME_NUMBER_LIMIT = 20
 

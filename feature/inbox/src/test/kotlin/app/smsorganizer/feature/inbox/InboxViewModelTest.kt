@@ -1,16 +1,22 @@
 package app.smsorganizer.feature.inbox
 
 import app.cash.turbine.test
+import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -20,6 +26,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class InboxViewModelTest {
     private val messages = FakeMessageRepository()
+    private val notifier = FakeNotifier()
 
     @Before
     fun setMainDispatcher() {
@@ -82,17 +89,237 @@ class InboxViewModelTest {
             }
         }
 
-    private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
-        InboxViewModel(ObserveInbox(messages, FakeContactRepository(saved)))
+    // ---- Deleting, with undo (step 1.6c, TC-DEL-01) ----
 
-    private fun conversation(snippet: String = "snippet") =
-        Conversation(
-            threadId = 7,
-            timestamp = 1_700_000_000_000L,
-            snippet = snippet,
-            messageCount = 1,
-            isRead = true,
-            recipientIds = listOf(1L),
-            addresses = listOf("+919876500000"),
+    /**
+     * The half of the deal that makes undo free: while the offer is up, the
+     * provider has not been touched.
+     */
+    @Test
+    fun `a conversation whose delete is pending is hidden and not yet deleted`() =
+        runTest {
+            messages.conversations.value = listOf(conversation())
+            val viewModel = collecting()
+
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.conversations).isEmpty()
+            assertThat(viewModel.uiState.value.isDeletePending).isTrue()
+            assertThat(messages.deletedThreads).isEmpty()
+        }
+
+    @Test
+    fun `the delete happens when the undo window runs out`() =
+        runTest {
+            messages.conversations.value = listOf(conversation())
+            val viewModel = collecting()
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+
+            // Virtual time, not a real wait: a test that slept would be a
+            // ten-second test, and one that slept a little less would be a
+            // flaky one.
+            advanceTimeBy(UNDO_WINDOW_MS - 1)
+            runCurrent()
+            assertThat(messages.deletedThreads).isEmpty()
+
+            advanceTimeBy(2)
+            runCurrent()
+            assertThat(messages.deletedThreads).containsExactly(THREAD)
+            // And the offer goes with it, or the user would be looking at an
+            // Undo for something that has already happened.
+            assertThat(viewModel.uiState.value.isDeletePending).isFalse()
+            assertThat(viewModel.uiState.value.conversations).isEmpty()
+        }
+
+    @Test
+    fun `undo keeps the conversation and never asks the provider`() =
+        runTest {
+            messages.conversations.value = listOf(conversation())
+            val viewModel = collecting()
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            runCurrent()
+
+            viewModel.onUndoDelete()
+            runCurrent()
+
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(THREAD)
+            assertThat(viewModel.uiState.value.isDeletePending).isFalse()
+
+            // Past the window, to prove the timer went with the offer rather
+            // than firing into a conversation the user chose to keep.
+            advanceTimeBy(UNDO_WINDOW_MS * 2)
+            runCurrent()
+            assertThat(messages.deletedThreads).isEmpty()
+        }
+
+    @Test
+    fun `a message arriving in the thread cancels the delete`() =
+        runTest {
+            messages.conversations.value = listOf(conversation())
+            val viewModel = collecting()
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            runCurrent()
+            assertThat(viewModel.uiState.value.conversations).isEmpty()
+
+            messages.conversations.value = listOf(conversation(snippet = "and one more thing", at = SENT + 1))
+            // The emission has to *arrive*. `conversations` is a `StateFlow` and
+            // the window is a collector of it, so two values set without a yield
+            // between them reach it as one -- the trap step 1.6a's
+            // `distinctUntilChanged` fell into (docs/07 §3.11).
+            runCurrent()
+
+            // A delete that swallowed a message the user has never seen is
+            // indistinguishable from losing one (NFR-3), which is the rule
+            // archiving gets for the same reason in step 2.5.
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(THREAD)
+            assertThat(viewModel.uiState.value.isDeletePending).isFalse()
+
+            advanceTimeBy(UNDO_WINDOW_MS * 2)
+            runCurrent()
+            assertThat(messages.deletedThreads).isEmpty()
+        }
+
+    @Test
+    fun `the inbox changing for some other reason does not cancel the delete`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(), conversation(threadId = OTHER_THREAD))
+            val viewModel = collecting()
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            runCurrent()
+
+            // Another thread being read, a status report landing -- and, the
+            // case a mutation had to point out, a message arriving in a
+            // *different* conversation. The inbox re-emits for every change in
+            // the provider, and treating those as arrivals would make a delete
+            // depend on whether anything else happened in the ten seconds after
+            // it.
+            messages.conversations.value =
+                listOf(
+                    conversation(snippet = "same message, re-read"),
+                    conversation(threadId = OTHER_THREAD, snippet = "a message for somebody else", at = SENT + 5_000),
+                )
+            runCurrent()
+            assertThat(viewModel.uiState.value.isDeletePending).isTrue()
+
+            advanceTimeBy(UNDO_WINDOW_MS + 1)
+            runCurrent()
+            assertThat(messages.deletedThreads).containsExactly(THREAD)
+        }
+
+    @Test
+    fun `deleting a second conversation commits the first`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(), conversation(threadId = OTHER_THREAD))
+            val viewModel = collecting()
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            runCurrent()
+
+            viewModel.onDelete(threadId = OTHER_THREAD, lastMessageAt = SENT)
+            runCurrent()
+
+            // The first conversation's offer has just been taken off the screen
+            // by the second one. An offer the user can no longer accept has
+            // expired, so the delete behind it goes through.
+            assertThat(messages.deletedThreads).containsExactly(THREAD)
+            assertThat(viewModel.uiState.value.isDeletePending).isTrue()
+            // Nothing left to draw: the first conversation has gone for good and
+            // the second is hidden behind its own offer.
+            assertThat(viewModel.uiState.value.conversations).isEmpty()
+        }
+
+    @Test
+    fun `undo after a second delete keeps only the second conversation`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(), conversation(threadId = OTHER_THREAD))
+            val viewModel = collecting()
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            runCurrent()
+            viewModel.onDelete(threadId = OTHER_THREAD, lastMessageAt = SENT)
+            runCurrent()
+
+            viewModel.onUndoDelete()
+            advanceTimeBy(UNDO_WINDOW_MS * 2)
+            runCurrent()
+
+            // Undo undoes the offer that is up, which is the second one. The
+            // first is already gone and this is not a second chance at it.
+            assertThat(messages.deletedThreads).containsExactly(THREAD)
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(OTHER_THREAD)
+        }
+
+    @Test
+    fun `a provider that refuses the delete puts the conversation back`() =
+        runTest {
+            messages.conversations.value = listOf(conversation())
+            messages.deleteFailure = IllegalStateException("provider refused")
+            val viewModel = collecting()
+            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            runCurrent()
+
+            advanceTimeBy(UNDO_WINDOW_MS + 1)
+            runCurrent()
+
+            // An exception escaping a `viewModelScope` coroutine takes the
+            // process down, so the failure is caught. What the user is left
+            // with is the conversation, which is the truth: it was not deleted.
+            assertThat(viewModel.uiState.value.isDeletePending).isFalse()
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(THREAD)
+        }
+
+    /**
+     * A view model with a collector already on its state.
+     *
+     * `uiState` is `WhileSubscribed`, so with nobody collecting, the provider is
+     * never read, the undo window never sees an arrival, and every assertion
+     * below would be about an inbox that was never loaded -- the shape of test
+     * that passes without reaching the code it is describing (docs/07 §3.11).
+     */
+    private fun TestScope.collecting(saved: Map<String, Contact> = emptyMap()): InboxViewModel {
+        val viewModel = viewModel(saved)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        return viewModel
+    }
+
+    private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
+        InboxViewModel(
+            observeInbox = ObserveInbox(messages, FakeContactRepository(saved)),
+            deleteConversation = DeleteConversation(messages, notifier),
         )
+
+    private fun conversation(
+        snippet: String = "snippet",
+        threadId: Long = THREAD,
+        at: Long = SENT,
+    ) = Conversation(
+        threadId = threadId,
+        timestamp = at,
+        snippet = snippet,
+        messageCount = 1,
+        isRead = true,
+        recipientIds = listOf(1L),
+        addresses = listOf("+919876500000"),
+    )
+
+    private companion object {
+        const val THREAD = 7L
+        const val OTHER_THREAD = 8L
+        const val SENT = 1_700_000_000_000L
+
+        /** `InboxViewModel`'s own window, which is not public to read. */
+        const val UNDO_WINDOW_MS = 10_000L
+    }
 }

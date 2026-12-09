@@ -82,7 +82,7 @@ internal class TelephonySmsDataSource(
      * result, where two queries concatenated would show the user the same
      * message twice. Each becomes a `LIKE` on the tail of `address` rather than
      * an `=`, because the two providers disagree about how to write a phone
-     * number; `addressSuffixPatterns` is where that is argued, and ADR-0009 is
+     * number; `addressSuffixPatterns` is where that is argued, and ADR-0010 is
      * what it costs.
      *
      * The selection is therefore built and not a constant, which is new here --
@@ -226,6 +226,29 @@ internal class TelephonySmsDataSource(
         )
 
     /**
+     * Removes every SMS of one thread, and returns how many rows went
+     * (FR-M10, step 1.6c).
+     *
+     * `thread_id = ?` and nothing else in the selection: no box, no read flag,
+     * no date. The user asked for the conversation, which is every row in it --
+     * a failed send and a message still in the outbox included. Filtering on
+     * `type` would leave rows the conversation screen draws and the inbox
+     * counts, so the thread would come back half-deleted, which looks exactly
+     * like a delete that did not work.
+     *
+     * The MMS half is [TelephonyMmsDataSource.deleteThread], and the two are
+     * deliberately not one method, for the reason the two `markThreadRead`s are
+     * not: different tables, different column names, and this class is the only
+     * place that knows these ones (docs/02 §3.3).
+     */
+    fun deleteThread(threadId: Long): Int =
+        contentResolver.delete(
+            Telephony.Sms.CONTENT_URI,
+            "${Telephony.Sms.THREAD_ID} = ?",
+            arrayOf(threadId.toString()),
+        )
+
+    /**
      * Records a send outcome against one row, and returns how many rows changed.
      *
      * Which column each outcome touches is decided here, because column names
@@ -271,6 +294,7 @@ internal class TelephonySmsDataSource(
         val address = getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
         val body = getColumnIndexOrThrow(Telephony.Sms.BODY)
         val date = getColumnIndexOrThrow(Telephony.Sms.DATE)
+        val sent = getColumnIndexOrThrow(Telephony.Sms.DATE_SENT)
         val type = getColumnIndexOrThrow(Telephony.Sms.TYPE)
         val read = getColumnIndexOrThrow(Telephony.Sms.READ)
         val subId = getColumnIndexOrThrow(Telephony.Sms.SUBSCRIPTION_ID)
@@ -284,6 +308,7 @@ internal class TelephonySmsDataSource(
                         address = getString(address).orEmpty(),
                         body = getString(body).orEmpty(),
                         timestamp = getLong(date),
+                        sentAt = sentAtOf(sent),
                         box = getInt(type).toMessageBox(),
                         isRead = getInt(read) != 0,
                         subscriptionId = getInt(subId),
@@ -329,7 +354,7 @@ internal class TelephonySmsDataSource(
          * it. Neither could it for the two clauses above, which are
          * `%...%`: this adds comparisons to a scan that was already happening,
          * and the number of them is why the caller caps how many numbers arrive
-         * (ADR-0009).
+         * (ADR-0010).
          */
         val ADDRESS_SUFFIX_CLAUSE = " OR ${Telephony.Sms.ADDRESS} LIKE ?"
 
@@ -345,6 +370,10 @@ internal class TelephonySmsDataSource(
                 Telephony.Sms.ADDRESS,
                 Telephony.Sms.BODY,
                 Telephony.Sms.DATE,
+                // The sender's network's claim about when it was sent, which
+                // FR-M20 shows beside `date` and 1.3a's duplicate check has
+                // only ever used in a `WHERE` (step 1.7a).
+                Telephony.Sms.DATE_SENT,
                 Telephony.Sms.TYPE,
                 Telephony.Sms.READ,
                 Telephony.Sms.SUBSCRIPTION_ID,
@@ -367,8 +396,27 @@ internal class TelephonySmsDataSource(
          * every message that never asked for a report -- the whole inbox
          * included.
          */
+
         fun Cursor.deliveryStatusAt(column: Int): DeliveryStatus =
             if (isNull(column)) DeliveryStatus.NONE else getInt(column).toDeliveryStatus()
+
+        /**
+         * The `date_sent` column as a time, or null where the column says
+         * nothing (step 1.7a).
+         *
+         * Three different things read as "nothing" and all three are ordinary:
+         * the column is null (the carrier sent no timestamp), it is 0 (the
+         * platform's own placeholder, and what `Cursor.getLong` returns for a
+         * null anyway), or the row is a message this phone composed, for which
+         * `OutgoingSms` deliberately writes no `date_sent` at all.
+         *
+         * Zero is folded in with null rather than passed up, because the one
+         * thing a details screen must not do is render it: 0 formats as
+         * 1 January 1970 and a screen that prints it has invented a fact
+         * (TC-DET-01). Negative is treated the same way -- a clock before the
+         * epoch is a broken column, not a time.
+         */
+        fun Cursor.sentAtOf(column: Int): Long? = if (isNull(column)) null else getLong(column).takeIf { it > 0 }
 
         fun Int.toDeliveryStatus(): DeliveryStatus =
             when {

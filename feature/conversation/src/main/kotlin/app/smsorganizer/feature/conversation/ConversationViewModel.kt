@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
  * derived from the thread on every emission, which is the whole reason the
  * combine is here -- a picked SIM has to survive the next message arriving.
  *
- * Deleting is still step 1.6.
+ * Deleting a whole conversation is the inbox's, from a long press on its row
+ * (step 1.6c); deleting one *message* from inside a thread is step 1.7.
  */
 class ConversationViewModel(
     observeConversation: ObserveConversation,

@@ -36,6 +36,37 @@
     <string name="conversation_mms_download">Download</string>
     <string name="conversation_mms_try_again">Try again</string>
 
+    <!-- The long-press menu on a bubble (FR-M18, FR-M20, step 1.7a). -->
+    <string name="conversation_actions">Message actions</string>
+    <string name="conversation_copy">Copy</string>
+    <string name="conversation_details">Details</string>
+
+    <!-- What is known about one message (FR-M20). Every value has words, even
+         where the provider had none: a blank answers nothing and reads as a bug
+         (TC-DET-01). -->
+    <string name="conversation_details_title">Message details</string>
+    <string name="conversation_details_close">Close</string>
+    <!-- The sender exactly as it arrived, resolved to nobody: for an Indian
+         inbox that is usually a DLT header such as AX-HDFCBK-T. -->
+    <string name="conversation_details_from">From</string>
+    <string name="conversation_details_sent">Sent</string>
+    <string name="conversation_details_received">Received</string>
+    <string name="conversation_details_sim">SIM</string>
+    <string name="conversation_details_delivery">Delivery</string>
+    <!-- A column the provider left empty, or a time nothing recorded. Said out
+         loud rather than left blank. -->
+    <string name="conversation_details_unknown">Unknown</string>
+    <!-- No SIM was noted on the row at all, which is every row on a single-SIM
+         phone (docs/04 §2). -->
+    <string name="conversation_details_sim_not_recorded">Not recorded</string>
+    <!-- A SIM was noted and is not in the phone now: taken out or swapped. -->
+    <string name="conversation_details_sim_gone">A SIM no longer in this phone</string>
+    <!-- The ordinary case: nobody asked for a report, or the carrier returned
+         none. Not an error (TC-DET-01). -->
+    <string name="conversation_details_no_report">No delivery report</string>
+    <!-- The service centre still has it and is still trying. -->
+    <string name="conversation_details_delivery_pending">Still being delivered</string>
+
     <!-- What TalkBack says in place of a picture, which cannot speak for itself:
          an image MMS usually carries no text at all, so without this the bubble
          reads out as a name, a comma and a time (NFR-7). -->
