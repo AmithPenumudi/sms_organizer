@@ -92,6 +92,22 @@ with no dependencies, so nothing travels with it. The design system still may
 not see `core:domain`: a component that could reach a repository would be a
 screen.
 
+`copyToClipboard` was added to `core:designsystem` in step 1.7a, for the reason
+`simLabel` is there: two screens copy a message's words -- the bubble's own Copy
+and, in 2.3, the OTP chip's button (TC-OTPUI-01) -- and a feature may not import
+another feature. It takes a `Context`, a `String` and a `Boolean`, so it brings
+nothing with it and the module still sees only `core:model`. **It does not
+decide what is sensitive**: that is `holdsOneTimeCode` in `core:domain`, next to
+the extractor that defines what an OTP is, and the design system may not see
+either.
+
+`holdsOneTimeCode` is a plain function in `core:domain` rather than a use case,
+for the reason the paragraph above gives for `formatConversationTimestamp`: it
+reads nothing, has no collaborator to swap and nothing to construct. It is in
+that module because it is the one a feature may see which may in turn see
+`core:classifier` -- which is an `implementation` dependency there, so
+`OtpExtractor` does not escape and only the verdict crosses.
+
 `formatConversationTimestamp` moved into `core:designsystem` in step 1.6a, out
 of `feature:inbox` where 1.2b wrote it. The inbox and the search results are two
 lists of the same thing, and a message shown as "Mon" in one and "7 Dec" in the
@@ -282,6 +298,16 @@ opens, and the API-level split in how `SubscriptionManager`'s change listener is
 registered is not carried for a case that cannot happen while the screen is
 there. An empty list is a normal answer -- a single-SIM phone, a tablet, or a
 refused `READ_PHONE_STATE` -- and never an error.
+
+`Message` gained **`sentAt: Long?`** in 1.7a, beside the `timestamp` it already
+had, and the pair is the same shape as `box` and `delivery`: two columns
+answering two questions that look like one. `timestamp` is `date` -- when this
+phone wrote the row -- and `sentAt` is `date_sent`, what the sender's network
+claims. It is **nullable** and that is the whole point: the column is null, 0 or
+absent far more often than it is a time, `Cursor.getLong` turns all three into 0,
+and a non-null `Long` would put 1 January 1970 on a details screen and call it a
+fact (FR-M20, TC-DET-01, docs/04 §2). `MessageRepository` gained nothing for it:
+a column already being read by the thread query needs no new method.
 
 `Message` gained **`delivery: DeliveryStatus`** in 1.4d, beside the `box` it
 already had. The two answer different questions, which is why 1.4a's

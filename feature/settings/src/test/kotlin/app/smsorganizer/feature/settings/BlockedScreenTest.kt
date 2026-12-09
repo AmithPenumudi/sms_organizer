@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
  * two things that can be done to one.
  *
  * Robolectric rather than an emulator, so these run on every push, as
- * `:feature:inbox`'s do. TC-UI-06 -- the screenshots -- is
+ * `:feature:inbox`'s do. TC-UI-07 -- the screenshots -- is
  * `BlockedScreenshotTest`.
  */
 @RunWith(RobolectricTestRunner::class)

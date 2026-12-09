@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.conversation.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -56,6 +57,12 @@ import coil3.compose.AsyncImage
  * wipes the image's own, and an image MMS normally has no text, so without that
  * the bubble would read out as a name, a comma and a time.
  *
+ * Two things about the bubble's own `Modifier` chain are load-bearing and read
+ * as arbitrary otherwise. It is never the **full width**: a bubble that reaches
+ * both edges stops looking like a bubble and the side stops meaning anything.
+ * And the click comes **after** the clip and the background, so the ripple that
+ * answers a long press stays inside the bubble's corners and over its colour.
+ *
  * @param simLabel which SIM carried this message, or null on a phone with no
  *   choice of SIM, where saying "SIM 1" on every bubble would be noise (FR-M4).
  * @param onRetry sends a failed message again (step 1.4c's `RetrySend`). Only
@@ -71,6 +78,14 @@ import coil3.compose.AsyncImage
  * @param senderName who sent this message, in a thread where that is not
  *   obvious -- a group (`ConversationDetail.senderNames`). Null in a one-to-one
  *   thread, and never set on our own messages, which are "You".
+ * @param onShowActions opens the menu of what can be done to this message --
+ *   copy its text, see its details (step 1.7a). A tap and a long press both
+ *   call it, deliberately: a long press alone is the gesture the inbox's own
+ *   delete uses (step 1.6c) but it is **invisible to a screen reader** unless
+ *   something declares it, and a bubble has no other action in v1 for a tap to
+ *   compete with. When 1.7d brings selection mode the long press starts a
+ *   selection and the tap keeps the menu. Both click labels are set, which is
+ *   what TalkBack reads out as what activating a bubble does.
  */
 @Composable
 fun MessageBubble(
@@ -83,7 +98,9 @@ fun MessageBubble(
     senderName: String? = null,
     waitingState: WaitingState? = null,
     onDownload: () -> Unit = {},
+    onShowActions: () -> Unit = {},
 ) {
+    val actions = stringResource(R.string.conversation_actions)
     val failed = message.box == MessageBox.FAILED
     val status = statusLabel(message, isOutgoing)
     val waitingLabel = waitingState?.let { waitingLabel(it, message.waiting?.sizeBytes) }
@@ -104,27 +121,21 @@ fun MessageBubble(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (failed) {
-            IconButton(
-                onClick = onRetry,
-                modifier = Modifier.testTag(ConversationTestTags.retry(message.id)),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = stringResource(R.string.conversation_retry),
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
+            RetryButton(messageId = message.id, onRetry = onRetry)
         }
 
         Column(
             modifier =
                 Modifier
-                    // Never the full width: a bubble that reaches both edges
-                    // stops looking like a bubble and the side stops meaning
-                    // anything.
                     .widthIn(max = MAX_BUBBLE_WIDTH)
                     .clip(RoundedCornerShape(CORNER))
                     .background(bubbleColour(isOutgoing, failed))
+                    .combinedClickable(
+                        onClickLabel = actions,
+                        onLongClickLabel = actions,
+                        onLongClick = onShowActions,
+                        onClick = onShowActions,
+                    ).testTag(ConversationTestTags.actions(message.kind, message.id))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.End,
         ) {
@@ -145,6 +156,32 @@ fun MessageBubble(
                 DownloadButton(state = state, messageId = message.id, onDownload = onDownload)
             }
         }
+    }
+}
+
+/**
+ * Sending a failed message again (step 1.4c's `RetrySend`).
+ *
+ * Its own composable since step 1.7a, when the long-press affordance took
+ * [MessageBubble] past detekt's method length. It is the piece that comes out
+ * cleanly: it sits *beside* the bubble rather than inside it, and deliberately
+ * outside the one description TalkBack reads -- a control is not a piece of the
+ * message and has to stay reachable as a node of its own.
+ */
+@Composable
+private fun RetryButton(
+    messageId: Long,
+    onRetry: () -> Unit,
+) {
+    IconButton(
+        onClick = onRetry,
+        modifier = Modifier.testTag(ConversationTestTags.retry(messageId)),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Refresh,
+            contentDescription = stringResource(R.string.conversation_retry),
+            tint = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
@@ -432,45 +469,6 @@ private fun statusLabel(
         }
     }
 
-/**
- * A failed send and a failed delivery are both drawn in `error`, and they are
- * different things: the first never left the phone, the second did and did not
- * arrive. Both are worth finding in a long thread without reading every bubble.
- */
-@Composable
-private fun statusColour(
-    message: Message,
-    isOutgoing: Boolean,
-    failed: Boolean,
-) = when {
-    failed || message.delivery == DeliveryStatus.NOT_DELIVERED -> MaterialTheme.colorScheme.error
-    else -> textColour(isOutgoing, failed).copy(alpha = TIME_ALPHA)
-}
-
-@Composable
-private fun bubbleColour(
-    isOutgoing: Boolean,
-    failed: Boolean,
-) = when {
-    // A failed send keeps our side but loses our colour: it has to be findable
-    // in a long thread without reading every bubble.
-    failed -> MaterialTheme.colorScheme.errorContainer
-
-    isOutgoing -> MaterialTheme.colorScheme.primaryContainer
-
-    else -> MaterialTheme.colorScheme.surfaceVariant
-}
-
-@Composable
-private fun textColour(
-    isOutgoing: Boolean,
-    failed: Boolean,
-) = when {
-    failed -> MaterialTheme.colorScheme.onErrorContainer
-    isOutgoing -> MaterialTheme.colorScheme.onPrimaryContainer
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
-}
-
 private val MAX_BUBBLE_WIDTH = 280.dp
 private val CORNER = 16.dp
 
@@ -483,17 +481,3 @@ private val CORNER = 16.dp
  */
 private val MAX_IMAGE_HEIGHT = 240.dp
 private val IMAGE_CORNER = 12.dp
-
-/**
- * How far the secondary line in a bubble -- the SIM, the state and the time --
- * fades against the bubble's own text.
- *
- * 0.9, not the 0.7 step 1.2c used. The labels are `labelSmall`, which is 11sp
- * and therefore body text as far as NFR-7's 4.5:1 is concerned, and at 0.7 the
- * worst pairing (a received bubble, `onSurfaceVariant` on `surfaceVariant`) was
- * **3.54:1 in light and 3.57:1 in dark** -- a contrast failure that was already
- * there on the timestamp and that this step's SIM badge would have joined. At
- * 0.9 the worst of the six pairings is 4.77:1 (docs/07 §3.12), and the line is
- * still visibly secondary to the message.
- */
-private const val TIME_ALPHA = 0.9f
