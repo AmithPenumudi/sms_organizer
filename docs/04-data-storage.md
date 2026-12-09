@@ -49,12 +49,23 @@ Columns we use from `Telephony.Sms` (exact names, accessed only in `TelephonySms
 | `address` | Sender / recipient (e.g. `AX-HDFCBK-T`, `+919876543210`) |
 | `body` | Text |
 | `date` | Received/sent time (ms) |
-| `date_sent` | Time the sender's phone/SMSC sent it (used for de-duplication) |
+| `date_sent` | Time the sender's phone/SMSC sent it. Used for de-duplication (`02-architecture.md` §4.1) and, since step 1.7a, shown on the details screen (FR-M20). **Often absent**: null or 0, and 0 is also what `Cursor.getLong` returns for a null -- see below |
 | `type` | 1 inbox, 2 sent, 4 outbox, 5 failed, 6 queued |
 | `read`, `seen` | Unread badges; `seen` stops the system re-notifying |
 | `status` | Delivery report status: a 3GPP TS 23.040 TP-Status, or -1 for "none asked for or none back yet". Read by **range**, not by equality (`DeliveryStatus`, step 1.4d): `< 0` none, `0..31` delivered, `32..63` the service centre is still trying, `>= 64` not delivered. `STATUS_COMPLETE`, `STATUS_PENDING` and `STATUS_FAILED` are the first value of each range, not the only one. A **null** column reads as none, which has to be said out loud: `Cursor.getInt` on a null returns 0, and 0 is "delivered" |
 | `error_code` | Send failure reason |
 | `sub_id` | SIM subscription id (dual SIM) |
+
+**`date` and `date_sent` are two different clocks, and the second one is
+optional** (step 1.7a). `date` is when this phone wrote the row; `date_sent` is
+what the sender's network claims. A carrier may send no timestamp at all, the
+platform writes a literal 0 in its place, and this app deliberately writes none
+for a message the user composed (`OutgoingSms`). So the column has three ways of
+saying nothing and only one of saying something, and `Cursor.getLong` collapses
+the first three into **0** -- which, rendered, is 1 January 1970. `Message.sentAt`
+is therefore `Long?` and the data source folds 0 and null together: a details
+screen that printed the zero would be inventing a fact (TC-DET-01). `content://mms`
+has the same column in **seconds**, like its `date` neighbour.
 
 MMS: `content://mms` (`_id`, `thread_id`, `date` in **seconds**, `msg_box`, `read`, `sub_id`), parts in `content://mms/part` (`mid`, `ct`, `text`, `_data`), addresses in `content://mms/{id}/addr` (`type` 137 = from, 151 = to).
 

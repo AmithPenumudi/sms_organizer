@@ -3,6 +3,7 @@ package app.smsorganizer.feature.conversation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -14,6 +15,7 @@ import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Sim
+import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
 import coil3.ColorImage
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -26,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
 
@@ -165,6 +168,56 @@ class ConversationScreenshotTest {
             }
         }
 
+    /**
+     * TC-UI-06 (step 1.7a): what is known about one message, which is the only
+     * visible thing this step adds.
+     *
+     * Captured as the dialog's own node rather than through `onRoot`, because a
+     * dialog is a window of its own: the root is the thread behind it, with no
+     * dialog in it at all.
+     *
+     * The seeded message is the interesting one and not the tidy one -- a
+     * received message whose sender's network gave no `date_sent`, carried by a
+     * SIM that is no longer in the phone, with no delivery report. All three
+     * lines therefore read as words rather than values, which is exactly what
+     * TC-DET-01 is about and what a blank would look like if it came back.
+     */
+    @Test
+    fun messageDetailsInLightTheme() = captureDialog("message_details_light") { Details(darkTheme = false) }
+
+    @Test
+    fun messageDetailsInDarkTheme() = captureDialog("message_details_dark") { Details(darkTheme = true) }
+
+    /**
+     * The dialog's own risk, and the reason it is a dialog: a label and a
+     * localised date-and-time do not share a line at this font scale, and
+     * `AlertDialog` scrolls its own body when the five rows no longer fit
+     * (NFR-7).
+     *
+     * The scale is set on the **configuration**, not through `LocalDensity` the
+     * way the three baselines above it are. A dialog is a window of its own
+     * with a composition of its own, and its `LocalDensity` is re-provided from
+     * that window -- so a provider wrapped around the caller reaches the thread
+     * behind the dialog and nothing inside it. The first version of this
+     * recorded a baseline pixel-for-pixel identical to
+     * [messageDetailsInLightTheme], which is what a screenshot test looks like
+     * when it is testing nothing.
+     */
+    @Test
+    @Config(fontScale = 2f)
+    fun messageDetailsAtDoubleFontScale() = captureDialog("message_details_font_scale_2") { Details(darkTheme = false) }
+
+    @Composable
+    private fun Details(darkTheme: Boolean) {
+        SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
+            MessageDetailsDialog(
+                details = messageDetails(SEEDED_DETAILS_MESSAGE, sims = SEEDED_SIMS),
+                onDismiss = {},
+                zone = UTC,
+            )
+        }
+    }
+
     @Composable
     private fun Conversation(
         darkTheme: Boolean,
@@ -203,8 +256,40 @@ class ConversationScreenshotTest {
         compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
 
+    /**
+     * The same, for a composable that puts itself in a dialog window.
+     * `onRoot` would capture the empty space behind it.
+     */
+    private fun captureDialog(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContent(content)
+        compose.onNode(isDialog()).captureRoboImage("src/test/screenshots/$name.png")
+    }
+
     private companion object {
         val UTC: ZoneId = ZoneId.of("UTC")
+
+        /**
+         * A received message with every absence the details screen has words
+         * for: no `date_sent`, a `sub_id` no SIM in [SEEDED_SIMS] answers to,
+         * and no delivery report. Addressed by a DLT header, because that is
+         * what most of an Indian inbox is addressed by and what FR-M20's
+         * "sender address as it arrived" is for (synthetic, CLAUDE.md).
+         */
+        val SEEDED_DETAILS_MESSAGE =
+            Message(
+                id = 31,
+                threadId = 7,
+                address = "AX-HDFCBK-T",
+                body = "482913 is your OTP for HDFC Bank. Do not share.",
+                timestamp = NOW - 60_000L,
+                sentAt = null,
+                box = MessageBox.INBOX,
+                isRead = true,
+                subscriptionId = 77,
+            )
 
         /**
          * A flat teal in place of every photo, 16:9 and landscape -- the shape
