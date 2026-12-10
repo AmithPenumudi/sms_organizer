@@ -19,4 +19,16 @@
          the reason the inbox has one: an image MMS leaves the provider's
          `snippet` empty (docs/04 §2). -->
     <string name="blocked_attachment">Attachment</string>
+    <!-- Settings (step 1.8, FR-U1). -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <!-- FR-U1's own wording, and the default. Not "System default", which says
+         where the setting lives rather than what it does. -->
+    <string name="settings_theme_system">Follow the system</string>
+    <!-- Says what the third choice means, because it is the only one whose
+         effect is somewhere else on the phone. -->
+    <string name="settings_theme_explanation">Follow the system uses your phone\'s own light or dark setting, including its schedule.</string>
 </resources>

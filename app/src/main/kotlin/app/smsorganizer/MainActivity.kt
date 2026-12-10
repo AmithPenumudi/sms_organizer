@@ -17,7 +17,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.telephony.ComposeRequest
 import app.smsorganizer.core.telephony.ComposeRequestFromIntent
 import app.smsorganizer.feature.onboarding.OnboardingRoute
@@ -71,7 +70,9 @@ class MainActivity : ComponentActivity() {
         val container = (application as SmsOrganizerApp).container
 
         setContent {
-            SmsOrganizerTheme {
+            // The user's Light/Dark/Follow-the-system choice, wrapped around
+            // everything below it (FR-U1, step 1.8).
+            SmsOrganizerAppTheme(container.settingsRepository) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val viewModel: OnboardingViewModel =
                         viewModel(

@@ -6,6 +6,7 @@ import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
+import app.smsorganizer.core.datastore.preferencesSettingsRepository
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
@@ -25,6 +26,7 @@ import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.Search
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SettingsRepository
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
@@ -132,6 +134,20 @@ class AppContainer(
 
     /** Searching every message by what it says and who sent it (FR-M11, step 1.6a). */
     val search: Search by lazy { Search(messageRepository, contactRepository) }
+
+    /**
+     * The user's own preferences (FR-U1, step 1.8). Read by the Settings screen
+     * and by [SmsOrganizerAppTheme], which is the theme every screen is drawn
+     * inside -- so there is one instance and one file, and the screen that sets
+     * the preference and the colours that obey it cannot disagree.
+     *
+     * No use case in front of it, for the reason [simRepository] has none: there
+     * is no rule to apply to "what did the user choose", and a use case here
+     * would be a type that forwarded a call.
+     */
+    val settingsRepository: SettingsRepository by lazy {
+        preferencesSettingsRepository(application)
+    }
 
     /**
      * The SIMs the phone can send on (FR-M4). Not private, because the

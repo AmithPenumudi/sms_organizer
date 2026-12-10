@@ -155,7 +155,7 @@ Supporting (not required by the role, but needed):
 | `MessageRepository` | Facade over the Telephony data sources; exposes `Flow`s driven by a `ContentObserver` on `content://mms-sms/`. A thread is read from both tables and merged here, then sorted -- not through the provider's own union view (`content://mms-sms/conversations/{id}`), which serves only the columns the two tables share and so leaves out the part table, i.e. the body of every MMS in it. Mark read writes to both, because the thread's unread flag is computed from both -- and marking one message seen takes the `Message`, not its id: both tables count `_id` from 1 (docs/04 §3), so an id alone does not say which table to write to. |
 | `LabelRepository` | Facade over `AppDatabase` for labels and sender overrides. |
 | `BlockedSenderRepository` | Who the user has blocked (FR-M12). `InMemoryBlockedSenderRepository` is the only implementation in phase 1 and holds the set in a `StateFlow`: `sender_profile` arrives with the database in 2.1, so a block does not survive the process (step 1.6d). |
-| `SettingsRepository` | Jetpack DataStore (Proto or Preferences) for user settings: theme (FR-U1), app lock (FR-P1), auto-clean (FR-S8). Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. |
+| `SettingsRepository` | User settings: theme (FR-U1) since step 1.8, app lock (FR-P1) and auto-clean (FR-S8) later. **Preferences** DataStore, not Proto (ADR-0013): a handful of independent scalars, with no protobuf toolchain in the build to hold them. Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. The interface is in `core:domain` with the other repositories and the implementation is in `core:datastore`, whose whole API is `preferencesSettingsRepository(context)`: the `DataStore` type never leaves the module. A file it cannot read emits the default rather than throwing, because the collector is the theme wrapped around every screen. |
 | `CallStateRepository` | `Flow<Boolean>`: is a call in progress (FR-S10). Reads `AudioManager.getMode()`, which needs **no permission** and is also true for app-based calls; `TelephonyManager` would need `READ_PHONE_STATE` and see cellular calls only. It can say that a call is happening, never who is calling. |
 | `BackupRepository` | Serialises to and parses the SMS Backup & Restore XML; the file itself is a SAF `Uri`, so no storage permission (ADR-0005). |
 
@@ -303,8 +303,10 @@ Rules for this half (step 1.5c-iii):
   how a carrier pushes its own content to a phone, and such a push is dropped
   before anything is stored (`MmsNotification.isAutomatic`). Everything a person
   sent is fetched at once: v1 has no "download MMS automatically" setting to
-  defer it with -- settings are step 1.8 -- so what actually stops a download is
-  a failure, and that is what the next block gives somewhere to live.
+  defer it with -- step 1.8 built the Settings screen and put one preference in
+  it, the theme (FR-U1), and this is not one of them -- so what actually stops a
+  download is a failure, and that is what the next block gives somewhere to
+  live.
 
 Rules for the row that outlives a failure (step 1.5d-i):
 

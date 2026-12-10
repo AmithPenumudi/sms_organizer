@@ -27,6 +27,8 @@ import app.smsorganizer.feature.search.SearchRoute
 import app.smsorganizer.feature.search.SearchViewModel
 import app.smsorganizer.feature.settings.BlockedRoute
 import app.smsorganizer.feature.settings.BlockedViewModel
+import app.smsorganizer.feature.settings.SettingsRoute
+import app.smsorganizer.feature.settings.SettingsViewModel
 import kotlinx.serialization.Serializable
 
 /** The conversation list. Its category tabs (FR-S2) become an argument in 2.1. */
@@ -138,6 +140,21 @@ internal data class Search(
 internal data object Blocked
 
 /**
+ * Settings (step 1.8). No arguments, for the reason [Blocked] has none: it is
+ * the whole screen and there is only ever one of it.
+ *
+ * **Nothing in the app navigates here yet.** The way in is an item in the
+ * inbox's overflow beside Blocked, and `feature:inbox` is being rewritten by
+ * step 1.7d in parallel -- so the item is that step's one line to add rather
+ * than a merge conflict in a file two steps are editing (docs/06 §1.8). The
+ * route is registered because the destination exists and is tested; the
+ * alternative, holding it back, is what left `Blocked` as a comment in this file
+ * for four steps.
+ */
+@Serializable
+internal data object Settings
+
+/**
  * The single activity's navigation graph (docs/03 §3.4), with the type-safe
  * routes that section specifies.
  *
@@ -145,9 +162,9 @@ internal data object Blocked
  * parameter rather than something read from the intent here so that the one
  * place that knows the intent's shape is [app.smsorganizer.MainActivity].
  *
- * Only the destinations that exist are here. `Blocked` joined in step 1.6d;
- * `Settings` joins when step 1.8 builds it, so this graph never offers a route
- * to a screen that has not been written.
+ * Only the destinations that exist are here. `Blocked` joined in step 1.6d and
+ * [Settings] in 1.8, so this graph never offers a route to a screen that has not
+ * been written.
  */
 @Composable
 internal fun SmsOrganizerNavHost(
@@ -196,6 +213,7 @@ internal fun SmsOrganizerNavHost(
         composeDestination(container, navController)
         searchDestination(container, navController)
         blockedDestination(container, navController)
+        settingsDestination(container, navController)
     }
 }
 
@@ -333,6 +351,33 @@ private fun NavGraphBuilder.blockedDestination(
     BlockedRoute(
         viewModel = viewModel,
         onOpenConversation = { threadId -> navController.navigate(Conversation(threadId)) },
+        onBack = { navController.popBackStack() },
+    )
+}
+
+/**
+ * Settings (FR-U1, step 1.8): the screen the preferences of later steps go into,
+ * and the one phase 1 has.
+ *
+ * It takes nothing out of the container but [AppContainer.settingsRepository],
+ * and the theme it sets is applied by `SmsOrganizerAppTheme` above this whole
+ * graph rather than by anything here -- which is why choosing Dark recolours the
+ * screen behind this one as well as this one.
+ */
+private fun NavGraphBuilder.settingsDestination(
+    container: AppContainer,
+    navController: NavHostController,
+) = composable<Settings> {
+    val viewModel: SettingsViewModel =
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer { SettingsViewModel(container.settingsRepository) }
+                },
+        )
+
+    SettingsRoute(
+        viewModel = viewModel,
         onBack = { navController.popBackStack() },
     )
 }

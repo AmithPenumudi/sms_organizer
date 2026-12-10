@@ -1,0 +1,260 @@
+package app.smsorganizer.core.datastore
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import app.smsorganizer.core.domain.SettingsRepository
+import app.smsorganizer.core.model.ThemePreference
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+
+/**
+ * **TC-THEME-02** (docs/07 §3.22): the choice survives a restart, and what an
+ * unwritten or unreadable file comes to.
+ *
+ * A real DataStore over a real file in a temporary directory, not a fake. The
+ * claim being tested is about *persistence*, so the only honest subject is the
+ * thing that persists -- a fake would be testing that a `MutableStateFlow`
+ * remembers what was put in it.
+ *
+ * "A restart" here is: cancel the scope that owns the DataStore, which is what
+ * ends its life, then build a second one over the same file. What that cannot
+ * reach is the process really dying, which is docs/07 §7.2 row 45.
+ */
+class DataStoreSettingsRepositoryTest {
+    @get:Rule
+    val directory = TemporaryFolder()
+
+    @Test
+    fun `nothing chosen yet is follow the system`() =
+        runTest {
+            val store = open(file())
+
+            assertThat(store.repository.theme.first()).isEqualTo(ThemePreference.FOLLOW_SYSTEM)
+
+            store.close()
+        }
+
+    @Test
+    fun `the chosen theme comes back out of the flow`() =
+        runTest {
+            val store = open(file())
+
+            store.repository.setTheme(ThemePreference.DARK)
+
+            assertThat(store.repository.theme.first()).isEqualTo(ThemePreference.DARK)
+            store.close()
+        }
+
+    @Test
+    fun `the choice survives a restart`() =
+        runTest {
+            val file = file()
+            val before = open(file)
+            before.repository.setTheme(ThemePreference.DARK)
+            before.close()
+
+            val after = open(file)
+
+            assertThat(after.repository.theme.first()).isEqualTo(ThemePreference.DARK)
+            after.close()
+        }
+
+    @Test
+    fun `every choice survives a restart, including the default written on purpose`() =
+        runTest {
+            ThemePreference.entries.forEach { theme ->
+                val file = file(name = "settings_${theme.name}")
+                val before = open(file)
+                before.repository.setTheme(theme)
+                before.close()
+
+                val after = open(file)
+
+                assertThat(after.repository.theme.first()).isEqualTo(theme)
+                after.close()
+            }
+        }
+
+    /**
+     * The stored value is the enum's *name*. Written down as a test because it
+     * is a compatibility promise and not an implementation detail: an ordinal
+     * would turn one user's choice into another the first time a value is added
+     * to [ThemePreference].
+     */
+    @Test
+    fun `the theme is stored by name`() =
+        runTest {
+            val file = file()
+            val store = open(file)
+            store.repository.setTheme(ThemePreference.DARK)
+            store.close()
+
+            val raw = open(file)
+            val stored = raw.dataStoreValue()
+            raw.close()
+
+            assertThat(stored).isEqualTo("DARK")
+        }
+
+    /**
+     * What a downgrade leaves behind: a name no [ThemePreference] answers to,
+     * written by a later version that had one more value. It reads as the
+     * default rather than as a crash in the theme wrapped around every screen.
+     */
+    @Test
+    fun `a stored value no preference answers to reads as follow the system`() =
+        runTest {
+            val file = file()
+            val store = open(file)
+            store.writeRawTheme("MIDNIGHT")
+
+            assertThat(store.repository.theme.first()).isEqualTo(ThemePreference.FOLLOW_SYSTEM)
+
+            store.close()
+        }
+
+    /** And so does a value of the right shape in the wrong case. */
+    @Test
+    fun `the stored name is matched exactly`() =
+        runTest {
+            val file = file()
+            val store = open(file)
+            store.writeRawTheme("dark")
+
+            assertThat(store.repository.theme.first()).isEqualTo(ThemePreference.FOLLOW_SYSTEM)
+
+            store.close()
+        }
+
+    @Test
+    fun `choosing the theme that is already chosen changes nothing`() =
+        runTest {
+            val store = open(file())
+            store.repository.setTheme(ThemePreference.LIGHT)
+
+            store.repository.setTheme(ThemePreference.LIGHT)
+
+            assertThat(store.repository.theme.first()).isEqualTo(ThemePreference.LIGHT)
+            store.close()
+        }
+
+    /**
+     * A preferences file that cannot be read is an app with no theme, not an
+     * app with no inbox: this flow is collected by the theme wrapped around
+     * every screen, so an `IOException` let through here is a blank app over a
+     * colour.
+     */
+    @Test
+    fun `a file that cannot be read is the default, not an exception`() =
+        runTest {
+            val repository = DataStoreSettingsRepository(FailingDataStore(IOException("disk")))
+
+            assertThat(repository.theme.first()).isEqualTo(ThemePreference.FOLLOW_SYSTEM)
+        }
+
+    /**
+     * The other half, and the reason the `catch` names a type rather than
+     * swallowing everything: an IO failure has a defined answer, and anything
+     * else is a bug that must still be loud.
+     */
+    @Test
+    fun `anything that is not an IO failure still comes out`() =
+        runTest {
+            val repository = DataStoreSettingsRepository(FailingDataStore(IllegalStateException("bug")))
+
+            val thrown = runCatching { repository.theme.first() }.exceptionOrNull()
+
+            assertThat(thrown).isInstanceOf(IllegalStateException::class.java)
+        }
+
+    /**
+     * A settings file that is not a settings file -- a half-written one, or a
+     * backup restored over it. Without the corruption handler the store would
+     * fail every read *and every write* for the life of the install, which is a
+     * user who can never pick a theme again; with it the file is replaced and
+     * the next choice sticks.
+     */
+    @Test
+    fun `a file that cannot be parsed is replaced rather than poisoning every read`() =
+        runTest {
+            val file = file()
+            file.parentFile?.mkdirs()
+            file.writeBytes("this is not a preferences file".toByteArray())
+
+            val store = open(file)
+            store.repository.setTheme(ThemePreference.DARK)
+            store.close()
+
+            val after = open(file)
+            assertThat(after.repository.theme.first()).isEqualTo(ThemePreference.DARK)
+            after.close()
+        }
+
+    /** A store whose every read fails, which no file in a test can be made to do on demand. */
+    private class FailingDataStore(
+        private val failure: Throwable,
+    ) : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow { throw failure }
+
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+            throw UnsupportedOperationException("this store only fails to read")
+    }
+
+    private fun file(name: String = "settings") = File(directory.root, "$name.preferences_pb")
+
+    private fun open(file: File): OpenStore {
+        // The production assembly, through a scope of this test's own: closing
+        // that scope is the end of this DataStore's life, and two live
+        // DataStores over one file is unsupported -- which is exactly why a
+        // restart has to be modelled as a close. `settingsDataStore` and not a
+        // `PreferenceDataStoreFactory.create` written here, so that what these
+        // tests exercise is the store the app ships, corruption handler and all.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dataStore = settingsDataStore(scope = scope, produceFile = { file })
+        return OpenStore(DataStoreSettingsRepository(dataStore), dataStore, scope)
+    }
+
+    private class OpenStore(
+        val repository: SettingsRepository,
+        private val dataStore: DataStore<Preferences>,
+        private val scope: CoroutineScope,
+    ) {
+        /** The raw string on disk under the key the repository writes. */
+        suspend fun dataStoreValue(): String? = dataStore.data.first()[THEME]
+
+        /** Writes [value] under that key, as a future version of the app might. */
+        suspend fun writeRawTheme(value: String) {
+            dataStore.edit { preferences -> preferences[THEME] = value }
+        }
+
+        /**
+         * Ends this store's life and **waits** for it to be over. Cancelling the
+         * scope only asks: DataStore releases its hold on the file from a
+         * completion handler, so a second store opened before that handler has
+         * run is told there are two active on one file. The join is the
+         * difference between a restart and a race.
+         */
+        suspend fun close() {
+            scope.coroutineContext.job.cancelAndJoin()
+        }
+
+        private companion object {
+            val THEME = stringPreferencesKey("theme")
+        }
+    }
+}
