@@ -29,6 +29,10 @@ import app.smsorganizer.core.model.SmsInput
  *   not that type: it keeps `core:classifier` out of this module's public API,
  *   and it lets the test for a classifier that throws be a one-line lambda
  *   instead of a mock.
+ * @param blockedSenders who the user has silenced (FR-M12). Consulted after
+ *   the write and before the notification, which is the order the requirement
+ *   asks for: a blocked sender's message is still stored, it is only never
+ *   announced.
  * @param reportFailure where a swallowed failure goes. Required, with no default:
  *   a default would make silence the easy path, and the one thing worse than a
  *   misclassified message is a misclassification nobody can see afterwards. The
@@ -40,9 +44,11 @@ class ProcessIncomingSms(
     contacts: ContactRepository,
     classify: (SmsInput) -> Classification,
     notifier: Notifier,
+    blockedSenders: BlockedSenderRepository,
     reportFailure: (String, Throwable) -> Unit,
 ) {
-    private val classifyAndNotify = ClassifyAndNotify(messages, contacts, classify, notifier, reportFailure)
+    private val classifyAndNotify =
+        ClassifyAndNotify(messages, contacts, classify, notifier, blockedSenders, reportFailure)
 
     suspend operator fun invoke(sms: IncomingSms) {
         val stored = messages.insertIncoming(sms)

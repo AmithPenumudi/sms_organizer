@@ -2,8 +2,8 @@ package app.smsorganizer.core.data
 
 import android.content.Context
 import android.provider.ContactsContract
-import app.smsorganizer.core.data.FakeContactsProvider.SavedContact
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.data.FakeContactsProvider.SavedContact
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope

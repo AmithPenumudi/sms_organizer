@@ -2,6 +2,13 @@
 <!-- Every string this screen shows, ready for Hindi later (docs/03 §4). -->
 <resources>
     <string name="conversation_back">Back</string>
+    <!-- The overflow in the bar; an icon with no words of its own, so this is
+         what TalkBack reads. -->
+    <string name="conversation_menu">More options</string>
+    <!-- FR-M12. "Sender" and not "this conversation": what is blocked is
+         whoever sends, on every route they reach the phone by, and their other
+         threads go quiet too. -->
+    <string name="conversation_block_sender">Block sender</string>
     <string name="conversation_today">Today</string>
     <string name="conversation_yesterday">Yesterday</string>
     <string name="conversation_unknown_sender">Unknown sender</string>
@@ -36,11 +43,11 @@
     <string name="conversation_mms_download">Download</string>
     <string name="conversation_mms_try_again">Try again</string>
 
-    <!-- The app bar's way into the contacts app (FR-M17, step 1.7c). One of the
-         two, never both. They are the icon's only words, so they are what
-         TalkBack reads (TC-UI-03). The icon is the same person glyph in both
-         states, because `material-icons-core` has no "add person" and pulling
-         in the whole extended icon set for one glyph is not worth it. -->
+    <!-- The contacts item in the thread's sender overflow, beside Block
+         (FR-M17, step 1.7c). One of the two wordings, never both: there is
+         either a number to save or a contact to look at. "Open contact" rather
+         than "Edit contact", because the screen it opens is the contact and
+         what the user does there is theirs to choose. -->
     <string name="conversation_add_to_contacts">Add to contacts</string>
     <string name="conversation_open_contact">Open contact</string>
 

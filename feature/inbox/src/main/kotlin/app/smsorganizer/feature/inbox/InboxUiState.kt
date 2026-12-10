@@ -45,6 +45,13 @@ sealed interface InboxEvent {
     data object Search : InboxEvent
 
     /**
+     * Open the Blocked folder (FR-M12, step 1.6d). It carries nothing: the
+     * folder reads the whole blocked set, and there is nothing about this
+     * screen's state that narrows it.
+     */
+    data object OpenBlocked : InboxEvent
+
+    /**
      * Delete a conversation (FR-M10, step 1.6c).
      *
      * @param lastMessageAt what the row said the newest message's time was when

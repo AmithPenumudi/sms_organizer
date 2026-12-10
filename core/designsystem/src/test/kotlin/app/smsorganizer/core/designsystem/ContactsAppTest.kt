@@ -1,5 +1,6 @@
 package app.smsorganizer.core.designsystem
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,6 +9,7 @@ import app.smsorganizer.core.model.ContactTarget
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -32,7 +34,20 @@ import org.robolectric.Shadows.shadowOf
  */
 @RunWith(RobolectricTestRunner::class)
 class ContactsAppTest {
-    private val context: Context get() = RuntimeEnvironment.getApplication()
+    /**
+     * An **activity** context, which is what the screens pass
+     * (`LocalContext.current` inside a composition the activity hosts).
+     *
+     * Not the application context, and the difference is not a test detail:
+     * without `FLAG_ACTIVITY_NEW_TASK` the platform refuses a `startActivity`
+     * from outside an activity, with `AndroidRuntimeException` -- and that flag
+     * is the one TC-CONT-01's second half forbids, because it is how Back stops
+     * coming back to the thread the user left. So the caller being an activity
+     * is part of the contract, and this is where it is exercised.
+     */
+    private val context: Context by lazy {
+        Robolectric.buildActivity(Activity::class.java).setup().get()
+    }
 
     // ---- Adding an unsaved number ----
 

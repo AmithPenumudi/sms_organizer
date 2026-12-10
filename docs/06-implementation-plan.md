@@ -1400,7 +1400,7 @@ has, and a mistake in either is not undoable by closing the screen.
 | 1.6a | Search: the two `LIKE` reads, `Search`, `feature:search`, and the thread opening at the message that matched | TC-SRCH-01..03, TC-UI-05 | **implemented 2026-12-07** |
 | 1.6b | Search by contact name: finding "Sakura" when the provider only knows `+919876500000` | TC-SRCH-04 | **implemented 2026-12-07** |
 | 1.6c | Delete a conversation, with undo | TC-DEL-01 | **implemented 2026-12-07** |
-| 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | not started |
+| 1.6d | Block a sender, by brand rather than by route | TC-BLK-01..03 | **implemented 2026-12-08** |
 
 **1.6b is a step of its own and not part of 1.6a** because it is a different
 query in the opposite direction. 1.6a matches the provider's `address` column,
@@ -1774,6 +1774,147 @@ no label rows are cleaned up, because the app database arrives in 2.1 and that i
 the step where "message deleted in our app → label deleted in the same use case"
 (docs/04 §3) becomes something to do.
 
+What 1.6d settles:
+
+- **A block is a sender, not a message and not a thread.** `SENDER_PROFILE.blocked`
+  is where docs/04 §3 already put it, so what the user blocks is whoever sends,
+  on every route they reach the phone by and in every thread they appear in.
+  docs/02 §4.1 used to describe a blocked message as "labelled `blocked=true`";
+  there is no such column and no label table until 2.1, and the sentence is
+  corrected there.
+- **The key is the brand, because `SenderParser` already says so.** `blockKey`
+  is the `senderKey` overrides are stored against (TC-SP-08, TC-SP-09) plus the
+  *kind* of thing it is. So `AX-HDFCBK-T`, `VM-HDFCBK-T`, `VM-HDFCBK` and a bare
+  `HDFCBK` are one blocked sender (TC-BLK-02), and `+919876543210`,
+  `09876543210` and `+91 98765 43210` are another. A second notion of who a
+  sender is would be a second answer to the question the classifier has been
+  answering since 0.2a.
+- **The kind is half of the key, and TC-BLK-03 is why.** A registered DLT brand
+  may be digits -- the pattern is `[A-Z0-9]{2,6}` -- so `56767` can be a short
+  code *and* a brand, and `987654` is a legal brand that reads like part of the
+  number `9876543210`. Two senders are the same sender when their keys are equal
+  **and** their kinds agree, never because one string contains the other. An
+  address of no recognisable shape gets `OTHER` and matches only itself.
+- **A person-number block keys on the last ten digits**, which is
+  `SenderParser`'s existing rule and the length of an Indian mobile number.
+  1.6b had the same problem from the other side -- matching a contact's saved
+  number against whatever the network put in `address` -- and reached the same
+  answer: ADR-0010 joins on the last ten digits *because* `SenderParser` already
+  keys a sender on them. So the two rules agree by construction rather than by
+  luck, and the reconciliation this step expected to owe is paid. What a short
+  code costs differs between them, and sensibly: 1.6b leaves one out of a
+  contact-name join, because a number with no ten-digit tail has nothing to
+  match on, while a block keeps it as a `NUMBER` key of its own digits -- there
+  is no join there, only an equality.
+- **The block is consulted once, in the tail both arrival paths share.**
+  `ClassifyAndNotify` is where the message is already stored and the
+  notification has not been built yet, so one line covers SMS and MMS -- and an
+  MMS, whose sender is in a table of its own and may be the one its *waiting
+  row* lent it (docs/04 §2), is asked about by the address the stored message is
+  under. Putting it in `core:notifications` instead would have meant the rule
+  living in two places, since a blocked sender is not a notification built
+  differently but a notification not built.
+- **Stored, never announced.** FR-M12 asks for the message to be kept, so the
+  write has already happened by the time anything consults the block; nothing
+  the receive path can do afterwards would unwrite it. `seen` is still set, for
+  the reason docs/10 §4 gives: some Android versions post a "new message"
+  notification of their own for an unseen row, which would undo the block on
+  exactly those phones. `read` is not touched -- the Blocked folder shows what
+  has not been looked at.
+- **The Blocked folder is a filtered view, and so is the inbox.** There is no
+  second store to put a blocked message in: it is in the Telephony provider like
+  every other message (which also means another SMS app on the same phone shows
+  it, as it shows everything). So one predicate -- `Conversation.blockedBy` --
+  decides both lists, and the inbox keeps what the folder drops. A blocked
+  message that still showed in the inbox would not be blocked, and two separate
+  filters are two things that can disagree.
+- **A thread is blocked when every one of its senders is.** One blocked member
+  of a group would otherwise hide the messages of people the user has not
+  blocked. Their notifications are still suppressed one message at a time, which
+  is what FR-M12 actually asks for. A thread whose recipient row has gone names
+  nobody and is never blocked -- an empty list answers "are they all blocked?"
+  with yes.
+- **Blocking is offered where the sender is unambiguous.** The overflow in a
+  thread, and only in a one-to-one thread: blocking "the sender" of a group would
+  have to ask which of them, and a picker is not something this step builds. The
+  route leaves the thread afterwards, because the screen looks identical after a
+  block and the inbox it was opened from no longer holds it.
+- **Blocked messages stay searchable, which is how a block is undone.** FR-P2
+  says hidden conversations are out of search; FR-M12 says nothing of the kind,
+  and search reads the provider, which still holds every blocked message. That is
+  deliberate: it is a second way back to a thread the inbox no longer shows,
+  beside the Blocked folder itself.
+- **The thread's bar moved into `components/`.** Merging 1.7a brought this
+  step's overflow and that step's per-bubble actions menu into one file, which
+  took `ConversationScreen.kt` to detekt's eleven-function limit. The bar and
+  its menu went into `components/ConversationTopBar.kt` -- the same split 1.6c
+  made in the inbox and for the same reason: what is left in the screen file is
+  the frame the thread is drawn in. Nothing about the bar changed in the move,
+  which is what the six conversation baselines verifying untouched says.
+
+- **Where the Blocked folder lives.** `feature:settings`, which docs/03 §1
+  already assigns "blocked senders", reached from the inbox's overflow and from
+  the `Blocked` route the nav graph was holding open for it. Settings itself is
+  still step 1.8.
+
+What 1.6d does **not** do, and the first one matters to a user:
+
+- **A block does not survive the process.** The store is
+  `InMemoryBlockedSenderRepository`, because `sender_profile` arrives with the
+  encrypted database in 2.1 -- which is the plan's own decision for this step,
+  not an oversight. Block a spammer, reboot the phone, and the next message from
+  them notifies as if nothing had happened. Nothing is lost but the setting: the
+  messages were never deleted, and they are in the inbox again rather than in the
+  folder. 2.1 replaces the class and the behaviour stops.
+- Nothing is blocked from a notification, from the inbox row or from a number
+  the user types in; there is no block list of raw keys, no "block and delete"
+  and no report-as-spam. Blocking from a group thread is not offered (above).
+  Unblocking is one tap in the folder, with no confirmation and no undo
+  snackbar, because the thing it undoes is itself reversible in one tap.
+- The label 2.1 will want for a blocked message is not written, for the reason
+  every other label in phase 1 is not: there is nowhere to put it. `ScanInbox`
+  classifies it later like any other unlabelled message.
+
+Held to the same standard as the rest of phase 1: **39 mutations applied one at
+a time to the thirteen sources this step touches, 35 caught on the first run, 4
+survived, and none was rejected by the compiler.** All four survivors are worth
+the space, because two of them were code to delete and two were holes:
+
+- **Two were lines no test could tell the difference about, and both are now
+  gone.** `blockedBy` opened with `if (addresses.isEmpty()) return emptyList()`
+  -- deleting it changed nothing, because `all` on an empty list is true and
+  what the function then returns is the empty list, which is its own way of
+  saying "not in the folder". The thread with no recipient row left stays in the
+  inbox either way. The second was a `.distinct()` on the keys: the provider's
+  recipient list does not name anybody twice, so it had nothing to remove. A
+  mutation that *does* duplicate the keys is caught, by the group row that
+  asserts it rests on two senders -- which is the difference between removing a
+  duplicate and removing the code that would have.
+- **One was a real hole in the store.** Replacing `blocked.update { it + key }`
+  with `blocked.value = setOf(key)` passed everything: no test blocked two
+  senders through `InMemoryBlockedSenderRepository` itself, only through the
+  fake. In the app that mutation means blocking a second spammer quietly
+  unblocks the first. Two tests now block two senders and unblock one of them.
+- **One was a real hole in the screen.** `ConversationViewModel.onBlockSender`
+  could take `state.title` instead of `state.recipient` with the suite green,
+  because every thread in its tests had no saved contact, so the bar's words and
+  the thread's address were the same string. For a saved contact they are not,
+  and blocking the *name* would store an unparseable address that blocks nobody.
+  The test now opens a thread with a contact in it.
+
+Re-run after those changes -- the two deleted lines cannot be deleted twice, so
+their mutations were rewritten as the opposite change -- **all 4 are caught**,
+and so are the 35 from the first run.
+
+Two mutations the step was written to answer are worth naming because they are
+the requirement: blocking on the whole header instead of the brand fails
+TC-BLK-02 in four places, and matching a key by containment -- in either of the
+two places that compare one -- fails TC-BLK-03. A third, suppressing the
+notification *before* the message is written, is caught by the test that asserts
+a blocked message is stored at all; the inverse mutation, one that stored
+nothing, has no textual form here, because the write happens before the block is
+consulted and this use case has no way to undo it.
+
 ### 1.7 Message actions and contacts
 - Forward, copy, select several conversations or messages for delete / mark read, mark everything read, message details, add an unsaved number to contacts (FR-M17, FR-M18, FR-M20).
 - Nothing here needs the app database: every one of these actions reads or writes the provider, or opens the contacts app with an intent. That is why they come before phase 2 and archive does not.
@@ -1796,7 +1937,7 @@ of a thread id, so it is cheapest once that is in `main`.
 |---|---|---|---|
 | 1.7a | Message details, and copying a message's text | TC-DET-01, TC-FWD-02 | **implemented 2026-12-08** |
 | 1.7b | Forward a message to another conversation | TC-FWD-01 | not started |
-| 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | not started |
+| 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | **implemented 2026-12-10** |
 | 1.7d | Selection mode: several conversations or messages for delete / mark read, and mark everything read | TC-SEL-01..04 | not started |
 
 **Details and copy are one step and not two** because they are the same gesture
@@ -1932,6 +2073,140 @@ that exists for one assertion. Worth recording rather than worth testing, which
 is where 1.6c left its own last survivor -- and worth noting that the check also
 keeps this read looking like `deliveryStatusAt` three lines below it, where the
 same `isNull` is load-bearing because there 0 means "delivered".
+
+
+What 1.7c settles:
+
+- **FR-M17 is two actions, not one with a condition.** "Add an unsaved number to
+  contacts, **or** open the existing contact" is a menu item whose words change,
+  and the words are the feature: offering to add somebody who is already saved
+  is how a user ends up with two contacts for one person, and it is wrong before
+  they tap it. So what travels up from the domain is a `ContactTarget` --
+  `Unsaved(number)` or `Saved(lookupUri)` or nothing at all -- and not a number
+  and a flag, which would be four combinations of which two mean nothing. The
+  intents are ADR-0012's; the exact pages they were taken from are quoted there,
+  including the one place two current Android pages contradict each other.
+- **Who may be offered it is `SenderParser`'s answer, asked once.** `AX-HDFCBK-T`
+  cannot be a contact (TC-CONT-02), and neither can `VM-HDFC1-S`, whose digits
+  are part of a registered brand. That second case is the one worth writing
+  down: `PhoneLookupContactRepository` has used `any(Char::isDigit)` since 1.2a
+  as a cheap pre-filter against a pointless IPC round trip, and read as a *rule*
+  it would offer to save a bank. It is left as it is -- `:core:data` may not see
+  `:core:classifier` (docs/03 §1) and a pre-filter is not a notion of what a
+  sender is -- and the decision is made one layer up, where the classifier is
+  visible. A short code is not a number either, which is the same answer 1.6b
+  reached from the other direction (ADR-0010: no ten-digit tail to join on).
+- **One rule, two surfaces, and it is a function rather than a copy.**
+  `contactTargetFor` is shared by `ObserveInbox` and `ObserveConversation` the
+  way `nameFor` already is, and for the same reason: an offer that appeared in
+  the list and not in the open thread would be a bug nobody could explain. It is
+  `internal` and tested by calling it, because from a screen all three reasons
+  for no menu item look identical and only a direct test can say which one
+  broke -- 1.6a's lesson about a guard applied below and repeated above.
+- **It lives in `summarise`, which the Blocked folder also calls.** 1.6d made
+  that function the one place a row is built so the two folders cannot disagree
+  about a thread, and filling `contactTarget` only in `ObserveInbox` would have
+  put a lie in the other one -- a blocked row claiming its sender has no
+  contact. The Blocked screen does not offer the action; the summary is still
+  true.
+- **The thread's entry point is 1.6d's sender overflow, not a bubble's menu.**
+  Adding a contact is about the *sender*, which is what that overflow already
+  holds; Copy and Details (1.7a) and Forward (1.7b) are about one message. The
+  only change to 1.6d's bar is that the menu's condition is now "either action"
+  rather than Block alone, because a thread whose sender cannot be blocked may
+  still be a number worth saving. The contacts item sits **above** Block, and
+  above Delete in the inbox, for this step's own ordering reason: the item that
+  hides or deletes goes last, where a mis-tap is least likely to land on it.
+- **The hand-off is done in the screen, and that is 1.7a's departure again.**
+  Nothing comes back from another app: the user may save, edit or press Back,
+  and this app is not told which. There is no failure to act on and nothing to
+  persist, so an event, a ViewModel method and a fake would move four lines
+  further from the button that causes them. What the user sees on returning is
+  the name appearing, and that arrives through the screen's ordinary `Flow`.
+- **TC-CONT-01's second half needed no new code, which was worth confirming
+  rather than assuming.** The contacts `ContentObserver` in
+  `PhoneLookupContactRepository` has cleared the cache since step 1.2a, and the
+  path it has to carry here is the awkward one: a *cached miss* -- the state the
+  "Add to contacts" offer is made in, and itself a cache entry -- replaced by a
+  contact that did not exist when the miss was recorded. There is now a test for
+  exactly that, and it asserts the lookup uri as well as the name, because the
+  uri is what flips the menu item's words. No second cache was built. What CI
+  still cannot see is the round trip through a real contacts app, which is
+  docs/07 §7.2's row 41.
+- **The lookup uri rides along with the name** (ADR-0012). The projection grows
+  by two columns on a query that was being made anyway, which is the difference
+  between offering "Open contact" for free and paying an IPC round trip per row
+  to find out whether it can be offered.
+- **A `startActivity` without `FLAG_ACTIVITY_NEW_TASK` needs an activity
+  context, and that was found by a test rather than by thinking about it.** The
+  flag is excluded deliberately -- TC-CONT-01 is about coming *back* to the
+  thread, and a new task is how Back stops doing that -- and the first version
+  of `ContactsAppTest` passed the application context and got
+  `AndroidRuntimeException`, which is not the `ActivityNotFoundException` the
+  helper catches. Both callers pass `LocalContext.current` from inside a
+  composition an activity hosts, so the contract holds; the test now uses an
+  activity so that it keeps holding.
+- **No baseline changed, and no baseline was added, and the second half took
+  longer to establish than the first.** Both of this step's controls live inside
+  a menu that is closed in every existing baseline, so `verifyRoborazziDebug`
+  passes with the images untouched. A baseline *of* an open menu was attempted
+  and dropped: capturing the popup's node yields the screen behind it (a
+  `DropdownMenu` is its own window and Robolectric does not composite it, which
+  only looking at the image showed), `captureScreenRoboImage` plus a
+  `waitForIdle` does draw the real menu, and the result is still not
+  reproducible -- the press ripple is a platform `RippleDrawable` on the system
+  clock rather than Compose's, and advancing both clocks and idling Robolectric's
+  looper for five seconds still left `record` and `verify` a ring apart. A
+  baseline the next run fails is worse than none, and widening the comparison
+  threshold would weaken every other image in the repository. docs/07 §3.16
+  carries the three failures so the next person does not rediscover them.
+
+Held to the same standard as the rest of phase 1: **34 mutations applied one at
+a time to the eight sources that hold behaviour, of which 32 were results -- 30
+caught on the first run and 2 survived -- with 2 rejected by the compiler and
+rewritten rather than counted.** Both rejections were the same mutation: "offer
+Add when a contact already exists" cannot be written by flipping
+`if (contact == null)`, because the else branch then smart-casts `contact` to
+null and `contact.lookupUri` stops compiling. The third form -- which returns
+nothing for an unsaved number and `Unsaved` for a saved one -- builds, and
+`ContactTargetingTest` catches it by name. The files this step touches that hold
+no behaviour were not mutated: `ContactTarget` is a sealed pair of data classes,
+`Contact`, `ConversationSummary` and `ConversationDetail` each gained a field,
+and the two test-tag objects gained names.
+
+**Both survivors were answered, and only one of the two answers was a test.**
+
+The first was **the `?: return null` on the lookup key** in
+`PhoneLookupContactRepository.lookupUri`. Replacing it with `.orEmpty()` changed
+no answer anywhere, and the reason is in the platform rather than in the test
+suite: `Contacts.getLookupUri` is documented as returning null "if unable to
+construct a valid lookup URI from the provided parameters" and does exactly that
+for a key that is null *or* empty. The guard could not be reached, so it was
+deleted rather than tested, which is where 1.6c's `PendingDelete.lastMessageAt`
+ended up. `lookupUri` is now one expression that hands both columns to the
+platform and lets it answer; the mutation that then became possible -- `?.toString()`
+to `.toString()`, which turns a missing key into the *string* `"null"` -- is
+caught.
+
+The second is the one worth the paragraph: **`ConversationViewModel` dropping
+`contactTarget` on its way from the use case to the state.** It is a
+pass-through of one field, it survived the entire suite, and the shape of the
+hole is the thing to notice -- `ObserveConversationTest` asserts the field on
+the `ConversationDetail`, and `ConversationContactsTest` hands the screen a
+state that already has it, so the one line joining them was asserted by nobody.
+A mutation of it is a feature that is dead in the running app with every test
+green. That got a test (`ConversationViewModelTest`), and the re-run catches it.
+The inbox has no matching hole because `InboxViewModel` passes whole
+`ConversationSummary` objects through and copies no fields out of them.
+
+What 1.7c does **not** do: it does not pick a contact (FR-M7's picker is the
+compose screen's, step 1.6), does not edit or delete one, and does not read a
+contact's other numbers. It offers nothing for a group thread or for a thread
+whose messages come from two addresses -- which of the two would be saved is not
+a question this app can answer for the user -- and nothing for a sender the
+contacts provider could never hold. It builds no cache: the one 1.2a wrote is
+the one TC-CONT-01 depends on, and a second would be a second thing to
+invalidate.
 
 Two of the 41 are worth naming for what they say about the tests rather than
 the code. **Dropping `date_sent` from the projection failed 75 of 149 tests in

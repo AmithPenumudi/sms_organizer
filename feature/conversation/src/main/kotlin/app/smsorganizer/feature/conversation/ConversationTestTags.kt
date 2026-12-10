@@ -13,6 +13,10 @@ object ConversationTestTags {
     const val EMPTY = "conversation:empty"
     const val BACK = "conversation:back"
 
+    /** The overflow in the bar, and the Block inside it (step 1.6d). */
+    const val MENU = "conversation:menu"
+    const val BLOCK_SENDER = "conversation:blockSender"
+
     /**
      * One bubble. Keyed on the kind as well as the id, because `content://sms`
      * and `content://mms` both count `_id` from 1 (docs/04 §3): a thread can
@@ -43,13 +47,14 @@ object ConversationTestTags {
     fun download(messageId: Long) = "conversation:download:$messageId"
 
     /**
-     * The contacts action in the app bar (FR-M17, step 1.7c).
+     * The contacts item in the thread's sender overflow, beside 1.6d's Block
+     * (FR-M17, step 1.7c).
      *
      * **Two tags and not one**, for the reason the inbox's pair carries: the
      * difference between offering to add a number and offering to open the
      * contact it already has *is* the feature, and one tag would hide it.
      *
-     * No thread id on either, unlike the inbox's: there is one app bar.
+     * No thread id on either, unlike the inbox's: there is one menu.
      */
     const val ADD_TO_CONTACTS = "conversation:addToContacts"
     const val OPEN_CONTACT = "conversation:openContact"

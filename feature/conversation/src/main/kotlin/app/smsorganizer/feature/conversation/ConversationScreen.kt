@@ -7,19 +7,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,20 +28,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
 import app.smsorganizer.core.designsystem.copyToClipboard
-import app.smsorganizer.core.designsystem.openInContactsApp
 import app.smsorganizer.core.domain.holdsOneTimeCode
-import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.model.ref
+import app.smsorganizer.feature.conversation.components.ConversationTopBar
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
@@ -66,6 +58,15 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *   bubble (step 1.4c's `RetrySend`).
  * @param onDownload asks for a message still at the carrier, from the button on
  *   its bubble (step 1.5d-ii's `DownloadWaitingMms`).
+ * @param onBlockSender blocks whoever this thread is with (FR-M12, step
+ *   1.6d). Offered from the overflow rather than as an icon, because it is one
+ *   tap away from hiding every message a sender ever sends and a bare icon in a
+ *   bar is tapped by accident.
+ *
+ * FR-M17's entry point needs no parameter of its own: it sits in the same
+ * overflow (step 1.7c), it is decided entirely by
+ * [ConversationUiState.contactTarget], and handing the user to the contacts app
+ * returns nothing for a ViewModel to hear about.
  * @param openAt the message to open the thread at, when the user arrived from a
  *   search result rather than from the inbox (TC-SRCH-01). Null opens the
  *   thread at its newest message, which is how it is reached every other way.
@@ -84,6 +85,7 @@ fun ConversationScreen(
     onSend: () -> Unit,
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
+    onBlockSender: () -> Unit,
     modifier: Modifier = Modifier,
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
@@ -94,8 +96,10 @@ fun ConversationScreen(
         topBar = {
             ConversationTopBar(
                 title = state.title,
+                canBlockSender = state.canBlockSender,
                 contactTarget = state.contactTarget,
                 onBack = onBack,
+                onBlockSender = onBlockSender,
             )
         },
         bottomBar = {
@@ -134,57 +138,6 @@ fun ConversationScreen(
             }
         }
     }
-}
-
-/**
- * Who the thread is with, the way out of it, and what the contacts app can be
- * asked about them.
- *
- * @param title the resolved name or number, which may be blank: a thread whose
- *   recipients have all been deleted from contacts still has to be openable, and
- *   still has to say something in the bar.
- * @param contactTarget FR-M17's conversation-level entry point, or null when
- *   there is nothing to offer. **The app bar and not the bubbles' long-press
- *   menu**, which is where 1.7a's per-message actions live and where 1.7b's
- *   Forward is going: this one is about the *sender*, not about a message, and
- *   an item that did the same thing from whichever bubble it was opened on would
- *   be saying so in the wrong place. It is also the one place in this screen
- *   that is about the thread as a whole, which is what the bar is for.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ConversationTopBar(
-    title: String,
-    contactTarget: ContactTarget?,
-    onBack: () -> Unit,
-) {
-    val unknownSender = stringResource(R.string.conversation_unknown_sender)
-
-    TopAppBar(
-        title = {
-            Text(
-                text = title.ifBlank { unknownSender },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        actions = { contactTarget?.let { target -> ContactAction(target) } },
-        navigationIcon = {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.testTag(ConversationTestTags.BACK),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    // The only thing in this bar with no text of its own, so it
-                    // carries the description TalkBack reads (TC-UI-03).
-                    // AutoMirrored so it points the right way in a
-                    // right-to-left locale.
-                    contentDescription = stringResource(R.string.conversation_back),
-                )
-            }
-        },
-    )
 }
 
 @Composable
@@ -367,47 +320,6 @@ private fun MessageRow(
 }
 
 /**
- * The app bar's one action: save this number, or look at the contact it already
- * has (FR-M17, TC-CONT-01).
- *
- * The `when` decides the words and the tag together, so a test cannot match a
- * button that says one thing and sends the other intent. Which state the sender
- * is in was settled in `core:domain` (`contactTargetFor`).
- *
- * The same glyph in both states, because `material-icons-core` has no
- * "add person" and the extended set is some two thousand icons for this one.
- * What distinguishes them is the label, which is also what TalkBack reads
- * (TC-UI-03) -- an icon button has no words of its own.
- *
- * The hand-off is done here rather than through the ViewModel, which is the
- * same departure 1.7a made for the clipboard and for the same reasons: nothing
- * comes back from another app's screen, there is no failure the user can act on,
- * and nothing to persist. The name appearing afterwards is the contacts
- * observer's doing, through this screen's ordinary `Flow`.
- */
-@Composable
-private fun ContactAction(target: ContactTarget) {
-    val context = LocalContext.current
-    val (label, tag) =
-        when (target) {
-            is ContactTarget.Unsaved ->
-                R.string.conversation_add_to_contacts to ConversationTestTags.ADD_TO_CONTACTS
-            is ContactTarget.Saved ->
-                R.string.conversation_open_contact to ConversationTestTags.OPEN_CONTACT
-        }
-
-    IconButton(
-        onClick = { openInContactsApp(context, target) },
-        modifier = Modifier.testTag(tag),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Person,
-            contentDescription = stringResource(label),
-        )
-    }
-}
-
-/**
  * Which SIM carried a message, in as few words as possible, or null when there
  * is nothing worth saying.
  *
@@ -516,6 +428,7 @@ private fun ConversationScreenPreview() {
             onSend = {},
             onRetry = {},
             onDownload = {},
+            onBlockSender = {},
             now = PREVIEW_NOW,
             zone = ZoneId.of("UTC"),
         )
