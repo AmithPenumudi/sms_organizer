@@ -189,6 +189,7 @@ class ConversationForwardTest {
                 onSend = onSend,
                 onRetry = onRetry,
                 onDownload = onDownload,
+                onBlockSender = {},
                 onForward = onForward,
                 now = NOW,
                 zone = UTC,
