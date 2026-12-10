@@ -8,6 +8,7 @@ import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.OutgoingSms
@@ -327,5 +328,28 @@ class FakeMessageRepository : MessageRepository {
     override suspend fun markThreadRead(threadId: Long) {
         markReadFailure?.let { throw it }
         markedRead += threadId
+    }
+
+    /** Each call, as the list it was given -- so a loop shows up as many calls. */
+    val deletedMessages = mutableListOf<List<MessageRef>>()
+
+    override suspend fun deleteMessages(refs: List<MessageRef>) {
+        deletedMessages += refs
+    }
+
+    val markedMessagesRead = mutableListOf<List<MessageRef>>()
+
+    override suspend fun markMessagesRead(refs: List<MessageRef>) {
+        markedMessagesRead += refs
+    }
+
+    var markAllReadCalls = 0
+        private set
+
+    var markAllReadFailure: Throwable? = null
+
+    override suspend fun markAllRead() {
+        markAllReadCalls++
+        markAllReadFailure?.let { throw it }
     }
 }

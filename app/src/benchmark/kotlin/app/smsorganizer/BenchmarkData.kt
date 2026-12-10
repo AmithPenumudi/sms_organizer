@@ -9,13 +9,14 @@ import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
+import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlin.random.Random
 
 /**
  * The `benchmark` build type reads fabricated messages instead of the phone's.
@@ -104,6 +105,12 @@ private class BenchmarkMessageRepository : MessageRepository {
     override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
 
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
+
+    override suspend fun deleteMessages(refs: List<MessageRef>) = error("The benchmark does not delete")
+
+    override suspend fun markMessagesRead(refs: List<MessageRef>) = error("The benchmark does not mark messages read")
+
+    override suspend fun markAllRead() = error("The benchmark does not mark messages read")
 
     override suspend fun insertOutgoing(sms: OutgoingSms): Message = error("The benchmark does not send")
 

@@ -5,6 +5,7 @@ import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
@@ -265,4 +266,41 @@ interface MessageRepository {
      * together and never one without the other.
      */
     suspend fun markThreadRead(threadId: Long)
+
+    /**
+     * Deletes the messages named, and only those (FR-M18, step 1.7d).
+     *
+     * A [MessageRef] and not an id, because `content://sms` and `content://mms`
+     * both count `_id` from 1 (docs/04 2.1): a bulk delete given bare numbers
+     * would take the wrong rows in one of the two tables. docs/03 3.1 sketched
+     * this as `delete(smsIds: List<Long>)` before MMS existed in the app, and
+     * that signature is why the sketch is now wrong there rather than here.
+     *
+     * The list is the unit of work. The UI has a selection, not a sequence of
+     * decisions, so a loop of single deletes would give the user three ways to
+     * half-finish where the requirement asks for one.
+     */
+    suspend fun deleteMessages(refs: List<MessageRef>)
+
+    /**
+     * Marks the messages named read and seen, and only those (FR-M18, 1.7d).
+     *
+     * Both flags, for [markThreadRead]'s reason: the platform keeps `read` and
+     * `seen` apart and the default SMS app owns both.
+     */
+    suspend fun markMessagesRead(refs: List<MessageRef>)
+
+    /**
+     * Marks every unread message read and seen -- *Mark everything read*.
+     *
+     * One call and not a thread-by-thread loop: the provider can answer "every
+     * row that is still unread" without being told which threads exist, and
+     * asking it that way means there is no list for a new thread to arrive into
+     * halfway through.
+     *
+     * In phase 1 "everything" is every thread there is. The muted and archived
+     * threads TC-SEL-03 also names arrive with FR-M19 and FR-M15 in phase 2.5;
+     * docs/07 7.2 row 36 holds that half until then.
+     */
+    suspend fun markAllRead()
 }
