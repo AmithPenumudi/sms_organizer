@@ -1615,7 +1615,15 @@ conversation is three different claims:
 | `TelephonyMessageRepositoryDeleteTest` (`:core:data`) | What a delete actually removes: both tables, every box, a waiting MMS as well as a downloaded one, the parts and addresses that go with a photo -- and that the selection names `thread_id` and the uri names `content://mms` rather than the union view |
 | `DeleteConversationTest` (`:core:domain`) | That the notification goes with the messages, and that it does **not** go when the provider refuses -- the one place this differs from `MarkConversationRead`, which cancels in a `finally` |
 | `InboxViewModelTest` (`:feature:inbox`) | The undo window itself: hidden but not deleted, deleted when the window runs out, kept when undo is tapped, kept when a message arrives in the thread, and committed when a second delete replaces the offer |
-| `InboxScreenTest`, `InboxScreenshotTest` | The long press, the one-item menu, the bar and its Undo -- and a baseline of the bar, which is the only visible thing the step adds |
+| `InboxScreenTest`, `InboxScreenshotTest` | The gesture, the bar and its Undo -- and a baseline of the bar, which is the only visible thing the step adds |
+
+**The gesture changed in step 1.7d**, and TC-DEL-01 is now reached through
+selection mode: a long press on a row selects it and the bar's bin deletes
+what is selected. The one-item menu 1.6c put on a row is gone, because a long
+press cannot mean both "select this" and "open a menu" -- which docs/06 §1.6c
+said it would when it chose the gesture. Everything else about the case is
+unchanged, the undo window included: deleting one conversation is now the
+n = 1 case of TC-SEL-01 and is asserted as such.
 
 The window is driven with **virtual time**: `advanceTimeBy` on the scheduler
 `Dispatchers.setMain` hands `runTest`, never a real delay. A test that slept
@@ -1711,6 +1719,7 @@ thread the inbox no longer shows.
 | TC-UI-05 | Search screenshot: light, dark, font scale 2.0, and the empty field. Step **1.6a** | ✓ |
 | TC-UI-06 | Message details screenshot: light, dark, and font scale 2.0. Step **1.7a**. Captured as the dialog's own node -- a dialog is a window of its own, and `onRoot` is the thread behind it | ✓ |
 | TC-UI-07 | Blocked folder screenshot: light, dark, font scale 2.0, and nothing blocked. Step **1.6d** | ✓ |
+| TC-UI-08 | Selection mode screenshot: the inbox with rows selected, and a thread with messages selected. Step **1.7d**. Two selected rather than one in both, because the plural is what the bar says most of the time and a baseline at one would never show it | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -1902,6 +1911,46 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+
+**TC-SEL-01, TC-SEL-02 and TC-SEL-04 run from step 1.7d**, and the one thing
+worth saying before the table is that **TC-SEL-02 cannot be asserted as
+written**. It reads "unread count drops by that many", and there is no unread
+count anywhere in this app: `Conversation.isRead` and `Message.isRead` are
+Booleans (docs/03 §3.1), and a badge that counts is 2.1's label table at the
+earliest. So what 1.7d asserts is the write the test is really about -- that
+exactly the selected messages are marked read, in one call, and nothing else is
+-- and the wording stays here as a reminder that the count it names is still
+owed. The same honesty applies to TC-SEL-03: §7.2 row 36 carries its muted and
+archived half until 2.5 brings those features.
+
+| Where | What it holds |
+|---|---|
+| `TelephonyMessageRepositoryBulkActionsTest` (`:core:data`) | What a bulk write really touches: the refs split by table and each table asked once, `IN (?, ?)` built to match, the MMS delete sent to `content://mms` and not the union view, SMS setting `read` **and** `seen` where MMS sets only `read`, both filtered on `read = 0` so a no-op update cannot notify the observer, and an empty list writing nothing at all -- `IN ()` is a syntax error, not an empty match |
+| `DeleteMessagesTest`, `MarkReadTest`, `MarkAllReadTest` (`:core:domain`) | Which of the three touches notifications and which does not: `MarkAllRead` cancels every incoming one in a `finally`, `MarkRead` cancels nothing (it is about some of a thread's messages, so clearing the badge would lie about the rest), and the two list-taking ones return early rather than writing an empty list |
+| `InboxViewModelTest`, `InboxSelectionTest` (`:feature:inbox`) | One undo for a whole selection: every chosen thread hidden at once, all of them deleted when the window runs out, all kept when Undo is tapped -- and the sparing rule, where a message arriving in one selected thread takes **that** thread out of the pending set immediately and leaves the others to be deleted |
+| `MessageSelectionTest` (`:feature:conversation`) | The same window inside a thread, with no sparing rule because nothing arrives *into* a message: toggle, clear, the ten seconds, undo, a second delete superseding the first, and a failed write swallowed rather than crashing after the gesture is over |
+| `ConversationSelectionTest`, `InboxScreenTest` | The gestures and the two bars: long press starts a selection, a tap extends it only once one is live and otherwise opens the message menu, the last deselection ends selection mode, back leaves the selection (TC-SEL-04), and the selection bar offering **neither** Forward nor Archive |
+| `ConversationActionsTest` | The other half of the gesture swap, asserted in the file that owns the menu: a long press offers no menu at all |
+| `InboxScreenshotTest`, `ConversationScreenshotTest` | TC-UI-08, each screen in selection mode |
+
+Two things about those tests are there to stop them passing for the wrong
+reason.
+
+- **The menu is asserted on its items, never on `ConversationTestTags.MENU`.**
+  That tag is the *bar's* overflow button, which is on screen whenever the
+  thread's own bar is -- so "the menu opened" written against it passes however
+  the gesture behaved, and "the menu did not open" passes in selection mode for
+  the unrelated reason that the whole bar has been replaced. Both directions
+  were written that way first and both passed; the case that found it was a
+  third one, in `ConversationActionsTest`, that failed because it expected the
+  absence. The assertions name `copy(kind, id)` and `details(kind, id)`
+  instead, which exist only while a bubble's menu is open.
+- **The pending set is asserted through what is drawn, not only through the
+  fake.** A delete that left the rows on screen would be caught, but so would
+  the opposite mistake: `FakeMessageRepository.deleteConversation` also removes
+  the thread from the list it serves, so a test cannot pass with the rows merely
+  hidden by the undo state while nothing was ever written (1.6c's rule, and the
+  reason that fake does two things).
 
 **TC-DET-01 and TC-FWD-02 run from step 1.7a**, across four modules, because
 what a bubble's long press offers is two unrelated claims that happen to share a
@@ -2329,6 +2378,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 40 | **A real carrier's headers, against a real block** | 1.6d | On a phone with real traffic: block a bank from one of its threads, then wait for the same brand to arrive through another operator's route (`AX-` and `VM-` prefixes on the same six letters) and confirm neither notifies and both sit in the Blocked folder. Then block a 10-digit sender and confirm no DLT brand goes quiet with it | Every header in CI is one this repo typed. Whether Indian operators really send one brand under several prefixes -- and whether the headers they send match `SenderParser`'s pattern at all once roaming, `-G` government traffic and older suffix-less headers are in the mix -- is a finding about the network, not about this code. The blocked set is in memory until 2.1, so this row is one sitting: a reboot clears it |
 | 41 | **Forwarding, end to end** | 1.7b | Long-press a received message and tap **Forward**: the composer opens with the words already in it and the recipient box **empty**. Type a different number and send: the message lands in that thread, and the thread it came from is untouched -- same place in the inbox, nothing newly bold, the original message's own time unchanged. Then forward again and press Back without sending: the thread is still on screen behind it | The graph's one line of wiring is the only thing this step builds that no test in this repository covers: nothing launches `SmsOrganizerNavHost`, which is true of every wiring line in that file, so the mutation that makes `onForward` do nothing survives (§3.16). That Forward really reaches the composer, and really reaches it with those two arguments, is therefore an observation. The "untouched" half is also only honest against a provider with triggers of its own -- CI's fake has none |
 | 42 | **A text-only MMS, if Indian traffic has any** | 1.7b | On a phone with real messages, find an MMS with words and no attachment -- `adb shell content query --uri content://mms/part --projection mid:ct:seq` and look for a message whose only part is `text/plain` -- and confirm **Forward is offered** on it. Then open a photo message, once with a caption and once without, and confirm it is **not** | `canBeForwarded` admits a message whose whole content is its words, whatever table it came from, and the text-only MMS is the case that clause exists for. Whether such rows occur at all in an Indian inbox is a finding and not something CI can decide: every MMS in CI is one this repo wrote. If they never occur, the honest rule is "SMS only" and the clause is admitting a case that does not happen -- worth knowing before 1.7d or 2.1 builds anything else on it |
+| 43 | **Mark everything read, against a real notification shade** | 1.7d | On a phone with real unread threads: let two or three notifications post, send a message that fails (airplane mode mid-send) so a **send-failed** notification is up too, then use *Mark everything read* from the inbox overflow. Every conversation notification goes; the send-failed one stays. Then repeat with the shade already empty, and with the app's notifications blocked in system settings | `cancelAllIncoming` reads `NotificationManager.activeNotifications` and cancels the ones with a null tag, keeping `SEND_FAILED_TAG`. Robolectric's shadow of `activeNotifications` returns what this repo posted into it, in this process -- it cannot show what a real shade does with grouped notifications, a summary, or a notification the system has already dismissed, and `activeNotifications` is documented to return only what the app itself posted. Whether "every incoming one" really means every badge the user can see is therefore a device finding, and the send-failed survivor is the half most likely to be wrong |
 
 ### 7.3 Already cleared, for the record
 

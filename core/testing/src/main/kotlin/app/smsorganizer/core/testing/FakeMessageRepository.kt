@@ -333,13 +333,22 @@ class FakeMessageRepository : MessageRepository {
     /** Each call, as the list it was given -- so a loop shows up as many calls. */
     val deletedMessages = mutableListOf<List<MessageRef>>()
 
+    /**
+     * Set it to make either bulk message write fail, as a revoked SMS role
+     * would. One switch for both, because the role is what fails and it fails
+     * for both at once (step 1.7d).
+     */
+    var messageWriteFailure: Throwable? = null
+
     override suspend fun deleteMessages(refs: List<MessageRef>) {
+        messageWriteFailure?.let { throw it }
         deletedMessages += refs
     }
 
     val markedMessagesRead = mutableListOf<List<MessageRef>>()
 
     override suspend fun markMessagesRead(refs: List<MessageRef>) {
+        messageWriteFailure?.let { throw it }
         markedMessagesRead += refs
     }
 

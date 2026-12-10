@@ -88,4 +88,13 @@ object ConversationTestTags {
         kind: MessageKind,
         messageId: Long,
     ) = "conversation:forward:$kind:$messageId"
+
+    /** Selection mode inside a thread (step 1.7d). */
+    const val SELECTION_BAR = "conversation:selectionBar"
+    const val SELECTION_COUNT = "conversation:selectionCount"
+    const val CLEAR_SELECTION = "conversation:clearSelection"
+    const val DELETE_SELECTED = "conversation:deleteSelected"
+    const val MARK_SELECTED_READ = "conversation:markSelectedRead"
+    const val UNDO_BAR = "conversation:undoBar"
+    const val UNDO = "conversation:undo"
 }

@@ -249,6 +249,8 @@ private fun NavGraphBuilder.conversationDestination(
                             retrySend = container.retrySend,
                             downloadWaitingMms = container.downloadWaitingMms,
                             blockSender = container.blockSender,
+                            deleteMessages = container.deleteMessages,
+                            markRead = container.markRead,
                             simRepository = container.simRepository,
                             threadId = threadId,
                         )

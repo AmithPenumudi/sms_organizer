@@ -4,13 +4,16 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.BlockSender
+import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
+import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.model.ConversationDetail
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Sim
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,10 +31,12 @@ import kotlinx.coroutines.launch
  * combine is here -- a picked SIM has to survive the next message arriving.
  *
  * Deleting a whole conversation is the inbox's, from a long press on its row
- * (step 1.6c); deleting one *message* from inside a thread is step 1.7.
+ * (step 1.6c). Deleting *messages* from inside a thread is step 1.7d, and it
+ * lives in [MessageSelection] rather than here: it is a self-contained piece of
+ * state with a timer in it, and this class's other job shares nothing with it.
  *
  * `LongParameterList` is suppressed, and the rule is counting what the
- * composition root hands this class: five use cases, the SIM list, and which
+ * composition root hands this class: seven use cases, the SIM list, and which
  * thread it is. The parameter object it asks for would be the same seven things
  * in a bag, with a type nobody else has a use for -- the wiring here is manual
  * and lives in `AppContainer` (ADR-0003).
@@ -43,6 +48,8 @@ class ConversationViewModel(
     private val retrySend: RetrySend,
     private val downloadWaitingMms: DownloadWaitingMms,
     private val blockSender: BlockSender,
+    deleteMessages: DeleteMessages,
+    markRead: MarkRead,
     simRepository: SimRepository,
     threadId: Long,
 ) : ViewModel() {
@@ -66,12 +73,16 @@ class ConversationViewModel(
         viewModelScope.launch { sims.value = simRepository.activeSims() }
     }
 
+    /** Selection mode inside the thread (step 1.7d). */
+    internal val selection = MessageSelection(deleteMessages, markRead, viewModelScope)
+
     val uiState: StateFlow<ConversationUiState> =
         combine(
             observeConversation(threadId),
             draft,
             sims,
             chosenSubscriptionId,
+            selection.state,
             ::stateFrom,
         ).stateIn(
             scope = viewModelScope,
@@ -179,14 +190,19 @@ class ConversationViewModel(
         draft: String,
         sims: List<Sim>,
         chosen: Int?,
+        selected: MessageSelection.State,
     ) = ConversationUiState(
         title = detail.displayName,
-        messages = detail.messages,
+        // A message waiting out its undo window is off the screen, exactly as a
+        // conversation pending deletion is off the inbox.
+        messages = detail.messages.filterNot { MessageRef(it.id, it.kind) in selected.hidden },
         isLoading = false,
         draft = draft,
         sims = sims,
         sendingSubscriptionId = sendingSubscription(chosen, sims, detail.messages),
         senderNames = detail.senderNames,
+        selected = selected.chosen - selected.hidden,
+        pendingCount = selected.hidden.size,
     )
 
     /**
