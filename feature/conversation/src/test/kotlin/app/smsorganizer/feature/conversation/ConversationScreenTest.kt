@@ -563,6 +563,11 @@ class ConversationScreenTest {
         val onDownload: (Long) -> Unit = {},
         val onBlockSender: () -> Unit = {},
         val onForward: (Message) -> Unit = {},
+        val onToggleSelection: (MessageRef) -> Unit = {},
+        val onClearSelection: () -> Unit = {},
+        val onDeleteSelected: () -> Unit = {},
+        val onMarkSelectedRead: () -> Unit = {},
+        val onUndoDelete: () -> Unit = {},
     )
 
     private fun show(
@@ -581,6 +586,11 @@ class ConversationScreenTest {
                 onDownload = events.onDownload,
                 onBlockSender = events.onBlockSender,
                 onForward = events.onForward,
+                onToggleSelection = events.onToggleSelection,
+                onClearSelection = events.onClearSelection,
+                onDeleteSelected = events.onDeleteSelected,
+                onMarkSelectedRead = events.onMarkSelectedRead,
+                onUndoDelete = events.onUndoDelete,
                 openAt = openAt,
                 now = NOW,
                 zone = UTC,

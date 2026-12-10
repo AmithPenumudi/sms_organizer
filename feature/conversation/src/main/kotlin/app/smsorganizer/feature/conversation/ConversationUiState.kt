@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.conversation
 
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Sim
 
 /**
@@ -30,7 +31,15 @@ data class ConversationUiState(
     val sims: List<Sim> = emptyList(),
     val sendingSubscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
     val senderNames: Map<String, String> = emptyMap(),
+    val selected: Set<MessageRef> = emptySet(),
+    val pendingCount: Int = 0,
 ) {
+    /** Selection mode (step 1.7d, FR-M18). Derived, so it cannot be empty. */
+    val isSelecting: Boolean get() = selected.isNotEmpty()
+
+    /** Whether a delete of messages is waiting out its undo window. */
+    val isDeletePending: Boolean get() = pendingCount > 0
+
     val isEmpty: Boolean get() = !isLoading && messages.isEmpty()
 
     /**

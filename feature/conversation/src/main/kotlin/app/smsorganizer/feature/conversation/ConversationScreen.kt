@@ -1,9 +1,12 @@
 package app.smsorganizer.feature.conversation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,10 +49,11 @@ import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.model.ref
-import app.smsorganizer.feature.conversation.components.ConversationTopBar
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
+import app.smsorganizer.feature.conversation.components.MessageUndoBar
+import app.smsorganizer.feature.conversation.components.ThreadBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -97,20 +101,35 @@ fun ConversationScreen(
     onDownload: (Long) -> Unit,
     onBlockSender: () -> Unit,
     onForward: (Message) -> Unit,
+    onToggleSelection: (MessageRef) -> Unit,
+    onClearSelection: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    onMarkSelectedRead: () -> Unit,
+    onUndoDelete: () -> Unit,
     modifier: Modifier = Modifier,
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
+    // Back leaves the selection before it leaves the thread (TC-SEL-04). The
+    // same decision the inbox made in 1.7d: a user who has just selected six
+    // messages by accident should not have to find the X.
+    BackHandler(enabled = state.isSelecting) { onClearSelection() }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            ConversationTopBar(
-                title = state.title,
-                canBlockSender = state.canBlockSender,
+            ThreadBar(
+                state = state,
                 onBack = onBack,
                 onBlockSender = onBlockSender,
+                onClearSelection = onClearSelection,
+                onDeleteSelected = onDeleteSelected,
+                onMarkSelectedRead = onMarkSelectedRead,
             )
+        },
+        snackbarHost = {
+            MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete)
         },
         bottomBar = {
             MessageComposer(
@@ -144,6 +163,9 @@ fun ConversationScreen(
                     onRetry = onRetry,
                     onDownload = onDownload,
                     onForward = onForward,
+                    selected = state.selected,
+                    isSelecting = state.isSelecting,
+                    onToggleSelection = onToggleSelection,
                     modifier = Modifier.padding(insets),
                 )
             }
@@ -162,6 +184,9 @@ private fun Messages(
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
     onForward: (Message) -> Unit,
+    selected: Set<MessageRef>,
+    isSelecting: Boolean,
+    onToggleSelection: (MessageRef) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = remember(messages, zone) { conversationItems(messages, zone) }
@@ -226,6 +251,9 @@ private fun Messages(
                         onRetry = onRetry,
                         onDownload = onDownload,
                         onForward = onForward,
+                        isSelected = item.message.ref in selected,
+                        isSelecting = isSelecting,
+                        onToggleSelection = onToggleSelection,
                     )
                 }
             }
@@ -257,11 +285,29 @@ private fun MessageRow(
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
     onForward: (Message) -> Unit,
+    isSelected: Boolean,
+    isSelecting: Boolean,
+    onToggleSelection: (MessageRef) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
 
-    Box {
+    // The row carries the tint and the selected state, not the bubble: a
+    // selection is of a message, and a half-width bubble tinted on one side of
+    // the screen reads as a colour, where a full-width band reads as a
+    // selection (step 1.7d).
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isSelected) {
+                        Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                    } else {
+                        Modifier
+                    },
+                ),
+    ) {
         MessageBubble(
             message = message,
             timeLabel = bubbleTime(message.timestamp, zone),
@@ -279,7 +325,16 @@ private fun MessageRow(
             // 1.5d-ii).
             waitingState = message.waitingState(now),
             onDownload = { onDownload(message.id) },
-            onShowActions = { menuOpen = true },
+            // Long press starts or extends a selection; a tap toggles one
+            // only once a selection is live, and otherwise opens the menu
+            // (TC-SEL-02). A long press cannot mean both "select" and "open
+            // the menu", so the menu keeps the tap -- the reverse of the
+            // inbox, where a row's tap already opens the thread.
+            onTap = {
+                if (isSelecting) onToggleSelection(message.ref) else menuOpen = true
+            },
+            onLongPress = { onToggleSelection(message.ref) },
+            isSelected = isSelected,
         )
 
         MessageActions(
@@ -493,6 +548,11 @@ private fun ConversationScreenPreview() {
             onDownload = {},
             onBlockSender = {},
             onForward = {},
+            onToggleSelection = {},
+            onClearSelection = {},
+            onDeleteSelected = {},
+            onMarkSelectedRead = {},
+            onUndoDelete = {},
             now = PREVIEW_NOW,
             zone = ZoneId.of("UTC"),
         )
