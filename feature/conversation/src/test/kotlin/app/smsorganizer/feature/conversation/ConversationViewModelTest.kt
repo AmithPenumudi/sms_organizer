@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.conversation
 
 import app.cash.turbine.test
+import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
@@ -10,7 +11,10 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.SendOutcome
+import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.model.Sim
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -32,6 +36,7 @@ class ConversationViewModelTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
     private val sims = FakeSimRepository()
+    private val blocked = FakeBlockedSenderRepository()
 
     /** Every waiting row the screen asked for, through the real use case. */
     private val asked = mutableListOf<MmsDownloadRequest>()
@@ -526,6 +531,92 @@ class ConversationViewModelTest {
             assertThat(asked).isEmpty()
         }
 
+    /**
+     * FR-M12 from the thread. The address blocked is the thread's own -- the one
+     * a reply would go to -- and what is stored is the brand, which is
+     * `BlockSender`'s rule and the reason the real use case is here rather than
+     * a lambda.
+     */
+    @Test
+    fun `blocking the sender blocks the brand this thread is with`() =
+        runTest {
+            messages.messages.value = listOf(message().copy(address = "AX-HDFCBK-T"))
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onBlockSender()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            // The brand, not the header this thread happened to arrive by
+            // (TC-BLK-02). Spelled out rather than asked of the parser, which a
+            // feature module cannot see (docs/03 §1) -- and which is the point:
+            // the screen does not get an opinion about who a sender is.
+            assertThat(blocked.blocked.value)
+                .containsExactly(SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"))
+        }
+
+    /**
+     * The other hole the mutation run found: blocking by what the bar *says*
+     * instead of by the address the thread is with. In a thread with a saved
+     * contact those are different strings, and the name is not a sender -- it
+     * would be stored as an unparseable address and block nobody.
+     */
+    @Test
+    fun `blocking a saved contact's thread blocks their number, not their name`() =
+        runTest {
+            messages.messages.value = listOf(message().copy(address = "+919876500000"))
+            val model = viewModel(saved = mapOf("+919876500000" to Contact("Sakura")))
+
+            model.uiState.test {
+                // The title is the contact's name by now, which is the string
+                // this must not block on.
+                assertThat(awaitItem().title).isEqualTo("Sakura")
+                model.onBlockSender()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(blocked.blocked.value)
+                .containsExactly(SenderBlockKey(SenderBlockKind.NUMBER, "9876500000"))
+        }
+
+    @Test
+    fun `blocking a thread with nobody in it blocks nothing`() =
+        runTest {
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                // An empty thread has no address in it, so there is nothing to
+                // block -- and an empty string is not a sender.
+                model.onBlockSender()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(blocked.blocked.value).isEmpty()
+        }
+
+    /** A group would have to be asked which sender; this step builds no picker. */
+    @Test
+    fun `blocking is refused in a thread more than one person has sent to`() =
+        runTest {
+            messages.messages.value =
+                listOf(
+                    message().copy(address = "+919876500000"),
+                    message().copy(id = 2, address = "+919876500001"),
+                )
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onBlockSender()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertThat(blocked.blocked.value).isEmpty()
+        }
+
     private fun viewModel(
         threadId: Long = 7,
         saved: Map<String, Contact> = emptyMap(),
@@ -534,6 +625,7 @@ class ConversationViewModelTest {
         sendMessage = SendMessage(messages, gateway) { NOW },
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
+        blockSender = BlockSender(blocked),
         simRepository = sims,
         threadId = threadId,
     )

@@ -1,6 +1,7 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.classifier.Classifier
+import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
@@ -9,6 +10,7 @@ import app.smsorganizer.core.model.IncomingMmsPart
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SmsInput
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.Test
 class ProcessIncomingMmsTest {
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
+    private val blocked = FakeBlockedSenderRepository()
     private val failures = mutableListOf<Pair<String, Throwable>>()
 
     @Test
@@ -243,6 +246,39 @@ class ProcessIncomingMmsTest {
             assertThat(shown.message.address).isEqualTo("+919876500000")
         }
 
+    /**
+     * TC-BLK-01 for a message that arrived as a photo. The same line of code as
+     * the SMS path's, which is the reason the block is consulted in the tail the
+     * two share (`ClassifyAndNotify`) rather than in each of them.
+     */
+    @Test
+    fun `a blocked sender's photo is stored and never notified`() =
+        runTest {
+            blocked.blockAddress("+919876500000")
+
+            process()(downloaded(from = "+919876500000"))
+
+            assertThat(messages.insertedMms).hasSize(1)
+            assertThat(notifier.shown).isEmpty()
+            assertThat(failures).isEmpty()
+        }
+
+    /**
+     * The sender asked about is the one the *stored* row came back with. An MMS
+     * carries no address of its own (docs/04 §2) and a carrier may leave `From`
+     * out altogether, in which case the waiting row's sender is the address the
+     * thread is actually under -- so the PDU's answer is not the one to block on.
+     */
+    @Test
+    fun `the block is asked about the sender the stored message is under`() =
+        runTest {
+            messages.waitingSenders[WAITING_ROW] = "+919876500000"
+
+            process()(downloaded(from = null), replacing = WAITING_ROW)
+
+            assertThat(blocked.asked).containsExactly(SenderParser.blockKey("+919876500000"))
+        }
+
     private fun process(
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
@@ -251,6 +287,7 @@ class ProcessIncomingMmsTest {
         contacts = contacts,
         classify = classify,
         notifier = notifier,
+        blockedSenders = blocked,
         reportFailure = { component, failure -> failures += component to failure },
     )
 

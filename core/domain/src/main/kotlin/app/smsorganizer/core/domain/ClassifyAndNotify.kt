@@ -1,5 +1,6 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Message
@@ -17,6 +18,15 @@ import app.smsorganizer.core.model.SmsInput
  * words come from and which table they were written to, and that is the caller's
  * half.
  *
+ * **This is also where a block is honoured** (FR-M12, step 1.6d), for the
+ * reason the order is here: it is the one place both arrival paths pass through
+ * once the message is safely stored, so the rule is testable in one place rather
+ * than two -- and an MMS, whose sender is in a table of its own rather than in a
+ * column of the row (`04-data-storage.md` §2), is covered by the same line of
+ * code as an SMS. Below here is `core:notifications`, which is given a message
+ * and a channel; a sender it should say nothing about is not a notification
+ * built differently, it is a notification not built.
+ *
  * Internal: it is a step inside the two use cases, not a third one for anything
  * else to call.
  *
@@ -32,6 +42,7 @@ internal class ClassifyAndNotify(
     private val contacts: ContactRepository,
     private val classify: (SmsInput) -> Classification,
     private val notifier: Notifier,
+    private val blockedSenders: BlockedSenderRepository,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
     /**
@@ -45,6 +56,20 @@ internal class ClassifyAndNotify(
         address: String,
         body: String,
     ) {
+        if (blockedSenders.isBlocked(SenderParser.blockKey(address))) {
+            // FR-M12: stored, never announced. The row is already in the
+            // provider -- blocking a sender hides their messages, it does not
+            // throw them away, and the Blocked folder is that same row read
+            // through `ObserveBlocked`.
+            //
+            // Nothing is looked up and nothing is classified either: both exist
+            // to decide what the notification says, and there is no
+            // notification. The label 2.1 will want is `ScanInbox`'s to write,
+            // as it is for every message this step does not classify.
+            markSeen(stored)
+            return
+        }
+
         val contact = contacts.lookup(address)
         val classification =
             runCatching {
@@ -74,12 +99,22 @@ internal class ClassifyAndNotify(
             classification = classification,
         )
 
-        // After notifying, not before: `seen` says the user has been told about
-        // this message, and docs/10 §4 wants it set so that some Android
-        // versions do not add a "new message" notification of their own beside
-        // ours. A failure here costs that flag and nothing else -- the message
-        // is stored and the notification is up -- so it is reported rather than
-        // thrown.
+        markSeen(stored)
+    }
+
+    /**
+     * After notifying, not before: `seen` says the user has been told about this
+     * message, and docs/10 §4 wants it set so that some Android versions do not
+     * add a "new message" notification of their own beside ours. A failure here
+     * costs that flag and nothing else -- the message is stored and the
+     * notification is up -- so it is reported rather than thrown.
+     *
+     * A blocked sender's message is marked seen too, and that is the same
+     * reason read the other way round: the one notification FR-M12 has to
+     * prevent is this app's, but a platform that notices an unseen row and
+     * announces it itself would undo the block on some phones.
+     */
+    private suspend fun markSeen(stored: Message) {
         runCatching { messages.markSeen(stored) }
             .onFailure { failure -> reportFailure("markSeen", failure) }
     }

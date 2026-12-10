@@ -495,11 +495,65 @@ class ConversationScreenTest {
     }
 
     /**
-     * The screen's events, so that a case can name the one it cares about and
-     * ignore the other four. As a holder rather than five defaulted parameters
-     * on [show], which is six arguments and the point at which detekt starts
-     * asking for exactly this.
+     * FR-M12 from the thread: the way a user actually blocks somebody. Behind
+     * the overflow and not an icon, because one stray tap on a bar would
+     * otherwise hide every message a sender ever sends.
      */
+    @Test
+    fun `blocking the sender is offered in the overflow and reported once`() {
+        val blocked = mutableListOf<Unit>()
+        show(
+            state(messages = listOf(received())),
+            events = Events(onBlockSender = { blocked += Unit }),
+        )
+
+        compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
+        compose.onNodeWithTag(ConversationTestTags.BLOCK_SENDER).performClick()
+
+        assertThat(blocked).hasSize(1)
+    }
+
+    /** TC-UI-03: the overflow has no words of its own. */
+    @Test
+    fun `the overflow is announced to a screen reader`() {
+        show(state(messages = listOf(received())))
+
+        compose.onNodeWithContentDescription("More options").assertExists()
+    }
+
+    /**
+     * Blocking "the sender" of a thread more than one person has sent to would
+     * have to ask which of them, and this step builds no picker: the menu is not
+     * offered rather than offered and refused.
+     */
+    @Test
+    fun `a group thread offers no block`() {
+        show(
+            state(
+                messages = listOf(received(), received().copy(id = 2, address = "+919876500001")),
+            ).copy(senderNames = mapOf("+919876500000" to "Sakura", "+919876500001" to "Ravi")),
+        )
+
+        compose.onAllNodesWithTag(ConversationTestTags.MENU).assertCountEquals(0)
+    }
+
+    /** Nothing in an empty thread to block: there is no address in it. */
+    @Test
+    fun `an empty thread offers no block`() {
+        show(state(messages = emptyList()))
+
+        compose.onAllNodesWithTag(ConversationTestTags.MENU).assertCountEquals(0)
+    }
+
+    /**
+     * The screen's events, so that a case can name the one it cares about and
+     * ignore the others. As a holder rather than defaulted parameters on
+     * [show], which is seven arguments and the point at which detekt starts
+     * asking for exactly this -- and then counts the holder's own constructor,
+     * which is why the rule is suppressed on the thing it asked for. The size
+     * is the screen's event count and nothing else.
+     */
+    @Suppress("LongParameterList")
     private class Events(
         val onBack: () -> Unit = {},
         val onDraftChange: (String) -> Unit = {},
@@ -507,6 +561,7 @@ class ConversationScreenTest {
         val onSend: () -> Unit = {},
         val onRetry: (Long) -> Unit = {},
         val onDownload: (Long) -> Unit = {},
+        val onBlockSender: () -> Unit = {},
         val onForward: (Message) -> Unit = {},
     )
 
@@ -524,6 +579,7 @@ class ConversationScreenTest {
                 onSend = events.onSend,
                 onRetry = events.onRetry,
                 onDownload = events.onDownload,
+                onBlockSender = events.onBlockSender,
                 onForward = events.onForward,
                 openAt = openAt,
                 now = NOW,

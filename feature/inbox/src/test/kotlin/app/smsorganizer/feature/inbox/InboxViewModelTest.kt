@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -296,7 +297,7 @@ class InboxViewModelTest {
 
     private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
         InboxViewModel(
-            observeInbox = ObserveInbox(messages, FakeContactRepository(saved)),
+            observeInbox = ObserveInbox(messages, FakeContactRepository(saved), FakeBlockedSenderRepository()),
             deleteConversation = DeleteConversation(messages, notifier),
         )
 

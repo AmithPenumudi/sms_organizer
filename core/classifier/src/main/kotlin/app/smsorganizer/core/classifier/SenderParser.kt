@@ -1,5 +1,8 @@
 package app.smsorganizer.core.classifier
 
+import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderBlockKind
+
 /**
  * Turns a raw SMS sender address into the shape the classifier reasons about, and
  * into the stable `senderKey` that user overrides are stored against.
@@ -43,6 +46,41 @@ object SenderParser {
             ?: phoneNumber(address, normalised)
             ?: bareBrand(address, normalised)
             ?: unknown(address, normalised)
+    }
+
+    /**
+     * Who to block when the user blocks [address] (FR-M12, step 1.6d).
+     *
+     * The same [ParsedSender.senderKey] a category override is stored against,
+     * plus the kind of thing it is. Both halves are the requirement:
+     *
+     * - **The key, not the header.** `AX-HDFCBK-T` and `VM-HDFCBK-T` are one
+     *   brand reached by two operator routes, so [parse] has already reduced
+     *   both to `HDFCBK` -- and a number to its last ten digits, so
+     *   `+919876543210` and `09876543210` are one sender (TC-SP-08, TC-SP-09).
+     * - **The kind, not only the key.** A registered brand may be digits, so a
+     *   short code and a brand can spell the same thing and still be two
+     *   senders. Blocking a number must not silence a brand that happens to
+     *   contain those digits (TC-BLK-03), and the kind is what makes that a
+     *   comparison of two fields rather than of two strings.
+     *
+     * Never a substring of anything: two senders are the same sender when their
+     * keys are *equal* and their kinds agree, and never because one reads like
+     * part of the other.
+     */
+    fun blockKey(address: String): SenderBlockKey {
+        val parsed = parse(address)
+        // Five shapes onto three. A short code and a phone number are both
+        // numbers as far as a block is concerned -- what the user blocked is
+        // digits, and the key already holds whichever digits identify the
+        // sender -- and a header and a bare brand are both a brand.
+        val kind =
+            when (parsed.kind) {
+                SenderKind.DLT_HEADER, SenderKind.BRAND -> SenderBlockKind.BRAND
+                SenderKind.SHORT_CODE, SenderKind.PHONE_NUMBER -> SenderBlockKind.NUMBER
+                SenderKind.UNKNOWN -> SenderBlockKind.OTHER
+            }
+        return SenderBlockKey(kind = kind, value = parsed.senderKey)
     }
 
     private fun fullHeader(
