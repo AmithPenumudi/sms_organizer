@@ -13,6 +13,10 @@ object ConversationTestTags {
     const val EMPTY = "conversation:empty"
     const val BACK = "conversation:back"
 
+    /** The overflow in the bar, and the Block inside it (step 1.6d). */
+    const val MENU = "conversation:menu"
+    const val BLOCK_SENDER = "conversation:blockSender"
+
     /**
      * One bubble. Keyed on the kind as well as the id, because `content://sms`
      * and `content://mms` both count `_id` from 1 (docs/04 §3): a thread can
