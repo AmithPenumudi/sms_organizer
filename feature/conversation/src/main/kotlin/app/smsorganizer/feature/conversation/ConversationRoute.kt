@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageRef
 
 /**
@@ -18,6 +19,11 @@ import app.smsorganizer.core.model.MessageRef
  *   does not decide it: a screen that looked exactly the same after a block
  *   would say nothing happened, and the thread is no longer in the inbox the
  *   user would back out to.
+ * @param onForward the other navigation, and the second thing this route does
+ *   not hand to the ViewModel (step 1.7b): forwarding a message opens the
+ *   composer with its words in it, so there is nothing for a ViewModel to do
+ *   and nothing written until the user has chosen a recipient there
+ *   (TC-FWD-01).
  * @param openAt the message to open the thread at, which a search result
  *   carries and nothing else does (TC-SRCH-01).
  */
@@ -26,6 +32,7 @@ fun ConversationRoute(
     viewModel: ConversationViewModel,
     onBack: () -> Unit,
     onSenderBlocked: () -> Unit,
+    onForward: (Message) -> Unit,
     modifier: Modifier = Modifier,
     openAt: MessageRef? = null,
 ) {
@@ -43,6 +50,7 @@ fun ConversationRoute(
             viewModel.onBlockSender()
             onSenderBlocked()
         },
+        onForward = onForward,
         modifier = modifier,
         openAt = openAt,
     )
