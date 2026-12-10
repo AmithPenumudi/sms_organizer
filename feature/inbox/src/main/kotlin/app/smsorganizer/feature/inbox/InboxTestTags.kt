@@ -21,4 +21,15 @@ object InboxTestTags {
 
     /** The Delete item in one row's long-press menu. */
     fun deleteConversation(threadId: Long) = "inbox:delete:$threadId"
+
+    /**
+     * The contacts item in the same menu (FR-M17, step 1.7c).
+     *
+     * **Two tags and not one**, because the two states are the feature: a menu
+     * offering to add a number that is already saved is the bug TC-CONT-01 is
+     * about, and a single tag would let a test pass whichever one was drawn.
+     */
+    fun addToContacts(threadId: Long) = "inbox:addToContacts:$threadId"
+
+    fun openContact(threadId: Long) = "inbox:openContact:$threadId"
 }

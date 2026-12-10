@@ -42,6 +42,18 @@ object ConversationTestTags {
      */
     fun download(messageId: Long) = "conversation:download:$messageId"
 
+    /**
+     * The contacts action in the app bar (FR-M17, step 1.7c).
+     *
+     * **Two tags and not one**, for the reason the inbox's pair carries: the
+     * difference between offering to add a number and offering to open the
+     * contact it already has *is* the feature, and one tag would hide it.
+     *
+     * No thread id on either, unlike the inbox's: there is one app bar.
+     */
+    const val ADD_TO_CONTACTS = "conversation:addToContacts"
+    const val OPEN_CONTACT = "conversation:openContact"
+
     /** What is known about one message, and the way out of it (step 1.7a). */
     const val DETAILS = "conversation:details"
     const val DETAILS_CLOSE = "conversation:details:close"
