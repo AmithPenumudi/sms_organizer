@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.conversation
 
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.Sim
 
@@ -21,6 +22,11 @@ import app.smsorganizer.core.model.Sim
  * @param sendingSubscriptionId the SIM the next message goes out on, or
  *   [Message.UNKNOWN_SUBSCRIPTION] to let the platform choose -- which is the
  *   answer whenever there is no choice to make.
+ * @param contactTarget what the contacts app can be asked about the person this
+ *   thread is with, or null when the answer is nothing -- a DLT header, a
+ *   group, a short code (FR-M17, step 1.7c). `ConversationDetail.contactTarget`,
+ *   passed straight through: the decision needs the contacts provider and the
+ *   sender parser, and a screen may see neither (docs/03 §1).
  */
 data class ConversationUiState(
     val title: String = "",
@@ -30,6 +36,7 @@ data class ConversationUiState(
     val sims: List<Sim> = emptyList(),
     val sendingSubscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
     val senderNames: Map<String, String> = emptyMap(),
+    val contactTarget: ContactTarget? = null,
 ) {
     val isEmpty: Boolean get() = !isLoading && messages.isEmpty()
 

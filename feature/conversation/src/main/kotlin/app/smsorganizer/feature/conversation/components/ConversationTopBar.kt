@@ -16,9 +16,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import app.smsorganizer.core.designsystem.openInContactsApp
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.feature.conversation.ConversationTestTags
 import app.smsorganizer.feature.conversation.R
 
@@ -37,12 +40,27 @@ import app.smsorganizer.feature.conversation.R
  * @param canBlockSender whether this thread has one sender to block
  *   (`ConversationUiState.canBlockSender`). No menu at all when it does not,
  *   rather than a disabled item: an empty menu is a button that does nothing.
+ * @param contactTarget what the contacts app can be asked about this sender, or
+ *   null when the answer is nothing (FR-M17, step 1.7c).
+ *
+ *   **In this menu and not a second one**, and not in a bubble's long-press
+ *   menu either. Adding a number is a *sender* action, which is what this
+ *   overflow already holds -- Block is the other one -- while the bubble menu
+ *   1.7a opened is about one message (Copy, Details) and is where 1.7b's
+ *   Forward belongs. An item offering to save the thread's sender from whichever
+ *   bubble happened to be long-pressed would be saying so in the wrong place.
+ *
+ *   It is also why the menu's own condition is now "either action", not just
+ *   Block: a thread whose sender cannot be blocked may still be a number worth
+ *   saving, and the reverse. The rule stays what 1.6d wrote -- no menu when
+ *   there is nothing in it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ConversationTopBar(
     title: String,
     canBlockSender: Boolean,
+    contactTarget: ContactTarget?,
     onBack: () -> Unit,
     onBlockSender: () -> Unit,
 ) {
@@ -72,21 +90,35 @@ internal fun ConversationTopBar(
             }
         },
         actions = {
-            if (canBlockSender) {
-                SenderMenu(onBlockSender = onBlockSender)
+            if (canBlockSender || contactTarget != null) {
+                SenderMenu(
+                    canBlockSender = canBlockSender,
+                    contactTarget = contactTarget,
+                    onBlockSender = onBlockSender,
+                )
             }
         },
     )
 }
 
 /**
- * The overflow, and the one thing in it: Block (FR-M12).
+ * The overflow, and what this thread can do to its sender: save them as a
+ * contact or open the one they have (FR-M17), and Block (FR-M12).
  *
- * The menu closes before the block is reported, so the thread is not left with
- * an open menu over a screen the route is about to leave.
+ * The contacts item is **above** Block, which is the order the inbox's own menu
+ * uses and for the same reason (docs/06 §1.7): the item that hides every message
+ * a sender ever sends goes last, where a mis-tap is least likely to land on it.
+ *
+ * Either item may be absent. The menu closes before anything is reported, so
+ * the thread is not left with an open menu over whatever answers the tap -- a
+ * screen the route is about to leave, or another app's.
  */
 @Composable
-private fun SenderMenu(onBlockSender: () -> Unit) {
+private fun SenderMenu(
+    canBlockSender: Boolean,
+    contactTarget: ContactTarget?,
+    onBlockSender: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
 
     IconButton(
@@ -101,13 +133,63 @@ private fun SenderMenu(onBlockSender: () -> Unit) {
     }
 
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.conversation_block_sender)) },
-            onClick = {
-                expanded = false
-                onBlockSender()
-            },
-            modifier = Modifier.testTag(ConversationTestTags.BLOCK_SENDER),
-        )
+        contactTarget?.let { target ->
+            ContactMenuItem(target = target, onChosen = { expanded = false })
+        }
+        if (canBlockSender) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversation_block_sender)) },
+                onClick = {
+                    expanded = false
+                    onBlockSender()
+                },
+                modifier = Modifier.testTag(ConversationTestTags.BLOCK_SENDER),
+            )
+        }
     }
+}
+
+/**
+ * The way into the contacts app (FR-M17, TC-CONT-01), in whichever of its two
+ * states this sender is in.
+ *
+ * The `when` settles the words and the tag together, so a test cannot match an
+ * item that says one thing and sends the other intent. *Which* state the sender
+ * is in was decided in `core:domain` (`contactTargetFor`), because it needs the
+ * contacts provider and `SenderParser` and a screen may see neither.
+ *
+ * The hand-off is done here rather than reported up to the ViewModel, which is
+ * this screen's one departure from "state in, events out" (docs/03 §2) and the
+ * same one 1.7a made for the clipboard: nothing comes back from another app's
+ * screen, there is no failure the user can act on and nothing to persist. What
+ * the user sees on returning -- this thread, with a name in the bar -- arrives
+ * through the screen's ordinary `Flow`, because the contacts `ContentObserver`
+ * in `PhoneLookupContactRepository` cleared the cache that was answering for
+ * this number.
+ */
+@Composable
+private fun ContactMenuItem(
+    target: ContactTarget,
+    onChosen: () -> Unit,
+) {
+    val context = LocalContext.current
+    val (label, tag) =
+        when (target) {
+            is ContactTarget.Unsaved -> {
+                R.string.conversation_add_to_contacts to ConversationTestTags.ADD_TO_CONTACTS
+            }
+
+            is ContactTarget.Saved -> {
+                R.string.conversation_open_contact to ConversationTestTags.OPEN_CONTACT
+            }
+        }
+
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        onClick = {
+            onChosen()
+            openInContactsApp(context, target)
+        },
+        modifier = Modifier.testTag(tag),
+    )
 }
