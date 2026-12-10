@@ -2,6 +2,8 @@ package app.smsorganizer.feature.inbox
 
 import app.cash.turbine.test
 import app.smsorganizer.core.domain.DeleteConversation
+import app.smsorganizer.core.domain.MarkAllRead
+import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
@@ -299,6 +301,8 @@ class InboxViewModelTest {
         InboxViewModel(
             observeInbox = ObserveInbox(messages, FakeContactRepository(saved), FakeBlockedSenderRepository()),
             deleteConversation = DeleteConversation(messages, notifier),
+            markConversationRead = MarkConversationRead(messages, notifier),
+            markAllRead = MarkAllRead(messages, notifier),
         )
 
     private fun conversation(

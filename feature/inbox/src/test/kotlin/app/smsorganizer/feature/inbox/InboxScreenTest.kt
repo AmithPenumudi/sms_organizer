@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.inbox
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -219,15 +220,22 @@ class InboxScreenTest {
         compose.onNodeWithTag(InboxTestTags.MENU).assertExists()
     }
 
-    // ---- Deleting, with undo (step 1.6c, TC-DEL-01) ----
+    // ---- Deleting, with undo (steps 1.6c and 1.7d, TC-DEL-01, TC-SEL-01) ----
 
     @Test
-    fun `a long press on a conversation offers to delete it`() {
-        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+    fun `a long press on a conversation selects it`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            onEvent = { events += it },
+        )
 
         compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
 
-        compose.onNodeWithTag(InboxTestTags.deleteConversation(threadId = 7)).assertExists()
+        // Step 1.7d replaced a one-item long-press menu with this: a long press
+        // cannot mean both "open a menu" and "start a selection", and Delete is
+        // on the selection bar now.
+        assertThat(events).containsExactly(InboxEvent.ToggleSelection(threadId = 7))
     }
 
     @Test
@@ -237,36 +245,134 @@ class InboxScreenTest {
         // An ordinary tap opens the thread. A Delete sitting on every row is a
         // destructive action one mis-tap away, which docs/10 §5 answers with
         // undo and not with a dialogue -- but it still has to be asked for.
-        compose.onAllNodesWithText("Delete").assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.SELECTION_BAR).assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.DELETE_SELECTED).assertCountEquals(0)
     }
 
     @Test
-    fun `tapping Delete asks for the conversation as the row showed it`() {
+    fun `a selection replaces the inbox's own bar`() {
+        showInbox(
+            InboxUiState(conversations = listOf(conversation()), isLoading = false, selected = setOf(7L)),
+        )
+
+        compose.onNodeWithTag(InboxTestTags.SELECTION_BAR).assertExists()
+        compose.onNodeWithText("1 selected").assertExists()
+        // Two bars and never both: the search and overflow of the ordinary bar
+        // would offer a thread-less action over a live selection.
+        compose.onAllNodesWithTag(InboxTestTags.SEARCH).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the bar counts what is selected`() {
+        showInbox(
+            InboxUiState(
+                conversations = listOf(conversation(), conversation(threadId = 8)),
+                isLoading = false,
+                selected = setOf(7L, 8L),
+            ),
+        )
+
+        compose.onNodeWithText("2 selected").assertExists()
+    }
+
+    @Test
+    fun `a selected row says so, and not only in colour`() {
+        showInbox(
+            InboxUiState(conversations = listOf(conversation()), isLoading = false, selected = setOf(7L)),
+        )
+
+        // TC-UI-03: a tint is invisible to a screen reader, and to anyone who
+        // cannot tell two greys apart.
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).assertIsSelected()
+    }
+
+    @Test
+    fun `a tap while selecting adds to the selection instead of opening the thread`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state =
+                InboxUiState(
+                    conversations = listOf(conversation(), conversation(threadId = 8)),
+                    isLoading = false,
+                    selected = setOf(7L),
+                ),
+            onEvent = { events += it },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 8)).performClick()
+
+        // Three rows is three taps after the first long press, not three long
+        // presses -- and crucially the thread does not open underneath them.
+        assertThat(events).containsExactly(InboxEvent.ToggleSelection(threadId = 8))
+    }
+
+    @Test
+    fun `the bar offers delete and mark read, and leaving`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false, selected = setOf(7L)),
+            onEvent = { events += it },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.MARK_SELECTED_READ).performClick()
+        compose.onNodeWithTag(InboxTestTags.DELETE_SELECTED).performClick()
+        compose.onNodeWithTag(InboxTestTags.CLEAR_SELECTION).performClick()
+
+        assertThat(events)
+            .containsExactly(
+                InboxEvent.MarkSelectedRead,
+                InboxEvent.DeleteSelected,
+                InboxEvent.ClearSelection,
+            ).inOrder()
+    }
+
+    @Test
+    fun `the bar offers nothing that phase 1 cannot do`() {
+        showInbox(
+            InboxUiState(conversations = listOf(conversation()), isLoading = false, selected = setOf(7L)),
+        )
+
+        // Archive is FR-M15 and arrives in 2.5, so there is nothing to archive
+        // into; forwarding is singular by requirement and has no use case at
+        // all (ADR-0011). An action drawn for neither would be a button that
+        // does nothing.
+        compose.onAllNodesWithText("Archive").assertCountEquals(0)
+        compose.onAllNodesWithText("Forward").assertCountEquals(0)
+    }
+
+    @Test
+    fun `mark everything read is in the overflow`() {
         val events = mutableListOf<InboxEvent>()
         showInbox(
             state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
             onEvent = { events += it },
         )
 
-        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
-        compose.onNodeWithTag(InboxTestTags.deleteConversation(threadId = 7)).performClick()
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.MARK_EVERYTHING_READ).performClick()
 
-        // The timestamp travels with the request: the delete does not happen
-        // yet, and a message arriving inside the undo window has to be told
-        // apart from the thread the user was looking at (ADR-0009).
-        assertThat(events).containsExactly(InboxEvent.DeleteConversation(threadId = 7, lastMessageAt = SENT))
-        // And the menu goes, or it is left hanging over the undo bar that
-        // answers the tap.
-        compose.onAllNodesWithTag(InboxTestTags.deleteConversation(threadId = 7)).assertCountEquals(0)
+        // TC-SEL-03's way in: it is about every thread and so belongs to no
+        // selection, which is why it is not on the selection bar.
+        assertThat(events).containsExactly(InboxEvent.MarkEverythingRead)
     }
 
     @Test
     fun `a pending delete is on offer to undo`() {
-        showInbox(InboxUiState(conversations = emptyList(), isLoading = false, isDeletePending = true))
+        showInbox(InboxUiState(conversations = emptyList(), isLoading = false, pendingCount = 1))
 
         compose.onNodeWithTag(InboxTestTags.UNDO_BAR).assertExists()
         compose.onNodeWithText("Conversation deleted").assertExists()
         compose.onNodeWithText("Undo").assertExists()
+    }
+
+    @Test
+    fun `a pending delete of several says how many`() {
+        showInbox(InboxUiState(conversations = emptyList(), isLoading = false, pendingCount = 3))
+
+        // One undo bar for the whole selection (TC-SEL-01), so it has to say
+        // what the one Undo would bring back.
+        compose.onNodeWithText("3 conversations deleted").assertExists()
+        compose.onAllNodesWithText("Undo").assertCountEquals(1)
     }
 
     @Test
@@ -282,7 +388,7 @@ class InboxScreenTest {
     fun `tapping Undo asks to keep the conversation`() {
         val events = mutableListOf<InboxEvent>()
         showInbox(
-            state = InboxUiState(isLoading = false, isDeletePending = true),
+            state = InboxUiState(isLoading = false, pendingCount = 1),
             onEvent = { events += it },
         )
 
