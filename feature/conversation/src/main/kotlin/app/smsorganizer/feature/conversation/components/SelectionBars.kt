@@ -144,6 +144,11 @@ internal fun ThreadBar(
         ConversationTopBar(
             title = state.title,
             canBlockSender = state.canBlockSender,
+            // 1.7c's contacts item lives in this bar's sender overflow, so it
+            // is on screen exactly when the thread's own bar is -- which is
+            // the right answer: adding a sender to contacts is about one
+            // sender, and a selection is about some messages.
+            contactTarget = state.contactTarget,
             onBack = onBack,
             onBlockSender = onBlockSender,
         )

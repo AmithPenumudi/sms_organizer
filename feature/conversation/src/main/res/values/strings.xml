@@ -43,6 +43,14 @@
     <string name="conversation_mms_download">Download</string>
     <string name="conversation_mms_try_again">Try again</string>
 
+    <!-- The contacts item in the thread's sender overflow, beside Block
+         (FR-M17, step 1.7c). One of the two wordings, never both: there is
+         either a number to save or a contact to look at. "Open contact" rather
+         than "Edit contact", because the screen it opens is the contact and
+         what the user does there is theirs to choose. -->
+    <string name="conversation_add_to_contacts">Add to contacts</string>
+    <string name="conversation_open_contact">Open contact</string>
+
     <!-- The long-press menu on a bubble (FR-M18, FR-M20, step 1.7a). -->
     <string name="conversation_actions">Message actions</string>
     <string name="conversation_copy">Copy</string>

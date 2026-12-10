@@ -21,4 +21,15 @@ data class ConversationSummary(
     val isRead: Boolean,
     /** Only for a one-to-one conversation with a saved photo; a group has none. */
     val photoUri: String? = null,
+    /**
+     * What the contacts app can be asked about this row's sender, or null when
+     * the answer is nothing -- a DLT header, a group, a short code (FR-M17,
+     * step 1.7c).
+     *
+     * Decided by `contactTargetFor` in `core:domain`, so that the row has one
+     * question to ask rather than a number, a flag and a uri to reason about.
+     * It is in the summary and not fetched by the screen because the decision
+     * needs the contacts provider, which no screen may see (docs/03 §1).
+     */
+    val contactTarget: ContactTarget? = null,
 )

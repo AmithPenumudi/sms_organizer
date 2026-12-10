@@ -203,6 +203,10 @@ class ConversationViewModel(
         senderNames = detail.senderNames,
         selected = selected.chosen - selected.hidden,
         pendingCount = selected.hidden.size,
+        // Straight through: what the contacts app can be asked about this
+        // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
+        // nothing here adds to it.
+        contactTarget = detail.contactTarget,
     )
 
     /**

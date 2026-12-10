@@ -9,6 +9,7 @@ import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Contact
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MmsDownloadRequest
@@ -79,6 +80,28 @@ class ConversationViewModelTest {
                 assertThat(loaded.isLoading).isFalse()
                 assertThat(loaded.title).isEqualTo("Sakura")
                 assertThat(loaded.messages.single().body).isEqualTo("See you at 7")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * What the contacts app can be asked about this sender (FR-M17, step
+     * 1.7c), which is a pure pass-through and still worth a case: **the
+     * mutation that dropped it on the way through survived the whole suite.**
+     * The domain tests see the field on the `ConversationDetail` and the screen
+     * tests take it as given, so without this the feature could be dead in the
+     * app with every other test green.
+     *
+     * Asserted through the real `ObserveConversation`, so what is pinned is the
+     * whole path from an unsaved address to the state the bar reads.
+     */
+    @Test
+    fun `what the contacts app can be asked about the sender reaches the state`() =
+        runTest {
+            messages.messages.value = listOf(message())
+
+            viewModel().uiState.test {
+                assertThat(awaitItem().contactTarget).isEqualTo(ContactTarget.Unsaved("+919876500000"))
                 cancelAndIgnoreRemainingEvents()
             }
         }
