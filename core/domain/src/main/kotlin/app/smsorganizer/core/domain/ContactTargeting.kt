@@ -40,8 +40,19 @@ import app.smsorganizer.core.model.ContactTarget
  * nothing, and the name and photo the row is already showing are unaffected.
  */
 internal suspend fun ContactRepository.contactTargetFor(addresses: List<String>): ContactTarget? {
-    val address = addresses.distinct().singleOrNull() ?: return null
-    if (!SenderParser.parse(address).isPhoneNumber) return null
-    val contact = lookup(address) ?: return ContactTarget.Unsaved(address)
-    return contact.lookupUri?.let(ContactTarget::Saved)
+    // The two cheap questions first, together, because they have one answer
+    // between them: there is nobody here to be about. Asking the contacts
+    // provider before either would be an IPC round trip per DLT sender on every
+    // scan, which is what `lookup`'s own digit pre-filter exists to avoid.
+    val address = addresses.distinct().singleOrNull()?.takeIf { SenderParser.parse(it).isPhoneNumber } ?: return null
+
+    val contact = lookup(address)
+    return if (contact == null) {
+        ContactTarget.Unsaved(address)
+    } else {
+        // Saved, so never an offer to add: a second row under one number is
+        // what that would make. With no uri there is nothing to open either,
+        // and null is the honest answer.
+        contact.lookupUri?.let(ContactTarget::Saved)
+    }
 }

@@ -1655,6 +1655,52 @@ same two things at thread scope. What it cannot say is whether a real provider
 removes the **file** behind `part._data` -- §7.2 row 32 -- or whether a thread row
 outlives its last message (row 33).
 
+**TC-BLK-01..03 run from step 1.6d**, and the step is one question asked in
+four places:
+
+| Where | What it holds |
+|---|---|
+| `SenderBlockKeyTest` (`:core:classifier`) | Who a blocked sender *is*: every operator route to one brand reduced to one key, a number to its last ten digits, and the two cases that need the kind -- a brand made of digits, and an address of no recognisable shape |
+| `BlockSenderTest`, `ProcessIncomingSmsTest`, `ProcessIncomingMmsTest` (`:core:domain`) | What blocking stores, and the receive half of TC-BLK-01: stored, marked seen, never notified -- for a photo as well as for text |
+| `ObserveInboxTest` and `ObserveBlockedTest` (`:core:domain`) | The two folders, and that they are one predicate: what the inbox drops is what the Blocked folder holds, group threads and nameless threads included |
+| `InMemoryBlockedSenderRepositoryTest` (`:core:data`) | The store itself, which is all there is until 2.1: two senders blocked at once, a kind that is part of the key, and a block reaching a list that is already open |
+| `BlockedViewModelTest`, `BlockedScreenTest`, `ConversationScreenTest`, `ConversationViewModelTest`, `InboxScreenTest` | The folder's three states and its Unblock, the overflow that blocks a thread and the two threads that are not offered one, and the way into the folder |
+
+Three things about these are worth saying out loud.
+
+**TC-BLK-03 is a test about a collision that looks unlikely until it is
+spelled out.** A registered DLT brand may be digits (`[A-Z0-9]{2,6}`), so
+`987654` is a legal brand and reads like part of the number `9876543210`, and
+`56767` can be a short code *and* a brand. Both cases are in
+`SenderBlockKeyTest` and both are a mutation away: matching keys by containment,
+or dropping the kind, passes every other test in the suite.
+
+**The two folders are tested as complements, not as two lists.** `the folder and
+the inbox between them hold every conversation, once` reads both through the
+same four conversations and asserts the partition. It is the assertion that
+makes "filter the Blocked list and forget the inbox" a change no test can miss,
+and it is cheaper than the pair of near-identical suites that would otherwise be
+needed.
+
+**1.6d's four mutation survivors, for the record**, since two of them changed
+the code rather than the tests. `blockedBy`'s empty-addresses guard and its
+`.distinct()` were both lines nothing could observe the deletion of -- the first
+because an empty key list is already this function's "not blocked", the second
+because the provider's recipient list holds no duplicates -- and both are gone.
+The other two were holes: `InMemoryBlockedSenderRepository` had no test that
+blocked *two* senders, so replacing the set instead of adding to it passed
+(`blocking a second sender keeps the first`, `unblocking one sender leaves the
+others blocked`), and `ConversationViewModel` could block `state.title` instead
+of `state.recipient`, because no test had a saved contact in the thread and the
+two strings were the same (`blocking a saved contact's thread blocks their
+number, not their name`).
+
+**What a blocked message is still in is the provider.** Nothing here asserts
+that a blocked message is hidden from search, because it is not: FR-P2 says that
+about *hidden* conversations and FR-M12 does not say it about blocked ones, and
+while the blocked set lives only in memory, search is the second way back to a
+thread the inbox no longer shows.
+
 ### 3.12 UI / screenshot (TC-UI)
 
 | ID | Case | v1 |
@@ -1664,6 +1710,7 @@ outlives its last message (row 33).
 | TC-UI-04 | New-message screenshot: light, dark, font scale 2.0, and empty. Step **1.4e** | ✓ |
 | TC-UI-05 | Search screenshot: light, dark, font scale 2.0, and the empty field. Step **1.6a** | ✓ |
 | TC-UI-06 | Message details screenshot: light, dark, and font scale 2.0. Step **1.7a**. Captured as the dialog's own node -- a dialog is a window of its own, and `onRoot` is the thread behind it | ✓ |
+| TC-UI-07 | Blocked folder screenshot: light, dark, font scale 2.0, and nothing blocked. Step **1.6d** | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -1787,6 +1834,26 @@ The conversation baselines were **not** re-recorded, and that is the point:
 `core:designsystem`, and the four baselines verifying untouched is what says
 the move was only a move.
 
+**TC-UI-07 runs from step 1.6d**, in `:feature:settings`:
+
+| Baseline | What it covers |
+|---|---|
+| `blocked_light.png` | The three shapes this folder holds: a promotional DLT brand, an unsaved 10-digit number, and a group thread every member of which is blocked -- whose row rests on two keys and whose last message is a photo, so it draws "Attachment" |
+| `blocked_dark.png` | The same, dark |
+| `blocked_font_scale_2.png` | The same at font scale 2.0. This screen breaks differently from the inbox: each row is a name, two lines of message, a time **and** a button, all competing for one width. Nothing clips; the text truncates and Unblock keeps its place |
+| `blocked_empty.png` | Nothing blocked, which must not be confused with a folder still being read -- and which is the one place in the app that says where blocking is done, since this screen cannot do it |
+
+They live in `feature/settings/src/test/screenshots/`, dynamic colour off, with
+the clock pinned for the reason the inbox's is: a row shows a time.
+
+The inbox baselines were **re-recorded in 1.6d** for the overflow beside the
+magnifying glass, and nothing else about the four changed. Four of the six
+conversation baselines were re-recorded for the overflow in that screen's bar --
+and the two that were **not** are the interesting half: `conversation_empty.png`
+has no thread to block and `conversation_mms.png` is a group, and a group is
+exactly where this step does not offer a block. The baselines say so without a
+word.
+
 ### 3.13 ML (TC-ML), phase 2b
 
 | ID | Case | v1 |
@@ -1890,6 +1957,90 @@ documented as implementation-defined -- on exactly the rows this feature is
 about, the ones with no `date_sent`. Reaching it needs a cursor written to
 throw, and so a mode in `FakeTelephonyProvider` that exists for one assertion.
 Left in and recorded, the way 1.6c left its `CancellationException` rethrow.
+
+**TC-CONT-01 and TC-CONT-02 run from step 1.7c**, across five modules, because
+"add an unsaved number to contacts, or open the existing contact" is four
+claims that live at four different heights: who may be offered it, which of the
+two it is, what intent that becomes, and whether the name comes back without a
+restart.
+
+| Where | What it holds |
+|---|---|
+| `PhoneLookupContactRepositoryTest` (`:core:data`) | The lookup uri read out of the same `PhoneLookup` row as the name, built from `CONTACT_ID` and `LOOKUP_KEY`; a contact the provider gives no key for; and **the whole of TC-CONT-01's second half** -- a cached miss replaced by a saved contact, with its uri, after the contacts observer fires |
+| `ContactTargetingTest` (`:core:domain`) | Who may be offered the action and which of the two it is: a DLT header, a header *with digits in it*, a bare brand, a short code, a group, forty messages from one person, a contact with no uri |
+| `ContactsAppTest` (`:core:designsystem`) | The intent itself -- action, MIME type, data uri, the number extra, no `NEW_TASK` -- and that a phone with no contacts app is survived |
+| `ObserveInboxTest`, `ObserveConversationTest` (`:core:domain`) | That a row and an open thread both carry the answer, from the one shared function |
+| `InboxScreenTest` (`:feature:inbox`) | The row's long-press menu: which wording is drawn, that the other is not, that a DLT sender gets neither, and that tapping it starts that intent |
+| `ConversationContactsTest` (`:feature:conversation`) | The same for the thread's sender overflow, plus the two things sharing a menu with 1.6d's Block changes: that the menu now opens for *either* action, and that Block one row below is not what a tap hits. Its own class, the way `ConversationActionsTest` is: adding these to `ConversationScreenTest` pushed it past detekt's `LargeClass` |
+
+Four things about those tests are there to stop them passing for the wrong
+reason.
+
+- **Each state has a test tag of its own, and every test asserts the absence of
+  the other.** One tag would let "offer Add for a contact that already exists"
+  pass, and that mutation is the requirement: FR-M17 is two actions, and a menu
+  that offers the wrong one is wrong before the user taps it.
+- **The sender-kind guard is tested by calling `contactTargetFor` directly.**
+  From a screen all three reasons for no menu item look identical -- not a
+  number, nobody to be about, no uri -- so a screen test cannot tell which one
+  deleting the guard broke. This is 1.6a's lesson again, and the case that makes
+  it concrete is `VM-HDFC1-S`: a DLT header whose brand contains digits, which
+  the cheap `any(Char::isDigit)` pre-filter inside `PhoneLookupContactRepository`
+  lets through and `SenderParser` does not.
+- **The intent is asserted and never launched for real.** What is this app's is
+  the action, the type, the data uri and the extras. Whether a contacts app
+  pre-fills its form from them is that app's contract with the platform, and
+  §7.2 carries the row.
+- **There is no baseline of either menu, and that is a finding rather than an
+  omission.** Both of this step's controls live inside a menu that is closed in
+  every existing baseline, so nothing drawn changed and `verifyRoborazziDebug`
+  passes untouched -- which is correct and also means a screenshot test can say
+  nothing about this step unless the menu is opened for it. Opening one was
+  tried and abandoned, through three failures worth recording so the next person
+  does not repeat them. (1) `onNode(isPopup()).captureRoboImage` captures
+  **nothing**: a `DropdownMenu` is a window of its own and Robolectric does not
+  composite it into a node capture, so the first recording was the list *behind*
+  the menu and the conversation's was a 1.7 kB crop of the app bar -- found by
+  looking at the images, not by a test failing, which is the trap 1.7a hit with
+  the font-scale dialog. (2) `captureScreenRoboImage` does capture every window
+  and shows the real menu, but needs a `waitForIdle` between the gesture and the
+  capture, because every assertion in a screen test syncs the composition and a
+  capture does not. (3) Even then the image is **not reproducible**: the ripple
+  a press leaves is a platform `RippleDrawable` on the system clock rather than
+  Compose's, and advancing both clocks -- and idling Robolectric's main looper
+  for five seconds -- still leaves `record` and `verify` disagreeing by a ring
+  across the row or a dot on the overflow button. A baseline that the next run
+  fails is worse than none, and loosening the comparison threshold to absorb it
+  would weaken every other baseline in the repository. What the menus are held
+  to instead is `InboxScreenTest` and `ConversationScreenTest`, which assert the
+  wording drawn, the wording *not* drawn, and the intent each one sends.
+
+What `FakeContactsProvider` needed for this step: **four columns instead of
+two**, and a `SavedContact` row in place of a name-and-photo pair, so that a
+test can be a provider that answers with a name and no lookup key. Nothing
+about matching changed -- it still keys on the exact filter term, for ADR-0010's
+reason.
+
+**1.7c's two mutation survivors, for the record.** Neither is left standing.
+The first was a `?: return null` on the contact's lookup key, which could not
+change an answer because `Contacts.getLookupUri` already returns null for a null
+or empty one -- deleted rather than tested, the way 1.6c deleted
+`PendingDelete.lastMessageAt`. The second was **`ConversationViewModel` dropping
+`contactTarget` between the use case and the state**, and it is the more useful
+find: the domain test asserts the field on the `ConversationDetail` and the
+screen test is handed a state that already carries it, so the single line
+joining them was asserted by nobody and a mutation of it is a feature that is
+dead in the app with the whole suite green. `ConversationViewModelTest` covers
+it now. The inbox has no such hole -- `InboxViewModel` passes whole summaries
+through without copying fields out of them -- which is worth knowing before the
+next step adds a field to either state.
+
+**What the contacts observer does and does not prove in CI.** TC-CONT-01 says
+the new name shows "without a restart", and that is asserted at the repository:
+a miss is cached, `notifyChange` fires, and the next lookup answers with the
+contact. What CI cannot show is the *round trip* -- a real contacts app writing
+a real contact, and the real provider notifying this process. That is §7.2's
+row 41, and it is the only part of this step with no CI answer.
 
 **TC-OTPUI-01 above is not implemented and 1.7a did not implement it.** It is
 2.3's row -- the OTP chip needs the label store 2.1 brings -- and the only part
@@ -2189,6 +2340,8 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 37 | **What the contacts name filter actually matches** | 1.6b | On a phone with real contacts, search a contact's full name, then their first name alone, then three letters from the *middle* of it, then the same in the wrong case. Record which of the four find their messages | `Phone.CONTENT_FILTER_URI` is documented as filtering on display names and **never says whether that is a prefix, a substring or a token**, so this repo has no right to an opinion: `FakeContactsProvider` keys its rows on the exact filter term and the test asserts only the URI asked for (ADR-0010). What the provider does with that URI -- and whether two OEM builds do the same thing -- is the one part of 1.6b with no CI answer at all. If it turns out to be prefix-only, "middle of the name" never works and that is a UI expectation to set, not a bug to fix |
 | 38 | **The ten-digit join against real traffic** | 1.6b | Pick a contact who has texted from more than one format (or save their number with `+91` while the thread's messages arrived with a leading `0`), search their name, and check every message in the thread is found. Then check a contact saved with a landline or a short code | The suffix rule is the whole of ADR-0010 and CI only ever sees synthetic addresses this repo wrote. What a real Indian inbox holds in `address` across several years and two SIMs -- `+91`, `0`, bare, spaced, and the occasional eleven-digit oddity -- is the thing the rule is a bet about |
 | 39 | **Search with `READ_CONTACTS` revoked** | 1.6b | Revoke contacts in Settings, search a contact's name (expect: nothing by name, but their messages still found by any word in them), then grant it again and search once more without restarting the app | The degradation and the absence of caching are both asserted against a fake that throws `SecurityException` on command. That a real provider refuses the *filter* URI the same way it refuses `PhoneLookup` -- rather than returning an empty cursor, or throwing something else -- is a platform behaviour |
+| 40 | **A real carrier's headers, against a real block** | 1.6d | On a phone with real traffic: block a bank from one of its threads, then wait for the same brand to arrive through another operator's route (`AX-` and `VM-` prefixes on the same six letters) and confirm neither notifies and both sit in the Blocked folder. Then block a 10-digit sender and confirm no DLT brand goes quiet with it | Every header in CI is one this repo typed. Whether Indian operators really send one brand under several prefixes -- and whether the headers they send match `SenderParser`'s pattern at all once roaming, `-G` government traffic and older suffix-less headers are in the mix -- is a finding about the network, not about this code. The blocked set is in memory until 2.1, so this row is one sitting: a reboot clears it |
+| 41 | **The round trip out to a real contacts app and back** | 1.7c | From a thread with an unsaved number, open the sender overflow and tap *Add to contacts*: the phone's contacts app opens on its new-contact screen with the number already in it. Save, press Back once, and the thread's title and the inbox row should read the new name **without the app being restarted**. Then long-press that row: the item should now read *Open contact*, and tapping it should show the contact that was just saved. Repeat the first half on an OEM contacts app (Xiaomi, Samsung) and note whether `RawContacts.CONTENT_TYPE` resolves there as it does on AOSP | Three links, none of them reachable from CI. That the intent is accepted and the extra honoured is the contacts app's contract with the platform; that saving a contact makes the provider notify **this** process is the platform's; and only then does the observer in `PhoneLookupContactRepository` do the job CI tests it doing. The repository test fakes the notification with `notifyChange`, and docs/07 §3.16 says so. The MIME type is the one place two current Android pages contradict each other (ADR-0012): "Modify contacts using intents" says `RawContacts.CONTENT_TYPE`, Common Intents says `Contacts.CONTENT_TYPE`, and which one an OEM's manifest filters on is an observation rather than something this repo can decide |
 
 ### 7.3 Already cleared, for the record
 

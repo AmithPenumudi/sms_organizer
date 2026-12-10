@@ -3,9 +3,9 @@ package app.smsorganizer.core.designsystem
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.ContactsContract
 import android.util.Log
+import androidx.core.net.toUri
 import app.smsorganizer.core.model.ContactTarget
 
 /**
@@ -79,22 +79,29 @@ fun openInContactsApp(
  *   contact, such as a phone number ... use the appropriate constant from
  *   `Intents.Insert`". The Common Intents page says `Contacts.CONTENT_TYPE`
  *   instead, which is a genuine contradiction between two current pages; the
- *   task-specific one wins, and ADR-0011 records it.
+ *   task-specific one wins, and ADR-0012 records it.
  *
  * `PHONE_TYPE` is `TYPE_MOBILE` because of how this app came to know the
  * number: it carried an SMS. The contacts app shows the type in a dropdown the
  * user is looking at, so a wrong guess costs one tap and the right one costs
  * none.
  *
- * No `FLAG_ACTIVITY_NEW_TASK`, deliberately. The context is the activity
- * hosting the composition, and the half of TC-CONT-01 that matters is the user
- * coming *back* here afterwards -- a new task is how that stops happening.
+ * No `FLAG_ACTIVITY_NEW_TASK`, deliberately: TC-CONT-01's second half is the
+ * user coming *back* to the screen they left, and a new task is how that stops
+ * being what Back does. The price is that [openInContactsApp] has to be called
+ * with an **activity** context -- the platform refuses a `startActivity` from
+ * any other kind without that flag, and throws `AndroidRuntimeException` rather
+ * than the `ActivityNotFoundException` caught above. Both callers pass
+ * `LocalContext.current` from inside a composition the activity hosts, which is
+ * one; `ContactsAppTest` exercises it with one for that reason.
  */
 internal fun contactsAppIntent(target: ContactTarget): Intent =
     when (target) {
-        is ContactTarget.Saved -> Intent(Intent.ACTION_VIEW, Uri.parse(target.lookupUri))
+        is ContactTarget.Saved -> {
+            Intent(Intent.ACTION_VIEW, target.lookupUri.toUri())
+        }
 
-        is ContactTarget.Unsaved ->
+        is ContactTarget.Unsaved -> {
             Intent(ContactsContract.Intents.Insert.ACTION).apply {
                 type = ContactsContract.RawContacts.CONTENT_TYPE
                 putExtra(ContactsContract.Intents.Insert.PHONE, target.number)
@@ -103,6 +110,7 @@ internal fun contactsAppIntent(target: ContactTarget): Intent =
                     ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE,
                 )
             }
+        }
     }
 
 private const val TAG = "SmsOrg/Ui"

@@ -1,5 +1,7 @@
 package app.smsorganizer.feature.inbox
 
+import android.content.Intent
+import android.provider.ContactsContract
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -13,12 +15,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 /**
  * TC-UI-03 (docs/07 §3.12) and the inbox's three states.
@@ -183,6 +188,42 @@ class InboxScreenTest {
         compose.onNodeWithTag(InboxTestTags.SEARCH).assertExists()
     }
 
+    /**
+     * FR-M12's way back: the Blocked folder is the only place a block can be
+     * undone while there is no app database (docs/06 §1.6), so the inbox has to
+     * offer a way in.
+     */
+    @Test
+    fun `the overflow opens the Blocked folder`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            onEvent = { event -> events += event },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.BLOCKED).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.OpenBlocked)
+    }
+
+    /** TC-UI-03: the overflow has no words of its own. */
+    @Test
+    fun `the overflow is announced to a screen reader`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        compose.onNodeWithContentDescription("More options").assertExists()
+    }
+
+    @Test
+    fun `the Blocked folder is reachable from an inbox with nothing in it`() {
+        showInbox(InboxUiState(isLoading = false))
+
+        // For the reason search is: an empty inbox is where somebody wonders
+        // where their messages went, and a sender they blocked is one answer.
+        compose.onNodeWithTag(InboxTestTags.MENU).assertExists()
+    }
+
     // ---- Deleting, with undo (step 1.6c, TC-DEL-01) ----
 
     @Test
@@ -255,6 +296,82 @@ class InboxScreenTest {
         assertThat(events).containsExactly(InboxEvent.UndoDelete)
     }
 
+    // ---- The contacts app, from a row (step 1.7c, TC-CONT-01, TC-CONT-02) ----
+
+    @Test
+    fun `a long press on an unsaved number offers to add it to contacts`() {
+        showInbox(InboxUiState(conversations = listOf(unsavedNumber()), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
+
+        compose.onNodeWithTag(InboxTestTags.addToContacts(threadId = 7)).assertExists()
+        // And not the other wording. One tag would let this test pass whichever
+        // item was drawn, which is the whole difference the step is about.
+        compose.onAllNodesWithTag(InboxTestTags.openContact(threadId = 7)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a long press on a saved contact offers to open it instead`() {
+        showInbox(InboxUiState(conversations = listOf(savedContact()), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
+
+        compose.onNodeWithTag(InboxTestTags.openContact(threadId = 7)).assertExists()
+        // Offering to *add* a number somebody is already saved under is how a
+        // user ends up with two contacts for one person.
+        compose.onAllNodesWithTag(InboxTestTags.addToContacts(threadId = 7)).assertCountEquals(0)
+    }
+
+    /** TC-CONT-02, at the screen: `AX-HDFCBK-T` cannot be a contact. */
+    @Test
+    fun `a sender that cannot be a contact is offered neither`() {
+        showInbox(InboxUiState(conversations = listOf(conversation(displayName = "AX-HDFCBK-T")), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
+
+        compose.onAllNodesWithTag(InboxTestTags.addToContacts(threadId = 7)).assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.openContact(threadId = 7)).assertCountEquals(0)
+        // The menu is still there: Delete is offered on every row.
+        compose.onNodeWithTag(InboxTestTags.deleteConversation(threadId = 7)).assertExists()
+    }
+
+    /**
+     * The hand-off. Which extras ride on the intent is settled in
+     * `ContactsAppTest`, next to the code that builds it; what this test adds is
+     * that the row's own number is the one that gets there, and that no
+     * [InboxEvent] is invented for something nothing comes back from.
+     */
+    @Test
+    fun `tapping Add to contacts hands the number to the contacts app`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(unsavedNumber()), isLoading = false),
+            onEvent = { events += it },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
+        compose.onNodeWithTag(InboxTestTags.addToContacts(threadId = 7)).performClick()
+
+        val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertThat(started.action).isEqualTo(ContactsContract.Intents.Insert.ACTION)
+        assertThat(started.getStringExtra(ContactsContract.Intents.Insert.PHONE)).isEqualTo("+919876500000")
+        assertThat(events).isEmpty()
+        // And the menu goes, or it is left hanging over the other app's screen.
+        compose.onAllNodesWithTag(InboxTestTags.addToContacts(threadId = 7)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `tapping Open contact opens the contact the row already has`() {
+        showInbox(InboxUiState(conversations = listOf(savedContact()), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.conversationRow(threadId = 7)).performTouchInput { longClick() }
+        compose.onNodeWithTag(InboxTestTags.openContact(threadId = 7)).performClick()
+
+        val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertThat(started.action).isEqualTo(Intent.ACTION_VIEW)
+        assertThat(started.data.toString()).isEqualTo(LOOKUP_URI)
+    }
+
     private fun showInbox(
         state: InboxUiState,
         onEvent: (InboxEvent) -> Unit = {},
@@ -264,22 +381,38 @@ class InboxScreenTest {
         }
     }
 
+    private fun unsavedNumber() =
+        conversation(displayName = "+919876500000", contactTarget = ContactTarget.Unsaved("+919876500000"))
+
+    private fun savedContact() = conversation(contactTarget = ContactTarget.Saved(LOOKUP_URI))
+
     private fun conversation(
         threadId: Long = 7,
         displayName: String = "Sakura",
         isRead: Boolean = true,
         snippet: String = "See you at 7",
+        contactTarget: ContactTarget? = null,
     ) = ConversationSummary(
         threadId = threadId,
         displayName = displayName,
         snippet = snippet,
         timestamp = SENT,
         isRead = isRead,
+        contactTarget = contactTarget,
     )
 
     private companion object {
         /** 4 December 2026, 17:00 UTC, and a message sent at 09:41 the same day. */
         const val NOW = 1_796_490_000_000L
         const val SENT = 1_796_463_660_000L
+
+        /**
+         * A contact lookup uri in the shape the provider hands over. Synthetic
+         * (CLAUDE.md), and a literal here rather than built with
+         * `Contacts.getLookupUri`, because what this screen does with it is pass
+         * it along untouched -- the *shape* is pinned where it is produced
+         * (`PhoneLookupContactRepositoryTest`).
+         */
+        const val LOOKUP_URI = "content://com.android.contacts/contacts/lookup/0r7-4A94/11"
     }
 }

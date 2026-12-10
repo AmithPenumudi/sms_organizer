@@ -190,15 +190,21 @@ class PhoneLookupContactRepository(
      *
      * `getLookupUri` is given both halves because the documentation asks for
      * both: the key alone is a valid uri, and the trailing id is "an important
-     * optimization and is highly recommended". It is documented as returning
-     * null "if unable to construct a valid lookup URI from the provided
-     * parameters", so the null here is the platform's answer and not a guess.
+     * optimization and is highly recommended".
+     *
+     * **A missing key is handed to it rather than checked for here**, and that
+     * is the mutation run's doing: a `?: return null` on the key survived,
+     * because `getLookupUri` is documented as returning null "if unable to
+     * construct a valid lookup URI from the provided parameters" and does
+     * exactly that for a null or empty one. The guard could not change an
+     * answer, so it went rather than gaining a test (docs/06 §1.7c).
      */
-    private fun Cursor.lookupUri(): String? {
-        val key = getString(getColumnIndexOrThrow(ContactsContract.PhoneLookup.LOOKUP_KEY)) ?: return null
-        val contactId = getLong(getColumnIndexOrThrow(ContactsContract.PhoneLookup.CONTACT_ID))
-        return ContactsContract.Contacts.getLookupUri(contactId, key)?.toString()
-    }
+    private fun Cursor.lookupUri(): String? =
+        ContactsContract.Contacts
+            .getLookupUri(
+                getLong(getColumnIndexOrThrow(ContactsContract.PhoneLookup.CONTACT_ID)),
+                getString(getColumnIndexOrThrow(ContactsContract.PhoneLookup.LOOKUP_KEY)),
+            )?.toString()
 
     /** A cache entry. It exists because a `ConcurrentHashMap` cannot hold nulls, and a miss is worth caching. */
     private class Cached(

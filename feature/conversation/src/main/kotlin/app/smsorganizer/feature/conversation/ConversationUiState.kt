@@ -52,6 +52,18 @@ data class ConversationUiState(
      */
     val recipient: String get() = messages.lastOrNull()?.address.orEmpty()
 
+    /**
+     * Whether Block is offered in the bar (FR-M12, step 1.6d).
+     *
+     * One sender, and one we can name. [senderNames] is empty in a one-to-one
+     * thread and populated in one more than one person has sent to
+     * (`ObserveConversation`), so a group thread offers nothing: blocking "the
+     * sender" of a group would have to ask which of them, and a picker is not
+     * something this step builds. An empty thread offers nothing either --
+     * there is no address in it to block.
+     */
+    val canBlockSender: Boolean get() = senderNames.isEmpty() && recipient.isNotBlank()
+
     /** Nothing to send, or nobody to send it to, disables the button. */
     val canSend: Boolean get() = draft.isNotBlank() && recipient.isNotBlank()
 
