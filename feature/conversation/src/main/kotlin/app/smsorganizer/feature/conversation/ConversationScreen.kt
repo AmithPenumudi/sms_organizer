@@ -63,6 +63,14 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *   bubble (step 1.4c's `RetrySend`).
  * @param onDownload asks for a message still at the carrier, from the button on
  *   its bubble (step 1.5d-ii's `DownloadWaitingMms`).
+ * @param onForward sends a message's words on to somebody new (FR-M18, step
+ *   1.7b). Navigation, which is the composition root's job: nothing is written
+ *   here and nothing is written anywhere until the user has chosen a recipient
+ *   in the composer and sent it, which is the whole of "the original thread is
+ *   unchanged" (TC-FWD-01). The *message* crosses rather than its body alone,
+ *   because what a destination's arguments are is the graph's decision and not
+ *   half of one taken here -- and the graph is where TC-FWD-01's "no recipient"
+ *   is asserted.
  * @param openAt the message to open the thread at, when the user arrived from a
  *   search result rather than from the inbox (TC-SRCH-01). Null opens the
  *   thread at its newest message, which is how it is reached every other way.
@@ -81,6 +89,7 @@ fun ConversationScreen(
     onSend: () -> Unit,
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
+    onForward: (Message) -> Unit,
     modifier: Modifier = Modifier,
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
@@ -120,6 +129,7 @@ fun ConversationScreen(
                     zone = zone,
                     onRetry = onRetry,
                     onDownload = onDownload,
+                    onForward = onForward,
                     modifier = Modifier.padding(insets),
                 )
             }
@@ -178,6 +188,7 @@ private fun Messages(
     zone: ZoneId,
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
+    onForward: (Message) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val items = remember(messages, zone) { conversationItems(messages, zone) }
@@ -241,6 +252,7 @@ private fun Messages(
                         zone = zone,
                         onRetry = onRetry,
                         onDownload = onDownload,
+                        onForward = onForward,
                     )
                 }
             }
@@ -250,7 +262,7 @@ private fun Messages(
 
 /**
  * One bubble, the menu its long press opens, and the details that menu can ask
- * for (step 1.7a).
+ * for (steps 1.7a and 1.7b).
  *
  * Whether the menu is open, and whether the details are, is `remember`ed here
  * rather than held in [ConversationUiState] -- the same decision the inbox made
@@ -258,18 +270,6 @@ private fun Messages(
  * row's transient state that means nothing once the row scrolls away, and
  * putting it in the state would make opening a menu a reason to re-emit the
  * whole thread.
- *
- * **The copy is done here and not sent out as an event**, which is the one place
- * this screen departs from "state in, events out" (docs/03 §2) and is worth the
- * sentence. The rule's subject is the ViewModel -- no screen may hold one, and
- * none does. A clipboard is not state and nothing comes back from it: it is
- * an effect with no result, no failure the user can act on and nothing to
- * persist, in the same family as the `AsyncImage` a bubble draws its photo with.
- * Routing it through the ViewModel would buy an interface, an implementation of
- * it in a module that has no other reason to exist and a fake, to move four
- * lines further from the button that causes them. What *is* kept out of here is the
- * decision -- whether these words are a one-time code is `holdsOneTimeCode` in
- * `core:domain`, next to the extractor that defines what an OTP is.
  *
  * `Box` so the menu is anchored to this bubble and not to the list, which is
  * what a `DropdownMenu` positions itself against (step 1.6c).
@@ -283,8 +283,8 @@ private fun MessageRow(
     zone: ZoneId,
     onRetry: (Long) -> Unit,
     onDownload: (Long) -> Unit,
+    onForward: (Message) -> Unit,
 ) {
-    val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
 
@@ -309,33 +309,13 @@ private fun MessageRow(
             onShowActions = { menuOpen = true },
         )
 
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.conversation_copy)) },
-                onClick = {
-                    // Closed first, for 1.6c's reason: a menu left open hangs
-                    // over whatever answers the tap.
-                    menuOpen = false
-                    // Exactly the body. Not the body with the sender in front
-                    // of it, not with the time after it, and not trimmed --
-                    // what the user asked to copy is the message (TC-FWD-02).
-                    copyToClipboard(
-                        context = context,
-                        text = message.body,
-                        isSensitive = holdsOneTimeCode(message.body),
-                    )
-                },
-                modifier = Modifier.testTag(ConversationTestTags.copy(message.kind, message.id)),
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.conversation_details)) },
-                onClick = {
-                    menuOpen = false
-                    detailsOpen = true
-                },
-                modifier = Modifier.testTag(ConversationTestTags.details(message.kind, message.id)),
-            )
-        }
+        MessageActions(
+            message = message,
+            expanded = menuOpen,
+            onDismiss = { menuOpen = false },
+            onForward = onForward,
+            onDetails = { detailsOpen = true },
+        )
 
         if (detailsOpen) {
             MessageDetailsDialog(
@@ -344,6 +324,88 @@ private fun MessageRow(
                 zone = zone,
             )
         }
+    }
+}
+
+/**
+ * What a long press on a bubble offers: copy its words, forward them, and see
+ * what the provider knows about the message (steps 1.7a, 1.7b).
+ *
+ * Its own composable since 1.7b, when the third item took [MessageRow] towards
+ * detekt's method length -- the same split `RetryButton` got out of
+ * `MessageBubble` in 1.7a, and for the same reason.
+ *
+ * **The copy is done here and not sent out as an event**, which is the one place
+ * this screen departs from "state in, events out" (docs/03 §2) and is worth the
+ * sentence. The rule's subject is the ViewModel -- no screen may hold one, and
+ * none does. A clipboard is not state and nothing comes back from it: it is
+ * an effect with no result, no failure the user can act on and nothing to
+ * persist, in the same family as the `AsyncImage` a bubble draws its photo with.
+ * Routing it through the ViewModel would buy an interface, an implementation of
+ * it in a module that has no other reason to exist and a fake, to move four
+ * lines further from the button that causes them. What *is* kept out of here is the
+ * decision -- whether these words are a one-time code is `holdsOneTimeCode` in
+ * `core:domain`, next to the extractor that defines what an OTP is.
+ *
+ * **Forward is the opposite**: it does nothing here but close the menu and
+ * report the message. It is navigation, and navigation is the composition
+ * root's (docs/03 §2). That is also the whole of TC-FWD-01's third claim --
+ * forwarding writes nothing to the thread it was started from, because
+ * forwarding writes nothing anywhere.
+ *
+ * Forward is also the one item that is not always here: a message whose content
+ * is not all words is not offered it (`canBeForwarded`, step 1.7b).
+ */
+@Composable
+private fun MessageActions(
+    message: Message,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onForward: (Message) -> Unit,
+    onDetails: () -> Unit,
+) {
+    val context = LocalContext.current
+
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.conversation_copy)) },
+            onClick = {
+                // Closed first, for 1.6c's reason: a menu left open hangs over
+                // whatever answers the tap.
+                onDismiss()
+                // Exactly the body. Not the body with the sender in front of
+                // it, not with the time after it, and not trimmed -- what the
+                // user asked to copy is the message (TC-FWD-02).
+                copyToClipboard(
+                    context = context,
+                    text = message.body,
+                    isSensitive = holdsOneTimeCode(message.body),
+                )
+            },
+            modifier = Modifier.testTag(ConversationTestTags.copy(message.kind, message.id)),
+        )
+
+        if (message.canBeForwarded()) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversation_forward)) },
+                onClick = {
+                    onDismiss()
+                    // The message, and nothing done to it: what the composer
+                    // is opened with is the graph's decision (TC-FWD-01).
+                    onForward(message)
+                },
+                modifier = Modifier.testTag(ConversationTestTags.forward(message.kind, message.id)),
+            )
+        }
+
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.conversation_details)) },
+            onClick = {
+                onDismiss()
+                onDetails()
+            },
+            modifier = Modifier.testTag(ConversationTestTags.details(message.kind, message.id)),
+        )
     }
 }
 
@@ -456,6 +518,7 @@ private fun ConversationScreenPreview() {
             onSend = {},
             onRetry = {},
             onDownload = {},
+            onForward = {},
             now = PREVIEW_NOW,
             zone = ZoneId.of("UTC"),
         )

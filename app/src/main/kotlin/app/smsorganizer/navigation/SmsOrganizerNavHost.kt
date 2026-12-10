@@ -13,6 +13,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.smsorganizer.AppContainer
+import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.telephony.ComposeRequest
@@ -73,12 +74,47 @@ internal data class Conversation(
  * A message to somebody who is not already a thread (docs/03 §3.4). Both
  * arguments are nullable: the user starting one from the inbox supplies
  * neither, and a `SENDTO` may carry a recipient, a body, or both (FR-M8).
+ *
+ * Since step 1.7b there is a fourth way in -- [forwarding] -- and it is the
+ * only one that supplies a body and deliberately no address.
  */
 @Serializable
 internal data class Compose(
     val address: String? = null,
     val body: String? = null,
-)
+) {
+    internal companion object {
+        /**
+         * Forwarding [message]: its words, and nobody to send them to yet
+         * (FR-M18, **TC-FWD-01**).
+         *
+         * A named function rather than a `Compose(body = ...)` written inline
+         * at the one call site, because all three of TC-FWD-01's claims are
+         * decided in these two arguments and this is the layer that decides
+         * them -- so it is the layer the test calls (1.6a's lesson about a
+         * guard that only an outer layer is ever asked about).
+         *
+         * **The body is the body.** Not "Fwd: " and the body, not the sender
+         * and a colon in front of it, not a quote marker, not a time. A
+         * forwarded message is the message; anything added is this app putting
+         * words in the user's mouth, and they cannot take them out again
+         * without editing the draft.
+         *
+         * **The address is null, and that is the feature, not an omission.**
+         * Forwarding *is* choosing a new recipient -- the composer opens with
+         * an empty recipient box and the user fills it in. Carrying
+         * `message.address` here would pre-fill the person the message came
+         * from, so the obvious gesture (type nothing, press send) would send
+         * their own message back to them.
+         *
+         * Nothing is written. The row appears when the user sends from the
+         * composer, addressed to whoever they chose, and the provider threads
+         * it on that address -- which is why the thread it was forwarded *from*
+         * is untouched by any of this.
+         */
+        fun forwarding(message: Message): Compose = Compose(address = null, body = message.body)
+    }
+}
 
 /**
  * Searching every message (docs/03 §3.4, step 1.6a).
@@ -204,6 +240,10 @@ private fun NavGraphBuilder.conversationDestination(
     ConversationRoute(
         viewModel = viewModel,
         onBack = { navController.popBackStack() },
+        // Not popped to: back out of a composer the user opened by mistake and
+        // the thread they were reading is still there. Sending from it then
+        // pops to the inbox the way every other send from the composer does.
+        onForward = { message -> navController.navigate(Compose.forwarding(message)) },
         openAt = route.openAt,
     )
 }
