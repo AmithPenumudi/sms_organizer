@@ -63,7 +63,7 @@ object ConversationTestTags {
     ) = "conversation:actions:$kind:$messageId"
 
     /**
-     * The two items in a bubble's long-press menu (step 1.7a).
+     * The items in a bubble's long-press menu (steps 1.7a, 1.7b).
      *
      * Keyed on the kind as well as the id, for [bubble]'s reason: a thread can
      * hold an SMS 42 and an MMS 42, and a test that opened both menus would
@@ -78,4 +78,14 @@ object ConversationTestTags {
         kind: MessageKind,
         messageId: Long,
     ) = "conversation:detailsItem:$kind:$messageId"
+
+    /**
+     * Forward, which is not on every bubble: a message whose content is not
+     * all words is not offered it (`canBeForwarded`, step 1.7b), so a test
+     * asserting its *absence* is asserting the guard and not a typo.
+     */
+    fun forward(
+        kind: MessageKind,
+        messageId: Long,
+    ) = "conversation:forward:$kind:$messageId"
 }
