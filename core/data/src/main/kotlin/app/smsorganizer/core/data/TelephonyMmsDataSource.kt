@@ -1022,4 +1022,55 @@ internal class TelephonyMmsDataSource(
          */
         fun Uri?.id(): Long? = this?.lastPathSegment?.toLongOrNull()
     }
+
+    /**
+     * Removes the MMS named, and returns how many rows went (FR-M18, 1.7d).
+     *
+     * Sent to `content://mms` and not to the `mms-sms` union view, for
+     * [deleteThread]'s reason: the parts hang off this table and the files
+     * behind `part._data` hang off those, and which uri is asked is the only
+     * influence this app has over a deleted photo's bytes on disk
+     * (docs/04 §2.1, docs/07 §7.2 row 32).
+     *
+     * An empty list is answered without asking the provider -- `IN ()` is a
+     * syntax error rather than an empty match.
+     */
+    fun deleteMessages(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        return contentResolver.delete(
+            Telephony.Mms.CONTENT_URI,
+            "${Telephony.Mms._ID} IN (${ids.placeholders()})",
+            ids.asArguments(),
+        )
+    }
+
+    /**
+     * Marks the MMS named read, and returns how many rows changed.
+     *
+     * `read` and not `seen`, exactly as [markThreadRead] does and for the
+     * reason written there: `seen` is set once per message by [markSeen] when
+     * we notify about it.
+     */
+    fun markRead(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        return contentResolver.update(
+            Telephony.Mms.CONTENT_URI,
+            ContentValues().apply { put(Telephony.Mms.READ, 1) },
+            "${Telephony.Mms._ID} IN (${ids.placeholders()}) AND ${Telephony.Mms.READ} = ?",
+            ids.asArguments() + UNREAD,
+        )
+    }
+
+    /** Marks every unread MMS read -- the MMS half of *Mark everything read*. */
+    fun markAllRead(): Int =
+        contentResolver.update(
+            Telephony.Mms.CONTENT_URI,
+            ContentValues().apply { put(Telephony.Mms.READ, 1) },
+            "${Telephony.Mms.READ} = ?",
+            arrayOf(UNREAD),
+        )
+
+    private fun List<Long>.placeholders() = joinToString(separator = ",") { "?" }
+
+    private fun List<Long>.asArguments() = map { it.toString() }.toTypedArray()
 }

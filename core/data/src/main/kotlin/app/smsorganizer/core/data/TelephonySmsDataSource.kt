@@ -527,4 +527,74 @@ internal class TelephonySmsDataSource(
                 else -> MessageBox.UNKNOWN
             }
     }
+
+    /**
+     * Removes the SMS named, and returns how many rows went (FR-M18, 1.7d).
+     *
+     * `_id IN (...)` with a placeholder per id. The ids come from a selection
+     * the user made in a list this app drew, so they are `Long`s and not text;
+     * they go in as placeholders anyway, because a selection assembled by hand
+     * is the habit that eventually meets a value that is not a number.
+     *
+     * An empty list is answered without asking the provider: `IN ()` is a
+     * syntax error, not an empty match, so the guard is the behaviour and not a
+     * shortcut.
+     */
+    fun deleteMessages(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        return contentResolver.delete(
+            Telephony.Sms.CONTENT_URI,
+            "${Telephony.Sms._ID} IN (${ids.placeholders()})",
+            ids.asArguments(),
+        )
+    }
+
+    /**
+     * Marks the SMS named read and seen, and returns how many rows changed.
+     *
+     * Both flags, as [markThreadRead] sets both and for the same reason. The
+     * `read = 0` filter is also [markThreadRead]'s: a no-op update still
+     * notifies the `ContentObserver`, so re-marking a message that is already
+     * read would re-run every open query for nothing.
+     */
+    fun markRead(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        val values =
+            ContentValues().apply {
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+            }
+        return contentResolver.update(
+            Telephony.Sms.CONTENT_URI,
+            values,
+            "${Telephony.Sms._ID} IN (${ids.placeholders()}) AND ${Telephony.Sms.READ} = ?",
+            ids.asArguments() + UNREAD,
+        )
+    }
+
+    /**
+     * Marks every unread SMS read and seen -- *Mark everything read* (TC-SEL-03).
+     *
+     * No thread in the selection, so this is the one write here that is not
+     * about a thread or a row: `read = 0` is the whole of it. One statement
+     * rather than one per thread, so there is no list for a message arriving
+     * mid-sweep to be missing from.
+     */
+    fun markAllRead(): Int {
+        val values =
+            ContentValues().apply {
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+            }
+        return contentResolver.update(
+            Telephony.Sms.CONTENT_URI,
+            values,
+            "${Telephony.Sms.READ} = ?",
+            arrayOf(UNREAD),
+        )
+    }
+
+    private fun List<Long>.placeholders() = joinToString(separator = ",") { "?" }
+
+    private fun List<Long>.asArguments() = map { it.toString() }.toTypedArray()
 }

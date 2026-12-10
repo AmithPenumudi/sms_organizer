@@ -1,0 +1,209 @@
+package app.smsorganizer.core.data
+
+import android.content.Context
+import android.provider.Telephony
+import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowContentResolver
+
+/**
+ * The bulk actions of selection mode, against the provider (step 1.7d,
+ * **TC-SEL-01, TC-SEL-02, TC-SEL-03**).
+ *
+ * Through a real `ContentResolver` with [FakeTelephonyProvider] behind it, for
+ * the reason the rest of this package does it: the whole of this feature is
+ * which uri is asked, an `IN (...)` selection and which flags a write sets, and
+ * a fake repository would test none of those. The fake evaluates `IN (?, ?)`
+ * itself, so a selection that would take the wrong rows fails here rather than
+ * on a phone.
+ *
+ * Every address is synthetic (CLAUDE.md).
+ */
+@RunWith(RobolectricTestRunner::class)
+class TelephonyMessageRepositoryBulkActionsTest {
+    private lateinit var provider: FakeTelephonyProvider
+
+    @Before
+    fun seedTheProvider() {
+        provider = FakeTelephonyProvider()
+        ShadowContentResolver.registerProviderInternal(Telephony.MmsSms.CONTENT_URI.authority, provider)
+        ShadowContentResolver.registerProviderInternal(Telephony.Sms.CONTENT_URI.authority, provider)
+        ShadowContentResolver.registerProviderInternal(Telephony.Mms.CONTENT_URI.authority, provider)
+    }
+
+    @Test
+    fun `a bulk delete takes the messages named and leaves their neighbours`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1), sms(id = 2), sms(id = 3))
+
+            repository().deleteMessages(
+                listOf(
+                    MessageRef(id = 1, kind = MessageKind.SMS),
+                    MessageRef(id = 3, kind = MessageKind.SMS),
+                ),
+            )
+
+            assertThat(provider.messages.map { it[Telephony.Sms._ID] }).containsExactly(2L)
+        }
+
+    @Test
+    fun `an id is not enough, because the same number is a message in each table`() =
+        runTest {
+            provider.messages = listOf(sms(id = 4))
+            provider.mmsMessages = listOf(mms(id = 4))
+
+            repository().deleteMessages(listOf(MessageRef(id = 4, kind = MessageKind.SMS)))
+
+            // The point of MessageRef (1.6a). An id alone would have taken the
+            // photo as well, and a selection of one text message would have
+            // silently cost the user an image they never selected.
+            assertThat(provider.messages).isEmpty()
+            assertThat(provider.mmsMessages.map { it[Telephony.Mms._ID] }).containsExactly(4L)
+        }
+
+    @Test
+    fun `a selection of only photos sends no SMS statement`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1))
+            provider.mmsMessages = listOf(mms(id = 1))
+
+            repository().deleteMessages(listOf(MessageRef(id = 1, kind = MessageKind.MMS)))
+
+            // One statement, not two. `IN ()` is a syntax error rather than an
+            // empty match, so the guard is load-bearing and not tidiness.
+            assertThat(provider.deletes.map { it.uri }).containsExactly(Telephony.Mms.CONTENT_URI)
+        }
+
+    @Test
+    fun `a photo's delete is sent to the mms table, where its files hang off`() =
+        runTest {
+            provider.mmsMessages = listOf(mms(id = 1))
+
+            repository().deleteMessages(listOf(MessageRef(id = 1, kind = MessageKind.MMS)))
+
+            // Not the mms-sms union view: the parts hang off this table and the
+            // files behind `part._data` hang off those, and which uri is asked
+            // is the only influence this app has over a deleted photo's bytes
+            // (docs/04 §2.1, docs/07 §7.2 row 32).
+            assertThat(provider.deletes.single().uri).isEqualTo(Telephony.Mms.CONTENT_URI)
+        }
+
+    @Test
+    fun `marking a selection read sets read and seen on a text message`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1, read = 0))
+
+            repository().markMessagesRead(listOf(MessageRef(id = 1, kind = MessageKind.SMS)))
+
+            val update = provider.updates.single { it.uri == Telephony.Sms.CONTENT_URI }
+            // Both flags and never one: `read` is what the inbox shows in bold,
+            // `seen` is what suppresses the system's own badge, and the default
+            // SMS app owns both (docs/04 §2).
+            assertThat(update.values.getAsInteger(Telephony.Sms.READ)).isEqualTo(1)
+            assertThat(update.values.getAsInteger(Telephony.Sms.SEEN)).isEqualTo(1)
+        }
+
+    @Test
+    fun `marking a selection read sets read on a photo and leaves seen alone`() =
+        runTest {
+            provider.mmsMessages = listOf(mms(id = 1, read = 0))
+
+            repository().markMessagesRead(listOf(MessageRef(id = 1, kind = MessageKind.MMS)))
+
+            val update = provider.updates.single { it.uri == Telephony.Mms.CONTENT_URI }
+            assertThat(update.values.getAsInteger(Telephony.Mms.READ)).isEqualTo(1)
+            // `seen` is set once per message when we notify about it, not here.
+            assertThat(update.values.containsKey(Telephony.Mms.SEEN)).isFalse()
+        }
+
+    @Test
+    fun `a message that is already read is not rewritten`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1, read = 1))
+
+            repository().markMessagesRead(listOf(MessageRef(id = 1, kind = MessageKind.SMS)))
+
+            // The selection carries the filter, so the provider does the
+            // excluding. A no-op update still notifies the ContentObserver, and
+            // every open query would re-run for a write that changed nothing.
+            val update = provider.updates.single { it.uri == Telephony.Sms.CONTENT_URI }
+            assertThat(update.selection).contains("${Telephony.Sms.READ} = ?")
+            assertThat(update.args).contains("0")
+        }
+
+    @Test
+    fun `mark everything read names no thread`() =
+        runTest {
+            repository().markAllRead()
+
+            assertThat(provider.updates).hasSize(2)
+            provider.updates.forEach { update ->
+                // Not one statement per thread: there is no list of threads for
+                // a message arriving mid-sweep to be missing from.
+                assertThat(update.selection).doesNotContain(Telephony.Sms.THREAD_ID)
+            }
+        }
+
+    @Test
+    fun `mark everything read crosses threads and both tables`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1, threadId = 7, read = 0), sms(id = 2, threadId = 9, read = 0))
+            provider.mmsMessages = listOf(mms(id = 1, threadId = 11, read = 0))
+
+            repository().markAllRead()
+
+            assertThat(provider.messages.map { it[Telephony.Sms.READ] }).containsExactly(1, 1)
+            assertThat(provider.mmsMessages.map { it[Telephony.Mms.READ] }).containsExactly(1)
+        }
+
+    private fun context() = ApplicationProvider.getApplicationContext<Context>()
+
+    private fun TestScope.repository() =
+        TelephonyMessageRepository(
+            context(),
+            StandardTestDispatcher(testScheduler),
+        )
+
+    private fun sms(
+        id: Long,
+        threadId: Long = THREAD,
+        read: Int = 1,
+    ) = mapOf<String, Any?>(
+        Telephony.Sms._ID to id,
+        Telephony.Sms.THREAD_ID to threadId,
+        Telephony.Sms.ADDRESS to "+919876500001",
+        Telephony.Sms.BODY to "Your parcel is out for delivery",
+        Telephony.Sms.DATE to 1_700_000_000_000L,
+        Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_INBOX,
+        Telephony.Sms.READ to read,
+        Telephony.Sms.SEEN to read,
+        Telephony.Sms.SUBSCRIPTION_ID to Message.UNKNOWN_SUBSCRIPTION,
+    )
+
+    private fun mms(
+        id: Long,
+        threadId: Long = THREAD,
+        read: Int = 1,
+    ) = mapOf<String, Any?>(
+        Telephony.Mms._ID to id,
+        Telephony.Mms.THREAD_ID to threadId,
+        Telephony.Mms.DATE to 1_700_000_000L,
+        Telephony.Mms.MESSAGE_BOX to Telephony.Mms.MESSAGE_BOX_INBOX,
+        Telephony.Mms.READ to read,
+        Telephony.Mms.SUBSCRIPTION_ID to Message.UNKNOWN_SUBSCRIPTION,
+    )
+
+    private companion object {
+        const val THREAD = 7L
+    }
+}
