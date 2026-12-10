@@ -507,6 +507,7 @@ class ConversationScreenTest {
         val onSend: () -> Unit = {},
         val onRetry: (Long) -> Unit = {},
         val onDownload: (Long) -> Unit = {},
+        val onForward: (Message) -> Unit = {},
     )
 
     private fun show(
@@ -523,6 +524,7 @@ class ConversationScreenTest {
                 onSend = events.onSend,
                 onRetry = events.onRetry,
                 onDownload = events.onDownload,
+                onForward = events.onForward,
                 openAt = openAt,
                 now = NOW,
                 zone = UTC,

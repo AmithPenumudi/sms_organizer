@@ -129,6 +129,7 @@ class ConversationScreenshotTest {
                     onSend = {},
                     onRetry = {},
                     onDownload = {},
+                    onForward = {},
                     now = NOW,
                     zone = UTC,
                 )
@@ -162,6 +163,7 @@ class ConversationScreenshotTest {
                     onSend = {},
                     onRetry = {},
                     onDownload = {},
+                    onForward = {},
                     now = NOW,
                     zone = UTC,
                 )
@@ -242,6 +244,7 @@ class ConversationScreenshotTest {
                 onSend = {},
                 onRetry = {},
                 onDownload = {},
+                onForward = {},
                 now = NOW,
                 zone = UTC,
             )

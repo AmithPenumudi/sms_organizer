@@ -1795,7 +1795,7 @@ of a thread id, so it is cheapest once that is in `main`.
 | Step | What | Tests | Status |
 |---|---|---|---|
 | 1.7a | Message details, and copying a message's text | TC-DET-01, TC-FWD-02 | **implemented 2026-12-08** |
-| 1.7b | Forward a message to another conversation | TC-FWD-01 | not started |
+| 1.7b | Forward a message to another conversation | TC-FWD-01 | **implemented 2026-12-10** |
 | 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | not started |
 | 1.7d | Selection mode: several conversations or messages for delete / mark read, and mark everything read | TC-SEL-01..04 | not started |
 
@@ -1942,6 +1942,94 @@ loud rather than silent. And **"a long press no longer opens the menu" failed 15
 tests**, because the tap and the long press are the same handler: the pair that
 makes the menu reachable with a screen reader also means neither can be deleted
 quietly.
+
+
+
+What 1.7b settles:
+
+- **Forwarding is not a write, so it is not a use case.** `docs/02` §3.2 listed
+  a `ForwardMessage` beside `DeleteMessages` and `MarkRead`, "taking a list".
+  There is no such class and ADR-0011 says why: the one argument a forward needs
+  is the recipient, and at the moment the user taps Forward nobody has chosen
+  one -- choosing one *is* the feature. What forwarding does is open the
+  composer step 1.4e already built, with the body in it and the recipient box
+  empty; the write is that screen's own `SendMessage`, once the user has typed
+  somebody. FR-M18 is singular about this and plural about the rest ("forward
+  *a* message"), which is also why 1.7d's selection mode lists delete and
+  mark-read and not this. `docs/02` §3.2 is corrected in this PR.
+- **The body is the body.** Not `Fwd:` and the body, not the sender and a colon,
+  not a quote marker, not a time -- and not trimmed either. Three reasons, in
+  increasing order of how much they matter: TC-FWD-01 says "with the body"; a
+  prefix is a word the user did not write, in a message about to go out under
+  their own name, which they then have to delete; and an SMS is billed per 160
+  characters, so a prefix can turn one message into two. The test asserts
+  equality rather than `contains` for exactly that reason -- every one of those
+  additions passes a looser assertion.
+- **No recipient is the feature, not an omission.** Pre-filling `message.address`
+  would make the obvious gesture -- type nothing, press send -- post somebody's
+  own message back to them. It is the one mistake in this step that would look
+  like a convenience in a screenshot.
+- **Both of those are decided in `:app` and tested there.** What a destination's
+  arguments are is the graph's business (`docs/03` §3.4), so the decision is one
+  named function, `Compose.forwarding(message)`, rather than a `Compose(body =
+  ...)` written inline at its single call site. Naming it is what gives the two
+  claims a layer to be asserted *at*: 1.6a's lesson is that a rule only an outer
+  layer is ever asked about is a rule whose deletion nothing notices, and the
+  screen cannot see which arguments a route was built with.
+- **"The original thread is unchanged" is a claim about absences, and the
+  absences are in three places.** Forwarding itself calls nothing: the menu item
+  closes the menu and reports the message. So the claim is asserted as the four
+  events this screen *has* going unused (`ConversationForwardTest`), `onSend`
+  being the sharp one -- it would put a new row in the thread the user was
+  reading, which is the row TC-FWD-01 forbids. The provider half is about the
+  send that comes later, and it has two parts worth holding apart
+  (`TelephonyMessageRepositoryForwardTest`): the forwarded row names no
+  `thread_id`, so the provider threads it on *who it is going to*; and nothing
+  updates or deletes a row of the thread it came from, so that thread is not
+  re-dated into the top of the inbox and nothing in it is marked.
+- **A forward back to the original sender is allowed and lands in that thread.**
+  It is the one case that looks like a violation and is not. What TC-FWD-01
+  forbids is this app pre-filling that recipient; the user choosing them is
+  ordinary, and the provider puts the message where the address says. The test
+  for it exists because the opposite -- special-casing it -- is a plausible
+  wrong reading of the requirement.
+- **v1 forwards text and only text, and that is the step's one real scope
+  decision.** An attachment is not a string: its bytes are part rows
+  (`docs/04` §2), carrying one means inserting a message, copying each part and
+  calling `sendMultimediaMessage` -- i.e. *sending* an MMS, which v1 does not do
+  at all (FR-M5: MMS is received, not sent). That is a different job from
+  pre-filling a text field and it is not in phase 1. So the menu item is absent
+  where it would lose something, which is `canBeForwarded`: a message whose
+  whole content is its words. An SMS with a body passes; a text-only MMS passes,
+  and such rows are real -- a subject, or a body too long for one SMS. A photo
+  does not, **and neither does a photo with a caption**: forwarding the caption
+  would send half the message with nothing saying so, and "one menu item fewer
+  on a photo" is the better of the two failures. Nothing offers a Forward that
+  would open an empty composer.
+- **That guard has one clause and not two.** A message still at the carrier
+  (step 1.5d-i) must not be forwardable either, and it needs no clause of its
+  own: a waiting row has an empty body by construction, so `body.isNotBlank()`
+  already answers it. Writing `waiting == null` as well would be a guard nothing
+  can reach -- a mutation survivor arranged in advance, which is what 1.6c's
+  dead `PendingDelete.lastMessageAt` was. It has a test instead of a clause.
+- **The menu is its own composable now.** A third item took `MessageRow` towards
+  detekt's method length, so the whole `DropdownMenu` came out as
+  `MessageActions` -- the same split `RetryButton` got out of `MessageBubble` in
+  1.7a, for the same reason and with the same consequence: the copy's four lines
+  moved with it, so 1.7a's paragraph about doing the clipboard write in the
+  screen now sits on the menu rather than on the row.
+
+Held to the same standard as the rest of phase 1: **MUTATION_SUMMARY**
+
+What 1.7b does **not** do: it does not forward an MMS as an MMS (above), it does
+not forward more than one message (FR-M18 asks for one, and a selection of five
+has no single body -- 1.7d must not add it on the way past), and it does not
+forward to more than one recipient, because the composer takes one (step 1.4e).
+There is no contact picker, so the recipient is still typed or pasted, exactly
+as for any other new message. Nothing is undoable because nothing is done: until
+the user sends from the composer there is no row, and after it there is an
+ordinary sent message with the ordinary Retry on it. No message is marked read,
+nothing is re-dated, and no notification is touched.
 
 ### 1.8 Settings and theme (`feature:settings`, `core:datastore`)
 - The Settings screen, DataStore, and the first preference in it: Light / Dark / follow the system (FR-U1), read by `SmsOrganizerTheme`, which today only follows the system.
