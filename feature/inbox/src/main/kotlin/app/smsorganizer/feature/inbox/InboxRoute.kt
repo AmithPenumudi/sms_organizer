@@ -16,7 +16,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  *
  * Deleting is **not** one of these. It does not navigate anywhere and it has to
  * outlive the composition -- the undo window is a timer the ViewModel holds
- * (step 1.6c) -- so it goes straight back to it.
+ * (step 1.6c) -- so it goes straight back to it. The same is true of the
+ * selection itself (step 1.7d): a `remember` would lose it on a rotation, and
+ * the bulk actions are about rows rather than about where the user goes next.
  */
 @Composable
 fun InboxRoute(
@@ -39,6 +41,11 @@ fun InboxRoute(
                 InboxEvent.OpenBlocked -> onOpenBlocked()
                 is InboxEvent.DeleteConversation -> viewModel.onDelete(event.threadId, event.lastMessageAt)
                 InboxEvent.UndoDelete -> viewModel.onUndoDelete()
+                is InboxEvent.ToggleSelection -> viewModel.onToggleSelection(event.threadId)
+                InboxEvent.ClearSelection -> viewModel.onClearSelection()
+                InboxEvent.DeleteSelected -> viewModel.onDeleteSelected()
+                InboxEvent.MarkSelectedRead -> viewModel.onMarkSelectedRead()
+                InboxEvent.MarkEverythingRead -> viewModel.onMarkEverythingRead()
             }
         },
         modifier = modifier,

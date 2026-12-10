@@ -1,0 +1,288 @@
+package app.smsorganizer.feature.inbox
+
+import app.smsorganizer.core.domain.DeleteConversation
+import app.smsorganizer.core.domain.MarkAllRead
+import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
+import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * Selection mode in the inbox (step 1.7d, **TC-SEL-01, TC-SEL-03, TC-SEL-04**).
+ *
+ * Selecting is a question for the ViewModel and not the screen, for the reason
+ * the undo window is one: it has to survive a rotation, and a `remember` in a
+ * composable does not.
+ *
+ * The undo here is 1.6c's window with a **set** in place of a thread id, which
+ * is where the one real design question of this step lives: a message arriving
+ * mid-window spares the thread it arrived in and **not** the rest of the
+ * selection. Deleting three conversations and being handed back all three
+ * because one of them got a message would be a delete that silently did not
+ * happen, and the user has already watched three rows disappear.
+ *
+ * Every snippet is synthetic (CLAUDE.md).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class InboxSelectionTest {
+    private val messages = FakeMessageRepository()
+    private val notifier = FakeNotifier()
+
+    @Before
+    fun setMainDispatcher() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun resetMainDispatcher() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `selecting a conversation puts the screen in selection mode`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1), conversation(threadId = 2))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+
+            assertThat(model.uiState.value.selected).containsExactly(1L)
+            assertThat(model.uiState.value.isSelecting).isTrue()
+        }
+
+    @Test
+    fun `selecting the same conversation twice takes it out of the selection again`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+
+            // The last one out ends selection mode, which is what makes a
+            // mis-tap recoverable without reaching for back.
+            assertThat(model.uiState.value.selected).isEmpty()
+            assertThat(model.uiState.value.isSelecting).isFalse()
+        }
+
+    /** TC-SEL-04. */
+    @Test
+    fun `leaving selection mode deselects and keeps the conversations`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1), conversation(threadId = 2))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            model.onToggleSelection(threadId = 2)
+            runCurrent()
+
+            model.onClearSelection()
+            runCurrent()
+
+            assertThat(model.uiState.value.selected).isEmpty()
+            // Nothing was deleted and nothing was hidden: back out of selection
+            // mode is not back out of the inbox.
+            assertThat(
+                model.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(1L, 2L)
+            assertThat(messages.deletedThreads).isEmpty()
+        }
+
+    /** TC-SEL-01, the undo half. */
+    @Test
+    fun `one undo brings back every conversation in the selection`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1), conversation(threadId = 2), conversation(threadId = 3))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            model.onToggleSelection(threadId = 2)
+            model.onToggleSelection(threadId = 3)
+            runCurrent()
+
+            model.onDeleteSelected()
+            runCurrent()
+            assertThat(model.uiState.value.conversations).isEmpty()
+            assertThat(model.uiState.value.isDeletePending).isTrue()
+
+            model.onUndoDelete()
+            advanceTimeBy(UNDO_WINDOW_MS * 2)
+            runCurrent()
+
+            assertThat(
+                model.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(1L, 2L, 3L)
+            assertThat(messages.deletedThreads).isEmpty()
+        }
+
+    /** TC-SEL-01, the delete half. */
+    @Test
+    fun `every conversation in the selection goes when the window runs out`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1), conversation(threadId = 2), conversation(threadId = 3))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            model.onToggleSelection(threadId = 3)
+            runCurrent()
+
+            model.onDeleteSelected()
+            advanceTimeBy(UNDO_WINDOW_MS * 2)
+            runCurrent()
+
+            assertThat(messages.deletedThreads).containsExactly(1L, 3L)
+            assertThat(model.uiState.value.isDeletePending).isFalse()
+        }
+
+    @Test
+    fun `deleting a selection leaves selection mode at once`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+
+            model.onDeleteSelected()
+            runCurrent()
+
+            // The selection bar goes with the rows it was about; what is on
+            // screen while the window is open is the undo bar.
+            assertThat(model.uiState.value.isSelecting).isFalse()
+        }
+
+    @Test
+    fun `a message arriving spares the thread it arrived in and not the rest`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1), conversation(threadId = 2), conversation(threadId = 3))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            model.onToggleSelection(threadId = 2)
+            model.onToggleSelection(threadId = 3)
+            runCurrent()
+            model.onDeleteSelected()
+            runCurrent()
+
+            messages.conversations.value =
+                listOf(
+                    conversation(threadId = 1),
+                    conversation(threadId = 2, at = SENT + 1),
+                    conversation(threadId = 3),
+                )
+            runCurrent()
+
+            // Back on screen immediately, not when the window ends: a thread
+            // with a new message in it is not pending deletion any more, and
+            // the row has to say so while the undo bar is still up.
+            assertThat(
+                model.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(2L)
+
+            advanceTimeBy(UNDO_WINDOW_MS * 2)
+            runCurrent()
+
+            assertThat(messages.deletedThreads).containsExactly(1L, 3L)
+        }
+
+    @Test
+    fun `marking a selection read marks each of its threads read`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1), conversation(threadId = 2))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            model.onToggleSelection(threadId = 2)
+            runCurrent()
+
+            model.onMarkSelectedRead()
+            runCurrent()
+
+            // Thread by thread and not one sweep: each carries a notification
+            // of its own, and MarkConversationRead is what takes one down.
+            assertThat(messages.markedRead).containsExactly(1L, 2L)
+            assertThat(notifier.cancelled).containsExactly(1L, 2L)
+            assertThat(model.uiState.value.isSelecting).isFalse()
+        }
+
+    /** TC-SEL-03, the half phase 1 can satisfy. */
+    @Test
+    fun `mark everything read asks once and names no thread`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1), conversation(threadId = 2))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+
+            model.onMarkEverythingRead()
+            runCurrent()
+
+            assertThat(messages.markAllReadCalls).isEqualTo(1)
+            // Not a loop over the threads on screen: a thread that is not in
+            // the list the inbox happens to hold still goes read.
+            assertThat(messages.markedRead).isEmpty()
+            assertThat(notifier.cancelledAllIncoming).isEqualTo(1)
+        }
+
+    private fun viewModel() =
+        InboxViewModel(
+            observeInbox = ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository()),
+            deleteConversation = DeleteConversation(messages, notifier),
+            markConversationRead = MarkConversationRead(messages, notifier),
+            markAllRead = MarkAllRead(messages, notifier),
+        )
+
+    private fun conversation(
+        threadId: Long,
+        at: Long = SENT,
+    ) = Conversation(
+        threadId = threadId,
+        timestamp = at,
+        snippet = "Your parcel is out for delivery",
+        messageCount = 1,
+        isRead = false,
+        addresses = listOf("+91987650000$threadId"),
+    )
+
+    private companion object {
+        const val SENT = 1_700_000_000_000L
+
+        /** `InboxViewModel.UNDO_WINDOW_MS`, which is private to it. */
+        const val UNDO_WINDOW_MS = 10_000L
+    }
+}

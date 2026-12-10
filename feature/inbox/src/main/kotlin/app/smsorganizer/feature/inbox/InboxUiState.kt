@@ -2,74 +2,88 @@ package app.smsorganizer.feature.inbox
 
 import app.smsorganizer.core.model.ConversationSummary
 
-/**
- * Immutable state of the inbox (docs/03 §2).
- *
- * @param conversations newest first, as the provider sorted them. A
- *   conversation whose delete is waiting out its undo window is **not** in this
- *   list: it is still in the provider, and the one place that fact is hidden is
- *   here (step 1.6c, ADR-0009).
- * @param isLoading true until the first read of the provider comes back. It is
- *   not the same as an empty inbox, and the screen shows different things for
- *   the two: a spinner you can wait out, or "no messages yet".
- * @param isDeletePending a delete has been asked for and has not happened yet,
- *   which is also exactly when undo is on offer -- one fact, not two, because
- *   two could disagree and the one that decides is the one holding the timer.
- */
 data class InboxUiState(
     val conversations: List<ConversationSummary> = emptyList(),
     val isLoading: Boolean = true,
-    val isDeletePending: Boolean = false,
+    val pendingCount: Int = 0,
+    val selected: Set<Long> = emptySet(),
 ) {
     val isEmpty: Boolean get() = !isLoading && conversations.isEmpty()
+
+    /**
+     * Whether a delete is waiting out its undo window.
+     *
+     * Derived from [pendingCount] rather than stored beside it: two fields for
+     * one fact can disagree, and this one decides whether the undo bar is up.
+     */
+    val isDeletePending: Boolean get() = pendingCount > 0
+
+    /**
+     * Whether the screen is in selection mode (step 1.7d).
+     *
+     * Derived and not stored, so there is no way to be in selection mode with
+     * nothing selected -- a state whose top bar would offer Delete and Mark
+     * read for no conversations.
+     */
+    val isSelecting: Boolean get() = selected.isNotEmpty()
 }
 
-/** What the user can do in the inbox; events go up (docs/03 §2). */
+/**
+ * The one place the three inputs of this screen become one state.
+ *
+ * A top-level function rather than a method on [InboxViewModel] because it is
+ * the whole of what the ViewModel's `combine` does and the ViewModel's own
+ * initial value: written out twice it was a second statement of what "still
+ * loading" looks like, identical by coincidence, which is how a mutation that
+ * made it never report loading survived a whole suite in step 1.6c.
+ */
+internal fun stateFrom(
+    rows: List<ConversationSummary>?,
+    hidden: Set<Long>,
+    chosen: Set<Long>,
+) = InboxUiState(
+    conversations = rows.orEmpty().filterNot { it.threadId in hidden },
+    isLoading = rows == null,
+    pendingCount = hidden.size,
+    // A conversation whose delete is pending is off the screen, so it cannot
+    // be in the selection the top bar counts either.
+    selected = chosen - hidden,
+)
+
+/** Whether [threadId] has a message newer than [since] in this list. */
+internal fun List<ConversationSummary>.hasNewerMessage(
+    threadId: Long,
+    since: Long,
+): Boolean = any { it.threadId == threadId && it.timestamp > since }
+
 sealed interface InboxEvent {
-    /** Open a conversation. Navigation is the route's job, not the ViewModel's. */
     data class OpenConversation(
         val threadId: Long,
     ) : InboxEvent
 
-    /**
-     * Write to somebody who is not already a thread (FR-M8, step 1.4e). It
-     * carries nothing: the recipient is what the new-message screen asks for.
-     */
     data object ComposeNew : InboxEvent
 
-    /**
-     * Search every message (FR-M11, step 1.6a). It carries nothing either: the
-     * search screen opens with an empty field, and what to look for is the
-     * question it asks.
-     */
     data object Search : InboxEvent
 
-    /**
-     * Open the Blocked folder (FR-M12, step 1.6d). It carries nothing: the
-     * folder reads the whole blocked set, and there is nothing about this
-     * screen's state that narrows it.
-     */
     data object OpenBlocked : InboxEvent
 
-    /**
-     * Delete a conversation (FR-M10, step 1.6c).
-     *
-     * @param lastMessageAt what the row said the newest message's time was when
-     *   the user asked. It travels with the request because the delete does not
-     *   happen yet: a message arriving inside the undo window has to be told
-     *   apart from the thread as the user saw it, and this is what it is
-     *   compared against (ADR-0009).
-     */
     data class DeleteConversation(
         val threadId: Long,
         val lastMessageAt: Long,
     ) : InboxEvent
 
-    /**
-     * Keep the conversation whose delete has not happened yet (step 1.6c).
-     *
-     * It carries nothing because at most one delete is ever pending: a second
-     * one replaces the offer, which is also what it does to the snackbar.
-     */
     data object UndoDelete : InboxEvent
+
+    /** Selection mode (step 1.7d, FR-M18). */
+    data class ToggleSelection(
+        val threadId: Long,
+    ) : InboxEvent
+
+    data object ClearSelection : InboxEvent
+
+    data object DeleteSelected : InboxEvent
+
+    data object MarkSelectedRead : InboxEvent
+
+    data object MarkEverythingRead : InboxEvent
 }

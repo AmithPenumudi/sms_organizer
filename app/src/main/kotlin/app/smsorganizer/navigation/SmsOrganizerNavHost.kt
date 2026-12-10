@@ -208,7 +208,14 @@ private fun NavGraphBuilder.inboxDestination(
         viewModel(
             factory =
                 viewModelFactory {
-                    initializer { InboxViewModel(container.observeInbox, container.deleteConversation) }
+                    initializer {
+                        InboxViewModel(
+                            container.observeInbox,
+                            container.deleteConversation,
+                            container.markConversationRead,
+                            container.markAllRead,
+                        )
+                    }
                 },
         )
 

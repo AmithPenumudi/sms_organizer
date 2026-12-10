@@ -1,5 +1,7 @@
 package app.smsorganizer.feature.inbox
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,8 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -43,6 +47,7 @@ import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.feature.inbox.components.ConversationRow
+import app.smsorganizer.feature.inbox.components.SelectionTopBar
 
 /**
  * The conversation list (FR-M6): newest first, names where the sender is saved.
@@ -62,15 +67,33 @@ fun InboxScreen(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
+    // TC-SEL-04: back out of selection mode, not out of the inbox. Enabled only
+    // while something is selected, so back is the system's again the moment the
+    // selection is empty -- a handler left on would trap the user on this
+    // screen.
+    BackHandler(enabled = state.isSelecting) { onEvent(InboxEvent.ClearSelection) }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            InboxTopBar(
-                onSearch = { onEvent(InboxEvent.Search) },
-                onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
-            )
+            // Two bars and never both: in selection mode a tap on a row does
+            // something other than open it, and the bar is what says so.
+            if (state.isSelecting) {
+                SelectionTopBar(
+                    count = state.selected.size,
+                    onClearSelection = { onEvent(InboxEvent.ClearSelection) },
+                    onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
+                    onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
+                )
+            } else {
+                InboxTopBar(
+                    onSearch = { onEvent(InboxEvent.Search) },
+                    onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
+                    onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
+                )
+            }
         },
-        snackbarHost = { UndoDeleteBar(isOffered = state.isDeletePending, onEvent = onEvent) },
+        snackbarHost = { UndoDeleteBar(count = state.pendingCount, onEvent = onEvent) },
         floatingActionButton = {
             // The only way into the new-message screen from inside the app; the
             // other way in is a `SENDTO` from another app (FR-M8). Drawn in
@@ -99,6 +122,8 @@ fun InboxScreen(
             else -> {
                 ConversationList(
                     conversations = state.conversations,
+                    selected = state.selected,
+                    isSelecting = state.isSelecting,
                     onEvent = onEvent,
                     now = now,
                     modifier = Modifier.padding(insets),
@@ -116,6 +141,8 @@ fun InboxScreen(
 @Composable
 private fun ConversationList(
     conversations: List<ConversationSummary>,
+    selected: Set<Long>,
+    isSelecting: Boolean,
     onEvent: (InboxEvent) -> Unit,
     now: Long,
     modifier: Modifier = Modifier,
@@ -134,62 +161,65 @@ private fun ConversationList(
         // Keyed by thread id: without a key, a new message at the top
         // re-composes every row below it instead of moving them.
         items(items = conversations, key = { it.threadId }) { conversation ->
-            ConversationListItem(conversation = conversation, onEvent = onEvent, now = now)
+            ConversationListItem(
+                conversation = conversation,
+                isSelected = conversation.threadId in selected,
+                isSelecting = isSelecting,
+                onEvent = onEvent,
+                now = now,
+            )
         }
     }
 }
 
 /**
- * One row and the menu its long press opens (step 1.6c).
+ * One row, and what a press on it means (steps 1.6c, 1.7d).
  *
- * Whether the menu is open is `remember`ed here rather than held in
- * [InboxUiState]: it is one row's transient state, it means nothing after the
- * row leaves the screen, and putting it in the state would make opening a menu a
- * reason to re-emit the whole inbox. The *delete* that the menu asks for is the
- * ViewModel's, because that one outlives the row and the screen.
+ * **A long press starts a selection**, which is the convention `docs/06` §1.7
+ * states for a bubble and the same one here. It replaced a one-item
+ * long-press menu whose only entry was Delete: with selection mode a long
+ * press cannot mean two things, and "select this, tap the bin" is the same two
+ * gestures the menu took. Deleting one conversation is now a selection of one,
+ * by one code path instead of two.
  *
- * `Box` so the menu is anchored to this row and not to the list: a
- * `DropdownMenu` positions itself against its parent, and in a `LazyColumn`'s
- * item that parent has to be something that exists. It adds no size of its own,
- * so the baselines of TC-UI-01 are unchanged by it.
+ * A tap opens the conversation, unless a selection is live -- then it adds to
+ * it or takes away from it, which is what makes selecting three rows three taps
+ * rather than three long presses.
  */
 @Composable
 private fun ConversationListItem(
     conversation: ConversationSummary,
+    isSelected: Boolean,
+    isSelecting: Boolean,
     onEvent: (InboxEvent) -> Unit,
     now: Long,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-
-    Box {
-        ConversationRow(
-            conversation = conversation,
-            timeLabel = formatConversationTimestamp(conversation.timestamp, now),
-            onClick = { onEvent(InboxEvent.OpenConversation(conversation.threadId)) },
-            onLongClick = { menuOpen = true },
-            modifier = Modifier.testTag(InboxTestTags.conversationRow(conversation.threadId)),
-        )
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.inbox_delete)) },
-                onClick = {
-                    // Closed first, so the menu is not left hanging over the
-                    // snackbar that answers the tap.
-                    menuOpen = false
-                    onEvent(
-                        InboxEvent.DeleteConversation(
-                            threadId = conversation.threadId,
-                            // What this row is showing, which is what the user
-                            // is deciding about: a message that arrives
-                            // afterwards is measured against it (ADR-0009).
-                            lastMessageAt = conversation.timestamp,
-                        ),
-                    )
-                },
-                modifier = Modifier.testTag(InboxTestTags.deleteConversation(conversation.threadId)),
-            )
-        }
-    }
+    ConversationRow(
+        conversation = conversation,
+        timeLabel = formatConversationTimestamp(conversation.timestamp, now),
+        onClick = {
+            if (isSelecting) {
+                onEvent(InboxEvent.ToggleSelection(conversation.threadId))
+            } else {
+                onEvent(InboxEvent.OpenConversation(conversation.threadId))
+            }
+        },
+        onLongClick = { onEvent(InboxEvent.ToggleSelection(conversation.threadId)) },
+        modifier =
+            Modifier
+                .testTag(InboxTestTags.conversationRow(conversation.threadId))
+                // `selected` and not only a colour: TalkBack says "selected"
+                // for it, and a tint alone is invisible to a screen reader and
+                // to anyone who cannot tell these two greys apart (TC-UI-03).
+                .semantics { selected = isSelected }
+                .then(
+                    if (isSelected) {
+                        Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                    } else {
+                        Modifier
+                    },
+                ),
+    )
 }
 
 /**
@@ -204,10 +234,10 @@ private fun ConversationListItem(
  */
 @Composable
 private fun UndoDeleteBar(
-    isOffered: Boolean,
+    count: Int,
     onEvent: (InboxEvent) -> Unit,
 ) {
-    if (!isOffered) return
+    if (count <= 0) return
 
     Snackbar(
         modifier =
@@ -223,7 +253,7 @@ private fun UndoDeleteBar(
             }
         },
     ) {
-        Text(stringResource(R.string.inbox_conversation_deleted))
+        Text(pluralStringResource(R.plurals.inbox_conversation_deleted, count, count))
     }
 }
 
@@ -245,6 +275,7 @@ private fun UndoDeleteBar(
 private fun InboxTopBar(
     onSearch: () -> Unit,
     onOpenBlocked: () -> Unit,
+    onMarkEverythingRead: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(stringResource(R.string.inbox_title)) },
@@ -261,7 +292,10 @@ private fun InboxTopBar(
                 )
             }
 
-            InboxMenu(onOpenBlocked = onOpenBlocked)
+            InboxMenu(
+                onOpenBlocked = onOpenBlocked,
+                onMarkEverythingRead = onMarkEverythingRead,
+            )
         },
     )
 }
@@ -274,7 +308,10 @@ private fun InboxTopBar(
  * the folder to a menu they left open.
  */
 @Composable
-private fun InboxMenu(onOpenBlocked: () -> Unit) {
+private fun InboxMenu(
+    onOpenBlocked: () -> Unit,
+    onMarkEverythingRead: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
 
     IconButton(
@@ -297,6 +334,14 @@ private fun InboxMenu(onOpenBlocked: () -> Unit) {
                 onOpenBlocked()
             },
             modifier = Modifier.testTag(InboxTestTags.BLOCKED),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_mark_everything_read)) },
+            onClick = {
+                expanded = false
+                onMarkEverythingRead()
+            },
+            modifier = Modifier.testTag(InboxTestTags.MARK_EVERYTHING_READ),
         )
     }
 }

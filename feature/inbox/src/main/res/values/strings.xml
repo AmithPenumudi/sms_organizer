@@ -27,12 +27,30 @@
          not "Photo": the inbox reads the conversation list, not the part table,
          so it does not know what kind of attachment it is. -->
     <string name="inbox_attachment">Attachment</string>
-    <!-- The one item in a conversation's long-press menu (FR-M10). -->
+    <!-- Delete, on the selection bar (FR-M10, FR-M18). Since step 1.7d a long
+         press starts a selection rather than opening a one-item menu, so this
+         is the bin icon's description rather than a menu item's text. -->
     <string name="inbox_delete">Delete</string>
+    <!-- The other action on the selection bar (FR-M18). -->
+    <string name="inbox_mark_read">Mark read</string>
+    <!-- The X that leaves selection mode; system back does the same
+         (TC-SEL-04). An icon with no words of its own. -->
+    <string name="inbox_leave_selection">Leave selection</string>
+    <!-- The overflow item that clears every unread count (FR-M18, TC-SEL-03). -->
+    <string name="inbox_mark_everything_read">Mark everything read</string>
+    <!-- How many conversations are selected. A plural because "1 selected" and
+         "3 selected" are different sentences in Hindi as well as English. -->
+    <plurals name="inbox_selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
     <!-- The undo bar, which is up for exactly as long as the delete has not
          happened yet (step 1.6c, ADR-0009). It says "deleted" in the past tense
          because that is what the user asked for and what they will get; the
          delay is this app's business, not theirs. -->
-    <string name="inbox_conversation_deleted">Conversation deleted</string>
+    <plurals name="inbox_conversation_deleted">
+        <item quantity="one">Conversation deleted</item>
+        <item quantity="other">%d conversations deleted</item>
+    </plurals>
     <string name="inbox_undo">Undo</string>
 </resources>
