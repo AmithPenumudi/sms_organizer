@@ -152,6 +152,23 @@ class ConversationForwardTest {
     }
 
     /**
+     * `isNotBlank` and not `isNotEmpty`, which is a distinction a mutation
+     * found rather than a thought: a body of nothing but whitespace is a body
+     * with nothing in it, and forwarding one opens a composer that cannot send
+     * (`ComposeUiState.canSend` wants a non-blank draft too). The user would be
+     * looking at an empty box with a dead Send button and no idea why.
+     */
+    @Test
+    fun `forward is not offered on a message that is only whitespace`() {
+        show(state(listOf(received().copy(body = "   \n "))))
+
+        openMenu()
+
+        compose.onAllNodesWithTag(ConversationTestTags.forward(MessageKind.SMS, 1)).assertCountEquals(0)
+        compose.onNodeWithTag(ConversationTestTags.details(MessageKind.SMS, 1)).assertExists()
+    }
+
+    /**
      * A message the carrier has announced and nothing has fetched has no words
      * yet, so there is nothing to forward. It needs no clause of its own in
      * `canBeForwarded` -- a waiting message has an empty body by construction

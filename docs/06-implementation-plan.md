@@ -2153,6 +2153,17 @@ What 1.7b settles:
   already answers it. Writing `waiting == null` as well would be a guard nothing
   can reach -- a mutation survivor arranged in advance, which is what 1.6c's
   dead `PendingDelete.lastMessageAt` was. It has a test instead of a clause.
+- **`onForward` has no default value, and that is a choice with a cost.** A new
+  parameter on `ConversationScreen` is the one change in this codebase that
+  breaks branches git calls clean: a new test file on one side and an untouched
+  composable on the other produces no conflict and a tree that does not compile.
+  1.6d found that with `onBlockSender`; this step was told and hit it anyway on
+  the merge from `main`, in the test file it had itself just written, and fixed
+  it by hand. A default of `{}` would make the merge quiet and the feature dead
+  -- a call site added by somebody else would draw a Forward that does nothing
+  -- so the parameter stays required, as `onBlockSender` and `onRetry` are. The
+  rule it leaves behind is 1.6d's: a clean `git merge` is not evidence, a build
+  is.
 - **The menu is its own composable now.** A third item took `MessageRow` towards
   detekt's method length, so the whole `DropdownMenu` came out as
   `MessageActions` -- the same split `RetryButton` got out of `MessageBubble` in
@@ -2160,7 +2171,49 @@ What 1.7b settles:
   moved with it, so 1.7a's paragraph about doing the clipboard write in the
   screen now sits on the menu rather than on the row.
 
-Held to the same standard as the rest of phase 1: **MUTATION_SUMMARY**
+Held to the same standard as the rest of phase 1: **24 mutations applied one at a time to the four sources this step writes and the
+two it leans on, 19 caught on the first run, 4 survived, 0 rejected by the
+compiler.** One of the 24 had an ambiguous anchor rather than a wrong one -- the
+text matched on appears in both halves of `toContentValues`, incoming and
+outgoing -- so it was rewritten and re-run the way 1.6a's and 1.7a's moved
+anchors were, and it is caught. Of the 23 that landed as written, 19 were caught
+and 4 survived; one of those four is now a test, so the figures the step ends on
+are **21 caught, 3 survived**. The two files this step touches that hold no
+behaviour were not mutated: `ConversationTestTags` gained a name and
+`strings.xml` gained a word.
+
+**One survivor became a test; the other three are one finding.**
+
+The test: `canBeForwarded` reads `body.isNotBlank()`, and `isNotEmpty()` in its
+place changed no answer any test could see. A body of nothing but whitespace is
+a body with nothing in it, and forwarding one opens a composer that *cannot
+send* -- `ComposeUiState.canSend` wants a non-blank draft too -- so the user
+would be looking at an empty box with a dead button and nothing saying why. The
+code was already right; what was missing was a case, and the case is one line.
+
+The other three are the same hole from three angles: **nothing in this
+repository launches a navigation graph or a route.** Making the graph's
+`onForward` do nothing survives; replacing `Compose.forwarding(message)` at its
+one call site with `Compose(message.address, message.body)` survives; and
+dropping the callback in `ConversationRoute`'s pass-through survives. That is
+not a finding about 1.7b -- it is true of every wiring line in
+`SmsOrganizerNavHost`, the three that were there before this step included --
+and it is the argument for putting the decision in a *named* function: every
+mutation **inside** `Compose.forwarding` is caught, so what is uncovered is
+which arguments the single call site passes and not what those arguments mean.
+Closing it needs a test that launches the `NavHost` with a
+`TestNavHostController` and an `AppContainer`, which is a kind of test this
+project does not have and should not acquire as a side effect of a menu item. It
+is docs/07 §7.2 row 41 instead, where a phone answers it in one tap.
+
+Two of the caught ones are worth naming for what they say about the tests rather
+than the code. **Inverting the attachment clause failed six tests, not one**:
+Forward then appears only on photo messages, so the "not offered" cases and the
+"offered" ones break together -- that pair is what makes the guard's *direction*
+visible and not merely its existence. And **"writing a message marks its thread
+read" failed six tests in `:core:data`**, most of them nothing to do with this
+step: an extra `update` is loud there, because several write tests count updates
+rather than looking for one.
 
 What 1.7b does **not** do: it does not forward an MMS as an MMS (above), it does
 not forward more than one message (FR-M18 asks for one, and a selection of five

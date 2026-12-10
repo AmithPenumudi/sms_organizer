@@ -1964,6 +1964,76 @@ of it that exists today is the clipboard helper this step wrote, which was put
 in `core:designsystem` for that reason: when the chip arrives it copies through
 the same function and inherits the same flag.
 
+**TC-FWD-01 runs from step 1.7b**, across three modules, because its one
+sentence makes three claims and they are not decided in the same place. The
+composer's two arguments are the graph's; the menu item and what it does *not*
+do are the screen's; and what a forwarded message does to the thread it came
+from is the provider's.
+
+| Where | What it holds |
+|---|---|
+| `ForwardRouteTest` (`:app`) | What the composer is opened with: **exactly** the body, and **no recipient**. Those two claims are the two arguments of `Compose.forwarding` (ADR-0011), so this is the layer that decides them and the layer the test calls |
+| `ConversationForwardTest` (`:feature:conversation`) | The menu item: that it reports the message the menu was opened on, that it closes the menu, that it **sends nothing, drafts nothing, retries nothing and fetches nothing**, and the four content cases the MMS scope decision turns on |
+| `TelephonyMessageRepositoryForwardTest` (`:core:data`) | The provider half of "the original thread is unchanged": the forwarded row names no `thread_id`, so the provider threads it on **who it is going to**; and no `update` or `delete` reaches the thread it came from, so nothing there is marked or re-dated |
+
+Four things about those tests are there to stop them passing for the wrong
+reason.
+
+- **The body is asserted by equality, never by `contains`.** `Fwd: `, a quote
+  marker, a `From:` line and a trailing timestamp all pass a looser assertion,
+  and each of them is a word the user did not write in a message about to go out
+  under their name -- on a channel billed per 160 characters. One test also
+  forwards a body with leading spaces and newlines in it and asserts them back
+  unchanged, because `trim()` is the tidy-looking version of the same mistake.
+- **"No recipient" is asserted twice, in two shapes:** that the route's address
+  is null, and that the sender's number is not in the *body* either. The second
+  is what a "From: +91…" line would be -- the recipient smuggled in as text.
+- **The absences are asserted together.** "Unchanged" is a claim about every
+  event this screen has, not about the one that is easiest to break, so the test
+  wires all four of them to one list and asserts the list is empty. `onSend` is
+  the sharp one: it would put a new row in the thread the user was reading,
+  which is exactly the row TC-FWD-01 forbids.
+- **A forward back to the original sender is tested, and it is allowed.** It is
+  the case that looks like a violation and is not: what TC-FWD-01 forbids is the
+  app pre-filling that recipient, not the user choosing them, and when they do
+  the message belongs in that thread because the address says so. The opposite
+  -- special-casing it -- is a plausible wrong reading of the requirement, so
+  there is a test holding the right one.
+
+The MMS scope decision (docs/06 §1.7b) is four cases on the screen, and they are
+four tests rather than one parameterised one because the interesting one is the
+third:
+
+1. An SMS with a body is offered Forward.
+2. A text-only MMS is too. `canBeForwarded` tests the content, not the table.
+3. A photo **with a caption** is not -- forwarding the caption would send half
+   the message with nothing saying so.
+4. A message still at the carrier is not, and the test says *why*: a waiting row
+   has an empty body by construction, so the empty-body clause already answers
+   it and no clause of its own exists to be deleted.
+
+Case 1's negative also has a check nobody should have to think about twice: when
+Forward is absent, the test asserts Details is still **there**, so the absence is
+the guard and not a bubble that ignored the gesture.
+
+What `FakeTelephonyProvider` needed for this step: **nothing**, for the second
+step running. It already threads an inserted SMS on its address exactly as the
+provider does, which is the whole of what makes the recipient claim assertable,
+and it already records every `update` and `delete`, which is the whole of what
+makes the absence claim assertable.
+
+1.7b's mutation survivors, for the record: **three, and they are one finding.** Nothing
+in this repository launches a navigation graph or a route, so the graph's
+`onForward` doing nothing, its call site bypassing `Compose.forwarding`, and
+`ConversationRoute` dropping the callback all survive. Every mutation *inside*
+`Compose.forwarding` is caught, which is the argument for having named it: what
+is uncovered is which arguments the one call site passes, not what they mean. It
+is true of every wiring line in `SmsOrganizerNavHost` and not only this step's,
+and §7.2 row 41 is where a phone answers it in one tap. A fourth survivor is
+gone rather than recorded: `body.isNotBlank()` against `isNotEmpty()` changed no
+answer any test could see until the whitespace case above was written, and that
+is the one real hole this run found.
+
 ### 3.17 Organise (TC-ARCH, TC-PIN, TC-MUTE) — step 2.5
 
 | ID | Case | v1 |
@@ -2257,6 +2327,8 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 38 | **The ten-digit join against real traffic** | 1.6b | Pick a contact who has texted from more than one format (or save their number with `+91` while the thread's messages arrived with a leading `0`), search their name, and check every message in the thread is found. Then check a contact saved with a landline or a short code | The suffix rule is the whole of ADR-0010 and CI only ever sees synthetic addresses this repo wrote. What a real Indian inbox holds in `address` across several years and two SIMs -- `+91`, `0`, bare, spaced, and the occasional eleven-digit oddity -- is the thing the rule is a bet about |
 | 39 | **Search with `READ_CONTACTS` revoked** | 1.6b | Revoke contacts in Settings, search a contact's name (expect: nothing by name, but their messages still found by any word in them), then grant it again and search once more without restarting the app | The degradation and the absence of caching are both asserted against a fake that throws `SecurityException` on command. That a real provider refuses the *filter* URI the same way it refuses `PhoneLookup` -- rather than returning an empty cursor, or throwing something else -- is a platform behaviour |
 | 40 | **A real carrier's headers, against a real block** | 1.6d | On a phone with real traffic: block a bank from one of its threads, then wait for the same brand to arrive through another operator's route (`AX-` and `VM-` prefixes on the same six letters) and confirm neither notifies and both sit in the Blocked folder. Then block a 10-digit sender and confirm no DLT brand goes quiet with it | Every header in CI is one this repo typed. Whether Indian operators really send one brand under several prefixes -- and whether the headers they send match `SenderParser`'s pattern at all once roaming, `-G` government traffic and older suffix-less headers are in the mix -- is a finding about the network, not about this code. The blocked set is in memory until 2.1, so this row is one sitting: a reboot clears it |
+| 41 | **Forwarding, end to end** | 1.7b | Long-press a received message and tap **Forward**: the composer opens with the words already in it and the recipient box **empty**. Type a different number and send: the message lands in that thread, and the thread it came from is untouched -- same place in the inbox, nothing newly bold, the original message's own time unchanged. Then forward again and press Back without sending: the thread is still on screen behind it | The graph's one line of wiring is the only thing this step builds that no test in this repository covers: nothing launches `SmsOrganizerNavHost`, which is true of every wiring line in that file, so the mutation that makes `onForward` do nothing survives (§3.16). That Forward really reaches the composer, and really reaches it with those two arguments, is therefore an observation. The "untouched" half is also only honest against a provider with triggers of its own -- CI's fake has none |
+| 42 | **A text-only MMS, if Indian traffic has any** | 1.7b | On a phone with real messages, find an MMS with words and no attachment -- `adb shell content query --uri content://mms/part --projection mid:ct:seq` and look for a message whose only part is `text/plain` -- and confirm **Forward is offered** on it. Then open a photo message, once with a caption and once without, and confirm it is **not** | `canBeForwarded` admits a message whose whole content is its words, whatever table it came from, and the text-only MMS is the case that clause exists for. Whether such rows occur at all in an Indian inbox is a finding and not something CI can decide: every MMS in CI is one this repo wrote. If they never occur, the honest rule is "SMS only" and the clause is admitting a case that does not happen -- worth knowing before 1.7d or 2.1 builds anything else on it |
 
 ### 7.3 Already cleared, for the record
 
