@@ -2419,7 +2419,10 @@ What 1.7d settles:
   that half-succeeded still leaves badges for messages that are now read, and a
   badge the user cannot clear is worse than a write that failed. Send-failed
   notifications survive both, because they are about the user's own outgoing
-  messages.
+  messages. What CI cannot settle is whether "every incoming one" is every
+  badge the user can see: `activeNotifications` returns only what this app
+  posted, in this process, so grouped notifications and summaries are docs/07
+  §7.2 row 44.
 - **`deleteMessages` takes `MessageRef`, and `docs/03` §3.1's sketch was wrong
   about this twice.** The sketch said `delete(smsIds: List<Long>)`; 1.6c showed
   that a *thread* cannot be a list of ids, and said the signature was "still the
