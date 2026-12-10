@@ -160,6 +160,9 @@ class ConversationContactsTest {
                 onRetry = {},
                 onDownload = {},
                 onBlockSender = onBlockSender,
+                // 1.7b's, and nothing here uses it: this class is about the
+                // sender, and forwarding is about one message.
+                onForward = {},
                 now = NOW,
                 zone = UTC,
             )
