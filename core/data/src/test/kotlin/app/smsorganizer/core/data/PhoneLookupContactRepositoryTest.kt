@@ -2,6 +2,7 @@ package app.smsorganizer.core.data
 
 import android.content.Context
 import android.provider.ContactsContract
+import app.smsorganizer.core.data.FakeContactsProvider.SavedContact
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -37,7 +38,7 @@ class PhoneLookupContactRepositoryTest {
     @Test
     fun `a saved number resolves to its name and photo`() =
         runTest {
-            provider.contacts = mapOf("+919876500000" to ("Sakura" to "content://contacts/photo/7"))
+            provider.contacts = mapOf("+919876500000" to saved(photoUri = "content://contacts/photo/7"))
 
             val contact = repository().lookup("+919876500000")
 
@@ -48,9 +49,49 @@ class PhoneLookupContactRepositoryTest {
     @Test
     fun `a contact without a photo resolves to a name and no photo`() =
         runTest {
-            provider.contacts = mapOf("+919876500000" to ("Sakura" to null))
+            provider.contacts = mapOf("+919876500000" to saved())
 
             assertThat(repository().lookup("+919876500000")?.photoUri).isNull()
+        }
+
+    /**
+     * The other half of what a `PhoneLookup` row is read for since step 1.7c
+     * (FR-M17): an address for the contact, so that "open the contact" has
+     * somewhere to go.
+     *
+     * Asserted as the uri `Contacts.getLookupUri` builds from the row's own
+     * `CONTACT_ID` and `LOOKUP_KEY` rather than as a literal string, for the
+     * reason the `PhoneLookup` test below gives: the shape of a contacts uri is
+     * the platform's and a literal here would be this repo inventing one.
+     */
+    @Test
+    fun `a saved number resolves to a lookup uri for its contact`() =
+        runTest {
+            provider.contacts = mapOf("+919876500000" to saved(lookupKey = "0r7-4A94", contactId = 11))
+
+            val contact = repository().lookup("+919876500000")
+
+            val expected = ContactsContract.Contacts.getLookupUri(11, "0r7-4A94").toString()
+            assertThat(contact?.lookupUri).isEqualTo(expected)
+            // The lookup key, not the row id: a uri built on the id alone would
+            // stop finding the contact the next time a sync re-aggregates it.
+            assertThat(contact?.lookupUri).contains("0r7-4A94")
+        }
+
+    /**
+     * A name is still a name without one. Nothing this app shows depends on the
+     * uri -- the row draws the contact's name and photo either way -- and the
+     * one action that does need it is simply not offered (`ContactTarget`).
+     */
+    @Test
+    fun `a contact the provider gives no lookup key for resolves to a name and no uri`() =
+        runTest {
+            provider.contacts = mapOf("+919876500000" to saved(lookupKey = null))
+
+            val contact = repository().lookup("+919876500000")
+
+            assertThat(contact?.name).isEqualTo("Sakura")
+            assertThat(contact?.lookupUri).isNull()
         }
 
     @Test
@@ -82,7 +123,7 @@ class PhoneLookupContactRepositoryTest {
     @Test
     fun `a repeated lookup is served from the cache`() =
         runTest {
-            provider.contacts = mapOf("+919876500000" to ("Sakura" to null))
+            provider.contacts = mapOf("+919876500000" to saved())
             val repository = repository()
 
             repeat(times = 4) { repository.lookup("+919876500000") }
@@ -107,10 +148,39 @@ class PhoneLookupContactRepositoryTest {
             val repository = repository()
             assertThat(repository.lookup("+919876500000")).isNull()
 
-            provider.contacts = mapOf("+919876500000" to ("Sakura" to null))
+            provider.contacts = mapOf("+919876500000" to saved())
             contentResolver().notifyChange(ContactsContract.Contacts.CONTENT_URI, null)
 
             assertThat(repository.lookup("+919876500000")?.name).isEqualTo("Sakura")
+        }
+
+    /**
+     * **TC-CONT-01's second half, at the layer that decides it.** The user left
+     * for the contacts app with an unsaved number, saved it, and came back: the
+     * next lookup has to answer with the contact, and with the uri that now
+     * addresses it, without the process restarting.
+     *
+     * What makes that work is the `ContentObserver` registered in `init`, and
+     * this is the only test that can see the whole of it -- a cached miss
+     * (`null`, which is itself cached) being replaced by a contact that did not
+     * exist when the miss was recorded. The test above it proves the name comes
+     * through; this one proves the *action* flips with it, which is what a
+     * screen reads.
+     */
+    @Test
+    fun `a contact saved while the app was away is found, with its uri, on the next lookup`() =
+        runTest {
+            val repository = repository()
+            // Nobody saved: this is the state the "Add to contacts" offer is
+            // made in, and the miss is cached.
+            assertThat(repository.lookup("+919876500000")).isNull()
+
+            provider.contacts = mapOf("+919876500000" to saved(lookupKey = "0r7-4A94", contactId = 11))
+            contentResolver().notifyChange(ContactsContract.Contacts.CONTENT_URI, null)
+
+            val contact = repository.lookup("+919876500000")
+            assertThat(contact?.name).isEqualTo("Sakura")
+            assertThat(contact?.lookupUri).isEqualTo(ContactsContract.Contacts.getLookupUri(11, "0r7-4A94").toString())
         }
 
     /**
@@ -255,6 +325,13 @@ class PhoneLookupContactRepositoryTest {
             // keystroke to save one round trip per 250 ms of typing.
             assertThat(provider.queriedUris).hasSize(4)
         }
+
+    private fun saved(
+        name: String = "Sakura",
+        photoUri: String? = null,
+        lookupKey: String? = "lookup:Sakura",
+        contactId: Long = 7,
+    ) = SavedContact(name = name, photoUri = photoUri, lookupKey = lookupKey, contactId = contactId)
 
     private fun TestScope.repository() =
         PhoneLookupContactRepository(contentResolver(), StandardTestDispatcher(testScheduler))

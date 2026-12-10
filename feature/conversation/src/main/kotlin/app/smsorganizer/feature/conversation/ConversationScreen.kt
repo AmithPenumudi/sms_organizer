@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
 import app.smsorganizer.core.designsystem.copyToClipboard
+import app.smsorganizer.core.designsystem.openInContactsApp
 import app.smsorganizer.core.domain.holdsOneTimeCode
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
@@ -88,7 +91,13 @@ fun ConversationScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { ConversationTopBar(title = state.title, onBack = onBack) },
+        topBar = {
+            ConversationTopBar(
+                title = state.title,
+                contactTarget = state.contactTarget,
+                onBack = onBack,
+            )
+        },
         bottomBar = {
             MessageComposer(
                 draft = state.draft,
@@ -128,16 +137,25 @@ fun ConversationScreen(
 }
 
 /**
- * Who the thread is with, and the way out of it.
+ * Who the thread is with, the way out of it, and what the contacts app can be
+ * asked about them.
  *
  * @param title the resolved name or number, which may be blank: a thread whose
  *   recipients have all been deleted from contacts still has to be openable, and
  *   still has to say something in the bar.
+ * @param contactTarget FR-M17's conversation-level entry point, or null when
+ *   there is nothing to offer. **The app bar and not the bubbles' long-press
+ *   menu**, which is where 1.7a's per-message actions live and where 1.7b's
+ *   Forward is going: this one is about the *sender*, not about a message, and
+ *   an item that did the same thing from whichever bubble it was opened on would
+ *   be saying so in the wrong place. It is also the one place in this screen
+ *   that is about the thread as a whole, which is what the bar is for.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationTopBar(
     title: String,
+    contactTarget: ContactTarget?,
     onBack: () -> Unit,
 ) {
     val unknownSender = stringResource(R.string.conversation_unknown_sender)
@@ -150,6 +168,7 @@ private fun ConversationTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         },
+        actions = { contactTarget?.let { target -> ContactAction(target) } },
         navigationIcon = {
             IconButton(
                 onClick = onBack,
@@ -344,6 +363,47 @@ private fun MessageRow(
                 zone = zone,
             )
         }
+    }
+}
+
+/**
+ * The app bar's one action: save this number, or look at the contact it already
+ * has (FR-M17, TC-CONT-01).
+ *
+ * The `when` decides the words and the tag together, so a test cannot match a
+ * button that says one thing and sends the other intent. Which state the sender
+ * is in was settled in `core:domain` (`contactTargetFor`).
+ *
+ * The same glyph in both states, because `material-icons-core` has no
+ * "add person" and the extended set is some two thousand icons for this one.
+ * What distinguishes them is the label, which is also what TalkBack reads
+ * (TC-UI-03) -- an icon button has no words of its own.
+ *
+ * The hand-off is done here rather than through the ViewModel, which is the
+ * same departure 1.7a made for the clipboard and for the same reasons: nothing
+ * comes back from another app's screen, there is no failure the user can act on,
+ * and nothing to persist. The name appearing afterwards is the contacts
+ * observer's doing, through this screen's ordinary `Flow`.
+ */
+@Composable
+private fun ContactAction(target: ContactTarget) {
+    val context = LocalContext.current
+    val (label, tag) =
+        when (target) {
+            is ContactTarget.Unsaved ->
+                R.string.conversation_add_to_contacts to ConversationTestTags.ADD_TO_CONTACTS
+            is ContactTarget.Saved ->
+                R.string.conversation_open_contact to ConversationTestTags.OPEN_CONTACT
+        }
+
+    IconButton(
+        onClick = { openInContactsApp(context, target) },
+        modifier = Modifier.testTag(tag),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Person,
+            contentDescription = stringResource(label),
+        )
     }
 }
 

@@ -25,8 +25,8 @@ import android.provider.ContactsContract
  * owes.
  */
 class FakeContactsProvider : ContentProvider() {
-    /** Contact name and photo URI, keyed by the exact number a test looks up. */
-    var contacts: Map<String, Pair<String, String?>> = emptyMap()
+    /** The contact saved under each exact number a test looks up. */
+    var contacts: Map<String, SavedContact> = emptyMap()
 
     /** Phone numbers, keyed by the exact name a test filters on. */
     var numbersByName: Map<String, List<String>> = emptyMap()
@@ -58,9 +58,7 @@ class FakeContactsProvider : ContentProvider() {
         val columns = projection ?: arrayOf(DISPLAY_NAME, PHOTO_URI)
         val match = contacts[uri.lastPathSegment]
         return MatrixCursor(columns).apply {
-            match?.let { (name, photo) ->
-                addRow(columns.map { if (it == PHOTO_URI) photo else name })
-            }
+            match?.let { contact -> addRow(columns.map(contact::valueOf)) }
         }
     }
 
@@ -101,9 +99,35 @@ class FakeContactsProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
     ): Int = 0
 
+    /**
+     * One row of `PhoneLookup`, in the four columns this app reads.
+     *
+     * [lookupKey] and [contactId] are what a lookup uri is built from (step
+     * 1.7c). They are defaulted so that the tests about names and photos say
+     * nothing about them, and [lookupKey] is nullable so that one test can be a
+     * provider that answers with a name and no way to address the contact.
+     */
+    data class SavedContact(
+        val name: String,
+        val photoUri: String? = null,
+        val lookupKey: String? = "lookup:$name",
+        val contactId: Long = 7,
+    ) {
+        /** The value this row carries in [column], by name, so a projection in any order is served correctly. */
+        fun valueOf(column: String): Any? =
+            when (column) {
+                PHOTO_URI -> photoUri
+                LOOKUP_KEY -> lookupKey
+                CONTACT_ID -> contactId
+                else -> name
+            }
+    }
+
     private companion object {
         const val DISPLAY_NAME = ContactsContract.PhoneLookup.DISPLAY_NAME
         const val PHOTO_URI = ContactsContract.PhoneLookup.PHOTO_URI
+        const val LOOKUP_KEY = ContactsContract.PhoneLookup.LOOKUP_KEY
+        const val CONTACT_ID = ContactsContract.PhoneLookup.CONTACT_ID
         val NUMBER: String = ContactsContract.CommonDataKinds.Phone.NUMBER
 
         /**

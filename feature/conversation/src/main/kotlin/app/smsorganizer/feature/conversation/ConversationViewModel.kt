@@ -157,6 +157,10 @@ class ConversationViewModel(
         sims = sims,
         sendingSubscriptionId = sendingSubscription(chosen, sims, detail.messages),
         senderNames = detail.senderNames,
+        // Straight through: what the contacts app can be asked about this
+        // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
+        // nothing here adds to it.
+        contactTarget = detail.contactTarget,
     )
 
     /**

@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
+import app.smsorganizer.core.designsystem.openInContactsApp
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.feature.inbox.components.ConversationRow
 
@@ -164,6 +167,17 @@ private fun ConversationListItem(
             modifier = Modifier.testTag(InboxTestTags.conversationRow(conversation.threadId)),
         )
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            // Above Delete, for the reason the step order in docs/06 §1.7 gives:
+            // the destructive item goes last, where a mis-tap is least likely to
+            // land on it. Absent entirely for a sender that cannot be a contact,
+            // which in an Indian inbox is most of them (TC-CONT-02).
+            conversation.contactTarget?.let { target ->
+                ContactMenuItem(
+                    target = target,
+                    threadId = conversation.threadId,
+                    onChosen = { menuOpen = false },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.inbox_delete)) },
                 onClick = {
@@ -184,6 +198,48 @@ private fun ConversationListItem(
             )
         }
     }
+}
+
+/**
+ * The way into the contacts app from a row (FR-M17, TC-CONT-01), in whichever
+ * of its two states this sender is in.
+ *
+ * The `when` is the whole decision this composable makes, and it makes it twice
+ * over -- the words and the tag -- so that a test cannot match a node that says
+ * one thing and does the other. *Which* state a sender is in was decided in
+ * `core:domain` and arrives in [ConversationSummary.contactTarget].
+ *
+ * The hand-off is done here rather than sent up as an [InboxEvent], which is
+ * this screen's one departure from "state in, events out" (docs/03 §2) and the
+ * same one 1.7a made for the clipboard: nothing comes back from it, there is no
+ * failure the user can act on and nothing to persist. What the user sees on
+ * returning -- this row, with a name on it -- arrives through the inbox's own
+ * `Flow`, because the contacts observer in `PhoneLookupContactRepository`
+ * cleared the cache that was answering for this number.
+ */
+@Composable
+private fun ContactMenuItem(
+    target: ContactTarget,
+    threadId: Long,
+    onChosen: () -> Unit,
+) {
+    val context = LocalContext.current
+    val (label, tag) =
+        when (target) {
+            is ContactTarget.Unsaved -> R.string.inbox_add_to_contacts to InboxTestTags.addToContacts(threadId)
+            is ContactTarget.Saved -> R.string.inbox_open_contact to InboxTestTags.openContact(threadId)
+        }
+
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        onClick = {
+            // Closed first, for 1.6c's reason: a menu left open hangs over
+            // whatever answers the tap -- here, another app's screen.
+            onChosen()
+            openInContactsApp(context, target)
+        },
+        modifier = Modifier.testTag(tag),
+    )
 }
 
 /**

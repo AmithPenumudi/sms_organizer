@@ -33,5 +33,10 @@ class ObserveInbox(
             isRead = isRead,
             // Whose face would a group row show? Groups get initials instead.
             photoUri = addresses.singleOrNull()?.let { contacts.lookup(it) }?.photoUri,
+            // One more question of the same cache, for the row's long-press
+            // menu (FR-M17): add this number, open the contact it has, or
+            // neither. The rule is `contactTargetFor`'s and is shared with the
+            // open thread.
+            contactTarget = contacts.contactTargetFor(addresses),
         )
 }
