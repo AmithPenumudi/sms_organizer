@@ -21,4 +21,15 @@ data class ConversationDetail(
      * unsaved still gets entries, holding their addresses.
      */
     val senderNames: Map<String, String> = emptyMap(),
+    /**
+     * What the contacts app can be asked about the person this thread is with,
+     * or null when the answer is nothing (FR-M17, step 1.7c).
+     *
+     * The same rule as `ConversationSummary.contactTarget`, from the same
+     * function, so the offer in the inbox row and the offer in the open thread
+     * cannot disagree. A thread that has followed somebody through a change of
+     * number holds two addresses and gets none, like a group: which of the two
+     * to save is not a question this app can answer for the user.
+     */
+    val contactTarget: ContactTarget? = null,
 )

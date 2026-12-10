@@ -1,5 +1,7 @@
 package app.smsorganizer.feature.inbox
 
+import android.content.Intent
+import android.provider.ContactsContract
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -14,12 +16,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 /**
  * TC-UI-03 (docs/07 §3.12) and the inbox's three states.
@@ -397,6 +402,13 @@ class InboxScreenTest {
         assertThat(events).containsExactly(InboxEvent.UndoDelete)
     }
 
+    // Step 1.7c's four cases for the contacts app *from a row* were here. They
+    // went with the row's long-press menu in 1.7d: the long press now starts a
+    // selection, and a long press cannot mean two things. FR-M17 is unchanged
+    // and is covered where 1.7c also put it -- the thread's own sender
+    // overflow, `ConversationContactsTest` (TC-CONT-01, TC-CONT-02). What is
+    // gone is the inbox's shortcut to it, which docs/06 §1.7d records.
+
     private fun showInbox(
         state: InboxUiState,
         onEvent: (InboxEvent) -> Unit = {},
@@ -411,17 +423,28 @@ class InboxScreenTest {
         displayName: String = "Sakura",
         isRead: Boolean = true,
         snippet: String = "See you at 7",
+        contactTarget: ContactTarget? = null,
     ) = ConversationSummary(
         threadId = threadId,
         displayName = displayName,
         snippet = snippet,
         timestamp = SENT,
         isRead = isRead,
+        contactTarget = contactTarget,
     )
 
     private companion object {
         /** 4 December 2026, 17:00 UTC, and a message sent at 09:41 the same day. */
         const val NOW = 1_796_490_000_000L
         const val SENT = 1_796_463_660_000L
+
+        /**
+         * A contact lookup uri in the shape the provider hands over. Synthetic
+         * (CLAUDE.md), and a literal here rather than built with
+         * `Contacts.getLookupUri`, because what this screen does with it is pass
+         * it along untouched -- the *shape* is pinned where it is produced
+         * (`PhoneLookupContactRepositoryTest`).
+         */
+        const val LOOKUP_URI = "content://com.android.contacts/contacts/lookup/0r7-4A94/11"
     }
 }

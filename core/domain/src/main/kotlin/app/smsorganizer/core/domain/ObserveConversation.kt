@@ -30,6 +30,9 @@ class ObserveConversation(
                 displayName = names.titleFor(addresses),
                 messages = messages,
                 senderNames = names.forSendersIn(messages),
+                // The thread's own entry point into the contacts app (FR-M17),
+                // by the same rule as the inbox row's.
+                contactTarget = contacts.contactTargetFor(addresses),
             )
         }
 
