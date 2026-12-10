@@ -401,8 +401,14 @@ supplies no query. The argument is in the route because §3.4 always said it
 would be, and because the second way in -- a sender's name, tapped inside a
 thread -- then needs no new plumbing.
 
-`Compose` is reached three ways: the new-message button on the inbox, a
-`SENDTO` from another app, and a `SEND` of shared text. The last two arrive at
+`Compose` is reached four ways: the new-message button on the inbox, a
+`SENDTO` from another app, a `SEND` of shared text, and -- since step 1.7b --
+**Forward** on a message's own menu, which is the only one of the four that
+supplies a `body` and deliberately leaves `address` null (ADR-0011). That last
+one is built by a named function on the route, `Compose.forwarding(message)`,
+rather than inline at its call site: TC-FWD-01's "with the body, no recipient"
+*is* those two arguments, so naming them gives the claim a layer a test can call
+directly. The `SENDTO` and the shared text arrive at
 `MainActivity` as intents, are read by `ComposeRequestFromIntent` and are
 handed to the graph the same way a notification tap is -- as state the
 composition can see change, because `singleTop` means a second one arrives at

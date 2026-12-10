@@ -55,6 +55,10 @@
     <string name="conversation_actions">Message actions</string>
     <string name="conversation_copy">Copy</string>
     <string name="conversation_details">Details</string>
+    <!-- Sending somebody else's words on to somebody new (FR-M18, step 1.7b).
+         The composer opens with the body and an empty recipient box, because
+         forwarding *is* choosing who to send it to. -->
+    <string name="conversation_forward">Forward</string>
 
     <!-- What is known about one message (FR-M20). Every value has words, even
          where the provider had none: a blank answers nothing and reads as a bug

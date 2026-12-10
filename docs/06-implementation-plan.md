@@ -1936,7 +1936,7 @@ of a thread id, so it is cheapest once that is in `main`.
 | Step | What | Tests | Status |
 |---|---|---|---|
 | 1.7a | Message details, and copying a message's text | TC-DET-01, TC-FWD-02 | **implemented 2026-12-08** |
-| 1.7b | Forward a message to another conversation | TC-FWD-01 | not started |
+| 1.7b | Forward a message to another conversation | TC-FWD-01 | **implemented 2026-12-10** |
 | 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | **implemented 2026-12-10** |
 | 1.7d | Selection mode: several conversations or messages for delete / mark read, and mark everything read | TC-SEL-01..04 | not started |
 
@@ -2132,7 +2132,7 @@ What 1.7c settles:
   exactly that, and it asserts the lookup uri as well as the name, because the
   uri is what flips the menu item's words. No second cache was built. What CI
   still cannot see is the round trip through a real contacts app, which is
-  docs/07 §7.2's row 41.
+  docs/07 §7.2's row 43.
 - **The lookup uri rides along with the name** (ADR-0012). The projection grows
   by two columns on a query that was being made anyway, which is the difference
   between offering "Open contact" for free and paying an IPC round trip per row
@@ -2161,10 +2161,13 @@ What 1.7c settles:
   threshold would weaken every other image in the repository. docs/07 §3.16
   carries the three failures so the next person does not rediscover them.
 
-Held to the same standard as the rest of phase 1: **34 mutations applied one at
-a time to the eight sources that hold behaviour, of which 32 were results -- 30
-caught on the first run and 2 survived -- with 2 rejected by the compiler and
-rewritten rather than counted.** Both rejections were the same mutation: "offer
+Held to the same standard as the rest of phase 1: **42 mutations applied one at
+a time to the eight sources that hold behaviour, of which 40 were results -- 38
+caught and 2 survived -- with 2 rejected by the compiler and rewritten rather
+than counted.** Eight of the forty are `ContactsApp.kt`'s set run a second time:
+`lint` moved `Uri.parse` to `String.toUri` after the first pass, and a mutation
+figure measured against code that has since changed is not a figure. All eight
+were caught again. Both rejections were the same mutation: "offer
 Add when a contact already exists" cannot be written by flipping
 `if (contact == null)`, because the else branch then smart-casts `contact` to
 null and `contact.lookupUri` stops compiling. The third form -- which returns
@@ -2217,6 +2220,147 @@ loud rather than silent. And **"a long press no longer opens the menu" failed 15
 tests**, because the tap and the long press are the same handler: the pair that
 makes the menu reachable with a screen reader also means neither can be deleted
 quietly.
+
+
+
+What 1.7b settles:
+
+- **Forwarding is not a write, so it is not a use case.** `docs/02` §3.2 listed
+  a `ForwardMessage` beside `DeleteMessages` and `MarkRead`, "taking a list".
+  There is no such class and ADR-0011 says why: the one argument a forward needs
+  is the recipient, and at the moment the user taps Forward nobody has chosen
+  one -- choosing one *is* the feature. What forwarding does is open the
+  composer step 1.4e already built, with the body in it and the recipient box
+  empty; the write is that screen's own `SendMessage`, once the user has typed
+  somebody. FR-M18 is singular about this and plural about the rest ("forward
+  *a* message"), which is also why 1.7d's selection mode lists delete and
+  mark-read and not this. `docs/02` §3.2 is corrected in this PR.
+- **The body is the body.** Not `Fwd:` and the body, not the sender and a colon,
+  not a quote marker, not a time -- and not trimmed either. Three reasons, in
+  increasing order of how much they matter: TC-FWD-01 says "with the body"; a
+  prefix is a word the user did not write, in a message about to go out under
+  their own name, which they then have to delete; and an SMS is billed per 160
+  characters, so a prefix can turn one message into two. The test asserts
+  equality rather than `contains` for exactly that reason -- every one of those
+  additions passes a looser assertion.
+- **No recipient is the feature, not an omission.** Pre-filling `message.address`
+  would make the obvious gesture -- type nothing, press send -- post somebody's
+  own message back to them. It is the one mistake in this step that would look
+  like a convenience in a screenshot.
+- **Both of those are decided in `:app` and tested there.** What a destination's
+  arguments are is the graph's business (`docs/03` §3.4), so the decision is one
+  named function, `Compose.forwarding(message)`, rather than a `Compose(body =
+  ...)` written inline at its single call site. Naming it is what gives the two
+  claims a layer to be asserted *at*: 1.6a's lesson is that a rule only an outer
+  layer is ever asked about is a rule whose deletion nothing notices, and the
+  screen cannot see which arguments a route was built with.
+- **"The original thread is unchanged" is a claim about absences, and the
+  absences are in three places.** Forwarding itself calls nothing: the menu item
+  closes the menu and reports the message. So the claim is asserted as the four
+  events this screen *has* going unused (`ConversationForwardTest`), `onSend`
+  being the sharp one -- it would put a new row in the thread the user was
+  reading, which is the row TC-FWD-01 forbids. The provider half is about the
+  send that comes later, and it has two parts worth holding apart
+  (`TelephonyMessageRepositoryForwardTest`): the forwarded row names no
+  `thread_id`, so the provider threads it on *who it is going to*; and nothing
+  updates or deletes a row of the thread it came from, so that thread is not
+  re-dated into the top of the inbox and nothing in it is marked.
+- **A forward back to the original sender is allowed and lands in that thread.**
+  It is the one case that looks like a violation and is not. What TC-FWD-01
+  forbids is this app pre-filling that recipient; the user choosing them is
+  ordinary, and the provider puts the message where the address says. The test
+  for it exists because the opposite -- special-casing it -- is a plausible
+  wrong reading of the requirement.
+- **v1 forwards text and only text, and that is the step's one real scope
+  decision.** An attachment is not a string: its bytes are part rows
+  (`docs/04` §2), carrying one means inserting a message, copying each part and
+  calling `sendMultimediaMessage` -- i.e. *sending* an MMS, which v1 does not do
+  at all (FR-M5: MMS is received, not sent). That is a different job from
+  pre-filling a text field and it is not in phase 1. So the menu item is absent
+  where it would lose something, which is `canBeForwarded`: a message whose
+  whole content is its words. An SMS with a body passes; a text-only MMS passes,
+  and such rows are real -- a subject, or a body too long for one SMS. A photo
+  does not, **and neither does a photo with a caption**: forwarding the caption
+  would send half the message with nothing saying so, and "one menu item fewer
+  on a photo" is the better of the two failures. Nothing offers a Forward that
+  would open an empty composer.
+- **That guard has one clause and not two.** A message still at the carrier
+  (step 1.5d-i) must not be forwardable either, and it needs no clause of its
+  own: a waiting row has an empty body by construction, so `body.isNotBlank()`
+  already answers it. Writing `waiting == null` as well would be a guard nothing
+  can reach -- a mutation survivor arranged in advance, which is what 1.6c's
+  dead `PendingDelete.lastMessageAt` was. It has a test instead of a clause.
+- **`onForward` has no default value, and that is a choice with a cost.** A new
+  parameter on `ConversationScreen` is the one change in this codebase that
+  breaks branches git calls clean: a new test file on one side and an untouched
+  composable on the other produces no conflict and a tree that does not compile.
+  1.6d found that with `onBlockSender`; this step was told and hit it anyway on
+  the merge from `main`, in the test file it had itself just written, and fixed
+  it by hand. A default of `{}` would make the merge quiet and the feature dead
+  -- a call site added by somebody else would draw a Forward that does nothing
+  -- so the parameter stays required, as `onBlockSender` and `onRetry` are. The
+  rule it leaves behind is 1.6d's: a clean `git merge` is not evidence, a build
+  is.
+- **The menu is its own composable now.** A third item took `MessageRow` towards
+  detekt's method length, so the whole `DropdownMenu` came out as
+  `MessageActions` -- the same split `RetryButton` got out of `MessageBubble` in
+  1.7a, for the same reason and with the same consequence: the copy's four lines
+  moved with it, so 1.7a's paragraph about doing the clipboard write in the
+  screen now sits on the menu rather than on the row.
+
+Held to the same standard as the rest of phase 1: **24 mutations applied one at a time to the four sources this step writes and the
+two it leans on, 19 caught on the first run, 4 survived, 0 rejected by the
+compiler.** One of the 24 had an ambiguous anchor rather than a wrong one -- the
+text matched on appears in both halves of `toContentValues`, incoming and
+outgoing -- so it was rewritten and re-run the way 1.6a's and 1.7a's moved
+anchors were, and it is caught. Of the 23 that landed as written, 19 were caught
+and 4 survived; one of those four is now a test, so the figures the step ends on
+are **21 caught, 3 survived**. The two files this step touches that hold no
+behaviour were not mutated: `ConversationTestTags` gained a name and
+`strings.xml` gained a word.
+
+**One survivor became a test; the other three are one finding.**
+
+The test: `canBeForwarded` reads `body.isNotBlank()`, and `isNotEmpty()` in its
+place changed no answer any test could see. A body of nothing but whitespace is
+a body with nothing in it, and forwarding one opens a composer that *cannot
+send* -- `ComposeUiState.canSend` wants a non-blank draft too -- so the user
+would be looking at an empty box with a dead button and nothing saying why. The
+code was already right; what was missing was a case, and the case is one line.
+
+The other three are the same hole from three angles: **nothing in this
+repository launches a navigation graph or a route.** Making the graph's
+`onForward` do nothing survives; replacing `Compose.forwarding(message)` at its
+one call site with `Compose(message.address, message.body)` survives; and
+dropping the callback in `ConversationRoute`'s pass-through survives. That is
+not a finding about 1.7b -- it is true of every wiring line in
+`SmsOrganizerNavHost`, the three that were there before this step included --
+and it is the argument for putting the decision in a *named* function: every
+mutation **inside** `Compose.forwarding` is caught, so what is uncovered is
+which arguments the single call site passes and not what those arguments mean.
+Closing it needs a test that launches the `NavHost` with a
+`TestNavHostController` and an `AppContainer`, which is a kind of test this
+project does not have and should not acquire as a side effect of a menu item. It
+is docs/07 §7.2 row 41 instead, where a phone answers it in one tap.
+
+Two of the caught ones are worth naming for what they say about the tests rather
+than the code. **Inverting the attachment clause failed six tests, not one**:
+Forward then appears only on photo messages, so the "not offered" cases and the
+"offered" ones break together -- that pair is what makes the guard's *direction*
+visible and not merely its existence. And **"writing a message marks its thread
+read" failed six tests in `:core:data`**, most of them nothing to do with this
+step: an extra `update` is loud there, because several write tests count updates
+rather than looking for one.
+
+What 1.7b does **not** do: it does not forward an MMS as an MMS (above), it does
+not forward more than one message (FR-M18 asks for one, and a selection of five
+has no single body -- 1.7d must not add it on the way past), and it does not
+forward to more than one recipient, because the composer takes one (step 1.4e).
+There is no contact picker, so the recipient is still typed or pasted, exactly
+as for any other new message. Nothing is undoable because nothing is done: until
+the user sends from the composer there is no row, and after it there is an
+ordinary sent message with the ordinary Retry on it. No message is marked read,
+nothing is re-dated, and no notification is touched.
 
 ### 1.8 Settings and theme (`feature:settings`, `core:datastore`)
 - The Settings screen, DataStore, and the first preference in it: Light / Dark / follow the system (FR-U1), read by `SmsOrganizerTheme`, which today only follows the system.

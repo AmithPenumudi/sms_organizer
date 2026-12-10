@@ -15,6 +15,15 @@ dependencies {
     // own that every screen would have to map to.
     implementation(projects.core.model)
 
+    // `String.toUri`, which `lint`'s `UseKtx` asks for where the contacts
+    // hand-off would otherwise call `Uri.parse` (step 1.7c). Declared rather
+    // than inherited: it resolved in the debug variant through some other
+    // module's transitive classpath and **not** in release, so
+    // `:app:assembleBenchmark` was the step that caught it -- docs/07 §5's
+    // point about running the whole gate, one variant further along. The same
+    // explicit dependency `core:notifications` and `core:telephony` declare.
+    implementation(libs.androidx.core.ktx)
+
     // The clipboard helper writes through a real `ClipboardManager`, and the
     // API-33 guard on the sensitive flag is only visible from a test that can
     // choose the API level it runs at (docs/07 §3.16). The screens that call it
