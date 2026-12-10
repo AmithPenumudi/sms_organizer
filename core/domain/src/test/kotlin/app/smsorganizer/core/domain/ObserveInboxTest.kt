@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.cash.turbine.test
 import app.smsorganizer.core.model.Contact
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
@@ -61,6 +62,53 @@ class ObserveInboxTest {
 
             inbox().test {
                 assertThat(awaitItem().single().displayName).isEqualTo("Sakura, +919876500001")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    // ---- The row's way into the contacts app (FR-M17, step 1.7c) ----
+
+    /**
+     * The wiring, not the rule: what counts as a number and whether anybody is
+     * saved under it is `ContactTargetingTest`'s, directly. What is asserted
+     * here is that a row the inbox hands out carries the answer at all --
+     * without it the menu item is simply never drawn, and no screen test can
+     * tell that apart from a sender that cannot be a contact.
+     */
+    @Test
+    fun `a row carries what the contacts app can be asked about its sender`() =
+        runTest {
+            val inbox = observeInbox(conversations = listOf(conversation(addresses = listOf("+919876500000"))))
+
+            inbox().test {
+                assertThat(awaitItem().single().contactTarget).isEqualTo(ContactTarget.Unsaved("+919876500000"))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a row for a saved contact carries the contact to open`() =
+        runTest {
+            val inbox =
+                observeInbox(
+                    conversations = listOf(conversation(addresses = listOf("+919876500000"))),
+                    saved = mapOf("+919876500000" to Contact("Sakura", lookupUri = "content://contacts/lookup/0r7/11")),
+                )
+
+            inbox().test {
+                assertThat(awaitItem().single().contactTarget)
+                    .isEqualTo(ContactTarget.Saved("content://contacts/lookup/0r7/11"))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a DLT sender's row has nothing to offer the contacts app`() =
+        runTest {
+            val inbox = observeInbox(conversations = listOf(conversation(addresses = listOf("AX-HDFCBK-T"))))
+
+            inbox().test {
+                assertThat(awaitItem().single().contactTarget).isNull()
                 cancelAndIgnoreRemainingEvents()
             }
         }
