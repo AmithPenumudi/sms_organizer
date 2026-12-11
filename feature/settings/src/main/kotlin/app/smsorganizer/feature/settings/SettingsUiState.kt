@@ -16,7 +16,7 @@ import app.smsorganizer.core.model.ThemePreference
  * shows for the frame before DataStore answers, so the placeholder and the
  * answer are the same state for a user who has never chosen. The cost is real
  * and named: a user who chose Dark sees light for that frame, at every cold
- * start, which is docs/07 §7.2 row 44 and not something a spinner would fix.
+ * start, which is docs/07 §7.2 row 45 and not something a spinner would fix.
  */
 data class SettingsUiState(
     val theme: ThemePreference = ThemePreference.FOLLOW_SYSTEM,

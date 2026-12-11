@@ -1980,6 +1980,90 @@ about, the ones with no `date_sent`. Reaching it needs a cursor written to
 throw, and so a mode in `FakeTelephonyProvider` that exists for one assertion.
 Left in and recorded, the way 1.6c left its `CancellationException` rethrow.
 
+**TC-CONT-01 and TC-CONT-02 run from step 1.7c**, across five modules, because
+"add an unsaved number to contacts, or open the existing contact" is four
+claims that live at four different heights: who may be offered it, which of the
+two it is, what intent that becomes, and whether the name comes back without a
+restart.
+
+| Where | What it holds |
+|---|---|
+| `PhoneLookupContactRepositoryTest` (`:core:data`) | The lookup uri read out of the same `PhoneLookup` row as the name, built from `CONTACT_ID` and `LOOKUP_KEY`; a contact the provider gives no key for; and **the whole of TC-CONT-01's second half** -- a cached miss replaced by a saved contact, with its uri, after the contacts observer fires |
+| `ContactTargetingTest` (`:core:domain`) | Who may be offered the action and which of the two it is: a DLT header, a header *with digits in it*, a bare brand, a short code, a group, forty messages from one person, a contact with no uri |
+| `ContactsAppTest` (`:core:designsystem`) | The intent itself -- action, MIME type, data uri, the number extra, no `NEW_TASK` -- and that a phone with no contacts app is survived |
+| `ObserveInboxTest`, `ObserveConversationTest` (`:core:domain`) | That a row and an open thread both carry the answer, from the one shared function |
+| `InboxScreenTest` (`:feature:inbox`) | The row's long-press menu: which wording is drawn, that the other is not, that a DLT sender gets neither, and that tapping it starts that intent |
+| `ConversationContactsTest` (`:feature:conversation`) | The same for the thread's sender overflow, plus the two things sharing a menu with 1.6d's Block changes: that the menu now opens for *either* action, and that Block one row below is not what a tap hits. Its own class, the way `ConversationActionsTest` is: adding these to `ConversationScreenTest` pushed it past detekt's `LargeClass` |
+
+Four things about those tests are there to stop them passing for the wrong
+reason.
+
+- **Each state has a test tag of its own, and every test asserts the absence of
+  the other.** One tag would let "offer Add for a contact that already exists"
+  pass, and that mutation is the requirement: FR-M17 is two actions, and a menu
+  that offers the wrong one is wrong before the user taps it.
+- **The sender-kind guard is tested by calling `contactTargetFor` directly.**
+  From a screen all three reasons for no menu item look identical -- not a
+  number, nobody to be about, no uri -- so a screen test cannot tell which one
+  deleting the guard broke. This is 1.6a's lesson again, and the case that makes
+  it concrete is `VM-HDFC1-S`: a DLT header whose brand contains digits, which
+  the cheap `any(Char::isDigit)` pre-filter inside `PhoneLookupContactRepository`
+  lets through and `SenderParser` does not.
+- **The intent is asserted and never launched for real.** What is this app's is
+  the action, the type, the data uri and the extras. Whether a contacts app
+  pre-fills its form from them is that app's contract with the platform, and
+  §7.2 carries the row.
+- **There is no baseline of either menu, and that is a finding rather than an
+  omission.** Both of this step's controls live inside a menu that is closed in
+  every existing baseline, so nothing drawn changed and `verifyRoborazziDebug`
+  passes untouched -- which is correct and also means a screenshot test can say
+  nothing about this step unless the menu is opened for it. Opening one was
+  tried and abandoned, through three failures worth recording so the next person
+  does not repeat them. (1) `onNode(isPopup()).captureRoboImage` captures
+  **nothing**: a `DropdownMenu` is a window of its own and Robolectric does not
+  composite it into a node capture, so the first recording was the list *behind*
+  the menu and the conversation's was a 1.7 kB crop of the app bar -- found by
+  looking at the images, not by a test failing, which is the trap 1.7a hit with
+  the font-scale dialog. (2) `captureScreenRoboImage` does capture every window
+  and shows the real menu, but needs a `waitForIdle` between the gesture and the
+  capture, because every assertion in a screen test syncs the composition and a
+  capture does not. (3) Even then the image is **not reproducible**: the ripple
+  a press leaves is a platform `RippleDrawable` on the system clock rather than
+  Compose's, and advancing both clocks -- and idling Robolectric's main looper
+  for five seconds -- still leaves `record` and `verify` disagreeing by a ring
+  across the row or a dot on the overflow button. A baseline that the next run
+  fails is worse than none, and loosening the comparison threshold to absorb it
+  would weaken every other baseline in the repository. What the menus are held
+  to instead is `InboxScreenTest` and `ConversationScreenTest`, which assert the
+  wording drawn, the wording *not* drawn, and the intent each one sends.
+
+What `FakeContactsProvider` needed for this step: **four columns instead of
+two**, and a `SavedContact` row in place of a name-and-photo pair, so that a
+test can be a provider that answers with a name and no lookup key. Nothing
+about matching changed -- it still keys on the exact filter term, for ADR-0010's
+reason.
+
+**1.7c's two mutation survivors, for the record.** Neither is left standing.
+The first was a `?: return null` on the contact's lookup key, which could not
+change an answer because `Contacts.getLookupUri` already returns null for a null
+or empty one -- deleted rather than tested, the way 1.6c deleted
+`PendingDelete.lastMessageAt`. The second was **`ConversationViewModel` dropping
+`contactTarget` between the use case and the state**, and it is the more useful
+find: the domain test asserts the field on the `ConversationDetail` and the
+screen test is handed a state that already carries it, so the single line
+joining them was asserted by nobody and a mutation of it is a feature that is
+dead in the app with the whole suite green. `ConversationViewModelTest` covers
+it now. The inbox has no such hole -- `InboxViewModel` passes whole summaries
+through without copying fields out of them -- which is worth knowing before the
+next step adds a field to either state.
+
+**What the contacts observer does and does not prove in CI.** TC-CONT-01 says
+the new name shows "without a restart", and that is asserted at the repository:
+a miss is cached, `notifyChange` fires, and the next lookup answers with the
+contact. What CI cannot show is the *round trip* -- a real contacts app writing
+a real contact, and the real provider notifying this process. That is §7.2's
+row 43, and it is the only part of this step with no CI answer.
+
 **TC-OTPUI-01 above is not implemented and 1.7a did not implement it.** It is
 2.3's row -- the OTP chip needs the label store 2.1 brings -- and the only part
 of it that exists today is the clipboard helper this step wrote, which was put
@@ -2137,17 +2221,17 @@ Three things these tests deliberately do not claim:
   DataStore's life is the scope it was built with, so the test ends one and
   builds another over the same file. A real cold start -- the process gone, the
   page cache cold, Android having killed the app rather than the user leaving it
-  -- is §7.2 row 45.
+  -- is §7.2 row 46.
 - **"Follows the system" is tested from the `Configuration` down.**
   `RuntimeEnvironment.setQualifiers` changes Robolectric's resources without
   dispatching `onConfigurationChanged`, which is what refreshes a composition on
   a phone, so the two mid-composition tests provide `LocalConfiguration`
   themselves. That the platform really publishes a new one when the user flips
-  dark mode in the shade is row 46.
+  dark mode in the shade is row 47.
 - **Nothing here tests the window behind Compose.** `res/values-night/themes.xml`
   is chosen by Android from the night qualifier before any Kotlin runs, so with
   Dark chosen on a light phone the window background and the system bars are
-  still light (ADR-0013). Row 46.
+  still light (ADR-0013). Row 47.
 
 ### 3.23 Performance (TC-PERF) — step 1.2d
 
@@ -2381,10 +2465,11 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 40 | **A real carrier's headers, against a real block** | 1.6d | On a phone with real traffic: block a bank from one of its threads, then wait for the same brand to arrive through another operator's route (`AX-` and `VM-` prefixes on the same six letters) and confirm neither notifies and both sit in the Blocked folder. Then block a 10-digit sender and confirm no DLT brand goes quiet with it | Every header in CI is one this repo typed. Whether Indian operators really send one brand under several prefixes -- and whether the headers they send match `SenderParser`'s pattern at all once roaming, `-G` government traffic and older suffix-less headers are in the mix -- is a finding about the network, not about this code. The blocked set is in memory until 2.1, so this row is one sitting: a reboot clears it |
 | 41 | **Forwarding, end to end** | 1.7b | Long-press a received message and tap **Forward**: the composer opens with the words already in it and the recipient box **empty**. Type a different number and send: the message lands in that thread, and the thread it came from is untouched -- same place in the inbox, nothing newly bold, the original message's own time unchanged. Then forward again and press Back without sending: the thread is still on screen behind it | The graph's one line of wiring is the only thing this step builds that no test in this repository covers: nothing launches `SmsOrganizerNavHost`, which is true of every wiring line in that file, so the mutation that makes `onForward` do nothing survives (§3.16). That Forward really reaches the composer, and really reaches it with those two arguments, is therefore an observation. The "untouched" half is also only honest against a provider with triggers of its own -- CI's fake has none |
 | 42 | **A text-only MMS, if Indian traffic has any** | 1.7b | On a phone with real messages, find an MMS with words and no attachment -- `adb shell content query --uri content://mms/part --projection mid:ct:seq` and look for a message whose only part is `text/plain` -- and confirm **Forward is offered** on it. Then open a photo message, once with a caption and once without, and confirm it is **not** | `canBeForwarded` admits a message whose whole content is its words, whatever table it came from, and the text-only MMS is the case that clause exists for. Whether such rows occur at all in an Indian inbox is a finding and not something CI can decide: every MMS in CI is one this repo wrote. If they never occur, the honest rule is "SMS only" and the clause is admitting a case that does not happen -- worth knowing before 1.7d or 2.1 builds anything else on it |
-| 44 | **The light frame at every cold start** | 1.8 | With **Dark** chosen, force-stop the app (`adb shell am force-stop app.smsorganizer.debug`) and open it from the launcher. Watch the first frames: is there a visible flash of the light theme before the inbox draws dark? Repeat on a cold boot and with the app swiped out of recents, and say whether it is noticeable or whether you had to look for it | DataStore's first value is asynchronous, so the composition starts at `FOLLOW_SYSTEM` and switches when the file has been read -- one frame on a warm cache and an unknown number on a cold one. How long that is depends on the phone's storage and on what Android is doing at launch, which no JVM test can stand in for. The fix if it is visible is a blocking first read at startup, which docs/03 §4 forbids in production code without a reason, and "it looked wrong on a phone" is the reason that would earn the exception. Measure before changing anything |
-| 45 | **The choice survives the process, not just the scope** | 1.8 | Choose **Dark**, then `adb shell am force-stop app.smsorganizer.debug` and reopen: still dark. Then reboot the phone and open it again: still dark. Then `adb shell pm clear app.smsorganizer.debug` and open it: back to Follow the system, and the three choices still work | TC-THEME-02 ends a DataStore's *scope* and builds another over the same file, which is as close to a restart as a JVM test gets. What it cannot reach is Android killing the process mid-write, a reboot with a cold page cache, or the app's data being cleared -- and a preferences file is exactly the kind of small write that an abrupt death is supposed to leave either whole or absent |
-| 46 | **The system's own dark mode, and the window behind Compose** | 1.8 | With **Follow the system** chosen and the app *open*, flip the phone's dark theme in the shade: the app recolours without being reopened. Then set the phone's dark-theme schedule to sunset and leave the app open across it. Then choose **Dark** on a phone in light mode and look at the edges: the status and navigation bars, the window behind the first frame, and the app's card in recents | Two things, both only visible on a phone. TC-THEME-03 drives `LocalConfiguration` itself, because Robolectric's `setQualifiers` does not dispatch `onConfigurationChanged`; whether the platform really publishes a new `Configuration` to a running composition -- and whether an OEM skin does it the same way -- is an observation. The second half is a known gap, not a question: `res/values-night/themes.xml` is picked by Android from the night qualifier before any Kotlin runs, so the preference cannot reach it (ADR-0013). What is open is how much of it the user actually sees |
-| 47 | **Settings as a user reaches it** | 1.8 | Once the inbox's overflow has its Settings item (see below): open Settings from the inbox, change the theme, press Back, and confirm the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | The screen is tested on Robolectric and the route is registered, but **nothing in the app navigates to it yet**: `feature:inbox` was being rewritten by step 1.7d in parallel, so the overflow item is one line for whoever lands second rather than a conflict in a file two steps are editing (docs/06 §1.8). Until that item exists this row cannot be run at all, which is the honest reason it is here and not a tick |
+| 43 | **The round trip out to a real contacts app and back** | 1.7c | From a thread with an unsaved number, open the sender overflow and tap *Add to contacts*: the phone's contacts app opens on its new-contact screen with the number already in it. Save, press Back once, and the thread's title and the inbox row should read the new name **without the app being restarted**. Then long-press that row: the item should now read *Open contact*, and tapping it should show the contact that was just saved. Repeat the first half on an OEM contacts app (Xiaomi, Samsung) and note whether `RawContacts.CONTENT_TYPE` resolves there as it does on AOSP | Three links, none of them reachable from CI. That the intent is accepted and the extra honoured is the contacts app's contract with the platform; that saving a contact makes the provider notify **this** process is the platform's; and only then does the observer in `PhoneLookupContactRepository` do the job CI tests it doing. The repository test fakes the notification with `notifyChange`, and docs/07 §3.16 says so. The MIME type is the one place two current Android pages contradict each other (ADR-0012): "Modify contacts using intents" says `RawContacts.CONTENT_TYPE`, Common Intents says `Contacts.CONTENT_TYPE`, and which one an OEM's manifest filters on is an observation rather than something this repo can decide |
+| 45 | **The light frame at every cold start** | 1.8 | With **Dark** chosen, force-stop the app (`adb shell am force-stop app.smsorganizer.debug`) and open it from the launcher. Watch the first frames: is there a visible flash of the light theme before the inbox draws dark? Repeat on a cold boot and with the app swiped out of recents, and say whether it is noticeable or whether you had to look for it | DataStore's first value is asynchronous, so the composition starts at `FOLLOW_SYSTEM` and switches when the file has been read -- one frame on a warm cache and an unknown number on a cold one. How long that is depends on the phone's storage and on what Android is doing at launch, which no JVM test can stand in for. The fix if it is visible is a blocking first read at startup, which docs/03 §4 forbids in production code without a reason, and "it looked wrong on a phone" is the reason that would earn the exception. Measure before changing anything |
+| 46 | **The choice survives the process, not just the scope** | 1.8 | Choose **Dark**, then `adb shell am force-stop app.smsorganizer.debug` and reopen: still dark. Then reboot the phone and open it again: still dark. Then `adb shell pm clear app.smsorganizer.debug` and open it: back to Follow the system, and the three choices still work | TC-THEME-02 ends a DataStore's *scope* and builds another over the same file, which is as close to a restart as a JVM test gets. What it cannot reach is Android killing the process mid-write, a reboot with a cold page cache, or the app's data being cleared -- and a preferences file is exactly the kind of small write that an abrupt death is supposed to leave either whole or absent |
+| 47 | **The system's own dark mode, and the window behind Compose** | 1.8 | With **Follow the system** chosen and the app *open*, flip the phone's dark theme in the shade: the app recolours without being reopened. Then set the phone's dark-theme schedule to sunset and leave the app open across it. Then choose **Dark** on a phone in light mode and look at the edges: the status and navigation bars, the window behind the first frame, and the app's card in recents | Two things, both only visible on a phone. TC-THEME-03 drives `LocalConfiguration` itself, because Robolectric's `setQualifiers` does not dispatch `onConfigurationChanged`; whether the platform really publishes a new `Configuration` to a running composition -- and whether an OEM skin does it the same way -- is an observation. The second half is a known gap, not a question: `res/values-night/themes.xml` is picked by Android from the night qualifier before any Kotlin runs, so the preference cannot reach it (ADR-0013). What is open is how much of it the user actually sees |
+| 48 | **Settings as a user reaches it** | 1.8 | Once the inbox's overflow has its Settings item (see below): open Settings from the inbox, change the theme, press Back, and confirm the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | The screen is tested on Robolectric and the route is registered, but **nothing in the app navigates to it yet**: `feature:inbox` was being rewritten by step 1.7d in parallel, so the overflow item is one line for whoever lands second rather than a conflict in a file two steps are editing (docs/06 §1.8). Until that item exists this row cannot be run at all, which is the honest reason it is here and not a tick |
 
 ### 7.3 Already cleared, for the record
 

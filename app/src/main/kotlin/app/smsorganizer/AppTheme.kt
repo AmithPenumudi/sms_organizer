@@ -29,7 +29,7 @@ import app.smsorganizer.core.model.ThemePreference
  *
  * [ThemePreference.FOLLOW_SYSTEM] is the initial value because it is FR-U1's
  * default, and the frame before DataStore answers is the cost named in
- * [app.smsorganizer.feature.settings.SettingsUiState] and docs/07 §7.2 row 44.
+ * [app.smsorganizer.feature.settings.SettingsUiState] and docs/07 §7.2 row 45.
  */
 @Composable
 internal fun SmsOrganizerAppTheme(

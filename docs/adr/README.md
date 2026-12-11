@@ -15,6 +15,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0009](0009-delete-is-deferred-not-restored.md) | Undo on a deleted conversation delays the provider delete; it does not delete and restore | Accepted |
 | [0010](0010-contact-name-search-joins-on-a-ten-digit-suffix.md) | A contact-name search joins the contacts provider to the message store on a number's last ten digits, as a trailing `LIKE` | Accepted |
 | [0011](0011-forwarding-is-a-prefilled-composer-not-a-use-case.md) | Forwarding opens the composer with the body and no recipient; there is no `ForwardMessage` use case, and v1 forwards text only | Accepted |
+| [0012](0012-two-intents-and-a-lookup-key-that-rides-along.md) | Add-to-contacts sends `ACTION_VIEW` on a lookup uri or `Insert.ACTION` with `RawContacts.CONTENT_TYPE`, and the lookup key is read in the `PhoneLookup` query that resolves the name | Accepted |
 | [0013](0013-preferences-datastore-behind-a-domain-interface.md) | User settings are a Preferences DataStore behind `SettingsRepository` in `core:domain`; the theme is resolved to a `Boolean` at the composition root | Accepted |
 
 Template:

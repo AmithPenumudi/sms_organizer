@@ -68,7 +68,7 @@ choice resolved to a `Boolean` at the composition root.**
   baseline should say which colours it is, not which preference it came from.
 - **One frame of the default at every cold start.** DataStore's first value is
   asynchronous, so a user who chose Dark sees a light frame while the file is
-  read. It is named in `SettingsUiState` and queued as docs/07 §7.2 row 44,
+  read. It is named in `SettingsUiState` and queued as docs/07 §7.2 row 45,
   where a phone can say whether it is visible; the fix, if it is, is a blocking
   first read at startup, which is not worth putting on the main thread
   unmeasured.
@@ -77,7 +77,7 @@ choice resolved to a `Boolean` at the composition root.**
   Android from the night resource qualifier before any Kotlin runs, so with Dark
   chosen on a light phone the window behind Compose, and the system bars, are
   still light. Compose's own `Surface` covers the window, so what is left is the
-  startup frame and the bar icons. Row 46.
+  startup frame and the bar icons. Row 47.
 
 ## Alternatives considered
 - **Proto DataStore.** It would give a typed schema and a compile-time-checked
