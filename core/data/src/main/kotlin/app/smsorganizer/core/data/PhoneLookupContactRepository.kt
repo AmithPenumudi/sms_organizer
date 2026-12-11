@@ -163,8 +163,48 @@ class PhoneLookupContactRepository(
 
     private fun Cursor.toContact(): Contact? {
         val name = getString(getColumnIndexOrThrow(ContactsContract.PhoneLookup.DISPLAY_NAME)) ?: return null
-        return Contact(name = name, photoUri = getString(getColumnIndexOrThrow(ContactsContract.PhoneLookup.PHOTO_URI)))
+        return Contact(
+            name = name,
+            photoUri = getString(getColumnIndexOrThrow(ContactsContract.PhoneLookup.PHOTO_URI)),
+            lookupUri = lookupUri(),
+        )
     }
+
+    /**
+     * A uri that will still find this contact after the provider has moved it
+     * (step 1.7c, FR-M17), or null when the row carried nothing to build one
+     * from.
+     *
+     * Read from the same row the name came out of, which is the whole reason
+     * `Contact` carries it: opening a contact needs an address for it, and a
+     * second query for two columns this one could have served would be another
+     * IPC round trip per contact the inbox draws.
+     *
+     * **`CONTACT_ID` and not `_ID`.** `PhoneLookup` inherits `CONTACT_ID` from
+     * `PhoneLookupColumns`, documented as "A reference to the
+     * `ContactsContract.Contacts._ID` that this data belongs to", which is
+     * exactly the number `Contacts.getLookupUri` wants. What `_ID` means on a
+     * `CONTENT_FILTER_URI` row the page never says in as many words -- it labels
+     * it "Contact ID" in the join table and promises nothing -- and a lookup uri
+     * built on a data row's id would address the wrong contact.
+     *
+     * `getLookupUri` is given both halves because the documentation asks for
+     * both: the key alone is a valid uri, and the trailing id is "an important
+     * optimization and is highly recommended".
+     *
+     * **A missing key is handed to it rather than checked for here**, and that
+     * is the mutation run's doing: a `?: return null` on the key survived,
+     * because `getLookupUri` is documented as returning null "if unable to
+     * construct a valid lookup URI from the provided parameters" and does
+     * exactly that for a null or empty one. The guard could not change an
+     * answer, so it went rather than gaining a test (docs/06 §1.7c).
+     */
+    private fun Cursor.lookupUri(): String? =
+        ContactsContract.Contacts
+            .getLookupUri(
+                getLong(getColumnIndexOrThrow(ContactsContract.PhoneLookup.CONTACT_ID)),
+                getString(getColumnIndexOrThrow(ContactsContract.PhoneLookup.LOOKUP_KEY)),
+            )?.toString()
 
     /** A cache entry. It exists because a `ConcurrentHashMap` cannot hold nulls, and a miss is worth caching. */
     private class Cached(
@@ -172,10 +212,17 @@ class PhoneLookupContactRepository(
     )
 
     private companion object {
+        /**
+         * Four columns and not two since step 1.7c: what to call the contact,
+         * its photo, and the pair that addresses it (`lookupUri`). All four come
+         * off one row of a query that was being made anyway.
+         */
         val PROJECTION =
             arrayOf(
                 ContactsContract.PhoneLookup.DISPLAY_NAME,
                 ContactsContract.PhoneLookup.PHOTO_URI,
+                ContactsContract.PhoneLookup.LOOKUP_KEY,
+                ContactsContract.PhoneLookup.CONTACT_ID,
             )
 
         val NUMBER_PROJECTION = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER)

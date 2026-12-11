@@ -129,6 +129,17 @@ decide what is sensitive**: that is `holdsOneTimeCode` in `core:domain`, next to
 the extractor that defines what an OTP is, and the design system may not see
 either.
 
+`openInContactsApp` joined it there in step 1.7c, for the same reason and with
+the same shape: two screens hand the user to the contacts app -- an inbox row's
+long-press menu and the thread's sender overflow -- a feature may not import
+another feature, and an intent built in one copy of the code and corrected in
+the other is exactly the drift this module prevents. It takes a `Context` and a
+`ContactTarget`, which is `core:model`, so the module still sees nothing it did
+not already. **It decides nothing**: whether a sender is a number at all, and
+whether anybody is saved under it, is `contactTargetFor` in `core:domain`,
+because the answer needs `SenderParser` and the contacts provider and this
+module may see neither.
+
 `holdsOneTimeCode` is a plain function in `core:domain` rather than a use case,
 for the reason the paragraph above gives for `formatConversationTimestamp`: it
 reads nothing, has no collaborator to swap and nothing to construct. It is in

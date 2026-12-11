@@ -1937,7 +1937,7 @@ of a thread id, so it is cheapest once that is in `main`.
 |---|---|---|---|
 | 1.7a | Message details, and copying a message's text | TC-DET-01, TC-FWD-02 | **implemented 2026-12-08** |
 | 1.7b | Forward a message to another conversation | TC-FWD-01 | **implemented 2026-12-10** |
-| 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | not started |
+| 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | **implemented 2026-12-10** |
 | 1.7d | Selection mode: several conversations or messages for delete / mark read, and mark everything read | TC-SEL-01..04 | not started |
 
 **Details and copy are one step and not two** because they are the same gesture
@@ -2073,6 +2073,143 @@ that exists for one assertion. Worth recording rather than worth testing, which
 is where 1.6c left its own last survivor -- and worth noting that the check also
 keeps this read looking like `deliveryStatusAt` three lines below it, where the
 same `isNull` is load-bearing because there 0 means "delivered".
+
+
+What 1.7c settles:
+
+- **FR-M17 is two actions, not one with a condition.** "Add an unsaved number to
+  contacts, **or** open the existing contact" is a menu item whose words change,
+  and the words are the feature: offering to add somebody who is already saved
+  is how a user ends up with two contacts for one person, and it is wrong before
+  they tap it. So what travels up from the domain is a `ContactTarget` --
+  `Unsaved(number)` or `Saved(lookupUri)` or nothing at all -- and not a number
+  and a flag, which would be four combinations of which two mean nothing. The
+  intents are ADR-0012's; the exact pages they were taken from are quoted there,
+  including the one place two current Android pages contradict each other.
+- **Who may be offered it is `SenderParser`'s answer, asked once.** `AX-HDFCBK-T`
+  cannot be a contact (TC-CONT-02), and neither can `VM-HDFC1-S`, whose digits
+  are part of a registered brand. That second case is the one worth writing
+  down: `PhoneLookupContactRepository` has used `any(Char::isDigit)` since 1.2a
+  as a cheap pre-filter against a pointless IPC round trip, and read as a *rule*
+  it would offer to save a bank. It is left as it is -- `:core:data` may not see
+  `:core:classifier` (docs/03 §1) and a pre-filter is not a notion of what a
+  sender is -- and the decision is made one layer up, where the classifier is
+  visible. A short code is not a number either, which is the same answer 1.6b
+  reached from the other direction (ADR-0010: no ten-digit tail to join on).
+- **One rule, two surfaces, and it is a function rather than a copy.**
+  `contactTargetFor` is shared by `ObserveInbox` and `ObserveConversation` the
+  way `nameFor` already is, and for the same reason: an offer that appeared in
+  the list and not in the open thread would be a bug nobody could explain. It is
+  `internal` and tested by calling it, because from a screen all three reasons
+  for no menu item look identical and only a direct test can say which one
+  broke -- 1.6a's lesson about a guard applied below and repeated above.
+- **It lives in `summarise`, which the Blocked folder also calls.** 1.6d made
+  that function the one place a row is built so the two folders cannot disagree
+  about a thread, and filling `contactTarget` only in `ObserveInbox` would have
+  put a lie in the other one -- a blocked row claiming its sender has no
+  contact. The Blocked screen does not offer the action; the summary is still
+  true.
+- **The thread's entry point is 1.6d's sender overflow, not a bubble's menu.**
+  Adding a contact is about the *sender*, which is what that overflow already
+  holds; Copy and Details (1.7a) and Forward (1.7b) are about one message. The
+  only change to 1.6d's bar is that the menu's condition is now "either action"
+  rather than Block alone, because a thread whose sender cannot be blocked may
+  still be a number worth saving. The contacts item sits **above** Block, and
+  above Delete in the inbox, for this step's own ordering reason: the item that
+  hides or deletes goes last, where a mis-tap is least likely to land on it.
+- **The hand-off is done in the screen, and that is 1.7a's departure again.**
+  Nothing comes back from another app: the user may save, edit or press Back,
+  and this app is not told which. There is no failure to act on and nothing to
+  persist, so an event, a ViewModel method and a fake would move four lines
+  further from the button that causes them. What the user sees on returning is
+  the name appearing, and that arrives through the screen's ordinary `Flow`.
+- **TC-CONT-01's second half needed no new code, which was worth confirming
+  rather than assuming.** The contacts `ContentObserver` in
+  `PhoneLookupContactRepository` has cleared the cache since step 1.2a, and the
+  path it has to carry here is the awkward one: a *cached miss* -- the state the
+  "Add to contacts" offer is made in, and itself a cache entry -- replaced by a
+  contact that did not exist when the miss was recorded. There is now a test for
+  exactly that, and it asserts the lookup uri as well as the name, because the
+  uri is what flips the menu item's words. No second cache was built. What CI
+  still cannot see is the round trip through a real contacts app, which is
+  docs/07 §7.2's row 43.
+- **The lookup uri rides along with the name** (ADR-0012). The projection grows
+  by two columns on a query that was being made anyway, which is the difference
+  between offering "Open contact" for free and paying an IPC round trip per row
+  to find out whether it can be offered.
+- **A `startActivity` without `FLAG_ACTIVITY_NEW_TASK` needs an activity
+  context, and that was found by a test rather than by thinking about it.** The
+  flag is excluded deliberately -- TC-CONT-01 is about coming *back* to the
+  thread, and a new task is how Back stops doing that -- and the first version
+  of `ContactsAppTest` passed the application context and got
+  `AndroidRuntimeException`, which is not the `ActivityNotFoundException` the
+  helper catches. Both callers pass `LocalContext.current` from inside a
+  composition an activity hosts, so the contract holds; the test now uses an
+  activity so that it keeps holding.
+- **No baseline changed, and no baseline was added, and the second half took
+  longer to establish than the first.** Both of this step's controls live inside
+  a menu that is closed in every existing baseline, so `verifyRoborazziDebug`
+  passes with the images untouched. A baseline *of* an open menu was attempted
+  and dropped: capturing the popup's node yields the screen behind it (a
+  `DropdownMenu` is its own window and Robolectric does not composite it, which
+  only looking at the image showed), `captureScreenRoboImage` plus a
+  `waitForIdle` does draw the real menu, and the result is still not
+  reproducible -- the press ripple is a platform `RippleDrawable` on the system
+  clock rather than Compose's, and advancing both clocks and idling Robolectric's
+  looper for five seconds still left `record` and `verify` a ring apart. A
+  baseline the next run fails is worse than none, and widening the comparison
+  threshold would weaken every other image in the repository. docs/07 §3.16
+  carries the three failures so the next person does not rediscover them.
+
+Held to the same standard as the rest of phase 1: **42 mutations applied one at
+a time to the eight sources that hold behaviour, of which 40 were results -- 38
+caught and 2 survived -- with 2 rejected by the compiler and rewritten rather
+than counted.** Eight of the forty are `ContactsApp.kt`'s set run a second time:
+`lint` moved `Uri.parse` to `String.toUri` after the first pass, and a mutation
+figure measured against code that has since changed is not a figure. All eight
+were caught again. Both rejections were the same mutation: "offer
+Add when a contact already exists" cannot be written by flipping
+`if (contact == null)`, because the else branch then smart-casts `contact` to
+null and `contact.lookupUri` stops compiling. The third form -- which returns
+nothing for an unsaved number and `Unsaved` for a saved one -- builds, and
+`ContactTargetingTest` catches it by name. The files this step touches that hold
+no behaviour were not mutated: `ContactTarget` is a sealed pair of data classes,
+`Contact`, `ConversationSummary` and `ConversationDetail` each gained a field,
+and the two test-tag objects gained names.
+
+**Both survivors were answered, and only one of the two answers was a test.**
+
+The first was **the `?: return null` on the lookup key** in
+`PhoneLookupContactRepository.lookupUri`. Replacing it with `.orEmpty()` changed
+no answer anywhere, and the reason is in the platform rather than in the test
+suite: `Contacts.getLookupUri` is documented as returning null "if unable to
+construct a valid lookup URI from the provided parameters" and does exactly that
+for a key that is null *or* empty. The guard could not be reached, so it was
+deleted rather than tested, which is where 1.6c's `PendingDelete.lastMessageAt`
+ended up. `lookupUri` is now one expression that hands both columns to the
+platform and lets it answer; the mutation that then became possible -- `?.toString()`
+to `.toString()`, which turns a missing key into the *string* `"null"` -- is
+caught.
+
+The second is the one worth the paragraph: **`ConversationViewModel` dropping
+`contactTarget` on its way from the use case to the state.** It is a
+pass-through of one field, it survived the entire suite, and the shape of the
+hole is the thing to notice -- `ObserveConversationTest` asserts the field on
+the `ConversationDetail`, and `ConversationContactsTest` hands the screen a
+state that already has it, so the one line joining them was asserted by nobody.
+A mutation of it is a feature that is dead in the running app with every test
+green. That got a test (`ConversationViewModelTest`), and the re-run catches it.
+The inbox has no matching hole because `InboxViewModel` passes whole
+`ConversationSummary` objects through and copies no fields out of them.
+
+What 1.7c does **not** do: it does not pick a contact (FR-M7's picker is the
+compose screen's, step 1.6), does not edit or delete one, and does not read a
+contact's other numbers. It offers nothing for a group thread or for a thread
+whose messages come from two addresses -- which of the two would be saved is not
+a question this app can answer for the user -- and nothing for a sender the
+contacts provider could never hold. It builds no cache: the one 1.2a wrote is
+the one TC-CONT-01 depends on, and a second would be a second thing to
+invalidate.
 
 Two of the 41 are worth naming for what they say about the tests rather than
 the code. **Dropping `date_sent` from the projection failed 75 of 149 tests in
@@ -2359,7 +2496,7 @@ follows is what it costs and what it deliberately leaves alone.
   frame of light at every cold start, because DataStore's first value is
   asynchronous. The fix would be a blocking first read at startup, which
   `docs/03` §4 forbids in production code -- and which is not worth an exception
-  granted on a guess. It is `docs/07` §7.2 row 44 instead: a phone can say
+  granted on a guess. It is `docs/07` §7.2 row 45 instead: a phone can say
   whether it is visible, and "it looked wrong on a phone" is the reason that
   would earn the exception.
 - **The window behind Compose still follows the system, not the setting.**
@@ -2367,7 +2504,7 @@ follows is what it costs and what it deliberately leaves alone.
   from the night resource qualifier before any Kotlin runs, so with Dark picked
   on a light phone the window background and the system bars are light. Compose's
   `Surface` covers the window, so what is left is the startup frame and the bar
-  icons. Row 46 asks a phone how much of it a user actually sees; fixing it means
+  icons. Row 47 asks a phone how much of it a user actually sees; fixing it means
   deciding about edge-to-edge and the system bar appearance, which is a design
   pass and not the first preference.
 
@@ -2382,7 +2519,7 @@ follows is what it costs and what it deliberately leaves alone.
   to save one line. The `Settings` route is registered, the screen is built and
   tested, and whoever merges second adds the item: one `DropdownMenuItem` beside
   Blocked, one tag, one event, one string, and the four baselines re-recorded
-  once rather than twice. `docs/07` §7.2 row 47 is the device test that cannot
+  once rather than twice. `docs/07` §7.2 row 48 is the device test that cannot
   be run until it exists, and it says so.
 - **It does not put the Blocked folder inside Settings.** `docs/03` §1 has had
   both in `feature:settings` since phase 0.1, and a "Blocked senders" row here

@@ -33,7 +33,16 @@ internal fun Conversation.blockedBy(blocked: Set<SenderBlockKey>): List<SenderBl
     return if (keys.all { it in blocked }) keys else emptyList()
 }
 
-/** One row of either folder: the thread with its recipients resolved to names. */
+/**
+ * One row of either folder: the thread with its recipients resolved to names.
+ *
+ * [ConversationSummary.contactTarget] is filled here rather than in
+ * [ObserveInbox] alone, for this file's own reason: a row built one way and a
+ * row built the other must not be able to disagree about the same thread. The
+ * Blocked folder draws its own screen and does not offer the action, but a
+ * summary that said "no contact to add" only because of where it was built
+ * would be a lie waiting for the next screen to read it.
+ */
 internal suspend fun Conversation.summarise(contacts: ContactRepository) =
     ConversationSummary(
         threadId = threadId,
@@ -43,4 +52,9 @@ internal suspend fun Conversation.summarise(contacts: ContactRepository) =
         isRead = isRead,
         // Whose face would a group row show? Groups get initials instead.
         photoUri = addresses.singleOrNull()?.let { contacts.lookup(it) }?.photoUri,
+        // One more question of the same cache, for the row's long-press menu
+        // (FR-M17, step 1.7c): add this number, open the contact it already
+        // has, or neither. The rule is `contactTargetFor`'s, shared with the
+        // open thread.
+        contactTarget = contacts.contactTargetFor(addresses),
     )

@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.cash.turbine.test
 import app.smsorganizer.core.model.Contact
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.testing.FakeContactRepository
@@ -205,6 +206,56 @@ class ObserveConversationTest {
                 repository.messages.value = listOf(message(body = "just arrived"))
 
                 assertThat(awaitItem().messages.single().body).isEqualTo("just arrived")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    // ---- The thread's way into the contacts app (FR-M17, step 1.7c) ----
+
+    /**
+     * The same answer the inbox row gets, from the same function, which is the
+     * whole reason `contactTargetFor` exists rather than three lines in each use
+     * case: an offer that appeared in the list and not in the thread would be a
+     * bug nobody could explain.
+     */
+    @Test
+    fun `an open thread carries what the contacts app can be asked about its sender`() =
+        runTest {
+            val conversation = observeConversation(messages = listOf(message(address = "+919876500000")))
+
+            conversation(7).test {
+                assertThat(awaitItem().contactTarget).isEqualTo(ContactTarget.Unsaved("+919876500000"))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * One address per message is what this use case hands over, so a thread of
+     * forty messages from one person has to reduce to one person. Without that
+     * the thread would offer nothing while the inbox row for the same thread
+     * offered to add the number.
+     */
+    @Test
+    fun `a long thread from one person still offers that person`() =
+        runTest {
+            val conversation =
+                observeConversation(
+                    messages = List(12) { index -> message(id = index + 1L, address = "+919876500000") },
+                )
+
+            conversation(7).test {
+                assertThat(awaitItem().contactTarget).isEqualTo(ContactTarget.Unsaved("+919876500000"))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a thread with a DLT sender has nothing to offer the contacts app`() =
+        runTest {
+            val conversation = observeConversation(messages = listOf(message(address = "AX-HDFCBK-T")))
+
+            conversation(7).test {
+                assertThat(awaitItem().contactTarget).isNull()
                 cancelAndIgnoreRemainingEvents()
             }
         }

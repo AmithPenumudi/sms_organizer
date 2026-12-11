@@ -33,7 +33,7 @@ import java.io.IOException
  *
  * "A restart" here is: cancel the scope that owns the DataStore, which is what
  * ends its life, then build a second one over the same file. What that cannot
- * reach is the process really dying, which is docs/07 §7.2 row 45.
+ * reach is the process really dying, which is docs/07 §7.2 row 46.
  */
 class DataStoreSettingsRepositoryTest {
     @get:Rule
