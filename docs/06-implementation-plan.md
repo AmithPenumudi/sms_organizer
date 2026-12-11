@@ -2433,6 +2433,16 @@ executing rather than restored (`docs/07` §7.4):
 **1,077 tests, 0 failures, 1 skipped** -- the pre-existing `@Ignore` on
 TC-OTP-10. `main` carried 1,030, so this step adds 47.
 
+Step **1.7c landed on `main` while this one was in flight**, and the whole gate
+was run again on the merged tree rather than on the merge's silence: a clean
+`git merge` is not evidence, which is the lesson 1.6d, 1.7b and 1.7c each paid
+for in turn. Both conflicts were in files every step appends to -- the ADR index
+and §7.2 -- and both were resolved by keeping both sides. **All seven commands
+green again, 1,120 tests, 0 failures, 1 skipped**, all 94 result files produced
+by that run. 1.7c's 43 tests and this step's 47 are both in that figure. The
+four device rows moved from 44-47 to **45-48**, leaving 44 to step 1.7d which
+had reserved it, and every reference to them moved with them.
+
 **`core:datastore` was created here**, which is what takes the module count from
 17 to 18 and gives `tools/check-module-boundaries.py` an eighteenth rule. Its
 whole public API is one function --
