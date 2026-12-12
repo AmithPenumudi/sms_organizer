@@ -115,8 +115,10 @@ class InboxUpstreamLifetimeTest {
             runCurrent()
 
             assertThat(upstream()).isEqualTo(1)
-            assertThat(viewModel.uiState.value.conversations.map { it.threadId })
-                .containsExactly(CURRENT)
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(CURRENT)
         }
 
     private fun upstream() = messages.conversations.subscriptionCount.value
