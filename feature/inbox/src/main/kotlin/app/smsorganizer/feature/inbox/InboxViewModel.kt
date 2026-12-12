@@ -7,6 +7,8 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.ScanProgressSource
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -24,6 +26,7 @@ class InboxViewModel(
     private val deleteConversation: DeleteConversation,
     private val markConversationRead: MarkConversationRead,
     private val markAllRead: MarkAllRead,
+    scanProgress: ScanProgressSource,
 ) : ViewModel() {
     private val conversations: StateFlow<List<ConversationSummary>?> =
         observeInbox().stateIn(
@@ -43,15 +46,24 @@ class InboxViewModel(
 
     private val selected = MutableStateFlow<Set<Long>>(emptySet())
 
+    /** The tab on screen. Personal first: it is where an unlabelled conversation is (docs/05 §7). */
+    private val tab = MutableStateFlow(Category.PERSONAL)
+
     private var window: Job? = null
 
     val uiState: StateFlow<InboxUiState> =
-        combine(conversations, pending, selected, ::stateFrom)
+        combine(conversations, pending, selected, tab, scanProgress.observe(), ::stateFrom)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
                 initialValue = stateFrom(rows = null, hidden = emptySet(), chosen = emptySet()),
             )
+
+    /** FR-S2. A selection is of the rows of one tab, so changing tab ends it. */
+    fun onSelectTab(category: Category) {
+        selected.value = emptySet()
+        tab.value = category
+    }
 
     fun onToggleSelection(threadId: Long) {
         selected.value =

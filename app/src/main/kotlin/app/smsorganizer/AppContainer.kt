@@ -33,6 +33,7 @@ import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScanInbox
+import app.smsorganizer.core.domain.ScanProgressSource
 import app.smsorganizer.core.domain.ScanStateRepository
 import app.smsorganizer.core.domain.Search
 import app.smsorganizer.core.domain.SendMessage
@@ -48,6 +49,8 @@ import app.smsorganizer.core.telephony.PlatformSimRepository
 import app.smsorganizer.core.telephony.SmsSender
 import app.smsorganizer.core.telephony.SmsStatusReceiver
 import app.smsorganizer.scan.InboxScanWorker
+import app.smsorganizer.scan.NoScanProgress
+import app.smsorganizer.scan.WorkManagerScanProgress
 import app.smsorganizer.scan.scheduleInboxScanIfNeeded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +116,7 @@ class AppContainer(
      * database cannot be opened; see [RoomLabelRepository].
      */
     private val labelRepository: LabelRepository by lazy {
-        overrides?.labels ?: RoomLabelRepository({ database }, Dispatchers.IO)
+        overrides?.labels ?: RoomLabelRepository({ database }, Dispatchers.IO, reportFailure)
     }
 
     /**
@@ -160,6 +163,11 @@ class AppContainer(
         )
     }
 
+    /** What the inbox's progress bar reads (TC-SCAN-02). No scan in the benchmark build. */
+    val scanProgress: ScanProgressSource by lazy {
+        if (overrides != null) NoScanProgress else WorkManagerScanProgress(application)
+    }
+
     /**
      * Queues the scan when no scan with today's rules has completed. Called on
      * every launch and resume (ADR-0016), off the main thread because it reads
@@ -186,7 +194,7 @@ class AppContainer(
      * than a test needs to swap it.
      */
     val observeInbox: ObserveInbox by lazy {
-        ObserveInbox(messageRepository, contactRepository, blockedSenderRepository)
+        ObserveInbox(messageRepository, contactRepository, blockedSenderRepository, labelRepository)
     }
 
     /**

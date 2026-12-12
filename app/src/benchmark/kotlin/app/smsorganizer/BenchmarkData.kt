@@ -63,6 +63,13 @@ internal fun repositoryOverrides(): RepositoryOverrides? =
 private class BenchmarkLabelRepository : LabelRepository {
     override suspend fun saveAll(writes: List<LabelWrite>) = error("The benchmark does not receive messages")
 
+    // The inbox does read these (the tabs), and a benchmark with nothing
+    // labelled draws all 10,000 rows in the Personal tab, which is the list the
+    // frame budget is about.
+    override fun observeConversationCategories(): Flow<Map<Long, Category>> = flowOf(emptyMap())
+
+    override fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>> = flowOf(emptyMap())
+
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =
         error("The benchmark does not receive messages")
 }

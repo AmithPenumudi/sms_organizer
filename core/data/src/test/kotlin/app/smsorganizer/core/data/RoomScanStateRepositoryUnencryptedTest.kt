@@ -43,7 +43,7 @@ class RoomScanStateRepositoryUnencryptedTest {
             messages = FakeMessageRepository(),
             contacts = FakeContactRepository(),
             classify = { Classification(Category.PERSONAL, Reason.DEFAULT, 1f) },
-            labels = RoomLabelRepository({ database }, Dispatchers.Unconfined),
+            labels = RoomLabelRepository({ database }, Dispatchers.Unconfined) { _, _ -> },
             scanState = repository(database),
             now = { 0L },
             reportFailure = { _, _ -> },

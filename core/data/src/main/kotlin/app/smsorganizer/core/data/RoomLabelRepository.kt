@@ -8,7 +8,14 @@ import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderBlockKind
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,6 +39,7 @@ import kotlinx.coroutines.withContext
 class RoomLabelRepository(
     private val database: () -> AppDatabase,
     private val io: CoroutineDispatcher,
+    private val reportFailure: (String, Throwable) -> Unit,
 ) : LabelRepository {
     override suspend fun saveAll(writes: List<LabelWrite>) =
         withContext(io) {
@@ -43,4 +51,33 @@ class RoomLabelRepository(
             val (kind, key) = sender.profileKey
             categoryOrNull(database().senderProfiles().overrideCategory(kind, key))
         }
+
+    /**
+     * **Fails open to "nothing labelled"**: a database that cannot be read is an
+     * empty map, which draws every conversation in the Personal tab -- an inbox
+     * with the wrong tabs and not an inbox that crashed or lost a conversation
+     * (NFR-3). The failure is reported.
+     */
+    override fun observeConversationCategories(): Flow<Map<Long, Category>> =
+        flow { emitAll(database().messageLabels().observeCategories()) }
+            .map { rows ->
+                rows.mapNotNull { row -> categoryOrNull(row.category)?.let { row.threadId to it } }.toMap()
+            }.catch { failure ->
+                reportFailure("observeConversationCategories", failure)
+                emit(emptyMap())
+            }.flowOn(io)
+
+    override fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>> =
+        flow { emitAll(database().senderProfiles().observeOverrides()) }
+            .map { rows ->
+                rows
+                    .mapNotNull { row ->
+                        val kind = SenderBlockKind.entries.firstOrNull { it.name == row.senderKind }
+                        val category = categoryOrNull(row.category)
+                        if (kind == null || category == null) null else SenderBlockKey(kind, row.senderKey) to category
+                    }.toMap()
+            }.catch { failure ->
+                reportFailure("observeSenderOverrides", failure)
+                emit(emptyMap())
+            }.flowOn(io)
 }

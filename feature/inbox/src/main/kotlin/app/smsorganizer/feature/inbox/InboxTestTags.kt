@@ -1,5 +1,7 @@
 package app.smsorganizer.feature.inbox
 
+import app.smsorganizer.core.model.Category
+
 object InboxTestTags {
     const val CONVERSATION_LIST = "inbox:conversationList"
     const val LOADING = "inbox:loading"
@@ -24,6 +26,15 @@ object InboxTestTags {
     const val CLEAR_SELECTION = "inbox:clearSelection"
     const val DELETE_SELECTED = "inbox:deleteSelected"
     const val MARK_SELECTED_READ = "inbox:markSelectedRead"
+
+    /** Tabs and the scan's progress bar (step 2.2b). */
+    const val TAB_ROW = "inbox:tabs"
+    const val SCAN_PROGRESS = "inbox:scanProgress"
+    const val EMPTY_TAB = "inbox:emptyTab"
+
+    fun tab(category: Category) = "inbox:tab:${category.name}"
+
+    fun tabBadge(category: Category) = "inbox:tabBadge:${category.name}"
 
     fun conversationRow(threadId: Long) = "inbox:conversation:$threadId"
 }
