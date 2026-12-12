@@ -349,9 +349,21 @@ class ProcessIncomingSmsTest {
             // A body the rules call transactional, so the override is what decided.
             process()(arrived(address = "AX-HDFCBK-T", body = "Rs.2,499.00 debited from a/c XX1234"))
 
-            assertThat(notifier.shown.single().classification.category).isEqualTo(Category.PROMOTIONAL)
-            assertThat(notifier.shown.single().classification.reason).isEqualTo(Reason.USER_OVERRIDE)
-            assertThat(labels.saved.single().classification.reason).isEqualTo(Reason.USER_OVERRIDE)
+            assertThat(
+                notifier.shown
+                    .single()
+                    .classification.category,
+            ).isEqualTo(Category.PROMOTIONAL)
+            assertThat(
+                notifier.shown
+                    .single()
+                    .classification.reason,
+            ).isEqualTo(Reason.USER_OVERRIDE)
+            assertThat(
+                labels.saved
+                    .single()
+                    .classification.reason,
+            ).isEqualTo(Reason.USER_OVERRIDE)
             assertThat(labels.askedAbout).containsExactly(sender)
         }
 
@@ -367,7 +379,11 @@ class ProcessIncomingSmsTest {
 
             process()(arrived(address = "AX-56767-T", body = "Rs.2,499.00 debited from a/c XX1234"))
 
-            assertThat(notifier.shown.single().classification.category).isEqualTo(Category.TRANSACTIONAL)
+            assertThat(
+                notifier.shown
+                    .single()
+                    .classification.category,
+            ).isEqualTo(Category.TRANSACTIONAL)
         }
 
     @Test
@@ -377,7 +393,11 @@ class ProcessIncomingSmsTest {
 
             process()(arrived(body = "Rs.2,499.00 debited from a/c XX1234"))
 
-            assertThat(notifier.shown.single().classification.category).isEqualTo(Category.TRANSACTIONAL)
+            assertThat(
+                notifier.shown
+                    .single()
+                    .classification.category,
+            ).isEqualTo(Category.TRANSACTIONAL)
             assertThat(failures.map { it.first }).containsExactly("senderOverride")
             assertThat(messages.markedSeen).hasSize(1)
         }

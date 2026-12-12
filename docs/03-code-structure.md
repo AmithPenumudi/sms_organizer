@@ -13,9 +13,9 @@ sms_organizer/
 │   ├── model/                  JVM  - data classes & enums shared everywhere (Message, Category, ...)
 │   ├── classifier/             JVM  - SenderParser, OtpExtractor, rules Classifier, MlClassifierPort
 │   ├── domain/                 JVM  - use cases + repository interfaces
-│   ├── database/               Android - Room entities, DAOs, AppDatabase, KeyManager (SQLCipher)
+│   ├── database/               Android - Room entities, DAOs, AppDatabase, KeyManager (SQLCipher), and the LabelRepository implementation (step 2.1)
 │   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, PlatformSimRepository
-│   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
+│   ├── data/                   Android - repository implementations over the Telephony provider (TelephonyMessageRepository, ...)
 │   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
 │   ├── datastore/              (step 1.8) Android - Preferences DataStore: theme now, app lock and auto-clean later
 │   ├── designsystem/           Android - Compose theme, colours, typography, shared components (MessageComposer, ContactAvatar)
@@ -61,7 +61,7 @@ Android-side fakes get their own module when phase 1 needs them.
 | `core:model` | nothing | anything |
 | `core:classifier` | `model` | Android, `data`, `database` |
 | `core:domain` | `model`, `classifier` | Android framework, Room |
-| `core:database` | `model` | `telephony`, features |
+| `core:database` | `model`, `domain` | `telephony`, `data`, features, `classifier` |
 | `core:telephony` | `model`, `domain` | features, `database` |
 | `core:data` | `domain`, `database`, `telephony` | features |
 | `core:designsystem` | `model` | `domain`, `data`, `database`, `telephony`, features |
@@ -199,12 +199,12 @@ interface MessageRepository {
     fun pageAll(afterId: Long, limit: Int): List<Message>          // for ScanInbox
 }
 
-interface LabelRepository {
-    fun observeLabels(): Flow<Map<MessageKey, Label>>
-    suspend fun upsert(labels: List<Label>)
-    suspend fun senderOverride(senderKey: String): Category?
-    suspend fun setSenderOverride(senderKey: String, category: Category?)
-    suspend fun unlabeledOrStale(version: Int, limit: Int): List<MessageKey>
+interface LabelRepository {                                        // 2.1: only what has a caller
+    suspend fun save(label: MessageLabel)
+    suspend fun senderOverride(sender: SenderBlockKey): Category?
+    // Later, with the step that calls each: observeLabels, setSenderOverride,
+    // unlabeledOrStale (2.2's scan). Keyed on SenderBlockKey, not a bare string
+    // (docs/04 §3: a short code and a brand can share their digits).
 }
 
 interface Notifier {

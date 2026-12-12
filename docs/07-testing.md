@@ -96,9 +96,9 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | ID | Case | Expected | v1 |
 |---|---|---|---|
 | TC-UC-01 | `ProcessIncomingSms` happy path | message inserted, label saved, notifier called once with category | ✓ |
-| TC-UC-02 | Classifier throws | message still inserted, no label, notifier called with PERSONAL fallback, error logged | ✓ |
+| TC-UC-02 | Classifier throws | message still inserted, no label (`a classifier that throws saves no label`), notifier called with PERSONAL fallback, error logged | ✓ |
 | TC-UC-03 | Duplicate redelivery within 2 s | one provider row, one notification | ✓ |
-| TC-UC-04 | Blocked sender | inserted, label `blocked`, no notification | ✓ |
+| TC-UC-04 | Blocked sender | inserted, **no label** (there is no `blocked` reason; `ScanInbox` labels it), no notification | ✓ |
 | TC-UC-05 | `SendMessage` empty body | rejected, nothing inserted | ✓ |
 | TC-UC-06 | `SendMessage` 400-char body | inserted once, gateway called with 3 parts | ✓ |
 | TC-UC-07 | `MoveConversation` | override written, all sender's labels re-labelled, undo restores | ✓ |
@@ -121,10 +121,9 @@ about what survives when the middle step misbehaves.
 | `a redelivered message is not notified a second time` | **TC-UC-03, notification half**: `isNew = false` stops at the notifier |
 | `nothing is notified when the message could not be stored` | A failed write raises; it does not notify about a message that is not there |
 
-TC-UC-01 and TC-UC-02 are covered **except for the label**: "label saved" and
-"no label" need `LabelRepository`, which 2.1 builds. 1.3b classifies and lets
-the verdict pick a channel; persisting it is 2.1's row to close, and until then
-the v1 expectation in the table above is only partly met.
+TC-UC-01 and TC-UC-02 were covered **except for the label** in 1.3b, because
+`LabelRepository` did not exist. Step 2.1 closed that half: see "Step 2.1,
+receive-path half" under §3.10.
 
 TC-UC-04, the blocked sender, is not 1.3b's either, for the same reason: the
 block list is stored data.
@@ -1493,6 +1492,41 @@ After the three tests, all 45 are caught.
 | TC-KEY-01 | Same passphrase after app restart | Instrumented | ✓ |
 | TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Instrumented | ✓ |
 | TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | Instrumented | ✓ |
+
+#### Step 2.1, receive-path half (JVM)
+
+`ClassifyAndNotify` now saves the verdict as a `MessageLabel` **before**
+notifying and reads the sender's override before classifying. This half is JVM
+and fully tested here; the database that implements `LabelRepository` is the
+other half of the step, and its rows are above.
+
+Each behaviour was recorded as covered only after the mutant targeting it had
+been applied and seen to fail it (docs/10 §4's mutant-per-test rule). A mutation
+that did not compile was rejected and rewritten, not counted: L7, L9 and L10 were
+rejected once (a missing import; `run {}` has no `onFailure`) and are reported
+below from their compiling forms.
+
+| Behaviour | Test (`ProcessIncomingSmsTest` unless noted) | Mutant | Verdict |
+|---|---|---|---|
+| The label carries the verdict, not a placeholder | `a classified message is saved as a label carrying the verdict` | L1 label saved as `UNCLASSIFIED` | killed |
+| `classifiedAt` comes from the injected clock | same | L2 `classifiedAt = 0` | killed |
+| `threadId` is the stored message's | same | L11 `threadId = 0` | killed |
+| `classifierVersion` is `CLASSIFIER_VERSION` | same | L12 `classifierVersion = 0` | killed |
+| A thrown classifier saves nothing (TC-UC-02) | `a classifier that throws saves no label` | L3 label saved on the fallback | killed |
+| A blocked sender gets no label (TC-UC-04) | `a blocked sender's message gets no label` | L4 label saved in the block branch | killed |
+| A label is written for a delivered message at all | `a label that cannot be written costs the label, not the notification` and every other test that expects a label | L5 save removed | killed |
+| The label is saved **before** the notification | `the label is saved before the user is told` | L5b save moved after notify | killed |
+| A user's override reaches the classifier | `a sender the user moved to another tab is classified as that tab` | L6 `senderOverride = null` | killed |
+| An override is keyed on kind **and** value | `an override on a number does not move a brand whose name is those digits` | L7 kind forced to `NUMBER` | killed |
+| An unreadable override costs the override, not the message | `an override that cannot be read costs the override, not the message` | L8 lookup unguarded | killed |
+| An unwritable label costs the label, not the notification | `a label that cannot be written costs the label, not the notification` | L9 save unguarded | killed |
+| A redelivery gets no second label | `a redelivered message gets no second label` | L13 redelivery guard removed | killed |
+| An MMS label says MMS | `ProcessIncomingMmsTest.a downloaded message is labelled as an MMS, from the sender it was stored under` | L10 kind hard-coded to `SMS` | killed |
+
+A redelivered message getting no second label has its mutant too (L13, the
+`if (!stored.isNew)` guard replaced with `if (false)`): it is killed by
+`a redelivered message gets no second label`, and by the two older redelivery
+tests, which is why this test is a distinct claim and not only a restatement.
 
 ### 3.11 Inbox, scan, move, OTP UI, clean (TC-SCAN, TC-MOVE, TC-OTPUI, TC-CLEAN, TC-SRCH, TC-DEL, TC-BLK)
 
