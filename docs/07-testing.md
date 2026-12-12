@@ -1555,7 +1555,7 @@ parameter -- and rewritten as S1b). "Test" is a test in the named class.
 
 TC-UC-04 (a blocked sender's message is stored, notified of nothing and gets no
 label) was waiting on `sender_profile`; it is covered by L4 above and L14, and
-the persistence under it by P1.
+the persistence under it by 2.1 P1.
 
 #### Step 2.1, receive-path half (JVM)
 
@@ -1610,6 +1610,12 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
 | TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
 | TC-BLK-03 | Blocking a 10-digit number does not block a DLT sender that happens to contain those digits | ✓ |
+
+**Mutant ids belong to the step's table.** `R1`, `D1` and `M1`..`M8` each name
+different mutants in different steps, so an id means what the table it sits in
+says, and any reference from outside that table carries the step: "2.2c M7".
+The one deliberate exception is a mutant re-scored across steps, which keeps its
+id (`B2`, killed in 2.2 after surviving at version 1).
 
 #### Step 2.2a, the scan engine (TC-UC-08, TC-UC-09, TC-DB-02; TC-SCAN-01 is open)
 

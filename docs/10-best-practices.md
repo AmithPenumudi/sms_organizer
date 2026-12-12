@@ -62,6 +62,14 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    must not move a brand with those digits, *and* a brand's must not move a short
    code), and step 2.2b's C7 survived until the second was written. Seven
    instances across steps 1.x to 2.2.
+   **Think of the mutants before writing the tests, not after.** Tests written
+   from the implementation's shape pass the implementation: 2.2b's C7 and D1,
+   2.2c's M3 and M7, and the four of steps 1.7d and 1.8, were all
+   tests that exercised the code they were written beside and could not tell it
+   from its neighbours. Listing the ways the code could be wrong first -- each
+   side of a rule, each timing, each type of failure -- is cheaper than finding
+   them one survivor at a time, and the list is what the tests are written to
+   kill.
    **A mutant counts as killed only when the same test was green on unmutated
    code in the same run.** A test that is already failing fails under every
    mutant, so a harness that reads only the mutated run records kills it did not
