@@ -1866,6 +1866,11 @@ What 1.6d does **not** do, and the first one matters to a user:
   them notifies as if nothing had happened. Nothing is lost but the setting: the
   messages were never deleted, and they are in the inbox again rather than in the
   folder. 2.1 replaces the class and the behaviour stops.
+  - **Marker, step 2.1 shipped:** the behaviour did stop -- `RoomBlockedSenderRepository`
+    keeps a block across a restart -- but the class was **not** replaced.
+    `InMemoryBlockedSenderRepository` stays in `core:data`, with its own test, because the
+    `benchmark` build uses it so that the benchmark never opens the real database. Recorded
+    in `docs/02` §3.3 and `docs/adr/0006`'s `RepositoryOverrides`.
 - Nothing is blocked from a notification, from the inbox row or from a number
   the user types in; there is no block list of raw keys, no "block and delete"
   and no report-as-spam. Blocking from a group thread is not offered (above).
@@ -2741,6 +2746,10 @@ claim a user would make.
 - Wire the real classifier into `ProcessIncomingSms`.
 - **The classifier is already wired; 2.1 does not wire it.** "Wire the real classifier into `ProcessIncomingSms`" was written before step 1.3b did it: `AppContainer` passes `classify = classifier::classify` to both `ProcessIncomingSms` and `ProcessIncomingMms`. What 2.1 adds is saving the verdict as a label *before* the notification, and reading the sender's stored override into `SmsInput.senderOverride`.
 - **Done when:** TC-DB-*, TC-KEY-* pass; DB file is unreadable with plain `sqlite3`.
+  - **Marker, not a rewrite: the encryption half of this is still open.** "Unreadable with
+    plain `sqlite3`" cannot be shown by any JVM test (Robolectric cannot load SQLCipher,
+    `docs/07` §3.10); it is `docs/07` §7.2 row 2.1-b, and until a phone clears that row the
+    plan reads as done with this part of its exit criterion unmet.
 
 ### 2.2 Tabs, first scan, move-to
 - `ScanInbox` + `InboxScanWorker` with progress; three tabs with unread counts; "Move to…" with undo; "Why this category?" sheet.

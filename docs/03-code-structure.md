@@ -402,14 +402,16 @@ Implementations live in `core:data` / `core:telephony` / `core:notifications`. U
 ```kotlin
 class AppContainer(app: Application) {
     val dispatchers = AppDispatchers()
-    val database by lazy { AppDatabase.open(app, KeyManager(app)) }
+    private val openedDatabase by lazy { openEncryptedDatabase(app) }
     val messageRepository: MessageRepository by lazy { TelephonyMessageRepository(app.contentResolver, dispatchers.io) }
-    val labelRepository: LabelRepository by lazy { RoomLabelRepository(database, dispatchers.io) }
+    val labelRepository: LabelRepository by lazy { RoomLabelRepository({ openedDatabase.database }, Dispatchers.IO) }
     val classifier by lazy { Classifier(mlPort = NoOpMlClassifier) }
     val processIncomingSms by lazy { ProcessIncomingSms(messageRepository, labelRepository, contactRepository, classifier, notifier) }
     // ...
 }
 ```
+
+The repository takes the database as a **function**, not a database, so that a failed open costs one call rather than the container's construction: `processIncomingSms` can still be built, and only what needs the database fails (`RoomLabelRepository`, `AppContainer`).
 
 Receivers and workers reach it through `(context.applicationContext as SmsOrganizerApp).container`. ViewModels get it via a `viewModelFactory { initializer { ... } }`. If the graph grows past ~40 bindings we switch to Hilt; the interfaces make that a mechanical change.
 
@@ -422,12 +424,14 @@ Room DAO Flow (labels, overrides) ────┘                         │
                                                                 ▼
                        ObserveInbox(category) = combine(conversations, labels, contacts)
                                                                 │
-                                                     InboxViewModel.state (StateFlow, WhileSubscribed(5s))
+                                                     InboxViewModel.uiState (StateFlow, WhileSubscribed(5s))
                                                                 │
                                                      InboxScreen (Compose, LazyColumn with keys)
 ```
 
 Re-queries are debounced (150 ms) because a single incoming SMS can fire the observer several times.
+
+The 5 s in `WhileSubscribed(5s)` is a grace period: a configuration change detaches the screen's collector and attaches a new one moments later, and the window lets that happen without tearing the observer down and re-running the provider query. Past it, with no screen watching, the observer is released. `InboxUpstreamLifetimeTest` pins both sides: a value too short fails the rotation test, one that never releases fails the release test (docs/07 §3.11).
 
 ### 3.4 Navigation
 
