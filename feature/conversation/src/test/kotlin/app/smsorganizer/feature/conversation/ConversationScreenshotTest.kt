@@ -13,6 +13,7 @@ import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
@@ -103,6 +104,26 @@ class ConversationScreenshotTest {
             }
         }
 
+    /**
+     * TC-UI-08's other half: the selection bar in place of the thread's own,
+     * the count, and a tinted bubble. Two messages selected rather than one,
+     * because the plural is what the bar says most of the time and a baseline
+     * at one would not show it (step 1.7d).
+     *
+     * The last two messages and not the first two: the list opens at its
+     * newest, so a selection at the top is scrolled off the baseline and the
+     * tint -- the only thing on this screen that says *which* two -- would not
+     * be in the picture at all.
+     */
+    @Test
+    fun conversationInSelectionMode() =
+        capture("conversation_selection") {
+            Conversation(
+                darkTheme = false,
+                selected = setOf(MessageRef(4, MessageKind.SMS), MessageRef(5, MessageKind.SMS)),
+            )
+        }
+
     @Test
     fun emptyConversation() = capture("conversation_empty") { Conversation(darkTheme = false, messages = emptyList()) }
 
@@ -131,6 +152,11 @@ class ConversationScreenshotTest {
                     onDownload = {},
                     onBlockSender = {},
                     onForward = {},
+                    onToggleSelection = {},
+                    onClearSelection = {},
+                    onDeleteSelected = {},
+                    onMarkSelectedRead = {},
+                    onUndoDelete = {},
                     now = NOW,
                     zone = UTC,
                 )
@@ -166,6 +192,11 @@ class ConversationScreenshotTest {
                     onDownload = {},
                     onBlockSender = {},
                     onForward = {},
+                    onToggleSelection = {},
+                    onClearSelection = {},
+                    onDeleteSelected = {},
+                    onMarkSelectedRead = {},
+                    onUndoDelete = {},
                     now = NOW,
                     zone = UTC,
                 )
@@ -226,6 +257,7 @@ class ConversationScreenshotTest {
     private fun Conversation(
         darkTheme: Boolean,
         messages: List<Message> = SEEDED_MESSAGES,
+        selected: Set<MessageRef> = emptySet(),
     ) {
         SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             ConversationScreen(
@@ -239,6 +271,7 @@ class ConversationScreenshotTest {
                         draft = "Almost there",
                         sims = SEEDED_SIMS,
                         sendingSubscriptionId = AIRTEL_SUBSCRIPTION,
+                        selected = selected,
                     ),
                 onBack = {},
                 onDraftChange = {},
@@ -248,6 +281,11 @@ class ConversationScreenshotTest {
                 onDownload = {},
                 onBlockSender = {},
                 onForward = {},
+                onToggleSelection = {},
+                onClearSelection = {},
+                onDeleteSelected = {},
+                onMarkSelectedRead = {},
+                onUndoDelete = {},
                 now = NOW,
                 zone = UTC,
             )

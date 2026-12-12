@@ -2,6 +2,8 @@ package app.smsorganizer.feature.inbox
 
 import app.cash.turbine.test
 import app.smsorganizer.core.domain.DeleteConversation
+import app.smsorganizer.core.domain.MarkAllRead
+import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
@@ -102,7 +104,7 @@ class InboxViewModelTest {
             messages.conversations.value = listOf(conversation())
             val viewModel = collecting()
 
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
             runCurrent()
 
             assertThat(viewModel.uiState.value.conversations).isEmpty()
@@ -115,7 +117,7 @@ class InboxViewModelTest {
         runTest {
             messages.conversations.value = listOf(conversation())
             val viewModel = collecting()
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
 
             // Virtual time, not a real wait: a test that slept would be a
             // ten-second test, and one that slept a little less would be a
@@ -138,7 +140,7 @@ class InboxViewModelTest {
         runTest {
             messages.conversations.value = listOf(conversation())
             val viewModel = collecting()
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
             runCurrent()
 
             viewModel.onUndoDelete()
@@ -162,7 +164,7 @@ class InboxViewModelTest {
         runTest {
             messages.conversations.value = listOf(conversation())
             val viewModel = collecting()
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
             runCurrent()
             assertThat(viewModel.uiState.value.conversations).isEmpty()
 
@@ -192,7 +194,7 @@ class InboxViewModelTest {
         runTest {
             messages.conversations.value = listOf(conversation(), conversation(threadId = OTHER_THREAD))
             val viewModel = collecting()
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
             runCurrent()
 
             // Another thread being read, a status report landing -- and, the
@@ -219,10 +221,10 @@ class InboxViewModelTest {
         runTest {
             messages.conversations.value = listOf(conversation(), conversation(threadId = OTHER_THREAD))
             val viewModel = collecting()
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
             runCurrent()
 
-            viewModel.onDelete(threadId = OTHER_THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(OTHER_THREAD)
             runCurrent()
 
             // The first conversation's offer has just been taken off the screen
@@ -240,9 +242,9 @@ class InboxViewModelTest {
         runTest {
             messages.conversations.value = listOf(conversation(), conversation(threadId = OTHER_THREAD))
             val viewModel = collecting()
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
             runCurrent()
-            viewModel.onDelete(threadId = OTHER_THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(OTHER_THREAD)
             runCurrent()
 
             viewModel.onUndoDelete()
@@ -264,7 +266,7 @@ class InboxViewModelTest {
             messages.conversations.value = listOf(conversation())
             messages.deleteFailure = IllegalStateException("provider refused")
             val viewModel = collecting()
-            viewModel.onDelete(threadId = THREAD, lastMessageAt = SENT)
+            viewModel.deleteRow(THREAD)
             runCurrent()
 
             advanceTimeBy(UNDO_WINDOW_MS + 1)
@@ -295,10 +297,29 @@ class InboxViewModelTest {
         return viewModel
     }
 
+    /**
+     * A row's own delete, by the only path the screen has since step 1.7d: a
+     * long press selects it and the selection bar deletes it. There is no
+     * single-thread entry point on the ViewModel any more, so these tests go
+     * through the one a user's finger does.
+     *
+     * The baseline the undo window compares arrivals against is no longer
+     * passed in -- [InboxViewModel.onDeleteSelected] reads it off the rows on
+     * screen, which is why `collecting()` runs the dispatcher before any of
+     * these: with no rows loaded every baseline would be `Long.MAX_VALUE` and
+     * nothing could ever be spared.
+     */
+    private fun InboxViewModel.deleteRow(threadId: Long) {
+        onToggleSelection(threadId)
+        onDeleteSelected()
+    }
+
     private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
         InboxViewModel(
             observeInbox = ObserveInbox(messages, FakeContactRepository(saved), FakeBlockedSenderRepository()),
             deleteConversation = DeleteConversation(messages, notifier),
+            markConversationRead = MarkConversationRead(messages, notifier),
+            markAllRead = MarkAllRead(messages, notifier),
         )
 
     private fun conversation(

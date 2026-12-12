@@ -8,6 +8,10 @@ android {
 }
 
 dependencies {
+    // `BackHandler`, so that back leaves selection mode rather than the screen
+    // (TC-SEL-04, step 1.7d). The only thing this module needs from activity.
+    implementation(libs.androidx.activity.compose)
+
     testImplementation(projects.core.testing)
 
     // Compose tests on the JVM: Robolectric runs the screen, so TC-UI-01 and

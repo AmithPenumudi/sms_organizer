@@ -2,11 +2,9 @@ package app.smsorganizer.feature.conversation
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.Message
@@ -186,7 +184,7 @@ class ConversationForwardTest {
     private fun openMenu(
         kind: MessageKind = MessageKind.SMS,
         id: Long = 1,
-    ) = compose.onNodeWithTag(ConversationTestTags.actions(kind, id)).performTouchInput { longClick() }
+    ) = compose.onNodeWithTag(ConversationTestTags.actions(kind, id)).performClick()
 
     @Suppress("LongParameterList")
     private fun show(
@@ -208,6 +206,11 @@ class ConversationForwardTest {
                 onDownload = onDownload,
                 onBlockSender = {},
                 onForward = onForward,
+                onToggleSelection = {},
+                onClearSelection = {},
+                onDeleteSelected = {},
+                onMarkSelectedRead = {},
+                onUndoDelete = {},
                 now = NOW,
                 zone = UTC,
             )

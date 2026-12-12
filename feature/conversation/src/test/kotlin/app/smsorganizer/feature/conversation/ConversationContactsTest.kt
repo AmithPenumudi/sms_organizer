@@ -163,6 +163,13 @@ class ConversationContactsTest {
                 // 1.7b's, and nothing here uses it: this class is about the
                 // sender, and forwarding is about one message.
                 onForward = {},
+                // 1.7d's, and nothing here uses them either: selection is
+                // about some messages, and this class is about the sender.
+                onToggleSelection = {},
+                onClearSelection = {},
+                onDeleteSelected = {},
+                onMarkSelectedRead = {},
+                onUndoDelete = {},
                 now = NOW,
                 zone = UTC,
             )

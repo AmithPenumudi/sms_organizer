@@ -146,6 +146,36 @@ class SystemNotifierSendFailedTest {
         assertThat(manager.activeNotifications).isEmpty()
     }
 
+    /**
+     * *Mark everything read* (step 1.7d) takes the shade down, and the thing
+     * it must not take down is a send failure: an unsent message of the
+     * user's is not an unread message of someone else's, and the notification
+     * is the only thing telling them it never went.
+     *
+     * Here rather than in `SystemNotifierTest` because the bug is in the
+     * seam between the two notification kinds, which is what this file is
+     * for. `cancelAll()` would pass every assertion about the conversations
+     * and fail this one.
+     */
+    @Test
+    fun `mark everything read takes the conversations down and leaves a send failure standing`() {
+        notifier.notifyIncoming(failed(id = 7L, threadId = 42L), "Asha", personal())
+        notifier.notifyIncoming(failed(id = 8L, threadId = 43L), "Ravi", personal())
+        notifier.notifySendFailed(failed(id = 99L), "Asha")
+
+        notifier.cancelAllIncoming()
+
+        assertThat(manager.activeNotifications.map { it.tag }).containsExactly(SEND_FAILED_TAG)
+        assertThat(manager.activeNotifications.single().id).isEqualTo(99)
+    }
+
+    @Test
+    fun `mark everything read with an empty shade is not an error`() {
+        notifier.cancelAllIncoming()
+
+        assertThat(manager.activeNotifications).isEmpty()
+    }
+
     @Test
     fun `nothing is posted when the user has not permitted notifications`() {
         shadowOf(context as Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)

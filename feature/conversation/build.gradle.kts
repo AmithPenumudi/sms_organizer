@@ -8,6 +8,10 @@ android {
 }
 
 dependencies {
+    // `BackHandler`, so back leaves selection mode rather than the thread
+    // (TC-SEL-04, step 1.7d).
+    implementation(libs.androidx.activity.compose)
+
     // Draws an MMS's images from their `content://mms/part/{id}` uris (docs/09
     // §2). Only this feature needs it: the inbox shows a snippet, not a picture.
     implementation(libs.coil.compose)

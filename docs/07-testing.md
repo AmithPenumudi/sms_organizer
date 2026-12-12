@@ -1615,7 +1615,23 @@ conversation is three different claims:
 | `TelephonyMessageRepositoryDeleteTest` (`:core:data`) | What a delete actually removes: both tables, every box, a waiting MMS as well as a downloaded one, the parts and addresses that go with a photo -- and that the selection names `thread_id` and the uri names `content://mms` rather than the union view |
 | `DeleteConversationTest` (`:core:domain`) | That the notification goes with the messages, and that it does **not** go when the provider refuses -- the one place this differs from `MarkConversationRead`, which cancels in a `finally` |
 | `InboxViewModelTest` (`:feature:inbox`) | The undo window itself: hidden but not deleted, deleted when the window runs out, kept when undo is tapped, kept when a message arrives in the thread, and committed when a second delete replaces the offer |
-| `InboxScreenTest`, `InboxScreenshotTest` | The long press, the one-item menu, the bar and its Undo -- and a baseline of the bar, which is the only visible thing the step adds |
+| `InboxScreenTest`, `InboxScreenshotTest` | The gesture, the bar and its Undo -- and a baseline of the bar, which is the only visible thing the step adds |
+
+**TC-CONT-01 and TC-CONT-02 lost their inbox half in step 1.7d.** 1.7c
+asserted them twice -- once on the thread's sender overflow
+(`ConversationContactsTest`) and once on the inbox row's long-press menu
+(`InboxScreenTest`) -- and 1.7d takes that menu for selection. The four inbox
+cases are deleted rather than left passing against a menu nobody can open; the
+conversation-screen half is untouched and is what covers both IDs. docs/06
+§1.7d says what was given up and where it could come back.
+
+**The gesture changed in step 1.7d**, and TC-DEL-01 is now reached through
+selection mode: a long press on a row selects it and the bar's bin deletes
+what is selected. The one-item menu 1.6c put on a row is gone, because a long
+press cannot mean both "select this" and "open a menu" -- which docs/06 §1.6c
+said it would when it chose the gesture. Everything else about the case is
+unchanged, the undo window included: deleting one conversation is now the
+n = 1 case of TC-SEL-01 and is asserted as such.
 
 The window is driven with **virtual time**: `advanceTimeBy` on the scheduler
 `Dispatchers.setMain` hands `runTest`, never a real delay. A test that slept
@@ -1711,6 +1727,7 @@ thread the inbox no longer shows.
 | TC-UI-05 | Search screenshot: light, dark, font scale 2.0, and the empty field. Step **1.6a** | ✓ |
 | TC-UI-06 | Message details screenshot: light, dark, and font scale 2.0. Step **1.7a**. Captured as the dialog's own node -- a dialog is a window of its own, and `onRoot` is the thread behind it | ✓ |
 | TC-UI-07 | Blocked folder screenshot: light, dark, font scale 2.0, and nothing blocked. Step **1.6d** | ✓ |
+| TC-UI-08 | Selection mode screenshot: the inbox with rows selected, and a thread with messages selected. Step **1.7d**. Two selected rather than one in both, because the plural is what the bar says most of the time and a baseline at one would never show it | ✓ |
 | TC-UI-09 | Settings screenshot: light, dark, and font scale 2.0. Step **1.8**. The dark one is taken from the *setting* on a phone in light mode, which is TC-THEME-04 | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
@@ -1924,6 +1941,216 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+
+**TC-SEL-01, TC-SEL-02 and TC-SEL-04 run from step 1.7d**, and the one thing
+worth saying before the table is that **TC-SEL-02 cannot be asserted as
+written**. It reads "unread count drops by that many", and there is no unread
+count anywhere in this app: `Conversation.isRead` and `Message.isRead` are
+Booleans (docs/03 §3.1), and a badge that counts is 2.1's label table at the
+earliest. So what 1.7d asserts is the write the test is really about -- that
+exactly the selected messages are marked read, in one call, and nothing else is
+-- and the wording stays here as a reminder that the count it names is still
+owed. The same honesty applies to TC-SEL-03: §7.2 row 36 carries its muted and
+archived half until 2.5 brings those features.
+
+| Where | What it holds |
+|---|---|
+| `TelephonyMessageRepositoryBulkActionsTest` (`:core:data`) | What a bulk write really touches: the refs split by table and each table asked once, `IN (?, ?)` built to match, the MMS delete sent to `content://mms` and not the union view, SMS setting `read` **and** `seen` where MMS sets only `read`, both filtered on `read = 0` so a no-op update cannot notify the observer, and an empty list writing nothing at all -- `IN ()` is a syntax error, not an empty match, asserted in **all four** places the repository's split can produce one (delete and mark-read, against each data source) |
+| `DeleteMessagesTest`, `MarkReadTest`, `MarkAllReadTest` (`:core:domain`) | Which of the three touches notifications and which does not: `MarkAllRead` cancels every incoming one in a `finally`, `MarkRead` cancels nothing (it is about some of a thread's messages, so clearing the badge would lie about the rest), and the two list-taking ones return early rather than writing an empty list |
+| `InboxViewModelTest`, `InboxSelectionTest` (`:feature:inbox`) | One undo for a whole selection: every chosen thread hidden at once, all of them deleted when the window runs out, all kept when Undo is tapped -- and the sparing rule, where a message arriving in one selected thread takes **that** thread out of the pending set immediately and leaves the others to be deleted |
+| `MessageSelectionTest` (`:feature:conversation`) | The same window inside a thread, with no sparing rule because nothing arrives *into* a message: toggle, clear, the ten seconds, undo, a second delete superseding the first, and a failed write swallowed rather than crashing after the gesture is over |
+| `ConversationSelectionTest`, `InboxScreenTest` | The gestures and the two bars: long press starts a selection, a tap extends it only once one is live and otherwise opens the message menu, the last deselection ends selection mode, back leaves the selection (TC-SEL-04), and the selection bar offering **neither** Forward nor Archive |
+| `ConversationActionsTest` | The other half of the gesture swap, asserted in the file that owns the menu: a long press offers no menu at all |
+| `SystemNotifierSendFailedTest` (`:core:notifications`) | That *Mark everything read* takes the conversation notifications down and leaves a **send failure** standing: the two kinds share an id space and `cancelAll()` would clear both, taking away the only thing telling the user a message of theirs never went |
+| `InboxScreenshotTest`, `ConversationScreenshotTest` | TC-UI-08, each screen in selection mode |
+
+Three things about those tests are there to stop them passing for the wrong
+reason.
+
+- **Back is asserted as a pair of cases per screen, and both read
+  `isFinishing`.** `BackHandler(enabled = state.isSelecting)` has two ways to
+  be wrong and one case cannot see both: "back clears the selection" still
+  passes with the handler enabled unconditionally, and "back leaves the screen"
+  still passes with it never enabled. Only the pair pins the condition. Both
+  look at the activity rather than only at what is drawn, because TC-SEL-04's
+  claim is *rather than leaving the screen* -- a screen that cleared the
+  selection and also closed would satisfy any assertion made on the bar alone.
+  These cases need `createAndroidComposeRule<ComponentActivity>()`, not
+  `createComposeRule()`: the handler registers on the activity's
+  `OnBackPressedDispatcher`, and without the activity there is nothing to
+  dispatch to or to ask whether it is finishing.
+- **The menu is asserted on its items, never on `ConversationTestTags.MENU`.**
+  That tag is the *bar's* overflow button, which is on screen whenever the
+  thread's own bar is -- so "the menu opened" written against it passes however
+  the gesture behaved, and "the menu did not open" passes in selection mode for
+  the unrelated reason that the whole bar has been replaced. Both directions
+  were written that way first and both passed; the case that found it was a
+  third one, in `ConversationActionsTest`, that failed because it expected the
+  absence. The assertions name `copy(kind, id)` and `details(kind, id)`
+  instead, which exist only while a bubble's menu is open.
+- **The pending set is asserted through what is drawn, not only through the
+  fake.** A delete that left the rows on screen would be caught, but so would
+  the opposite mistake: `FakeMessageRepository.deleteConversation` also removes
+  the thread from the list it serves, so a test cannot pass with the rows merely
+  hidden by the undo state while nothing was ever written (1.6c's rule, and the
+  reason that fake does two things).
+
+1.7d's mutation run, in full, because its result is the most useful thing this
+step produced: **50 mutations applied, 0 rejected, 39 caught, 11 survived.**
+The eleven fell into five groups.
+
+1. **A named test case with nothing behind it.** `BackHandler(enabled = false)`
+   survived in `ConversationScreen`, and the table above already claimed
+   TC-SEL-04. Reading why showed the gap was wider than the mutation: nothing
+   in the repository tested a back press at all, so the inbox's identical
+   handler was equally unasserted -- it was simply never mutated, and would
+   have survived too. A doc that claims coverage it does not have is worse than
+   a gap, because it is the reason nobody looks. Closed with the pair of cases
+   described above, in `ConversationSelectionTest` **and** `InboxScreenTest`,
+   the inbox's half on the strength of the reading rather than of a mutant.
+2. **A method with no test at all.** Both mutations of
+   `SystemNotifier.cancelAllIncoming` survived -- dropping the `tag == null`
+   filter, so send failures are cancelled too, and dropping the cancel itself.
+   `MarkAllReadTest` asserts that the use case *calls* it (`FakeNotifier`
+   counts), which says nothing about what the real notifier then does. Now
+   tested in `SystemNotifierSendFailedTest`, in that file rather than
+   `SystemNotifierTest` because the claim is about the seam between the two
+   notification kinds. Dropping the cancel is caught. **Dropping the filter is
+   not, and chasing that is what produced this step's best finding**: the
+   comment on `cancelAllIncoming` credited the filter with keeping send
+   failures standing, and it does no such thing. `NotificationManager.cancel`
+   with an id alone means `cancel(null, id)` and cannot reach a notification
+   posted under a tag, so the protection is the **tag** on
+   `notifySendFailed`. The filter is a readability no-op. It stays, the
+   comment is corrected to say which line actually protects what, and `N1` is
+   recorded here as an equivalent mutant rather than dressed up as covered --
+   no test can distinguish it, because there is no behaviour to distinguish.
+3. **A filter asserted on one of the two tables.** Deleting the MMS
+   `read = 0` filter survived while the SMS one was caught: the row above
+   claimed "both filtered on `read = 0`" and only one was. Separate statements
+   against separate uris need separate assertions. The same run showed
+   `markAllRead`'s sweep could be keyed on `seen` instead of `read` with every
+   test still green; the case that separates them is a row that is **read but
+   unseen**, which the `sms()` helper could not express because it set `seen`
+   from `read`.
+4. **Five guards against states the UI cannot reach**, and they split two ways.
+   `MessageSelection.deleteSelected` and `InboxViewModel.startDelete` keep
+   theirs, because an empty delete there would `cancel()` a window already open
+   and clear the pending set -- a delete still waiting out its undo would
+   quietly never happen, which is now asserted on both screens.
+   `markSelectedRead` and `onMarkSelectedRead` **lost** theirs: an empty list
+   reaches `MarkRead`, which drops it, and an empty `forEach` is an empty
+   `forEach`, so both guards were branches no test could reach. The asymmetry
+   is commented in both files so it does not grow back. The eleventh,
+   `onMarkEverythingRead` leaving the selection standing, is reachable only
+   from the ViewModel and is asserted there.
+5. **One that the run could not have caught, because of how the run was
+   driven.** Replacing the selected row's `if (isSelected)` tint with
+   `if (false)` survived `:feature:conversation:testDebugUnitTest`, which is
+   the target every conversation-screen mutation was scored against -- and
+   that task *runs* the Roborazzi cases while comparing them to nothing.
+   `verifyRoborazziDebug` is what compares, and it was outside the driver's
+   target for every mutation. So this is a statement about the harness and not
+   about the screen: the tint is covered, by `conversation_selection`, and
+   `a selected message says it is selected` covers the half a baseline cannot
+   (the `selected` semantics a screen reader reads). Confirmed by applying the
+   mutation and running `verifyRoborazziDebug` on its own rather than left as
+   an inference; the next driver should score screen mutations against
+   `test verifyRoborazziDebug`, not `test`.
+
+**The mutations were then re-applied against the new tests, because a green
+suite is not evidence that it catches anything.** Fourteen in that second run:
+the eleven survivors, re-scored (`C13` against `verifyRoborazziDebug` this
+time), plus the inbox's own `BackHandler` and both screens' `enabled = true`
+direction, which the first run never tried. **11 caught, 1 survived, 0
+rejected, and 2 reported no anchor** -- those two being `C3` and `I9`, whose
+guards no longer exist, which is the confirmation that they were deleted rather
+than merely commented. The one survivor is `N1`, for the reason above. Both
+`enabled = true` mutants died, so the pairing described earlier is doing the
+job claimed for it and not half of it.
+
+**Then the claims in this section were audited against the test names behind
+them, mechanically, and that found a second false claim.** The method was to
+match each assertion this section makes to a test method by name rather than
+to re-read the prose -- because the prose is what was wrong the first time.
+Thirteen named test classes all exist. Of twenty-five specific claims, three
+apparent misses were artefacts of the audit itself (the screenshot cases are
+`conversationInSelectionMode()` and `inboxInSelectionMode()`, camelCase rather
+than backticked, and `MarkAllRead`'s `finally` is covered under a
+differently-worded name). The fourth was real, and it is the same species as
+TC-SEL-04: the row above credited this file with "an empty list writing
+nothing at all", and docs/06 said "both halves are asserted", when the data
+layer has **four** such guards -- delete and mark-read, in each data source,
+because `TelephonyMessageRepository` splits a selection by kind and hands the
+other source an empty list -- and exactly one was asserted. The unasserted
+three included the one reached most often, since almost every real selection
+is text only. All four are now asserted and all four mutants die (`G1`-`G4`,
+4 applied, 4 caught). **Twice in one step a docs claim about coverage was
+false in a way only a mechanical check caught, and both times the prose was
+written by whoever wrote the tests.** That is the argument for the audit being
+part of the step and not a flourish: §5's gate cannot see a claim that no test
+was ever written for.
+
+**The audit's third finding was a claim in docs/06 rather than in this
+section, and closing it meant deleting production code.** §1.7d said the
+inbox's one-item delete menu was replaced by selection mode "and
+`InboxEvent.DeleteConversation` is deleted with it". The menu was; the event
+was not, nor its branch in `InboxRoute`, nor `InboxViewModel.onDelete`. Nothing
+in the app emitted the event: the only things reaching that code were the dead
+`when` branch and ten call sites in `InboxViewModelTest`. That is the shape
+worth naming -- **production API that only its own tests keep alive, which no
+coverage figure can show as dead** -- and it is why the audit matched claims to
+test names in both directions rather than only looking for claims with no test.
+
+All three are deleted, and the ten tests now delete a row the way the screen
+does, by selecting it. **The rewiring was the risk, not the deletion**, since
+tests moved onto a different entry point can keep passing while testing less:
+`onDelete` took its undo baseline as an argument and `onDeleteSelected` reads
+it off the rows on screen, so a test whose rows had not loaded would silently
+get `Long.MAX_VALUE` for every thread and never exercise sparing at all. So
+seven mutants on the shared path were scored **before** the rewiring and the
+same seven after:
+
+| | What it breaks | Before | After |
+|---|---|---|---|
+| `P1` | the empty-delete guard that protects an open window | caught | caught |
+| `P2` | a thread already spared is spared again | survived | survived |
+| `P3` | the same message counts as an arrival | caught | caught |
+| `P4` | a second gesture no longer commits the first | caught | caught |
+| `P5` | a spared thread is deleted anyway | caught | caught |
+| `P6` | a thread off screen gets a baseline anything beats | survived | **caught** |
+| `P7` | a spared row does not come back until the window ends | caught | caught |
+
+**Nothing went from caught to survived**, which is the only evidence that the
+rewiring kept the tests' teeth. The two that survived the first run are
+different from each other:
+
+- **`P6` is now caught, and the first attempt at catching it did not.** The
+  `?: Long.MAX_VALUE` fallback is for a selected thread that is no longer on
+  screen -- a real state, because the inbox re-emits for every provider change,
+  so a row can vanish between the long press and the tap on Delete. The first
+  test selected a thread, removed it from the rows and asserted the delete went
+  through; it passed, and the mutant survived it, because with the thread
+  absent from every later emission `hasNewerMessage` finds no row of that
+  thread and returns false under **either** baseline. The test was asserting an
+  outcome both versions produce. It now has the thread come back mid-window,
+  which is the only emission that tells `Long.MAX_VALUE` from `0` apart, and
+  the mutant dies. A green test is not evidence until the mutant is re-applied
+  to it -- this section says that twice already, and this is the third time it
+  was the author who needed telling.
+- **`P2` is an equivalent mutant and stays.** Dropping `threadId !in spared`
+  lets an already-spared thread be spared a second time, and both halves of
+  that are idempotent: `spared += threadId` on a set it is already in changes
+  nothing, and `pending.value - threadId` on a value it has already been
+  removed from changes nothing. There is no observable difference to assert, so
+  the guard is a short-circuit rather than a protection -- the same verdict, for
+  the same reason, as `N1`'s tag filter.
+
+Nothing is left recorded as an accepted survivor except `N1` and `P2`, neither
+of which is a gap. That is a different outcome from 1.7a, which accepted one for want of a
+throwing cursor: of this step's eleven, nine are now caught by a test that was
+watched failing against the mutant, two were dead code and are gone, and one
+has no behaviour to catch.
 
 **TC-DET-01 and TC-FWD-02 run from step 1.7a**, across four modules, because
 what a bubble's long press offers is two unrelated claims that happen to share a
@@ -2233,6 +2460,31 @@ Three things these tests deliberately do not claim:
   Dark chosen on a light phone the window background and the system bars are
   still light (ADR-0013). Row 47.
 
+**The way into the screen arrived with step 1.7d, and only its first layer is
+tested.** Step 1.8 built and tested the screen and registered its route, but
+nothing in the app reached it; the inbox's overflow item is 1.7d's, because
+`feature:inbox` was being rewritten there at the time (`docs/06` §1.8).
+`InboxScreenTest` holds two cases for it -- `the overflow opens Settings`,
+which asserts `InboxEvent.OpenSettings` and nothing else, and `Settings is
+offered by name, not only by tag`, which exists because a test that finds the
+item by its test tag would pass on an item with no label for a screen reader to
+read. Four mutations die against that pair: the item deleted, the item present
+but inert, the item wired to nothing at the screen's own call site, and the item
+left with an empty label.
+
+**Two mutations there survive, and they are a structural gap rather than a
+missing test.** Deleting `InboxEvent.OpenSettings -> onOpenSettings()` from
+`InboxRoute`, and replacing `onOpenSettings = { navController.navigate(Settings) }`
+in the nav graph with `{}`, both leave every test in the repository green. The
+reason is the one §3.16 already names for forwarding: **nothing in this project
+launches a `NavHost`**, and there is no test of `InboxRoute` either, so neither
+layer is observed by anything. This is not specific to Settings -- it is true of
+all seven destinations, and the identical mutant on `OpenBlocked` would survive
+the same way. Closing it means a navigation test that drives the real graph,
+which is its own piece of work and not a line in this step; until then §7.2 row
+48 is the only thing that exercises those two layers, which is part of why it is
+a device row.
+
 ### 3.23 Performance (TC-PERF) — step 1.2d
 
 The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
@@ -2466,10 +2718,11 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 41 | **Forwarding, end to end** | 1.7b | Long-press a received message and tap **Forward**: the composer opens with the words already in it and the recipient box **empty**. Type a different number and send: the message lands in that thread, and the thread it came from is untouched -- same place in the inbox, nothing newly bold, the original message's own time unchanged. Then forward again and press Back without sending: the thread is still on screen behind it | The graph's one line of wiring is the only thing this step builds that no test in this repository covers: nothing launches `SmsOrganizerNavHost`, which is true of every wiring line in that file, so the mutation that makes `onForward` do nothing survives (§3.16). That Forward really reaches the composer, and really reaches it with those two arguments, is therefore an observation. The "untouched" half is also only honest against a provider with triggers of its own -- CI's fake has none |
 | 42 | **A text-only MMS, if Indian traffic has any** | 1.7b | On a phone with real messages, find an MMS with words and no attachment -- `adb shell content query --uri content://mms/part --projection mid:ct:seq` and look for a message whose only part is `text/plain` -- and confirm **Forward is offered** on it. Then open a photo message, once with a caption and once without, and confirm it is **not** | `canBeForwarded` admits a message whose whole content is its words, whatever table it came from, and the text-only MMS is the case that clause exists for. Whether such rows occur at all in an Indian inbox is a finding and not something CI can decide: every MMS in CI is one this repo wrote. If they never occur, the honest rule is "SMS only" and the clause is admitting a case that does not happen -- worth knowing before 1.7d or 2.1 builds anything else on it |
 | 43 | **The round trip out to a real contacts app and back** | 1.7c | From a thread with an unsaved number, open the sender overflow and tap *Add to contacts*: the phone's contacts app opens on its new-contact screen with the number already in it. Save, press Back once, and the thread's title and the inbox row should read the new name **without the app being restarted**. Then long-press that row: the item should now read *Open contact*, and tapping it should show the contact that was just saved. Repeat the first half on an OEM contacts app (Xiaomi, Samsung) and note whether `RawContacts.CONTENT_TYPE` resolves there as it does on AOSP | Three links, none of them reachable from CI. That the intent is accepted and the extra honoured is the contacts app's contract with the platform; that saving a contact makes the provider notify **this** process is the platform's; and only then does the observer in `PhoneLookupContactRepository` do the job CI tests it doing. The repository test fakes the notification with `notifyChange`, and docs/07 §3.16 says so. The MIME type is the one place two current Android pages contradict each other (ADR-0012): "Modify contacts using intents" says `RawContacts.CONTENT_TYPE`, Common Intents says `Contacts.CONTENT_TYPE`, and which one an OEM's manifest filters on is an observation rather than something this repo can decide |
+| 44 | **Mark everything read, against a real notification shade** | 1.7d | On a phone with real unread threads: let two or three notifications post, send a message that fails (airplane mode mid-send) so a **send-failed** notification is up too, then use *Mark everything read* from the inbox overflow. Every conversation notification goes; the send-failed one stays. Then repeat with the shade already empty, and with the app's notifications blocked in system settings | `cancelAllIncoming` reads `NotificationManager.activeNotifications` and cancels the ones with a null tag, keeping `SEND_FAILED_TAG`. Robolectric's shadow of `activeNotifications` returns what this repo posted into it, in this process -- it cannot show what a real shade does with grouped notifications, a summary, or a notification the system has already dismissed, and `activeNotifications` is documented to return only what the app itself posted. Whether "every incoming one" really means every badge the user can see is therefore a device finding, and the send-failed survivor is the half most likely to be wrong |
 | 45 | **The light frame at every cold start** | 1.8 | With **Dark** chosen, force-stop the app (`adb shell am force-stop app.smsorganizer.debug`) and open it from the launcher. Watch the first frames: is there a visible flash of the light theme before the inbox draws dark? Repeat on a cold boot and with the app swiped out of recents, and say whether it is noticeable or whether you had to look for it | DataStore's first value is asynchronous, so the composition starts at `FOLLOW_SYSTEM` and switches when the file has been read -- one frame on a warm cache and an unknown number on a cold one. How long that is depends on the phone's storage and on what Android is doing at launch, which no JVM test can stand in for. The fix if it is visible is a blocking first read at startup, which docs/03 §4 forbids in production code without a reason, and "it looked wrong on a phone" is the reason that would earn the exception. Measure before changing anything |
 | 46 | **The choice survives the process, not just the scope** | 1.8 | Choose **Dark**, then `adb shell am force-stop app.smsorganizer.debug` and reopen: still dark. Then reboot the phone and open it again: still dark. Then `adb shell pm clear app.smsorganizer.debug` and open it: back to Follow the system, and the three choices still work | TC-THEME-02 ends a DataStore's *scope* and builds another over the same file, which is as close to a restart as a JVM test gets. What it cannot reach is Android killing the process mid-write, a reboot with a cold page cache, or the app's data being cleared -- and a preferences file is exactly the kind of small write that an abrupt death is supposed to leave either whole or absent |
 | 47 | **The system's own dark mode, and the window behind Compose** | 1.8 | With **Follow the system** chosen and the app *open*, flip the phone's dark theme in the shade: the app recolours without being reopened. Then set the phone's dark-theme schedule to sunset and leave the app open across it. Then choose **Dark** on a phone in light mode and look at the edges: the status and navigation bars, the window behind the first frame, and the app's card in recents | Two things, both only visible on a phone. TC-THEME-03 drives `LocalConfiguration` itself, because Robolectric's `setQualifiers` does not dispatch `onConfigurationChanged`; whether the platform really publishes a new `Configuration` to a running composition -- and whether an OEM skin does it the same way -- is an observation. The second half is a known gap, not a question: `res/values-night/themes.xml` is picked by Android from the night qualifier before any Kotlin runs, so the preference cannot reach it (ADR-0013). What is open is how much of it the user actually sees |
-| 48 | **Settings as a user reaches it** | 1.8 | Once the inbox's overflow has its Settings item (see below): open Settings from the inbox, change the theme, and come back **both ways** -- the arrow in the bar and the system back gesture -- confirming each time that the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | Both ways, because only one of them is this step's: the arrow is `SettingsEvent.Back` and is unit-tested, while the system gesture is Navigation Compose's own `BackHandler` inside `NavHost` -- step 1.8 adds none, and nothing in this repository launches a `NavHost` (the gap §3.16 names for forwarding). The screen is tested on Robolectric and the route is registered, but **nothing in the app navigates to it yet**: `feature:inbox` was being rewritten by step 1.7d in parallel, so the overflow item is one line for whoever lands second rather than a conflict in a file two steps are editing (docs/06 §1.8). Until that item exists this row cannot be run at all, which is the honest reason it is here and not a tick |
+| 48 | **Settings as a user reaches it** | 1.8 | Open Settings from the inbox's overflow, change the theme, and come back **both ways** -- the arrow in the bar and the system back gesture -- confirming each time that the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | Both ways, because only one of them is this step's: the arrow is `SettingsEvent.Back` and is unit-tested, while the system gesture is Navigation Compose's own `BackHandler` inside `NavHost` -- step 1.8 adds none, and nothing in this repository launches a `NavHost` (the gap §3.16 names for forwarding). **Step 1.7d added the overflow item, so this row is runnable** where before it could not be run at all. It is still a device row, and now for a second reason: the two layers between the tap and the screen -- `InboxRoute`'s dispatch of `OpenSettings` and the `navigate(Settings)` call in the nav graph -- have no test of any kind, which §3.16 records with the two mutants that survive there. A phone is the only thing in this project that exercises them |
 
 ### 7.3 Already cleared, for the record
 
@@ -2482,7 +2735,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 
 ### 7.4 Reading a run, not trusting it
 
-Two traps, both observed in this repository (§3.5, §3.23):
+Three traps, all observed in this repository (§3.5, §3.23, §3.22):
 
 - **`BUILD SUCCESSFUL` can hide a crashed instrumentation run.** Read
   `app/build/outputs/androidTest-results/connected/debug/*.xml`: the expected
@@ -2490,6 +2743,18 @@ Two traps, both observed in this repository (§3.5, §3.23):
   run.
 - **A benchmark that prints nothing may have measured nothing.** Read
   `benchmark/build/outputs/connected_android_test_additional_output/.../*-benchmarkData.json`.
+- **A whole green suite says nothing about the navigation graph.** Nothing in
+  this repository launches `SmsOrganizerNavHost`, and no route composable has a
+  test of its own, so for **every one of the seven destinations** both the
+  route's dispatch of an event and the `navigate()` call behind it are
+  unobserved: replacing either with `{}` leaves every test passing. This is not
+  a gap in one step's work -- it was found from `onForward` in 1.7b (row 41) and
+  again from `onOpenSettings` in 1.7d (§3.22), and the identical mutant on
+  `onOpenBlocked`, `onSearch` or `onComposeNew` would survive the same way.
+  Rows 41 and 48 are device rows **because** of it, which is the thing to
+  remember before reading either as merely cautious. Closing it means a test
+  that drives the real graph, which is its own piece of work and has not been
+  done.
 - **A mutation that does not compile looks exactly like one nothing catches.**
   The harness applies a change, runs the module's tests and reads the result
   XML. A mutation the Kotlin compiler rejects -- `if (false)` where a smart cast

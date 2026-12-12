@@ -65,14 +65,31 @@ class InboxScreenshotTest {
     @Test
     fun inboxWithAPendingDelete() =
         capture("inbox_delete_undo") {
-            Inbox(darkTheme = false, conversations = SEEDED_CONVERSATIONS.drop(1), isDeletePending = true)
+            Inbox(darkTheme = false, conversations = SEEDED_CONVERSATIONS.drop(1), pendingCount = 1)
+        }
+
+    /**
+     * **TC-UI-08**: selection mode (step 1.7d).
+     *
+     * A baseline of its own for the reason the undo bar has one: it is a state
+     * the other five cannot see. The bar is a different colour from the
+     * inbox's own and one row is tinted, and both of those are the kind of
+     * change a refactor makes silently -- a selected row that stopped being
+     * tinted would pass every assertion in `InboxScreenTest`, because the
+     * `selected` semantics it checks would still be there.
+     */
+    @Test
+    fun inboxInSelectionMode() =
+        capture("inbox_selection") {
+            Inbox(darkTheme = false, selected = setOf(1L))
         }
 
     @Composable
     private fun Inbox(
         darkTheme: Boolean,
         conversations: List<ConversationSummary> = SEEDED_CONVERSATIONS,
-        isDeletePending: Boolean = false,
+        pendingCount: Int = 0,
+        selected: Set<Long> = emptySet(),
     ) {
         SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             InboxScreen(
@@ -80,7 +97,8 @@ class InboxScreenshotTest {
                     InboxUiState(
                         conversations = conversations,
                         isLoading = false,
-                        isDeletePending = isDeletePending,
+                        pendingCount = pendingCount,
+                        selected = selected,
                     ),
                 onEvent = {},
                 now = NOW,

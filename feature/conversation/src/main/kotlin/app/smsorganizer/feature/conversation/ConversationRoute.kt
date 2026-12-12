@@ -13,7 +13,9 @@ import app.smsorganizer.core.model.MessageRef
  * @param onBack navigation, which is the composition root's job. Everything
  *   else the user can do here is the ViewModel's: sending, choosing a SIM,
  *   retrying a message that failed and asking again for one still at the
- *   carrier. Deleting is step 1.6c.
+ *   carrier. Selecting messages, deleting them and marking them read go
+ *   to [ConversationViewModel.selection], which holds that state and its
+ *   undo timer (step 1.7d).
  * @param onSenderBlocked called once the block has been asked for (FR-M12,
  *   step 1.6d), so that the thread is left behind. Navigation, so the route
  *   does not decide it: a screen that looked exactly the same after a block
@@ -51,6 +53,16 @@ fun ConversationRoute(
             onSenderBlocked()
         },
         onForward = onForward,
+        // Straight to the selection rather than through five more methods on
+        // the ViewModel: `MessageSelection` is the ViewModel's own state, it is
+        // `internal` to this module, and the five delegating methods would put
+        // `ConversationViewModel` over detekt's eleven-function limit for no
+        // gain (step 1.7d).
+        onToggleSelection = viewModel.selection::toggle,
+        onClearSelection = viewModel.selection::clear,
+        onDeleteSelected = viewModel.selection::deleteSelected,
+        onMarkSelectedRead = viewModel.selection::markSelectedRead,
+        onUndoDelete = viewModel.selection::undoDelete,
         modifier = modifier,
         openAt = openAt,
     )

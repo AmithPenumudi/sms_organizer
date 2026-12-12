@@ -100,4 +100,21 @@
         <item quantity="one">Attachment</item>
         <item quantity="other">%1$d attachments</item>
     </plurals>
+    <!-- What TalkBack says a long press on a bubble does (step 1.7d). Step
+         1.7a wired tap and long press to the same menu; with selection mode
+         they do different things, so they say different things. -->
+    <string name="conversation_select">Select</string>
+    <!-- The selection bar inside a thread (FR-M18, TC-SEL-02). -->
+    <string name="conversation_mark_read">Mark read</string>
+    <string name="conversation_delete">Delete</string>
+    <string name="conversation_leave_selection">Leave selection</string>
+    <plurals name="conversation_selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="conversation_undo">Undo</string>
+    <plurals name="conversation_messages_deleted">
+        <item quantity="one">Message deleted</item>
+        <item quantity="other">%d messages deleted</item>
+    </plurals>
 </resources>
