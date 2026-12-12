@@ -45,6 +45,11 @@ follows the role dialog is the one that can succeed.
 - A scan that cannot start because the database is unavailable schedules
   nothing and is tried at the next launch (`scanNeeded` in logcat).
 
+- `docs/07` §7.2 row 2.1-c **got stronger, not weaker**. It could only say that
+  a rescan was not observable (`ScanInbox` did not exist); it now asks for the
+  rescan -- a work request that runs on a launch that is not the first, and a
+  database that grows back -- which a phone can show and no JVM test can.
+
 ## Alternatives considered
 - **Keep `wasRecreated`, add the other checks beside it.** Two answers to "does
   a scan need to run" that can disagree, one of them lost on process death.

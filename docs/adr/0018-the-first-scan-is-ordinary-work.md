@@ -31,6 +31,15 @@ scan starts when the user opens the app, which is when the progress bar is on
 screen, and runs to the end in the foreground of a process the user is looking at.
 
 ## Consequences
+- **What this costs: the scan has no bounded time to start.** Ordinary one-time
+  work runs when WorkManager's scheduler gets to it; expedited work runs at once
+  or is refused. TC-SCAN-02 ("progress shows and tabs fill as batches finish") is
+  watched by a user on first launch, and a delay before the first page is what
+  that user would see as an empty inbox. **TC-SCAN-01's 60 s measures the work of
+  the scan, not the wait before it starts, and nothing in 2.2 bounds that wait.**
+  In practice unconstrained one-time work with the app in the foreground starts
+  within moments, but that is an observation to make on a phone (docs/07 §7.2,
+  row 2.2-a), not a guarantee this design gives.
 - **If the process is killed mid-scan** the work resumes from its checkpoint at
   the next start (ADR-0016), not immediately. Expedited work would have been
   rescheduled sooner.
