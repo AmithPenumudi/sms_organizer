@@ -18,6 +18,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0012](0012-two-intents-and-a-lookup-key-that-rides-along.md) | Add-to-contacts sends `ACTION_VIEW` on a lookup uri or `Insert.ACTION` with `RawContacts.CONTENT_TYPE`, and the lookup key is read in the `PhoneLookup` query that resolves the name | Accepted |
 | [0013](0013-preferences-datastore-behind-a-domain-interface.md) | User settings are a Preferences DataStore behind `SettingsRepository` in `core:domain`; the theme is resolved to a `Boolean` at the composition root | Accepted |
 | [0014](0014-database-key-is-a-keystore-wrapped-random-passphrase.md) | The database passphrase is 32 random bytes wrapped by a Keystore AES-GCM key; a lost key deletes the database first and then makes a new one; SQLCipher gets a copy it keeps for the process | Accepted |
+| [0015](0015-an-unreadable-block-list-fails-open.md) | A block list that cannot be read means "not blocked": the message is announced and the failure reported, because the user learning of a message outranks a preference | Accepted |
 
 Template:
 
