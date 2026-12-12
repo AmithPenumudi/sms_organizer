@@ -6,6 +6,7 @@ import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.buildAppDatabase
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
+import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
@@ -61,6 +62,7 @@ class RoomLabelRepositoryUnencryptedTest {
                     classifierVersion = 2,
                     classifiedAt = 77,
                 ),
+                messageDate = 5,
             )
 
             assertThat(rows())
@@ -73,8 +75,8 @@ class RoomLabelRepositoryUnencryptedTest {
     fun `saving a message twice keeps the second verdict`() =
         runBlocking<Unit> {
             val ref = MessageRef(1, MessageKind.SMS)
-            repository.save(label(ref, Category.PERSONAL))
-            repository.save(label(ref, Category.PROMOTIONAL))
+            repository.save(label(ref, Category.PERSONAL), messageDate = 1)
+            repository.save(label(ref, Category.PROMOTIONAL), messageDate = 2)
 
             assertThat(rows().map { it[5] }).containsExactly("PROMOTIONAL")
         }
@@ -126,6 +128,37 @@ class RoomLabelRepositoryUnencryptedTest {
         assertThat(thrown.exceptionOrNull()).hasMessageThat().isEqualTo("keystore unavailable")
     }
 
+    @Test
+    fun `a batch is stored whole and moves the conversation's category`() =
+        runBlocking<Unit> {
+            repository.saveAll(
+                listOf(
+                    LabelWrite(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL), messageDate = 10),
+                    LabelWrite(label(MessageRef(2, MessageKind.SMS), Category.PROMOTIONAL), messageDate = 20),
+                ),
+            )
+
+            assertThat(rows().map { it[5] }).containsExactly("PERSONAL", "PROMOTIONAL")
+            database.openHelper.readableDatabase
+                .query(
+                    "SELECT category, category_at FROM conversation_meta WHERE thread_id = 1",
+                ).use {
+                    it.moveToFirst()
+                    assertThat(it.getString(0) to it.getLong(1)).isEqualTo("PROMOTIONAL" to 20L)
+                }
+        }
+
+    @Test
+    fun `a verdict does not replace the user's own`() =
+        runBlocking<Unit> {
+            val ref = MessageRef(1, MessageKind.SMS)
+            repository.save(label(ref, Category.PROMOTIONAL, Reason.USER_OVERRIDE), messageDate = 1)
+
+            repository.save(label(ref, Category.TRANSACTIONAL), messageDate = 2)
+
+            assertThat(rows().map { it[5] }).containsExactly("PROMOTIONAL")
+        }
+
     private fun recordingDispatcher(dispatched: MutableList<String>) =
         object : CoroutineDispatcher() {
             override fun dispatch(
@@ -143,7 +176,7 @@ class RoomLabelRepositoryUnencryptedTest {
             val dispatched = mutableListOf<String>()
 
             RoomLabelRepository({ database }, recordingDispatcher(dispatched))
-                .save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL))
+                .save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL), messageDate = 1)
 
             assertThat(dispatched).isNotEmpty()
         }
@@ -162,11 +195,12 @@ class RoomLabelRepositoryUnencryptedTest {
     private fun label(
         ref: MessageRef,
         category: Category,
+        reason: Reason = Reason.DEFAULT,
     ) = MessageLabel(
         message = ref,
         threadId = 1,
         sender = SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"),
-        classification = Classification(category, Reason.DEFAULT, 1f),
+        classification = Classification(category, reason, 1f),
         classifierVersion = 1,
         classifiedAt = 0,
     )

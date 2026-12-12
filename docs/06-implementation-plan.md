@@ -2754,6 +2754,7 @@ claim a user would make.
 ### 2.2 Tabs, first scan, move-to
 - `ScanInbox` + `InboxScanWorker` with progress; three tabs with unread counts; "Move to…" with undo; "Why this category?" sheet.
 - **Done when:** first scan of 10,000 SMS < 60 s on a mid-range device; TC-SCAN-*, TC-MOVE-* pass.
+- **The 60 s is not proven by this step's tests.** "first scan of 10,000 SMS < 60 s on a mid-range device" is a device measurement (docs/07 §7.2, row 2.2-a), and so is whether the scan starts promptly: it runs as ordinary work, with no bounded wait before it starts (ADR-0018). Until that row is cleared this step's exit criterion is open, whatever the unit tests say.
 
 ### 2.3 OTP actions, auto-clean, and the call warning
 - Copy OTP notification action + OTP chip; `AutoCleanWorker` + settings.
@@ -2768,7 +2769,7 @@ claim a user would make.
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
 
 ### 2.5 Organise: archive, pin, mute
-- Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.1.
+- Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.2 (2.1 built the database; 2.2 creates this table, for the tabs' cached category).
 - A new message in an archived thread un-archives it and notifies: an archive that silently swallowed messages would be indistinguishable from losing them (NFR-3).
 - Swipe to archive, with undo, matching the delete undo from 1.6.
 - **Done when:** TC-ARCH-*, TC-PIN-*, TC-MUTE-* pass.

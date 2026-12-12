@@ -1,35 +1,33 @@
 package app.smsorganizer.core.database
 
 import android.content.Context
+import androidx.sqlite.db.SupportSQLiteOpenHelper
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.File
-
-/**
- * An opened database, and whether a previous one was thrown away to open it.
- *
- * @param wasRecreated true when the key was missing or unreadable and a database
- *   file the old key sealed was deleted. The labels are gone and the provider
- *   still has every message, so a rescan has to follow; `ScanInbox` (step 2.2)
- *   is what reads this. Nothing reads it yet, and nothing can be observed from
- *   it until then (docs/07 §3.10, TC-KEY-03).
- */
-class OpenedDatabase(
-    val database: AppDatabase,
-    val wasRecreated: Boolean,
-)
 
 /**
  * Opens the app database sealed with SQLCipher, from the key in `filesDir`.
  * Nothing here opens the file itself -- Room does that on first use, which is
  * why the open can still fail afterwards and callers treat the database as
  * something that may be unavailable (`ClassifyAndNotify`).
+ *
+ * **There is no "was recreated" answer.** A database discarded because its key
+ * was lost comes back empty, with no `scan_state`, and the scan starts whenever
+ * it finds no completed scan (`ScanInbox.isNeeded`, ADR-0016) -- the same
+ * condition as a first launch, so the two cannot be told apart and do not need
+ * to be.
+ *
+ * @param helperFactoryFor what turns the passphrase into the open-helper factory;
+ *   SQLCipher's in the app. A parameter so a test can hand it a recording one and
+ *   see that SQLCipher is given a **copy** of the passphrase (docs/04 §4) --
+ *   without the native library, which Robolectric cannot load.
  */
 fun openEncryptedDatabase(
     context: Context,
     keys: KeyManager = KeyManager.forContext(context),
-): OpenedDatabase {
-    SqlCipherLibrary.load()
-    return openDatabase(
+    helperFactoryFor: (ByteArray) -> SupportSQLiteOpenHelper.Factory = ::sqlCipherFactory,
+): AppDatabase =
+    openDatabase(
         keys = keys,
         databaseFile = context.getDatabasePath(DATABASE_NAME),
         deleteDatabase = { context.deleteDatabase(DATABASE_NAME) },
@@ -37,8 +35,13 @@ fun openEncryptedDatabase(
         // SQLCipher keeps the array it is given for as long as the database is
         // open -- every pooled connection re-keys from it -- so it gets a copy
         // and that copy lives with the process. Ours is wiped by the caller.
-        buildAppDatabase(context, DATABASE_NAME, SupportOpenHelperFactory(passphrase.copyOf()))
+        buildAppDatabase(context, DATABASE_NAME, helperFactoryFor(passphrase.copyOf()))
     }
+
+/** SQLCipher's factory, after loading its native library (see [SqlCipherLibrary]). */
+internal fun sqlCipherFactory(passphrase: ByteArray): SupportSQLiteOpenHelper.Factory {
+    SqlCipherLibrary.load()
+    return SupportOpenHelperFactory(passphrase)
 }
 
 /**
@@ -57,14 +60,13 @@ internal fun openDatabase(
     databaseFile: File,
     deleteDatabase: () -> Unit,
     build: (passphrase: ByteArray) -> AppDatabase,
-): OpenedDatabase {
+): AppDatabase {
     val existing = keys.load()
     if (existing != null) {
-        return existing.use { OpenedDatabase(build(it.passphrase), wasRecreated = false) }
+        return existing.use { build(it.passphrase) }
     }
-    val hadDatabase = databaseFile.exists()
-    if (hadDatabase) deleteDatabase()
-    return keys.create().use { OpenedDatabase(build(it.passphrase), wasRecreated = hadDatabase) }
+    if (databaseFile.exists()) deleteDatabase()
+    return keys.create().use { build(it.passphrase) }
 }
 
 /**

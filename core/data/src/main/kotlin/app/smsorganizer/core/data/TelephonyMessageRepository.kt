@@ -58,6 +58,18 @@ class TelephonyMessageRepository(
     private val source = TelephonySmsDataSource(contentResolver)
     private val mmsSource = TelephonyMmsDataSource(context)
 
+    override suspend fun page(
+        kind: MessageKind,
+        afterId: Long,
+        limit: Int,
+    ): List<Message> =
+        withContext(io) {
+            when (kind) {
+                MessageKind.SMS -> source.readPage(afterId, limit)
+                MessageKind.MMS -> mmsSource.readPage(afterId, limit)
+            }
+        }
+
     override fun observeConversations(): Flow<List<Conversation>> =
         observe(Telephony.MmsSms.CONTENT_URI) { source.readConversations() }
 

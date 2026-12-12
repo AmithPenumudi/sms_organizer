@@ -121,7 +121,7 @@ Weights are tuned against the labelled corpus, not by guessing (see §9).
 Android threads by address, and Indian business senders almost never share a thread with people, so:
 
 - A conversation's category = its **sender override** if set; otherwise the category of its **latest message**.
-- Stored in `conversation_meta.category` and updated on every new message, so the inbox query does not need to scan messages.
+- Stored in `conversation_meta.category` and updated on every new message, so the inbox query does not need to scan messages. "Latest" is by the message's **date**, not by the order a message was written: a scan visits ids in order across two tables, so `conversation_meta.category_at` records the date the category came from and only a message not older than it moves it (ADR-0017).
 - Group threads (several recipients) are always Personal.
 
 ## 8. ML fallback (phase 2b)

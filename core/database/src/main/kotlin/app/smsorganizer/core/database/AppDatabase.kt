@@ -10,7 +10,13 @@ import androidx.room.RoomDatabase
  * are always registered.
  */
 @Database(
-    entities = [MessageLabelEntity::class, SenderProfileEntity::class],
+    entities =
+        [
+            MessageLabelEntity::class,
+            SenderProfileEntity::class,
+            ScanStateEntity::class,
+            ConversationMetaEntity::class,
+        ],
     version = AppDatabase.VERSION,
     exportSchema = true,
 )
@@ -19,8 +25,10 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun senderProfiles(): SenderProfileDao
 
+    abstract fun scanState(): ScanStateDao
+
     companion object {
         /** The schema version; `schemas/` holds one JSON per version (docs/04 §5). */
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }

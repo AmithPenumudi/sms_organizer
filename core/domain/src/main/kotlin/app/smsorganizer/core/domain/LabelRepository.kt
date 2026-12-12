@@ -1,6 +1,7 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.SenderBlockKey
 
@@ -23,8 +24,22 @@ interface LabelRepository {
      * Writes the label, replacing any earlier one for the same message.
      * Replacing is the contract, not an accident: a message is classified again
      * when the rules change, and the second verdict supersedes the first.
+     *
+     * **With one exception: a verdict never displaces the user's.** A label with
+     * reason `USER_OVERRIDE` is not replaced by one that is not, so a scan that
+     * read the sender's override before the user moved the sender cannot write
+     * the old answer over the new one.
+     *
+     * The conversation's cached category is updated in the same write, and only
+     * when [messageDate] is not older than the date it came from (ADR-0017).
      */
-    suspend fun save(label: MessageLabel)
+    suspend fun save(
+        label: MessageLabel,
+        messageDate: Long,
+    ) = saveAll(listOf(LabelWrite(label, messageDate)))
+
+    /** [save] for a batch, in **one** transaction: a scan page is 500 rows. */
+    suspend fun saveAll(writes: List<LabelWrite>)
 
     /** The category the user moved this sender to, or null if they never did. */
     suspend fun senderOverride(sender: SenderBlockKey): Category?

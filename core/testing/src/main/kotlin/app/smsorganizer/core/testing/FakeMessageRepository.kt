@@ -361,4 +361,34 @@ class FakeMessageRepository : MessageRepository {
         markAllReadCalls++
         markAllReadFailure?.let { throw it }
     }
+
+    /** What [page] reads from: every message of either table, any order. */
+    val pageable = mutableListOf<Message>()
+
+    /** Every [page] call as `(kind, afterId, limit)`, in order. */
+    val pageCalls = mutableListOf<Triple<MessageKind, Long, Int>>()
+
+    /** Called at the start of each [page]; a test throws from it to die at batch N. */
+    var onPage: (Int) -> Unit = {}
+
+    override suspend fun page(
+        kind: MessageKind,
+        afterId: Long,
+        limit: Int,
+    ): List<Message> {
+        pageCalls += Triple(kind, afterId, limit)
+        // A scan that cannot find the end of a table must fail the test that ran
+        // it, not hang or exhaust the heap of the run: a red test is evidence, a
+        // timeout is noise.
+        check(pageCalls.size <= MAX_PAGE_CALLS) { "the scan read $MAX_PAGE_CALLS pages and did not stop" }
+        onPage(pageCalls.size)
+        return pageable
+            .filter { it.kind == kind && it.id > afterId }
+            .sortedBy { it.id }
+            .take(limit)
+    }
+
+    private companion object {
+        const val MAX_PAGE_CALLS = 1_000
+    }
 }
