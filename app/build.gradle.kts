@@ -89,6 +89,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+    // The first scan runs as a WorkManager worker (docs/02 §3.3, step 2.2).
+    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.serialization.json)
 
     // Lets a benchmark ask for a compilation mode rather than measuring

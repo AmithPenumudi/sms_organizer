@@ -2,8 +2,10 @@ package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SenderBlockKey
 
 /**
@@ -33,14 +35,30 @@ class FakeLabelRepository : LabelRepository {
     /** What is stored now, one per message, in the order first saved. */
     val saved: List<MessageLabel> get() = byMessage.values.toList()
 
-    /** How many times [save] was called, including the ones that replaced. */
+    /** How many labels were written, including the ones that replaced another. */
     var saveCalls = 0
         private set
 
-    override suspend fun save(label: MessageLabel) {
-        saveCalls++
+    /** The message date each label was written with, in write order. */
+    val writeDates = mutableListOf<Long>()
+
+    /** How many [saveAll] calls there were: a scan page is one. */
+    var batches = 0
+        private set
+
+    override suspend fun saveAll(writes: List<LabelWrite>) {
+        batches++
         saveFailure?.let { throw it }
-        byMessage[label.message] = label
+        for (write in writes) {
+            saveCalls++
+            writeDates += write.messageDate
+            // Mirrors the real rule: a verdict never displaces the user's.
+            val existing = byMessage[write.label.message]
+            val keeps =
+                existing?.classification?.reason == Reason.USER_OVERRIDE &&
+                    write.label.classification.reason != Reason.USER_OVERRIDE
+            if (!keeps) byMessage[write.label.message] = write.label
+        }
     }
 
     override suspend fun senderOverride(sender: SenderBlockKey): Category? {

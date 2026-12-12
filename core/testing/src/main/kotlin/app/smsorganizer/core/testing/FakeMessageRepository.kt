@@ -361,4 +361,26 @@ class FakeMessageRepository : MessageRepository {
         markAllReadCalls++
         markAllReadFailure?.let { throw it }
     }
+
+    /** What [page] reads from: every message of either table, any order. */
+    val pageable = mutableListOf<Message>()
+
+    /** Every [page] call as `(kind, afterId, limit)`, in order. */
+    val pageCalls = mutableListOf<Triple<MessageKind, Long, Int>>()
+
+    /** Called at the start of each [page]; a test throws from it to die at batch N. */
+    var onPage: (Int) -> Unit = {}
+
+    override suspend fun page(
+        kind: MessageKind,
+        afterId: Long,
+        limit: Int,
+    ): List<Message> {
+        pageCalls += Triple(kind, afterId, limit)
+        onPage(pageCalls.size)
+        return pageable
+            .filter { it.kind == kind && it.id > afterId }
+            .sortedBy { it.id }
+            .take(limit)
+    }
 }

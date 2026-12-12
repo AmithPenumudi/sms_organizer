@@ -5,6 +5,7 @@ import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
@@ -303,4 +304,18 @@ interface MessageRepository {
      * docs/07 7.2 row 1.7d-a holds that half until then.
      */
     suspend fun markAllRead()
+
+    /**
+     * Up to [limit] messages of one table with `_id` greater than [afterId], in
+     * ascending `_id` order -- every row, whatever its box, so a caller's
+     * checkpoint advances past the ones it chooses to skip (`ScanInbox`).
+     *
+     * **A [kind] and not just an id**: the two tables count from 1, so "after
+     * 100" means nothing until it says which table (docs/04 §3).
+     */
+    suspend fun page(
+        kind: MessageKind,
+        afterId: Long,
+        limit: Int,
+    ): List<Message>
 }
