@@ -1486,12 +1486,78 @@ After the three tests, all 45 are caught.
 
 | ID | Case | Level | v1 |
 |---|---|---|---|
-| TC-DB-01 | DAO upsert/query/delete labels | Robolectric (in-memory) | ✓ |
-| TC-DB-02 | Migration N→N+1 for every version (`MigrationTestHelper`) | Instrumented | ✓ (from v2 schema) |
-| TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented | ✓ |
-| TC-KEY-01 | Same passphrase after app restart | Instrumented | ✓ |
-| TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Instrumented | ✓ |
-| TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | Instrumented | ✓ |
+| TC-DB-01 | DAO upsert/query/delete labels | Robolectric (in-memory), **on UNENCRYPTED Room** -- see below | ✓ for upsert and the override and block queries; query-all and delete have no caller until 2.2 and are not built |
+| TC-DB-02 | Migration N→N+1 for every version (`MigrationTestHelper`) | Instrumented | ✓ (from v2 schema) -- none exists at version 1 |
+| TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented | ✓ -- reconcile is step 2.2's |
+| TC-KEY-01 | Same passphrase after app restart | JVM half (`KeyManagerTest`, `OpenDatabaseUnencryptedTest`) + device half (row 2.1-a) | ✓ |
+| TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Device only (row 2.1-b) | ✓ |
+| TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | JVM half for the recreate rule + device half (row 2.1-c); **"rescan scheduled" is not observable until 2.2** | ✓ |
+
+#### Step 2.1, database half: what a green run says and does not say
+
+**Every Room test in 2.1 runs on plain, UNENCRYPTED Room, and says so in its
+class name** (`UnencryptedLabelDaoTest`, `OpenDatabaseUnencryptedTest`,
+`RoomLabelRepositoryUnencryptedTest`, `RoomBlockedSenderRepositoryUnencryptedTest`).
+Robolectric cannot load SQLCipher's native library:
+
+```
+System.loadLibrary("sqlcipher")
+  java.lang.UnsatisfiedLinkError: no sqlcipher in java.library.path: ...
+SupportOpenHelperFactory(...) opened without the load
+  java.lang.UnsatisfiedLinkError: 'long net.zetetic.database.sqlcipher.SQLiteConnection.nativeOpen(...)'
+```
+
+So the tests build the database through the same `buildAppDatabase` the app
+ships, with no open-helper factory. **A green TC-DB-01 means the schema, the DAOs,
+the mapping and the repositories are right. It does not mean the database is
+encrypted, that the passphrase reaches SQLCipher, or that the file opens in a
+second process**: those are rows 2.1-b and 2.1-c of §7.2, and only a device
+answers them.
+
+Each behaviour below was recorded as covered only after its mutant was applied
+and seen to fail it (docs/10 §4.6). One mutation at a time, restored in a
+`finally`; a build that did not compile was rejected and not counted (S1 was
+rejected once -- Room's annotation processor refused a query with an unused
+parameter -- and rewritten as S1b). "Test" is a test in the named class.
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| The passphrase file is written | `KeyManagerTest.the passphrase read after a restart is the one that was made` | K1 `create()` does not write the file | killed |
+| The passphrase is random and 32 bytes | `KeyManagerTest.a passphrase is 32 bytes and not the same twice` | K2 all zeros; K3 length 31 | killed (K3 survived until the test stopped reading the constant it mutates, §7.4) |
+| A file that is not a wrapped key, a flipped byte, a lost Keystore key and an unknown format byte are all "no key" | `KeyManagerTest` (four tests of those names) | K4 unwrap failure rethrown; K9 format check removed | killed |
+| A wrapped value of the wrong length is not a key | `KeyManagerTest.a sealed value of the wrong length is not a key` | K5 length check removed | killed |
+| A file that cannot be read is an error, not a lost key | `KeyManagerTest.a file that cannot be read is an error and not a missing key` | K6 `IOException` read as "no key" | killed |
+| A key is wiped when closed | `KeyManagerTest.closing a key wipes it` | K7 `close()` does nothing | killed |
+| The passphrase is sealed on disk | `KeyManagerTest.the passphrase is not on disk in the clear` | K8 `wrap` returns the plaintext | killed |
+| A usable key opens what is there, and the data survives | `OpenDatabaseUnencryptedTest.a restart with the same key opens the same data with the same passphrase` | D5 database deleted even with a good key | killed |
+| No usable key discards the old database and says so | `OpenDatabaseUnencryptedTest.an unreadable key file recreates the database and says so`, `.a missing key file with a database present recreates it too` | D1 never deletes; D2 `wasRecreated` always false | killed |
+| A first launch is not a recreation | `OpenDatabaseUnencryptedTest.the first launch makes a key and is not a recreation` | D3 `wasRecreated` always true | killed |
+| The old database goes **before** the new key is written | `OpenDatabaseUnencryptedTest.the old database goes before the new key is written` | D4 key made first | killed |
+| The passphrase handed to the builder is wiped, new key or read key | `OpenDatabaseUnencryptedTest.the passphrase handed to the builder is wiped once it has been used, new key or read key` | D6a, D6b `use` → `let` | killed |
+| The caller's open-helper factory is the one used | `AppDatabaseBuilderTest.the open-helper factory the caller passes is the one that opens the database` | B1 factory ignored | killed |
+| **`ALL_MIGRATIONS` is registered by the builder** | *none* | B2 `addMigrations` removed | **survived -- equivalent at version 1.** There is no migration to run, so nothing can tell. The first schema change adds a `MigrationTestHelper` test through `buildAppDatabase`, which is what covers it; until then this is claimed by nothing |
+| Every label field is stored, under its own column | `UnencryptedLabelDaoTest.a label is stored with every field`, `.a number sender is stored as a number, ...` | M1 kind, M2 sender kind, M3 otp, M4 category, M5 thread id | killed (M2 survived until a NUMBER sender was stored) |
+| A second save replaces the first; an SMS and an MMS with one id are two labels | `UnencryptedLabelDaoTest.saving a message again replaces its label`, `.an sms and an mms with the same id are two labels` | S2 `@Upsert` → `@Insert` | killed |
+| An unknown category name is no override | `UnencryptedLabelDaoTest.a category name nothing answers to reads as no override` | M6 always null; M7 defaults to `PERSONAL` | killed |
+| An override is keyed on kind **and** key | `UnencryptedLabelDaoTest.an override is keyed on kind and not on the name alone`; `RoomLabelRepositoryUnencryptedTest.an override on a number does not move a brand with those digits` | S1b `OR` for `AND`; M8 kind used as the key | killed |
+| A block keeps the sender's override; unblocking keeps it too | `UnencryptedLabelDaoTest.blocking a sender keeps the override the user gave it`, `.unblocking clears the block and keeps the override, ...` | P2 insert replaces the row | killed |
+| A block is stored, only for that kind and key | `UnencryptedLabelDaoTest.blocking a sender makes it blocked, ...` | P3 stores `blocked = false` | killed |
+| Unblocking clears the block | `UnencryptedLabelDaoTest.unblocking clears ...` | P5 unblock sets 1; P4 `isBlocked` ignores the flag | killed |
+| **A block survives the process** | `RoomBlockedSenderRepositoryUnencryptedTest.a block survives the process` -- a **second** database object and repository over the same file | P1 `block`/`isBlocked` held in an in-memory set | killed |
+| The block set is observed, and a failure to read it is "nobody blocked" | `RoomBlockedSenderRepositoryUnencryptedTest.the set is re-emitted when it changes`, `.a set that cannot be read is observed as empty and reported` | P8 unblock removed; P6 catch removed | killed |
+| The time of a block is the clock's | `RoomBlockedSenderRepositoryUnencryptedTest.the time of a block comes from the clock` | P7 `now()` → 0 | killed |
+| The database is not opened until a label is wanted, and a failed open fails the call | `RoomLabelRepositoryUnencryptedTest.the database is not opened until ...`, `.a database that cannot be opened fails the call ...` | R2 provider called at construction | killed |
+| Label work runs on the given dispatcher | `RoomLabelRepositoryUnencryptedTest.saving runs ...`, `.reading an override runs ...` | R1 `save` off the dispatcher; R1c `senderOverride` off it | killed (R1 survived while one test made both calls) |
+| An unreadable block list costs the block, not the notification | `ProcessIncomingSmsTest.a block list that cannot be read costs the block, not the notification` | L14a fails closed; L14b lookup unguarded | killed |
+
+**Not claimed.** `RoomBlockedSenderRepository` dispatching `isBlocked`, `block` and
+`unblock` on its dispatcher is not asserted: only the two label calls are. A
+`MigrationTestHelper` test, `TC-DB-03` and the label query/delete DAO methods are
+not built because nothing calls them (2.2). `muted` has no writer and no test.
+
+TC-UC-04 (a blocked sender's message is stored, notified of nothing and gets no
+label) was waiting on `sender_profile`; it is covered by L4 above and L14, and
+the persistence under it by P1.
 
 #### Step 2.1, receive-path half (JVM)
 
