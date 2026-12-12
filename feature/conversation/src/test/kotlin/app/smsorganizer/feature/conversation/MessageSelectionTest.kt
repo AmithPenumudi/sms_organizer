@@ -204,6 +204,28 @@ class MessageSelectionTest {
             assertThat(selection.state.value.hidden).isEmpty()
         }
 
+    /**
+     * The empty guard in `deleteSelected` earns its place here: without it the
+     * second, subjectless delete cancels the first one's window and clears
+     * `hidden`, so the messages come back on screen and are never deleted.
+     *
+     * `nothing selected is not an empty write` above cannot show this -- with
+     * no window open there is nothing for the empty delete to damage.
+     */
+    @Test
+    fun `an empty delete does not disturb a window already open`() =
+        runTest {
+            val selection = selection()
+            selection.toggle(SMS_1)
+            selection.deleteSelected()
+
+            selection.deleteSelected()
+
+            assertThat(selection.state.value.hidden).containsExactly(SMS_1)
+            advanceUntilIdle()
+            assertThat(messages.deletedMessages.single()).containsExactly(SMS_1)
+        }
+
     private fun kotlinx.coroutines.test.TestScope.selection() =
         MessageSelection(
             deleteMessages = DeleteMessages(messages),

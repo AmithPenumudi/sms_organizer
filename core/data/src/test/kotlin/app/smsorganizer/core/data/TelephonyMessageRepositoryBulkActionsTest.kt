@@ -142,6 +142,48 @@ class TelephonyMessageRepositoryBulkActionsTest {
         }
 
     @Test
+    fun `a photo that is already read is not rewritten`() =
+        runTest {
+            provider.mmsMessages = listOf(mms(id = 1, read = 1))
+
+            repository().markMessagesRead(listOf(MessageRef(id = 1, kind = MessageKind.MMS)))
+
+            // The same filter the text table carries, asserted separately
+            // because it is a separate statement against a separate uri: the
+            // SMS case passing says nothing about this one. A no-op update
+            // still notifies the ContentObserver and re-runs every open query.
+            val update = provider.updates.single { it.uri == Telephony.Mms.CONTENT_URI }
+            assertThat(update.selection).contains("${Telephony.Mms.READ} = ?")
+            assertThat(update.args).contains("0")
+        }
+
+    /**
+     * *Mark everything read* sweeps the rows that are **unread**, and `read` is
+     * the column that says so. `seen` is a different fact -- whether the system
+     * badge has been suppressed -- and `markSeen` owns it.
+     *
+     * The row that separates the two is one that is read but unseen. Keyed on
+     * `read` it is left alone, because there is nothing to mark; keyed on `seen`
+     * the sweep would reach in and set `seen` on a message nobody has dismissed.
+     */
+    @Test
+    fun `mark everything read sweeps what is unread, not what is unseen`() =
+        runTest {
+            provider.messages =
+                listOf(
+                    sms(id = 1, read = 0),
+                    sms(id = 2, read = 1).plus(Telephony.Sms.SEEN to 0),
+                )
+
+            repository().markAllRead()
+
+            assertThat(provider.messages.map { it[Telephony.Sms.READ] }).containsExactly(1, 1)
+            assertThat(provider.messages.map { it[Telephony.Sms.SEEN] }).containsExactly(1, 0)
+            val update = provider.updates.single { it.uri == Telephony.Sms.CONTENT_URI }
+            assertThat(update.selection).contains("${Telephony.Sms.READ} = ?")
+        }
+
+    @Test
     fun `mark everything read names no thread`() =
         runTest {
             repository().markAllRead()

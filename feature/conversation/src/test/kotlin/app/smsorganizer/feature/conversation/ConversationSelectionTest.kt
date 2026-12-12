@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.conversation
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -8,7 +9,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,8 +42,11 @@ import java.time.ZoneId
  */
 @RunWith(RobolectricTestRunner::class)
 class ConversationSelectionTest {
+    // The activity, not just a composition: `BackHandler` registers on the
+    // activity's `OnBackPressedDispatcher`, and whether back is swallowed or
+    // reaches the activity is exactly what TC-SEL-04 is about.
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val deleted = mutableListOf<Set<MessageRef>>()
     private val markedRead = mutableListOf<Set<MessageRef>>()
@@ -207,6 +211,44 @@ class ConversationSelectionTest {
 
         compose.onAllNodesWithTag(ConversationTestTags.UNDO_BAR).assertCountEquals(0)
     }
+
+    /**
+     * **TC-SEL-04.** Back is the way out of a selection, and the only thing
+     * that makes it so is `BackHandler(enabled = state.isSelecting)`.
+     *
+     * Paired with the case below on purpose. This one still passes if the
+     * handler is enabled unconditionally and that one still passes if it is
+     * never enabled, so neither is evidence on its own -- it is the pair that
+     * pins the condition. Both read `isFinishing`, because "deselects rather
+     * than leaving the screen" is a claim about the activity and not about the
+     * bar: a screen that cleared the selection *and* closed would satisfy any
+     * assertion made only on what is drawn.
+     */
+    @Test
+    fun `back leaves the selection rather than the thread`() {
+        show()
+        longPress(SMS_1)
+
+        pressBack()
+
+        compose.onAllNodesWithTag(ConversationTestTags.SELECTION_BAR).assertCountEquals(0)
+        compose.onNodeWithText("Sakura").assertIsDisplayed()
+        assertThat(compose.activity.isFinishing).isFalse()
+    }
+
+    @Test
+    fun `back with nothing selected is left to the navigator`() {
+        show()
+
+        pressBack()
+
+        // Nothing is swallowing it, so the thread closes the way back closes
+        // every other screen. A handler left always-enabled would strand the
+        // user in the thread.
+        assertThat(compose.activity.isFinishing).isTrue()
+    }
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
     private fun longPress(message: Message) =
         compose
