@@ -55,6 +55,16 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    across steps 1.7d and 1.8, by three different authors, passed while testing
    nothing; coverage reported all four as covered and only a mutant exposed any
    of them. `07` §7.4 keeps the illustrations.
+7. **Every step ends with its documented claims audited against the tests
+   behind them, in both directions.** One direction is the obvious one: a claim
+   in `docs/` with no test under it. The other is production API that only its
+   own tests keep alive, which no coverage figure can show as dead -- step 1.7d
+   claimed an event was "deleted with it" when the event, its route branch and
+   its ViewModel method were all still there, reachable from ten tests and
+   nothing else. Four false claims across two steps have been found this way.
+   Match claims to test names, not to code: a screenshot test is named in
+   camelCase and a backtick-only pattern misses it, and a claim that wraps
+   across two lines is invisible to a single-line search (`07` §7.4).
 
 ## 5. UI and accessibility
 

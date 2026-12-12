@@ -223,6 +223,7 @@ erDiagram
     TEXT kind PK "SMS or MMS"
     INTEGER provider_id PK "Telephony _id"
     INTEGER thread_id "for fast per-thread queries"
+    TEXT sender_kind "BRAND | NUMBER | OTHER (SenderBlockKind)"
     TEXT sender_key "normalised sender, e.g. HDFCBK or 9876543210"
     TEXT category "PERSONAL | TRANSACTIONAL | PROMOTIONAL"
     TEXT reason "USER_OVERRIDE | CONTACT | DLT_SUFFIX | CONTENT | ML | PHONE_NUMBER | DEFAULT"
@@ -232,6 +233,7 @@ erDiagram
     INTEGER classified_at "epoch ms"
   }
   SENDER_PROFILE {
+    TEXT sender_kind PK "BRAND | NUMBER | OTHER"
     TEXT sender_key PK
     TEXT override_category "nullable"
     INTEGER blocked "0/1"
@@ -265,11 +267,11 @@ erDiagram
     INTEGER classifier_version
     INTEGER completed_at
   }
-  SENDER_PROFILE ||--o{ MESSAGE_LABEL : "sender_key"
+  SENDER_PROFILE ||--o{ MESSAGE_LABEL : "sender_kind, sender_key"
   CONVERSATION_META ||--o{ MESSAGE_LABEL : "thread_id"
 ```
 
-Indexes: `message_label(thread_id)`, `message_label(category, thread_id)`, `message_label(sender_key)`, `scheduled_message(state, fire_at)`.
+Indexes: `message_label(thread_id)`, `message_label(category, thread_id)`, `message_label(sender_kind, sender_key)`, `scheduled_message(state, fire_at)`.
 
 **Archive, pin, mute and hide are ours, not the provider's.** The Telephony
 provider has no column for any of them (`Telephony.Threads` has `archived`, but
@@ -284,31 +286,34 @@ has no place to put it.
 purpose: one silences a sender wherever it appears, the other silences one
 thread (FR-M19). Blocking is neither; it hides the messages (FR-M12).
 
-**`sender_profile` will need the sender's *kind* beside its key**, which step
-1.6d found and 2.1 has to act on. `sender_key` alone is not unique across the
-kinds of thing a sender can be: a registered DLT brand may be digits
+**`sender_profile` and `message_label` carry the sender as a pair, `sender_kind`
+and `sender_key`** (decided in step 2.1). `sender_key` alone is not unique across
+the kinds of thing a sender can be: a registered DLT brand may be digits
 (`[A-Z0-9]{2,6}`), so the short code `56767` and the brand of `AX-56767-T` would
-be one row here and are two different senders -- which is exactly what TC-BLK-03
-is about. In phase 1 the blocked set is in memory and keyed on
-`SenderBlockKey(kind, value)`; when this table is built, the primary key is that
-pair, or `sender_key` carries the kind as a prefix. The same question applies to
-`override_category`, which has been keyed on `sender_key` alone since 0.2a and
-has the same collision in it.
+be one row and are two different senders -- which is exactly what TC-BLK-03 is
+about. The primary key of `sender_profile` is `(sender_kind, sender_key)`, the
+same `SenderBlockKey(kind, value)` that phase 1 held in memory, and the same pair
+keys the category override, which had the same collision since 0.2a. The
+alternative, a `sender_key` with the kind glued on as a prefix, was rejected: it
+is a second encoding of a value that already has a type, to be kept in step with
+the first by every reader and writer. Both columns store the enum's *name*.
 
 **What step 2.1 built of this** (`core:database`, schema version 1):
-`message_label` as drawn, with the sender as two columns, `sender_kind` and
-`sender_key`; and `sender_profile` keyed on `(sender_kind, sender_key)`, with
-**only** `override_category` and `updated_at`. The `blocked` and `muted`
-columns, and `conversation_meta`, `scheduled_message` and `scan_state`, are not
-created: nothing writes them yet, and a column nothing reads is a column nothing
-tests. Each arrives with the step that uses it, as a Room migration
-(`ALL_MIGRATIONS`, §5). The enums are stored by name. The entity for a label has
-no `label_fingerprint`; see the end of "Keeping the two stores in sync".
+`message_label` as drawn, and `sender_profile` with `override_category`,
+`blocked`, `muted` and `updated_at`. **`muted` has no writer**: the column is
+there because adding one later is a migration on the table that holds people's
+blocks, and nothing reads or writes it before the mute feature. `conversation_meta`,
+`scheduled_message` and `scan_state` are **not** created: each arrives with the
+step that uses it, as a Room migration (`ALL_MIGRATIONS`, §5). The label table
+has no `label_fingerprint`; see the end of "Keeping the two stores in sync".
 
-**Nothing about a blocked sender is stored at all until then** (step 1.6d): the
-set lives in one `StateFlow` in the app's process, so it is empty again after
-every restart. The messages are untouched either way -- a block decides who is
-notified and which folder a conversation is read into, never what is kept.
+**A block is stored** (step 2.1): `sender_profile.blocked`, read through
+`RoomBlockedSenderRepository`, so it survives a restart. Step 1.6d's in-memory
+set remains only for the `benchmark` build, which must not open the real
+database. A block that cannot be *read* -- the database is the thing that can be
+unavailable (§4) -- is read as "not blocked": the message is notified rather than
+lost. The messages are untouched either way -- a block decides who is notified
+and which folder a conversation is read into, never what is kept.
 
 A scheduled message (FR-M21) is **not** written to the provider until it is
 sent. A row in `content://sms` with a future date would show up in the thread,
