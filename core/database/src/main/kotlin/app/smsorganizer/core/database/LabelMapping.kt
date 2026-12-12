@@ -1,7 +1,9 @@
 package app.smsorganizer.core.database
 
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageLabel
+import app.smsorganizer.core.model.ScanState
 import app.smsorganizer.core.model.SenderBlockKey
 
 /** The row for [this] label. Enums go in by name. */
@@ -30,3 +32,22 @@ val SenderBlockKey.profileKey: Pair<String, String> get() = kind.name to value
  * receive.
  */
 fun categoryOrNull(name: String?): Category? = Category.entries.firstOrNull { it.name == name }
+
+/** The row for [this] write: the label, and the date its conversation's cache is ordered by. */
+fun LabelWrite.toEntity(): DatedLabelEntity = DatedLabelEntity(label.toEntity(), messageDate)
+
+fun ScanState.toEntity(): ScanStateEntity =
+    ScanStateEntity(
+        lastSmsId = lastSmsId,
+        lastMmsId = lastMmsId,
+        classifierVersion = classifierVersion,
+        completedAt = completedAt,
+    )
+
+fun ScanStateEntity.toModel(): ScanState =
+    ScanState(
+        lastSmsId = lastSmsId,
+        lastMmsId = lastMmsId,
+        classifierVersion = classifierVersion,
+        completedAt = completedAt,
+    )

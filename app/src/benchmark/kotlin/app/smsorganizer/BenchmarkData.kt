@@ -12,6 +12,7 @@ import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
@@ -121,6 +122,14 @@ private class BenchmarkMessageRepository : MessageRepository {
     // and a benchmark that shortened its own list would stop comparing with its
     // last run (ADR-0006).
     override suspend fun deleteConversation(threadId: Long) = error("The benchmark does not delete")
+
+    // The benchmark build never scans: it has no provider to read and must not
+    // start labelling its fabricated messages into the real database.
+    override suspend fun page(
+        kind: MessageKind,
+        afterId: Long,
+        limit: Int,
+    ): List<Message> = error("The benchmark does not scan")
 
     override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
 

@@ -82,6 +82,29 @@ internal class TelephonyMmsDataSource(
             .let(::fill)
 
     /**
+     * Up to [limit] messages with `_id` above [afterId], lowest id first, for
+     * `ScanInbox` -- every row, waiting notifications included, because the
+     * caller's checkpoint has to move past the ones it does not label.
+     *
+     * The cap is applied while reading the cursor, not as a `LIMIT` in the sort
+     * order (see `search`).
+     */
+    fun readPage(
+        afterId: Long,
+        limit: Int,
+    ): List<Message> =
+        contentResolver
+            .query(
+                Telephony.Mms.CONTENT_URI,
+                MESSAGE_COLUMNS,
+                "${Telephony.Mms._ID} > ?",
+                arrayOf(afterId.toString()),
+                "${Telephony.Mms._ID} ASC",
+            )?.use { it.readRows(limit) }
+            .orEmpty()
+            .let(::fill)
+
+    /**
      * The messages whose **text** contains [query], at most [limit] of them
      * (FR-M11, step 1.6a).
      *
@@ -550,7 +573,7 @@ internal class TelephonyMmsDataSource(
             ?.address
     }
 
-    private fun Cursor.readRows(): List<MmsRow> {
+    private fun Cursor.readRows(limit: Int = Int.MAX_VALUE): List<MmsRow> {
         val id = getColumnIndexOrThrow(Telephony.Mms._ID)
         val thread = getColumnIndexOrThrow(Telephony.Mms.THREAD_ID)
         val date = getColumnIndexOrThrow(Telephony.Mms.DATE)
@@ -563,7 +586,7 @@ internal class TelephonyMmsDataSource(
         val expiry = getColumnIndexOrThrow(Telephony.Mms.EXPIRY)
         val retrieveStatus = getColumnIndexOrThrow(Telephony.Mms.RETRIEVE_STATUS)
         return buildList {
-            while (moveToNext()) {
+            while (size < limit && moveToNext()) {
                 add(
                     MmsRow(
                         id = getLong(id),
