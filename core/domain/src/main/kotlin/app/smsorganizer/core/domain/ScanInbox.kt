@@ -75,18 +75,22 @@ class ScanInbox(
         val contactAddresses = HashMap<String, Boolean>()
 
         for (kind in MessageKind.entries) {
+            // The cursor is a local that only ever grows, not a field read back
+            // out of the checkpoint each time round: a scan that cannot go
+            // backwards cannot go round for ever, whatever the checkpoint holds.
+            var after = state.lastIdOf(kind)
             while (true) {
-                val after = state.lastIdOf(kind)
                 val page = messages.page(kind, after, batchSize)
                 if (page.isEmpty()) break
-                // A page that does not move past the checkpoint would be read again
-                // for ever. The provider is asked for ids above it, so this is a
-                // broken contract, and failing is the only answer that ends.
+                // The provider is asked for ids above the cursor, so a page that
+                // does not move past it is a broken contract, and failing is the
+                // only answer that ends.
                 check(page.last().id > after) { "A page of $kind did not move past id $after" }
                 val writes =
                     page.mapNotNull { message -> labelOf(message, overrides, contactAddresses) }
                 if (writes.isNotEmpty()) labels.saveAll(writes)
-                state = state.advanced(kind, page.last().id)
+                after = page.last().id
+                state = state.advanced(kind, after)
                 scanState.save(state)
                 processed += page.size
                 onProgress(ScanProgress(processed, total))

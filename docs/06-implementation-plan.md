@@ -2769,7 +2769,7 @@ claim a user would make.
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
 
 ### 2.5 Organise: archive, pin, mute
-- Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.1.
+- Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.2 (2.1 built the database; 2.2 creates this table, for the tabs' cached category).
 - A new message in an archived thread un-archives it and notifies: an archive that silently swallowed messages would be indistinguishable from losing them (NFR-3).
 - Swipe to archive, with undo, matching the delete undo from 1.6.
 - **Done when:** TC-ARCH-*, TC-PIN-*, TC-MUTE-* pass.
