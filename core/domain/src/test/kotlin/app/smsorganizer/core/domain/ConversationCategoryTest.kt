@@ -81,6 +81,17 @@ class ConversationCategoryTest {
             assertThat(categoriesOf(thread(1, "AX-56767-T"))).containsExactly(1L, Category.TRANSACTIONAL)
         }
 
+    /** The other direction of TC-BLK-03: an override on the brand does not move the bare short code. */
+    @Test
+    fun `an override on a brand does not move a short code with those digits`() =
+        runTest {
+            labels.conversationCategories.value = mapOf(1L to Category.TRANSACTIONAL)
+            labels.observedOverrides.value =
+                mapOf(SenderBlockKey(SenderBlockKind.BRAND, "56767") to Category.PROMOTIONAL)
+
+            assertThat(categoriesOf(thread(1, "56767"))).containsExactly(1L, Category.TRANSACTIONAL)
+        }
+
     @Test
     fun `a group is always Personal, whatever the cache and the overrides say`() =
         runTest {
