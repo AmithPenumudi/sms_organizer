@@ -188,6 +188,8 @@ class SenderMovesUnencryptedTest {
 
     // ---- helpers -----------------------------------------------------------------
 
+    // Every field of a label, each defaulted, so a test names only the ones it is about.
+    @Suppress("LongParameterList")
     private suspend fun label(
         id: Long,
         thread: Long,
@@ -208,25 +210,26 @@ class SenderMovesUnencryptedTest {
         sender: SenderBlockKey,
         category: String,
     ) = database.openHelper.writableDatabase.execSQL(
-        "INSERT INTO message_label VALUES ('SMS', $id, $thread, '${sender.kind.name}', '${sender.value}', '$category', 'DEFAULT', 0.5, NULL, 1, 0)",
+        "INSERT INTO message_label VALUES ('SMS', $id, $thread, '${sender.kind.name}', '${sender.value}', " +
+            "'$category', 'DEFAULT', 0.5, NULL, 1, 0)",
     )
 
     private fun cache(thread: Long): Pair<String?, Long?>? =
         database.openHelper.readableDatabase
             .query("SELECT category, category_at FROM conversation_meta WHERE thread_id = $thread")
-            .use {
-                if (it.moveToFirst()) {
-                    (if (it.isNull(0)) null else it.getString(0)) to
-                        (if (it.isNull(1)) null else it.getLong(1))
-                } else {
+            .use { c ->
+                if (!c.moveToFirst()) {
                     null
+                } else {
+                    (if (c.isNull(0)) null else c.getString(0)) to (if (c.isNull(1)) null else c.getLong(1))
                 }
             }
 
     private fun labelRow(id: Long): List<String?> =
         database.openHelper.readableDatabase
             .query(
-                "SELECT category, reason, confidence, otp, classifier_version FROM message_label WHERE provider_id = $id",
+                "SELECT category, reason, confidence, otp, classifier_version " +
+                    "FROM message_label WHERE provider_id = $id",
             ).use { c ->
                 c.moveToFirst()
                 (0 until c.columnCount).map {

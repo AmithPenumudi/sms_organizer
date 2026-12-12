@@ -22,7 +22,7 @@ suspend fun AppDatabase.moveSender(
 ): SenderMove =
     withTransaction {
         val (kind, key) = sender.profileKey
-        val labels = messageLabels()
+        val labels = senderMoves()
         val profiles = senderProfiles()
 
         val previousOverride = categoryOrNull(profiles.overrideCategory(kind, key))
@@ -65,7 +65,7 @@ suspend fun AppDatabase.undoMove(
 ) {
     withTransaction {
         val (kind, key) = move.sender.profileKey
-        val labels = messageLabels()
+        val labels = senderMoves()
 
         senderProfiles().setOverride(kind, key, move.previousOverride?.name, now)
         labels.restore(move.labels.map { it.toEntity() })

@@ -4,6 +4,7 @@ import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderMove
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -57,4 +58,23 @@ interface LabelRepository {
 
     /** Every sender the user has moved, and where to. Never fails, like the above. */
     fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>>
+
+    /**
+     * "Move to..." (FR-S5): the sender's override, every label of that sender and
+     * the cached category of the threads it is alone in, **in one transaction**.
+     * Returns what they were, for [undoMove].
+     *
+     * @param now epoch milliseconds, for the labels' `classifiedAt`.
+     */
+    suspend fun moveSender(
+        sender: SenderBlockKey,
+        to: Category,
+        now: Long,
+    ): SenderMove
+
+    /** Puts back everything [moveSender] changed, in one transaction. */
+    suspend fun undoMove(
+        move: SenderMove,
+        now: Long,
+    )
 }
