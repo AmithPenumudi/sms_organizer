@@ -582,7 +582,7 @@ internal class TelephonyMmsDataSource(
         val read = getColumnIndexOrThrow(Telephony.Mms.READ)
         val subId = getColumnIndexOrThrow(Telephony.Mms.SUBSCRIPTION_ID)
         val type = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_TYPE)
-        val size = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_SIZE)
+        val messageSize = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_SIZE)
         val expiry = getColumnIndexOrThrow(Telephony.Mms.EXPIRY)
         val retrieveStatus = getColumnIndexOrThrow(Telephony.Mms.RETRIEVE_STATUS)
         return buildList {
@@ -614,7 +614,7 @@ internal class TelephonyMmsDataSource(
                                     // as 0 through `getInt`, which is "nothing
                                     // has failed" and is the right answer.
                                     failed = getInt(retrieveStatus) >= RETRIEVE_STATUS_ERROR,
-                                    sizeBytes = getLong(size),
+                                    sizeBytes = getLong(messageSize),
                                     // Seconds, like `date`. 0 is the carrier not
                                     // saying, not an expiry in 1970.
                                     expiresAt = getLong(expiry).takeIf { it > 0 }?.times(MILLIS_PER_SECOND),
