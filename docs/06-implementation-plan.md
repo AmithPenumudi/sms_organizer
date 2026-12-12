@@ -2754,6 +2754,7 @@ claim a user would make.
 ### 2.2 Tabs, first scan, move-to
 - `ScanInbox` + `InboxScanWorker` with progress; three tabs with unread counts; "Move to…" with undo; "Why this category?" sheet.
 - **Done when:** first scan of 10,000 SMS < 60 s on a mid-range device; TC-SCAN-*, TC-MOVE-* pass.
+- **The tab bar scrolls; it is never squeezed to fit** (owner's direction on 2.2b). The three tabs -- Personal, Transactions, Promotions -- are a `PrimaryScrollableTabRow`: each tab is as wide as its own label plus its unread count, the label is never shortened, abbreviated or wrapped, and the count sits **beside** the label inside the tab, not over it. At a phone's width a fixed three-way split broke "Transactions" mid-word, and at font scale 2.0 (NFR-7) three whole labels with counts fit no phone, which is the reason the row scrolls; the selected tab scrolls into view. FR-S2 says nothing about layout, so this is a new UI decision and not a change to a documented one, and it needs no ADR.
 - **The 60 s is not proven by this step's tests.** "first scan of 10,000 SMS < 60 s on a mid-range device" is a device measurement (docs/07 §7.2, row 2.2-a), and so is whether the scan starts promptly: it runs as ordinary work, with no bounded wait before it starts (ADR-0018). Until that row is cleared this step's exit criterion is open, whatever the unit tests say.
 
 ### 2.3 OTP actions, auto-clean, and the call warning
