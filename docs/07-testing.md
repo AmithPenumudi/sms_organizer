@@ -96,9 +96,9 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | ID | Case | Expected | v1 |
 |---|---|---|---|
 | TC-UC-01 | `ProcessIncomingSms` happy path | message inserted, label saved, notifier called once with category | ✓ |
-| TC-UC-02 | Classifier throws | message still inserted, no label, notifier called with PERSONAL fallback, error logged | ✓ |
+| TC-UC-02 | Classifier throws | message still inserted, no label (`a classifier that throws saves no label`), notifier called with PERSONAL fallback, error logged | ✓ |
 | TC-UC-03 | Duplicate redelivery within 2 s | one provider row, one notification | ✓ |
-| TC-UC-04 | Blocked sender | inserted, label `blocked`, no notification | ✓ |
+| TC-UC-04 | Blocked sender | inserted, **no label** (there is no `blocked` reason; `ScanInbox` labels it), no notification | ✓ |
 | TC-UC-05 | `SendMessage` empty body | rejected, nothing inserted | ✓ |
 | TC-UC-06 | `SendMessage` 400-char body | inserted once, gateway called with 3 parts | ✓ |
 | TC-UC-07 | `MoveConversation` | override written, all sender's labels re-labelled, undo restores | ✓ |
@@ -121,10 +121,9 @@ about what survives when the middle step misbehaves.
 | `a redelivered message is not notified a second time` | **TC-UC-03, notification half**: `isNew = false` stops at the notifier |
 | `nothing is notified when the message could not be stored` | A failed write raises; it does not notify about a message that is not there |
 
-TC-UC-01 and TC-UC-02 are covered **except for the label**: "label saved" and
-"no label" need `LabelRepository`, which 2.1 builds. 1.3b classifies and lets
-the verdict pick a channel; persisting it is 2.1's row to close, and until then
-the v1 expectation in the table above is only partly met.
+TC-UC-01 and TC-UC-02 were covered **except for the label** in 1.3b, because
+`LabelRepository` did not exist. Step 2.1 closed that half: see "Step 2.1,
+receive-path half" under §3.10.
 
 TC-UC-04, the blocked sender, is not 1.3b's either, for the same reason: the
 block list is stored data.
@@ -1487,12 +1486,115 @@ After the three tests, all 45 are caught.
 
 | ID | Case | Level | v1 |
 |---|---|---|---|
-| TC-DB-01 | DAO upsert/query/delete labels | Robolectric (in-memory) | ✓ |
-| TC-DB-02 | Migration N→N+1 for every version (`MigrationTestHelper`) | Instrumented | ✓ (from v2 schema) |
-| TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented | ✓ |
-| TC-KEY-01 | Same passphrase after app restart | Instrumented | ✓ |
-| TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Instrumented | ✓ |
-| TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | Instrumented | ✓ |
+| TC-DB-01 | DAO upsert/query/delete labels | Robolectric (in-memory), **on UNENCRYPTED Room** -- see below | ✓ for upsert and the override and block queries; query-all and delete have no caller until 2.2 and are not built |
+| TC-DB-02 | Migration N→N+1 for every version (`MigrationTestHelper`) | Instrumented | ✓ (from v2 schema) -- none exists at version 1 |
+| TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented | ✓ -- reconcile is step 2.2's |
+| TC-KEY-01 | Same passphrase after app restart | JVM half (`KeyManagerTest`, `OpenDatabaseUnencryptedTest`) + device half (row 2.1-a) | ✓ |
+| TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Device only (row 2.1-b) | ✓ |
+| TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | JVM half for the recreate rule + device half (row 2.1-c); **"rescan scheduled" is not observable until 2.2** | ✓ |
+
+#### Step 2.1, database half: what a green run says and does not say
+
+**Every Room test in 2.1 runs on plain, UNENCRYPTED Room, and says so in its
+class name** (`UnencryptedLabelDaoTest`, `OpenDatabaseUnencryptedTest`,
+`RoomLabelRepositoryUnencryptedTest`, `RoomBlockedSenderRepositoryUnencryptedTest`).
+Robolectric cannot load SQLCipher's native library:
+
+```
+System.loadLibrary("sqlcipher")
+  java.lang.UnsatisfiedLinkError: no sqlcipher in java.library.path: ...
+SupportOpenHelperFactory(...) opened without the load
+  java.lang.UnsatisfiedLinkError: 'long net.zetetic.database.sqlcipher.SQLiteConnection.nativeOpen(...)'
+```
+
+So the tests build the database through the same `buildAppDatabase` the app
+ships, with no open-helper factory. **A green TC-DB-01 means the schema, the DAOs,
+the mapping and the repositories are right. It does not mean the database is
+encrypted, that the passphrase reaches SQLCipher, or that the file opens in a
+second process**: those are rows 2.1-b and 2.1-c of §7.2, and only a device
+answers them.
+
+Each behaviour below was recorded as covered only after its mutant was applied
+and seen to fail it (docs/10 §4.6). One mutation at a time, restored in a
+`finally`; a build that did not compile was rejected and not counted (S1 was
+rejected once -- Room's annotation processor refused a query with an unused
+parameter -- and rewritten as S1b). "Test" is a test in the named class.
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| The passphrase file is written | `KeyManagerTest.the passphrase read after a restart is the one that was made` | K1 `create()` does not write the file | killed |
+| The passphrase is random and 32 bytes | `KeyManagerTest.a passphrase is 32 bytes and not the same twice` | K2 all zeros; K3 length 31 | killed (K3 survived until the test stopped reading the constant it mutates, §7.4) |
+| A file that is not a wrapped key, a flipped byte, a lost Keystore key and an unknown format byte are all "no key" | `KeyManagerTest` (four tests of those names) | K4 unwrap failure rethrown; K9 format check removed | killed |
+| A wrapped value of the wrong length is not a key | `KeyManagerTest.a sealed value of the wrong length is not a key` | K5 length check removed | killed |
+| A file that cannot be read is an error, not a lost key | `KeyManagerTest.a file that cannot be read is an error and not a missing key` | K6 `IOException` read as "no key" | killed |
+| A key is wiped when closed | `KeyManagerTest.closing a key wipes it` | K7 `close()` does nothing | killed |
+| The passphrase is sealed on disk | `KeyManagerTest.the passphrase is not on disk in the clear` | K8 `wrap` returns the plaintext | killed |
+| A usable key opens what is there, and the data survives | `OpenDatabaseUnencryptedTest.a restart with the same key opens the same data with the same passphrase` | D5 database deleted even with a good key | killed |
+| No usable key discards the old database and says so | `OpenDatabaseUnencryptedTest.an unreadable key file recreates the database and says so`, `.a missing key file with a database present recreates it too` | D1 never deletes; D2 `wasRecreated` always false | killed |
+| A first launch is not a recreation | `OpenDatabaseUnencryptedTest.the first launch makes a key and is not a recreation` | D3 `wasRecreated` always true | killed |
+| The old database goes **before** the new key is written | `OpenDatabaseUnencryptedTest.the old database goes before the new key is written` | D4 key made first | killed |
+| The passphrase handed to the builder is wiped, new key or read key | `OpenDatabaseUnencryptedTest.the passphrase handed to the builder is wiped once it has been used, new key or read key` | D6a, D6b `use` → `let` | killed |
+| The caller's open-helper factory is the one used | `AppDatabaseBuilderTest.the open-helper factory the caller passes is the one that opens the database` | B1 factory ignored | killed |
+| **`ALL_MIGRATIONS` is registered by the builder** | *none* | B2 `addMigrations` removed | **survived -- equivalent at version 1.** There is no migration to run, so nothing can tell. The first schema change adds a `MigrationTestHelper` test through `buildAppDatabase`, which is what covers it; until then this is claimed by nothing |
+| Every label field is stored, under its own column | `UnencryptedLabelDaoTest.a label is stored with every field`, `.a number sender is stored as a number, ...` | M1 kind, M2 sender kind, M3 otp, M4 category, M5 thread id | killed (M2 survived until a NUMBER sender was stored) |
+| A second save replaces the first | `UnencryptedLabelDaoTest.saving a message again replaces its label` | S2 `@Upsert` → `@Insert` | killed |
+| An SMS and an MMS with one id are two labels (the key is both columns) | `UnencryptedLabelDaoTest.an sms and an mms with the same id are two labels` | M9 primary key is `provider_id` alone | killed |
+| An unknown category name is no override | `UnencryptedLabelDaoTest.a category name nothing answers to reads as no override` | M6 always null; M7 defaults to `PERSONAL` | killed |
+| An override is keyed on kind **and** key | `UnencryptedLabelDaoTest.an override is keyed on kind and not on the name alone`; `RoomLabelRepositoryUnencryptedTest.an override on a number does not move a brand with those digits` | S1b `OR` for `AND`; M8 kind used as the key | killed |
+| A block keeps the sender's override; unblocking keeps it too | `UnencryptedLabelDaoTest.blocking a sender keeps the override the user gave it`, `.unblocking clears the block and keeps the override, ...` | P2 insert replaces the row | killed |
+| A block is stored, only for that kind and key | `UnencryptedLabelDaoTest.blocking a sender makes it blocked, ...` | P3 stores `blocked = false` | killed |
+| Unblocking clears the block | `UnencryptedLabelDaoTest.unblocking clears ...` | P5 unblock sets 1; P4 `isBlocked` ignores the flag | killed |
+| **A block survives the process** | `RoomBlockedSenderRepositoryUnencryptedTest.a block survives the process` -- a **second** database object and repository over the same file | P1 `block`/`isBlocked` held in an in-memory set | killed |
+| The block set is observed, and a failure to read it is "nobody blocked" | `RoomBlockedSenderRepositoryUnencryptedTest.the set is re-emitted when it changes`, `.a set that cannot be read is observed as empty and reported` | P8 unblock removed; P6 catch removed | killed |
+| The time of a block is the clock's | `RoomBlockedSenderRepositoryUnencryptedTest.the time of a block comes from the clock` | P7 `now()` → 0 | killed |
+| The database is not opened until a label is wanted, and a failed open fails the call | `RoomLabelRepositoryUnencryptedTest.the database is not opened until ...`, `.a database that cannot be opened fails the call ...` | R2 provider called at construction | killed |
+| Label work runs on the given dispatcher | `RoomLabelRepositoryUnencryptedTest.saving runs ...`, `.reading an override runs ...` | R1 `save` off the dispatcher; R1c `senderOverride` off it | killed (R1 survived while one test made both calls) |
+| An unreadable block list costs the block, not the notification | `ProcessIncomingSmsTest.a block list that cannot be read costs the block, not the notification` | L14a fails closed; L14b lookup unguarded | killed |
+| The **real** repository's failed lookup reaches that guard (ADR-0015) | `BlockedLookupFailureTest.the repository lets a failed lookup through and does not answer for it`, `.a message is still stored, announced and seen when the block list cannot be read` -- the real repository over a closed database under the real `ProcessIncomingSms` | Q1 `isBlocked` swallows the failure and answers `false` | killed |
+
+**Not claimed.** That `openEncryptedDatabase` hands SQLCipher a *copy* of the passphrase and not the array it then wipes: that line needs SQLCipher's native library, so no JVM test reaches it (a mistake there would fail row 2.1-a, with every label write failing). `OpenedDatabase.wasRecreated` is produced and tested but read by nothing in production until 2.2's `ScanInbox`: it is the seam, and the only API in this step that only tests exercise. `RoomBlockedSenderRepository` dispatching `isBlocked`, `block` and
+`unblock` on its dispatcher is not asserted: only the two label calls are. A
+`MigrationTestHelper` test, `TC-DB-03` and the label query/delete DAO methods are
+not built because nothing calls them (2.2). `muted` has no writer and no test.
+
+TC-UC-04 (a blocked sender's message is stored, notified of nothing and gets no
+label) was waiting on `sender_profile`; it is covered by L4 above and L14, and
+the persistence under it by P1.
+
+#### Step 2.1, receive-path half (JVM)
+
+`ClassifyAndNotify` now saves the verdict as a `MessageLabel` **before**
+notifying and reads the sender's override before classifying. This half is JVM
+and fully tested here; the database that implements `LabelRepository` is the
+other half of the step, and its rows are above.
+
+Each behaviour was recorded as covered only after the mutant targeting it had
+been applied and seen to fail it (docs/10 §4's mutant-per-test rule). A mutation
+that did not compile was rejected and rewritten, not counted: L7, L9 and L10 were
+rejected once (a missing import; `run {}` has no `onFailure`) and are reported
+below from their compiling forms.
+
+| Behaviour | Test (`ProcessIncomingSmsTest` unless noted) | Mutant | Verdict |
+|---|---|---|---|
+| The label carries the verdict, not a placeholder | `a classified message is saved as a label carrying the verdict` | L1 label saved as `UNCLASSIFIED` | killed |
+| `classifiedAt` comes from the injected clock | same | L2 `classifiedAt = 0` | killed |
+| `threadId` is the stored message's | same | L11 `threadId = 0` | killed |
+| `classifierVersion` is `CLASSIFIER_VERSION` | same | L12 `classifierVersion = 0` | killed |
+| A thrown classifier saves nothing (TC-UC-02) | `a classifier that throws saves no label` | L3 label saved on the fallback | killed |
+| A blocked sender gets no label (TC-UC-04) | `a blocked sender's message gets no label` | L4 label saved in the block branch | killed |
+| A label is written for a delivered message at all | `a label that cannot be written costs the label, not the notification` and every other test that expects a label | L5 save removed | killed |
+| The label is saved **before** the notification | `the label is saved before the user is told` | L5b save moved after notify | killed |
+| A stored override reaches the classifier (no user can write one before 2.2; the test writes it through `LabelRepository` directly) | `a stored override for the sender decides the category` | L6 `senderOverride = null` | killed |
+| An override is keyed on kind **and** value | `an override on a number does not move a brand whose name is those digits` | L7 kind forced to `NUMBER` | killed |
+| An unreadable override costs the override, not the message | `an override that cannot be read costs the override, not the message` | L8 lookup unguarded | killed |
+| An unwritable label costs the label, not the notification | `a label that cannot be written costs the label, not the notification` | L9 save unguarded | killed |
+| A redelivery gets no second label | `a redelivered message gets no second label` | L13 redelivery guard removed | killed |
+| An MMS label says MMS | `ProcessIncomingMmsTest.a downloaded message is labelled as an MMS, from the sender it was stored under` | L10 kind hard-coded to `SMS` | killed |
+
+A redelivered message getting no second label has its mutant too (L13, the
+`if (!stored.isNew)` guard replaced with `if (false)`): it is killed by
+`a redelivered message gets no second label`, and by the two older redelivery
+tests, which is why this test is a distinct claim and not only a restatement.
 
 ### 3.11 Inbox, scan, move, OTP UI, clean (TC-SCAN, TC-MOVE, TC-OTPUI, TC-CLEAN, TC-SRCH, TC-DEL, TC-BLK)
 
@@ -2770,6 +2872,11 @@ places that could disagree about which step owns a row is one too many.
 | 1.8-c | **The system's own dark mode, and the window behind Compose** | With **Follow the system** chosen and the app *open*, flip the phone's dark theme in the shade: the app recolours without being reopened. Then set the phone's dark-theme schedule to sunset and leave the app open across it. Then choose **Dark** on a phone in light mode and look at the edges: the status and navigation bars, the window behind the first frame, and the app's card in recents | Two things, both only visible on a phone. TC-THEME-03 drives `LocalConfiguration` itself, because Robolectric's `setQualifiers` does not dispatch `onConfigurationChanged`; whether the platform really publishes a new `Configuration` to a running composition -- and whether an OEM skin does it the same way -- is an observation. The second half is a known gap, not a question: `res/values-night/themes.xml` is picked by Android from the night qualifier before any Kotlin runs, so the preference cannot reach it (ADR-0013). What is open is how much of it the user actually sees |
 | 1.8-d | **Settings as a user reaches it** | Open Settings from the inbox's overflow, change the theme, and come back **both ways** -- the arrow in the bar and the system back gesture -- confirming each time that the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | Both ways, because only one of them is this step's: the arrow is `SettingsEvent.Back` and is unit-tested, while the system gesture is Navigation Compose's own `BackHandler` inside `NavHost` -- step 1.8 adds none, and nothing in this repository launches a `NavHost` (the gap §3.16 names for forwarding). **Step 1.7d added the overflow item, so this row is runnable** where before it could not be run at all. It is still a device row, and now for a second reason: the two layers between the tap and the screen -- `InboxRoute`'s dispatch of `OpenSettings` and the `navigate(Settings)` call in the nav graph -- have no test of any kind, which §3.16 records with the two mutants that survive there. A phone is the only thing in this project that exercises them |
 
+| 2.1-a | **TC-KEY-01** (device half) | Install the debug build as the default SMS app, receive an SMS, then `adb exec-out run-as app.smsorganizer.debug ls -l --time-style=full-iso files/db.key databases/` and note both files' mtimes and the database's size. `adb shell am force-stop app.smsorganizer.debug`, receive a second SMS, repeat the `ls`. `adb logcat -s SmsOrg/Rx SmsOrg/Db` shows no `failed` line across both | That the **real Android Keystore** accepts the key specification (AES-256-GCM, no user authentication, StrongBox only where present) and unwraps it in a new process. `db.key` must be unchanged (same mtime) and `app.db` must have grown, which is "the same passphrase after a restart" and "the label was written" in one observation. The JVM half uses an ordinary AES key |
+| 2.1-b | **TC-KEY-02** | `adb exec-out run-as app.smsorganizer.debug cat databases/app.db > app.db`, then `sqlite3 app.db .tables` and `head -c 16 app.db \| xxd` | The file must be **unreadable with plain `sqlite3`** ("file is not a database") and must not start with `SQLite format 3`. No JVM test can say this: Robolectric cannot load SQLCipher (§3.10), so every Room test runs on unencrypted SQLite. This is the only place the database is observed to be encrypted at all |
+| 2.1-c | **TC-KEY-03** (device half) | With a populated database: `adb shell run-as app.smsorganizer.debug sh -c 'head -c 20 /dev/urandom > files/db.key'`, then receive an SMS. A notification appears (no crash), `databases/app.db` has a new mtime and the size of a near-empty schema, and a **following** SMS adds to it. Repeat with `files/db.key` deleted | That a key file corrupted *on a real phone* is recovered from with the real SQLCipher, including that the old `-wal` and `-shm` go with the file. "Rescan scheduled" is **not** observable: `ScanInbox` is step 2.2 and nothing reads `OpenedDatabase.wasRecreated` yet |
+| 2.1-d | **A minified build opens the database** | Build `:app:assembleRelease` signed with the debug key, install it as the SMS app and repeat row 2.1-a | Checked statically in 2.1 and not repeated here: the unsigned release dex still holds `AppDatabase_Impl`, `SQLiteConnection` with `nativeOpen`, and `SupportOpenHelperFactory`; `libsqlcipher.so` is present for all four ABIs and `zipalign -P 16` accepts the APK (16 KB pages). **What stays open** is that the minified app then *opens* the database. The minified `benchmark` build cannot answer it, by design: it uses in-memory repositories and never opens the database |
+
 ### 7.3 Already cleared, for the record
 
 | Test | Step | Result |
@@ -2821,3 +2928,30 @@ row (§7.2).
   report "rejected by the compiler" as its own answer. Found in step 1.5c-iii,
   where it had turned two compiler-held invariants into two apparent holes in
   the test suite.
+- **A search that returns zero is evidence about the search as much as about
+  the file.** Every prose file in `docs/` wraps at about 78 columns, so a quoted
+  sentence longer than roughly ten words spans two lines with a newline and two
+  spaces of continuation indent in the middle, and a single-line `grep` for it
+  returns a confident 0. **`grep -z` alone does not fix this**: it makes the file
+  one record, but the pattern still holds a literal space where the file holds a
+  newline and an indent, so it returns the same 0 while looking as though it was
+  checked -- which is worse than the plain failure. What works is `-z` *and*
+  `\s+` between the words (`grep -zoP 'the claim\s+as it wraps'`), or collapsing
+  whitespace first (`tr '\n' ' ' | grep -o '...'`), or `rg -U`. This matters
+  because auditing a step's documented claims against the tests behind them is a
+  step-exit habit: searched the wrong way, a claim that is present reads as
+  missing, and a sentence asserting something *about* a claim -- the kind that
+  goes stale when the claim is corrected -- reads as absent when it is there.
+  Step 1.8 told its coordinator that a cited precedent did not exist, on a bare
+  `grep` of a phrase that was in the file and merely wrapped.
+- **A test whose expected value is read from the code under test can never fail
+  on that value.** Step 2.1's first `KeyManager` test asserted that a passphrase
+  is `KeyManager.PASSPHRASE_BYTES` long; the mutant that changed the constant
+  from 32 to 31 survived, because the code and the assertion moved together.
+  That is not the usual hole -- a test that cannot tell the two answers apart --
+  it is a test that *could* and has been wired not to. Coverage shows it as
+  covered and reading it shows nothing wrong; only mutating the constant
+  exposes it. **An assertion about a constant's value hard-codes the literal**
+  (`hasLength(32)`); only an assertion about a *relationship* may name the
+  constant (a buffer is exactly `PASSPHRASE_BYTES` long *because* that is what
+  the code asked for, when the question is whether the two agree).

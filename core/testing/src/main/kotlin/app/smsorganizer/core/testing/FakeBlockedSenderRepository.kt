@@ -26,8 +26,12 @@ class FakeBlockedSenderRepository(
 
     override fun observeBlocked(): Flow<Set<SenderBlockKey>> = this.blocked
 
+    /** Set to make [isBlocked] throw, as a database that cannot be opened does. */
+    var lookupFailure: Throwable? = null
+
     override suspend fun isBlocked(key: SenderBlockKey): Boolean {
         asked += key
+        lookupFailure?.let { throw it }
         return key in blocked.value
     }
 

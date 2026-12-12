@@ -12,6 +12,7 @@ import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SmsInput
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import com.google.common.truth.Truth.assertThat
@@ -31,6 +32,7 @@ class ProcessIncomingMmsTest {
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
     private val blocked = FakeBlockedSenderRepository()
+    private val labels = FakeLabelRepository()
     private val failures = mutableListOf<Pair<String, Throwable>>()
 
     @Test
@@ -279,6 +281,25 @@ class ProcessIncomingMmsTest {
             assertThat(blocked.asked).containsExactly(SenderParser.blockKey("+919876500000"))
         }
 
+    @Test
+    fun `a downloaded message is labelled as an MMS, from the sender it was stored under`() =
+        runTest {
+            // A DLT sender, because a plain number is PERSONAL whatever it says
+            // and the label's category would then prove nothing about the text.
+            process()(
+                downloaded(
+                    from = "AX-HDFCBK-T",
+                    parts = listOf(layoutPart(), textPart("Rs.2,499.00 debited from a/c XX1234")),
+                ),
+            )
+
+            val label = labels.saved.single()
+            assertThat(label.message.kind).isEqualTo(MessageKind.MMS)
+            assertThat(label.sender).isEqualTo(SenderParser.blockKey("AX-HDFCBK-T"))
+            assertThat(label.classification.category).isEqualTo(Category.TRANSACTIONAL)
+            assertThat(label.classifiedAt).isEqualTo(NOW)
+        }
+
     private fun process(
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
@@ -286,6 +307,8 @@ class ProcessIncomingMmsTest {
         messages = messages,
         contacts = contacts,
         classify = classify,
+        labels = labels,
+        now = { NOW },
         notifier = notifier,
         blockedSenders = blocked,
         reportFailure = { component, failure -> failures += component to failure },
@@ -336,6 +359,7 @@ class ProcessIncomingMmsTest {
 
     private companion object {
         const val SENT_AT = 1_796_490_000_000L
+        const val NOW = 1_796_490_009_000L
 
         /** The `_id` of the row that stood for a message while it was being fetched. */
         const val WAITING_ROW = 42L

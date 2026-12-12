@@ -1,11 +1,15 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.classifier.CLASSIFIER_VERSION
 import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SmsInput
+import app.smsorganizer.core.model.ref
 
 /**
  * What happens to a received message once it is safely stored: look the sender
@@ -30,17 +34,49 @@ import app.smsorganizer.core.model.SmsInput
  * Internal: it is a step inside the two use cases, not a third one for anything
  * else to call.
  *
+ * **The verdict is remembered** (step 2.1): the label is saved *before* the
+ * notification, as the sequence in docs/02 §4.1 draws it, and a sender the user
+ * moved to another tab is classified as that tab ([SmsInput.senderOverride]).
+ * Both touch the encrypted database, and the database is exactly the thing that
+ * can be unavailable (a lost key, `04-data-storage.md` §4), so neither is
+ * allowed to cost the notification: a lookup that fails means "no override" and
+ * a save that fails means "no label", each reported, and the user is still told
+ * about their message. `ScanInbox` (2.2) labels what this missed.
+ *
+ * **The block list fails open, and that is a decision, not a consequence**
+ * (ADR-0015): it is in the same database, but unlike a label it is a *user
+ * preference*, so the two goals conflict -- "never announce a blocked sender"
+ * (FR-M12) against "the user learns of their messages". A block that cannot be
+ * read means "not blocked".
+ *
+ * **No label when classification failed** (TC-UC-02): a confidence-0 fallback
+ * is not a verdict, and saving it would make the scan treat the row as done.
+ * **No label for a blocked sender** either, for the reason the block branch
+ * already gives.
+ *
  * @param classify the classifier's `classify`, passed as a function rather than
  *   as the `Classifier` class, which keeps `core:classifier` out of this
  *   module's API.
+ * @param labels where the verdict is kept, and where a user's override is read.
+ * @param now epoch milliseconds, for `classifiedAt`. A function so a test can
+ *   hand it a fixed one (docs/10 §3.5).
  * @param reportFailure where a swallowed failure goes. No default: the one thing
  *   worse than a misclassified message is a misclassification nobody can see
  *   afterwards.
+ *
+ * `LongParameterList` is suppressed: the parameters are the pipeline's ports (the
+ * provider, contacts, the classifier, the label store, the notifier, the block
+ * list) plus the clock and the failure sink, and each is a different thing the
+ * pipeline needs. Bundling them into a holder would only move the list, and
+ * would hide from the composition root which of them a use case really uses.
  */
+@Suppress("LongParameterList")
 internal class ClassifyAndNotify(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
     private val classify: (SmsInput) -> Classification,
+    private val labels: LabelRepository,
+    private val now: () -> Long,
     private val notifier: Notifier,
     private val blockedSenders: BlockedSenderRepository,
     private val reportFailure: (String, Throwable) -> Unit,
@@ -56,7 +92,8 @@ internal class ClassifyAndNotify(
         address: String,
         body: String,
     ) {
-        if (blockedSenders.isBlocked(SenderParser.blockKey(address))) {
+        val sender = SenderParser.blockKey(address)
+        if (isBlocked(sender)) {
             // FR-M12: stored, never announced. The row is already in the
             // provider -- blocking a sender hides their messages, it does not
             // throw them away, and the Blocked folder is that same row read
@@ -64,29 +101,31 @@ internal class ClassifyAndNotify(
             //
             // Nothing is looked up and nothing is classified either: both exist
             // to decide what the notification says, and there is no
-            // notification. The label 2.1 will want is `ScanInbox`'s to write,
-            // as it is for every message this step does not classify.
+            // notification. The label is `ScanInbox`'s to write, as it is for
+            // every message this path does not classify.
             markSeen(stored)
             return
         }
 
         val contact = contacts.lookup(address)
-        val classification =
+        val override =
+            runCatching { labels.senderOverride(sender) }
+                .onFailure { failure -> reportFailure("senderOverride", failure) }
+                .getOrNull()
+        val verdict =
             runCatching {
                 classify(
                     SmsInput(
                         address = address,
                         body = body,
                         isContact = contact != null,
-                        // Always null until 2.1: overrides live in a table that
-                        // does not exist yet.
-                        senderOverride = null,
+                        senderOverride = override,
                     ),
                 )
-            }.getOrElse { failure ->
-                reportFailure("classify", failure)
-                UNCLASSIFIED
-            }
+            }.onFailure { failure -> reportFailure("classify", failure) }
+        val classification = verdict.getOrDefault(UNCLASSIFIED)
+
+        verdict.onSuccess { saveLabel(stored, sender, it) }
 
         notifier.notifyIncoming(
             message = stored,
@@ -100,6 +139,36 @@ internal class ClassifyAndNotify(
         )
 
         markSeen(stored)
+    }
+
+    /**
+     * Whether the sender is blocked, **failing open**: a block list that cannot
+     * be read (the database is the thing that can be unavailable, docs/04 §4)
+     * means "not blocked" and a notification, never a message the user was not
+     * told about. The failure is reported.
+     */
+    private suspend fun isBlocked(sender: SenderBlockKey): Boolean =
+        runCatching { blockedSenders.isBlocked(sender) }
+            .onFailure { failure -> reportFailure("isBlocked", failure) }
+            .getOrDefault(false)
+
+    private suspend fun saveLabel(
+        stored: Message,
+        sender: SenderBlockKey,
+        classification: Classification,
+    ) {
+        runCatching {
+            labels.save(
+                MessageLabel(
+                    message = stored.ref,
+                    threadId = stored.threadId,
+                    sender = sender,
+                    classification = classification,
+                    classifierVersion = CLASSIFIER_VERSION,
+                    classifiedAt = now(),
+                ),
+            )
+        }.onFailure { failure -> reportFailure("saveLabel", failure) }
     }
 
     /**

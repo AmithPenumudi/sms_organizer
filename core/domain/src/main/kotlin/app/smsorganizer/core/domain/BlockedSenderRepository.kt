@@ -12,10 +12,10 @@ import kotlinx.coroutines.flow.Flow
  * and which folder a conversation is read into. `04-data-storage.md` §3 puts the
  * same fact in `sender_profile.blocked`.
  *
- * **Nothing here survives the process in step 1.6d.** The only implementation is
- * in memory, because the app database arrives in 2.1 (docs/06 §1.6): a user who
- * blocks a spammer and then reboots is no longer blocking them. It is a cost the
- * plan accepted knowingly, and 2.1 is what pays it off.
+ * **A block survives the process** since step 2.1: the app's implementation is
+ * `RoomBlockedSenderRepository`, over `sender_profile.blocked`. The in-memory
+ * class from 1.6d remains for the `benchmark` build, which must not open the
+ * app's real database.
  *
  * Keys come from `SenderParser.blockKey` and from nowhere else, so that one
  * address cannot be two senders depending on who asked.
@@ -34,8 +34,8 @@ interface BlockedSenderRepository {
      * Whether [key] is blocked, asked one sender at a time.
      *
      * Its own method rather than a lookup in [observeBlocked]'s set because the
-     * receive path asks this once per arriving message and 2.1 answers it with a
-     * `WHERE` rather than by loading the table.
+     * receive path asks this once per arriving message and the database answers it
+     * with a `WHERE` rather than by loading the table.
      */
     suspend fun isBlocked(key: SenderBlockKey): Boolean
 

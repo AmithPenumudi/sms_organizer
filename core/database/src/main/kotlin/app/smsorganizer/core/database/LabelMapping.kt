@@ -1,0 +1,32 @@
+package app.smsorganizer.core.database
+
+import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.MessageLabel
+import app.smsorganizer.core.model.SenderBlockKey
+
+/** The row for [this] label. Enums go in by name. */
+fun MessageLabel.toEntity(): MessageLabelEntity =
+    MessageLabelEntity(
+        kind = message.kind.name,
+        providerId = message.id,
+        threadId = threadId,
+        senderKind = sender.kind.name,
+        senderKey = sender.value,
+        category = classification.category.name,
+        reason = classification.reason.name,
+        confidence = classification.confidence,
+        otp = classification.otp,
+        classifierVersion = classifierVersion,
+        classifiedAt = classifiedAt,
+    )
+
+/** The `sender_profile` key for [this] sender: the pair, not the bare value. */
+val SenderBlockKey.profileKey: Pair<String, String> get() = kind.name to value
+
+/**
+ * The category a stored name means, or null for a name nothing answers to --
+ * which reads as "no override", the same as no row. A name written by a later
+ * version of the app and read by an earlier one is not a reason to fail a
+ * receive.
+ */
+fun categoryOrNull(name: String?): Category? = Category.entries.firstOrNull { it.name == name }
