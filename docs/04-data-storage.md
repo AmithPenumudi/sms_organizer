@@ -243,6 +243,7 @@ erDiagram
   CONVERSATION_META {
     INTEGER thread_id PK
     TEXT category "cached category of the conversation"
+    INTEGER category_at "date of the message the category came from (ADR-0017)"
     INTEGER pinned
     INTEGER pinned_at "orders pinned threads among themselves"
     INTEGER archived
@@ -307,6 +308,16 @@ blocks, and nothing reads or writes it before the mute feature. `conversation_me
 step that uses it, as a Room migration (`ALL_MIGRATIONS`, §5). The label table
 has no `label_fingerprint`; see the end of "Keeping the two stores in sync".
 
+**What step 2.2 added**: `scan_state` and `conversation_meta`, in the first
+migration (`MIGRATION_1_2`, schema version 2). `scan_state` is one row, with a
+checkpoint **per table** (`last_sms_id`, `last_mms_id`) because the two tables
+count `_id` from 1. `conversation_meta` is created with every column drawn above,
+plus `category_at` (ADR-0017), which is not in the first diagram. **Written:**
+`category` and `category_at`. **No writer yet:** `pinned`, `pinned_at`,
+`archived`, `archived_at`, `muted`, `hidden`, `last_sub_id` -- 2.5 and later; they
+are here because a column added later is a migration on a table that by then holds
+people's pins, the reasoning `sender_profile.muted` gave in 2.1.
+
 **A block is stored** (step 2.1): `sender_profile.blocked`, read through
 `RoomBlockedSenderRepository`, so it survives a restart. Step 1.6d's in-memory
 set remains only for the `benchmark` build, which must not open the real
@@ -364,8 +375,10 @@ flowchart LR
 - A key that is missing, unreadable as a wrapped key, or no longer opened by the
   Keystore key means the database is deleted **first** and a new key written
   second; the other order, interrupted, leaves a valid key beside a database
-  nothing can open. The recovery is reported to the caller (`wasRecreated`) so
-  that a rescan can follow -- which is step 2.2's, and not built in 2.1.
+  nothing can open. Nothing is reported to the caller: a recreated
+  database has no `scan_state`, and a scan starts whenever no completed scan is
+  there, checked on every launch (ADR-0016, which replaces the `wasRecreated`
+  flag step 2.1 described here).
 - `android:allowBackup="false"` and `dataExtractionRules` exclude everything, because a restored DB without its Keystore key is unreadable anyway.
 - If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Sender overrides, **blocked senders** and pins are lost with it; we accept that for v1 and add an encrypted export in phase 5. Nothing tells the user a block has gone: there is no screen for it, so it is observable only as `files/db.key` and `databases/app.db` having new modification times. A block list that merely *cannot be read* is a different case and fails open: ADR-0015.
 

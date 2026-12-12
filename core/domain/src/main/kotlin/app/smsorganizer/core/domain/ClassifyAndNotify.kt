@@ -167,6 +167,7 @@ internal class ClassifyAndNotify(
                     classifierVersion = CLASSIFIER_VERSION,
                     classifiedAt = now(),
                 ),
+                messageDate = stored.timestamp,
             )
         }.onFailure { failure -> reportFailure("saveLabel", failure) }
     }

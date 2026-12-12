@@ -6,8 +6,9 @@ import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.RoomBlockedSenderRepository
 import app.smsorganizer.core.data.RoomLabelRepository
+import app.smsorganizer.core.data.RoomScanStateRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
-import app.smsorganizer.core.database.OpenedDatabase
+import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
 import app.smsorganizer.core.domain.BlockSender
@@ -31,6 +32,8 @@ import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.ScanInbox
+import app.smsorganizer.core.domain.ScanStateRepository
 import app.smsorganizer.core.domain.Search
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SettingsRepository
@@ -44,6 +47,8 @@ import app.smsorganizer.core.telephony.PlatformMmsFetcher
 import app.smsorganizer.core.telephony.PlatformSimRepository
 import app.smsorganizer.core.telephony.SmsSender
 import app.smsorganizer.core.telephony.SmsStatusReceiver
+import app.smsorganizer.scan.InboxScanWorker
+import app.smsorganizer.scan.scheduleInboxScanIfNeeded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,7 +65,7 @@ import kotlinx.coroutines.SupervisorJob
  * exist.
  */
 class AppContainer(
-    application: Application,
+    private val application: Application,
 ) {
     /**
      * Typed as the implementation, not as `DefaultSmsAppRepository`, because the
@@ -99,7 +104,7 @@ class AppContainer(
      * `Lazy` does not remember a failure, so a failed open is tried again on the
      * next message.
      */
-    private val openedDatabase: OpenedDatabase by lazy { openEncryptedDatabase(application) }
+    private val database: AppDatabase by lazy { openEncryptedDatabase(application) }
 
     /**
      * What the receive path saves each verdict to and reads a sender's override
@@ -108,7 +113,7 @@ class AppContainer(
      * database cannot be opened; see [RoomLabelRepository].
      */
     private val labelRepository: LabelRepository by lazy {
-        overrides?.labels ?: RoomLabelRepository({ openedDatabase.database }, Dispatchers.IO)
+        overrides?.labels ?: RoomLabelRepository({ database }, Dispatchers.IO)
     }
 
     /**
@@ -124,11 +129,50 @@ class AppContainer(
     private val blockedSenderRepository: BlockedSenderRepository by lazy {
         overrides?.blockedSenders
             ?: RoomBlockedSenderRepository(
-                database = { openedDatabase.database },
+                database = { database },
                 io = Dispatchers.IO,
                 now = System::currentTimeMillis,
                 reportFailure = { stage, failure -> Log.w("SmsOrg/Db", "$stage failed", failure) },
             )
+    }
+
+    private val scanStateRepository: ScanStateRepository by lazy {
+        RoomScanStateRepository({ database }, Dispatchers.IO)
+    }
+
+    /** Where a swallowed failure goes: stage and exception only, never a body or an address. */
+    val reportFailure: (String, Throwable) -> Unit = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) }
+
+    /**
+     * Labels the inbox the app inherited (FR-S6, step 2.2). Run by
+     * [InboxScanWorker]; never built in the benchmark build, which has no
+     * provider to read (see [scheduleInboxScan]).
+     */
+    val scanInbox: ScanInbox by lazy {
+        ScanInbox(
+            messages = messageRepository,
+            contacts = contactRepository,
+            classify = classifier::classify,
+            labels = labelRepository,
+            scanState = scanStateRepository,
+            now = System::currentTimeMillis,
+            reportFailure = reportFailure,
+        )
+    }
+
+    /**
+     * Queues the scan when no scan with today's rules has completed. Called on
+     * every launch and resume (ADR-0016), off the main thread because it reads
+     * the database. Nothing in the `benchmark` build: its messages are fabricated
+     * and must not be labelled into a real database.
+     */
+    suspend fun scheduleInboxScan() {
+        if (overrides != null) return
+        scheduleInboxScanIfNeeded(
+            isNeeded = scanInbox::isNeeded,
+            enqueue = { InboxScanWorker.enqueue(application) },
+            reportFailure = reportFailure,
+        )
     }
 
     /**

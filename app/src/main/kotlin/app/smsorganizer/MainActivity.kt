@@ -22,6 +22,8 @@ import app.smsorganizer.core.telephony.ComposeRequestFromIntent
 import app.smsorganizer.feature.onboarding.OnboardingRoute
 import app.smsorganizer.feature.onboarding.OnboardingViewModel
 import app.smsorganizer.navigation.SmsOrganizerNavHost
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Fourth of the four components Android requires before it offers this app as
@@ -56,6 +58,16 @@ class MainActivity : ComponentActivity() {
      * is already composed.
      */
     private val pendingCompose = mutableStateOf<ComposeRequest?>(null)
+
+    override fun onResume() {
+        super.onResume()
+        // The first launch runs before the user has made this the default SMS
+        // app, when the provider refuses the scan; the resume that follows the
+        // role dialog is the one that can succeed. A no-op while a scan is
+        // queued, running, or done.
+        val container = (application as SmsOrganizerApp).container
+        container.applicationScope.launch(Dispatchers.IO) { container.scheduleInboxScan() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

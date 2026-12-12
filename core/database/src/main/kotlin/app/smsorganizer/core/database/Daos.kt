@@ -9,17 +9,76 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** A label and the date of the message it labels, for [MessageLabelDao.saveAll]. */
+data class DatedLabelEntity(
+    val label: MessageLabelEntity,
+    val messageDate: Long,
+)
+
 /**
  * Only what has a production caller. Reading labels back, deleting them and
- * the scan's "older than this version" query arrive with 2.2 and the reconcile
- * worker; a DAO method declared before its caller is one nothing but a test
- * reaches (docs/06 §2.1).
+ * the reconcile query arrive with the steps that call them; a DAO method
+ * declared before its caller is one nothing but a test reaches (docs/06 §2.1).
  */
 @Dao
-interface MessageLabelDao {
-    /** Insert, or replace the label already there for this message. */
+abstract class MessageLabelDao {
+    /**
+     * Stores the labels, in one transaction.
+     *
+     * **A verdict never displaces the user's:** a label whose stored reason is
+     * `USER_OVERRIDE` is left alone by one that is not, and the whole write is
+     * skipped -- including the conversation's cached category, so the cache
+     * cannot take an answer the label refused.
+     *
+     * The category cache moves only forward in time: a message older than the
+     * one the cache came from does not change it (ADR-0017).
+     */
+    @Transaction
+    open suspend fun saveAll(writes: List<DatedLabelEntity>) {
+        for ((label, messageDate) in writes) {
+            val storedReason = reasonOf(label.kind, label.providerId)
+            if (storedReason == USER_OVERRIDE && label.reason != USER_OVERRIDE) continue
+            upsert(label)
+            insertMetaIfAbsent(ConversationMetaEntity(threadId = label.threadId))
+            moveCategory(label.threadId, label.category, messageDate)
+        }
+    }
+
     @Upsert
-    suspend fun upsert(label: MessageLabelEntity)
+    protected abstract suspend fun upsert(label: MessageLabelEntity)
+
+    @Query("SELECT reason FROM message_label WHERE kind = :kind AND provider_id = :providerId")
+    protected abstract suspend fun reasonOf(
+        kind: String,
+        providerId: Long,
+    ): String?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertMetaIfAbsent(meta: ConversationMetaEntity)
+
+    /** `>=`, so of two messages with one date the one written last decides. */
+    @Query(
+        "UPDATE conversation_meta SET category = :category, category_at = :messageDate " +
+            "WHERE thread_id = :threadId AND (category_at IS NULL OR category_at <= :messageDate)",
+    )
+    protected abstract suspend fun moveCategory(
+        threadId: Long,
+        category: String,
+        messageDate: Long,
+    )
+
+    private companion object {
+        const val USER_OVERRIDE = "USER_OVERRIDE"
+    }
+}
+
+@Dao
+interface ScanStateDao {
+    @Query("SELECT * FROM scan_state WHERE id = 1")
+    suspend fun state(): ScanStateEntity?
+
+    @Upsert
+    suspend fun save(state: ScanStateEntity)
 }
 
 /** A blocked sender's key, as the two columns it is stored in. */
