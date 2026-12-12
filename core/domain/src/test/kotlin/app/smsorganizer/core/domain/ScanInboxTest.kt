@@ -39,8 +39,9 @@ class ScanInboxTest {
         batch: Int = 2,
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
+        source: MessageRepository = messages,
     ) = ScanInbox(
-        messages = messages,
+        messages = source,
         contacts = contacts,
         classify = classify,
         labels = labels,
@@ -111,6 +112,8 @@ class ScanInboxTest {
     fun `the two tables have their own checkpoints`() =
         runTest {
             messages.pageable += listOf(received(10), received(3, MessageKind.MMS))
+            // A scan that cannot find the end of a table must fail this test, not hang it.
+            messages.onPage = { call -> check(call < RUNAWAY) { "the scan did not stop" } }
 
             scan(batch = 10)()
 
@@ -118,6 +121,28 @@ class ScanInboxTest {
             assertThat(mid.lastMmsId).isEqualTo(0)
             val end = state.saved.last { it.completedAt != null }
             assertThat(end.lastSmsId to end.lastMmsId).isEqualTo(10L to 3L)
+        }
+
+    @Test
+    fun `a page that does not move past the checkpoint ends the scan instead of repeating it`() =
+        runTest {
+            var calls = 0
+            // A provider that ignores the checkpoint and always answers with row 10.
+            val stuck =
+                object : MessageRepository by messages {
+                    override suspend fun page(
+                        kind: MessageKind,
+                        afterId: Long,
+                        limit: Int,
+                    ): List<Message> {
+                        check(++calls < RUNAWAY) { "the scan did not stop" }
+                        return if (kind == MessageKind.SMS) listOf(received(10)) else emptyList()
+                    }
+                }
+
+            val thrown = runCatching { scan(source = stuck)() }
+
+            assertThat(thrown.exceptionOrNull()).hasMessageThat().contains("did not move past")
         }
 
     @Test
@@ -293,5 +318,6 @@ class ScanInboxTest {
 
     private companion object {
         const val NOW = 1_700_000_005_000L
+        const val RUNAWAY = 20
     }
 }

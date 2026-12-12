@@ -76,8 +76,13 @@ class ScanInbox(
 
         for (kind in MessageKind.entries) {
             while (true) {
-                val page = messages.page(kind, state.lastIdOf(kind), batchSize)
+                val after = state.lastIdOf(kind)
+                val page = messages.page(kind, after, batchSize)
                 if (page.isEmpty()) break
+                // A page that does not move past the checkpoint would be read again
+                // for ever. The provider is asked for ids above it, so this is a
+                // broken contract, and failing is the only answer that ends.
+                check(page.last().id > after) { "A page of $kind did not move past id $after" }
                 val writes =
                     page.mapNotNull { message -> labelOf(message, overrides, contactAddresses) }
                 if (writes.isNotEmpty()) labels.saveAll(writes)
