@@ -37,7 +37,7 @@ class UnencryptedLabelDaoTest {
         database =
             buildAppDatabase(
                 ApplicationProvider.getApplicationContext<Context>(),
-                name = null,
+                name = "test.db",
                 openHelperFactory = null,
             )
     }

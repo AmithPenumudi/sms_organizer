@@ -40,7 +40,7 @@ class RoomLabelRepositoryUnencryptedTest {
         database =
             buildAppDatabase(
                 ApplicationProvider.getApplicationContext<Context>(),
-                name = null,
+                name = "test.db",
                 openHelperFactory = null,
             )
         repository = RoomLabelRepository({ database }, Dispatchers.Unconfined)
