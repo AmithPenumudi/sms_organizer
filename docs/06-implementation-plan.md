@@ -2741,6 +2741,10 @@ claim a user would make.
 - Wire the real classifier into `ProcessIncomingSms`.
 - **The classifier is already wired; 2.1 does not wire it.** "Wire the real classifier into `ProcessIncomingSms`" was written before step 1.3b did it: `AppContainer` passes `classify = classifier::classify` to both `ProcessIncomingSms` and `ProcessIncomingMms`. What 2.1 adds is saving the verdict as a label *before* the notification, and reading the sender's stored override into `SmsInput.senderOverride`.
 - **Done when:** TC-DB-*, TC-KEY-* pass; DB file is unreadable with plain `sqlite3`.
+  - **Marker, not a rewrite: the encryption half of this is still open.** "Unreadable with
+    plain `sqlite3`" cannot be shown by any JVM test (Robolectric cannot load SQLCipher,
+    `docs/07` §3.10); it is `docs/07` §7.2 row 2.1-b, and until a phone clears that row the
+    plan reads as done with this part of its exit criterion unmet.
 
 ### 2.2 Tabs, first scan, move-to
 - `ScanInbox` + `InboxScanWorker` with progress; three tabs with unread counts; "Move to…" with undo; "Why this category?" sheet.
