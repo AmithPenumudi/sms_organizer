@@ -54,4 +54,17 @@
         <item quantity="other">%d conversations deleted</item>
     </plurals>
     <string name="inbox_undo">Undo</string>
+    <!-- The three tabs (FR-S2), named for what a user finds in them. -->
+    <string name="inbox_tab_personal">Personal</string>
+    <string name="inbox_tab_transactions">Transactions</string>
+    <string name="inbox_tab_promotions">Promotions</string>
+    <!-- What TalkBack reads for a tab with unread conversations: its name and
+         the count, in one phrase. %1$s is the tab's name, %2$d the count. -->
+    <string name="inbox_tab_unread">%1$s, %2$d unread</string>
+    <!-- One tab is empty while another is not. %1$s is the tab's name. -->
+    <string name="inbox_empty_tab">Nothing in %1$s yet</string>
+    <!-- The first scan of the existing inbox (FR-S6). The first line is what a
+         scan that has not reported yet says; the second has its numbers. -->
+    <string name="inbox_scanning">Sorting your messages</string>
+    <string name="inbox_scanning_progress">Sorting your messages: %1$d of %2$d</string>
 </resources>

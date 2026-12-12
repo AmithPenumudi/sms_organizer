@@ -1,14 +1,35 @@
 package app.smsorganizer.feature.inbox
 
+import app.smsorganizer.core.domain.ScanProgress
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
 
 data class InboxUiState(
+    /** The conversations in the tab being shown, minus any waiting out a delete. */
     val conversations: List<ConversationSummary> = emptyList(),
+    val tab: Category = Category.PERSONAL,
+    /**
+     * Unread **conversations** per tab (FR-S2) -- not unread messages: the inbox
+     * is read as conversations, and a per-conversation count of unread messages
+     * (FR-M19) is a different number that arrives with 2.5. A conversation
+     * waiting out its delete is in no tab's count.
+     */
+    val unreadByTab: Map<Category, Int> = emptyMap(),
+    /** Null when no scan is queued or running (TC-SCAN-02). */
+    val scan: ScanProgress? = null,
     val isLoading: Boolean = true,
     val pendingCount: Int = 0,
     val selected: Set<Long> = emptySet(),
+    /** Whether any tab has a conversation, so an empty *tab* is not mistaken for an empty phone. */
+    val hasAnyConversation: Boolean = conversations.isNotEmpty(),
 ) {
-    val isEmpty: Boolean get() = !isLoading && conversations.isEmpty()
+    /** The phone has no conversations at all. */
+    val isEmpty: Boolean get() = !isLoading && !hasAnyConversation
+
+    /** This tab is empty and another is not. */
+    val isTabEmpty: Boolean get() = !isLoading && hasAnyConversation && conversations.isEmpty()
+
+    fun unread(category: Category): Int = unreadByTab[category] ?: 0
 
     /**
      * Whether a delete is waiting out its undo window.
@@ -41,14 +62,23 @@ internal fun stateFrom(
     rows: List<ConversationSummary>?,
     hidden: Set<Long>,
     chosen: Set<Long>,
-) = InboxUiState(
-    conversations = rows.orEmpty().filterNot { it.threadId in hidden },
-    isLoading = rows == null,
-    pendingCount = hidden.size,
-    // A conversation whose delete is pending is off the screen, so it cannot
-    // be in the selection the top bar counts either.
-    selected = chosen - hidden,
-)
+    tab: Category = Category.PERSONAL,
+    scan: ScanProgress? = null,
+): InboxUiState {
+    val shown = rows.orEmpty().filterNot { it.threadId in hidden }
+    return InboxUiState(
+        conversations = shown.filter { it.category == tab },
+        tab = tab,
+        unreadByTab = shown.filterNot { it.isRead }.groupingBy { it.category }.eachCount(),
+        scan = scan,
+        isLoading = rows == null,
+        pendingCount = hidden.size,
+        // A conversation whose delete is pending is off the screen, so it cannot
+        // be in the selection the top bar counts either.
+        selected = chosen - hidden,
+        hasAnyConversation = shown.isNotEmpty(),
+    )
+}
 
 /** Whether [threadId] has a message newer than [since] in this list. */
 internal fun List<ConversationSummary>.hasNewerMessage(
@@ -94,4 +124,9 @@ sealed interface InboxEvent {
     data object MarkSelectedRead : InboxEvent
 
     data object MarkEverythingRead : InboxEvent
+
+    /** A tab was chosen (FR-S2). Leaves selection mode: a selection is of one tab's rows. */
+    data class SelectTab(
+        val category: Category,
+    ) : InboxEvent
 }

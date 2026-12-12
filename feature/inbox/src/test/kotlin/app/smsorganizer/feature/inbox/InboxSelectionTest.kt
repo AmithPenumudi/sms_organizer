@@ -7,8 +7,10 @@ import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeScanProgressSource
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +44,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class InboxSelectionTest {
     private val messages = FakeMessageRepository()
+    private val labels = FakeLabelRepository()
+    private val scanProgress = FakeScanProgressSource()
     private val notifier = FakeNotifier()
 
     @Before
@@ -352,10 +356,11 @@ class InboxSelectionTest {
 
     private fun viewModel() =
         InboxViewModel(
-            observeInbox = ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository()),
+            observeInbox = ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository(), labels),
             deleteConversation = DeleteConversation(messages, notifier),
             markConversationRead = MarkConversationRead(messages, notifier),
             markAllRead = MarkAllRead(messages, notifier),
+            scanProgress = scanProgress,
         )
 
     private fun conversation(

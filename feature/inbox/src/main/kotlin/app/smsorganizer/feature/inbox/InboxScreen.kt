@@ -47,9 +47,12 @@ import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.designsystem.openInContactsApp
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.feature.inbox.components.ConversationRow
+import app.smsorganizer.feature.inbox.components.InboxTabs
+import app.smsorganizer.feature.inbox.components.ScanProgressBar
 import app.smsorganizer.feature.inbox.components.SelectionTopBar
 
 /**
@@ -79,22 +82,30 @@ fun InboxScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            // Two bars and never both: in selection mode a tap on a row does
-            // something other than open it, and the bar is what says so.
-            if (state.isSelecting) {
-                SelectionTopBar(
-                    count = state.selected.size,
-                    onClearSelection = { onEvent(InboxEvent.ClearSelection) },
-                    onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
-                    onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
-                )
-            } else {
-                InboxTopBar(
-                    onSearch = { onEvent(InboxEvent.Search) },
-                    onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
-                    onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
-                    onOpenSettings = { onEvent(InboxEvent.OpenSettings) },
-                )
+            Column {
+                // Two bars and never both: in selection mode a tap on a row does
+                // something other than open it, and the bar is what says so.
+                if (state.isSelecting) {
+                    SelectionTopBar(
+                        count = state.selected.size,
+                        onClearSelection = { onEvent(InboxEvent.ClearSelection) },
+                        onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
+                        onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
+                    )
+                } else {
+                    InboxTopBar(
+                        onSearch = { onEvent(InboxEvent.Search) },
+                        onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
+                        onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
+                        onOpenSettings = { onEvent(InboxEvent.OpenSettings) },
+                    )
+                }
+                // Not in the loading state: three tabs over a spinner say there
+                // is something to choose between.
+                if (!state.isLoading) {
+                    InboxTabs(state = state, onSelect = { onEvent(InboxEvent.SelectTab(it)) })
+                    state.scan?.let { ScanProgressBar(progress = it) }
+                }
             }
         },
         snackbarHost = { UndoDeleteBar(count = state.pendingCount, onEvent = onEvent) },
@@ -121,6 +132,10 @@ fun InboxScreen(
 
             state.isEmpty -> {
                 Empty(modifier = Modifier.padding(insets))
+            }
+
+            state.isTabEmpty -> {
+                EmptyTab(tab = state.tab, modifier = Modifier.padding(insets))
             }
 
             else -> {
@@ -380,6 +395,39 @@ private fun Loading(modifier: Modifier = Modifier) {
                 Modifier
                     .testTag(InboxTestTags.LOADING)
                     .semantics { contentDescription = loading },
+        )
+    }
+}
+
+/** One tab with nothing in it while another has something (step 2.2b). */
+@Composable
+private fun EmptyTab(
+    tab: Category,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(32.dp)
+                .testTag(InboxTestTags.EMPTY_TAB),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text =
+                stringResource(
+                    R.string.inbox_empty_tab,
+                    stringResource(
+                        when (tab) {
+                            Category.PERSONAL -> R.string.inbox_tab_personal
+                            Category.TRANSACTIONAL -> R.string.inbox_tab_transactions
+                            Category.PROMOTIONAL -> R.string.inbox_tab_promotions
+                        },
+                    ),
+                ),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
         )
     }
 }
