@@ -65,7 +65,7 @@ class ScanInbox(
     suspend fun isNeeded(): Boolean = scanState.state().isCurrentAndComplete().not()
 
     /** Runs the scan from its checkpoint to the end, reporting after each page. */
-    suspend operator fun invoke(onProgress: (ScanProgress) -> Unit = {}) {
+    suspend operator fun invoke(onProgress: suspend (ScanProgress) -> Unit = {}) {
         var state = scanState.state()?.takeIf { it.classifierVersion == CLASSIFIER_VERSION } ?: freshState()
         if (state.completedAt != null) return
 

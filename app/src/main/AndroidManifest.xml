@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
       Permissions. docs/10 §2.3: least privilege, and every one justified here.
@@ -51,6 +52,30 @@
          requested after the role is held, and a refusal costs the user the
          picker and nothing else (PlatformSimRepository). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+    <!--
+      WorkManager (step 2.2, `InboxScanWorker`) merges four permissions into this
+      manifest on its own. Two are kept and declared here so that every
+      permission has a sentence (docs/10 §2.3); two are removed, because nothing
+      here uses them. `ManifestPermissionsTest` pins the whole set, so a library
+      added later cannot widen it unseen.
+    -->
+    <!-- WorkManager holds a wake lock while a worker runs, so the CPU does not
+         sleep halfway through a scan. Normal permission, nothing to ask. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- WorkManager re-queues unfinished work after a reboot; step 2.6's
+         scheduled sends re-arm on boot the same way (docs/06 §2.6). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Removed: only for a network constraint, and no work here has one (the
+         app has no INTERNET permission, NFR-1). -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+    <!-- Removed: only for expedited work below Android 12, which a scan is not
+         (ADR-0018). -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
 
     <!--
       The SMS permissions above imply telephony hardware, so it has to be declared
@@ -241,6 +266,11 @@
         <receiver
             android:name="app.smsorganizer.core.telephony.SmsStatusReceiver"
             android:exported="false" />
+
+        <!-- Removed with the permission above: expedited work is not used. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            tools:node="remove" />
     </application>
 
 </manifest>
