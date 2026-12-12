@@ -84,6 +84,35 @@ class ConversationCacheUnencryptedTest {
             assertThat(cache(5)).isEqualTo("PROMOTIONAL" to 100L)
         }
 
+    /** ADR-0017: the skip is per message, so it never holds back a newer one in the thread. */
+    @Test
+    fun `a refused verdict leaves the thread free to follow its newer messages`() =
+        runBlocking<Unit> {
+            put(id = 1, thread = 5, category = "PROMOTIONAL", at = 100, reason = "USER_OVERRIDE")
+            put(id = 1, thread = 5, category = "TRANSACTIONAL", at = 100, reason = "DLT_SUFFIX")
+
+            put(id = 2, thread = 5, category = "TRANSACTIONAL", at = 200, reason = "DLT_SUFFIX")
+
+            assertThat(cache(5)).isEqualTo("TRANSACTIONAL" to 200L)
+        }
+
+    @Test
+    fun `a refused write in a batch does not stop the writes after it`() =
+        runBlocking<Unit> {
+            put(id = 1, thread = 5, category = "PROMOTIONAL", at = 100, reason = "USER_OVERRIDE")
+
+            database.messageLabels().saveAll(
+                listOf(
+                    DatedLabelEntity(entity(1, 5, "TRANSACTIONAL", "DLT_SUFFIX"), messageDate = 100),
+                    DatedLabelEntity(entity(2, 6, "PERSONAL", "DEFAULT"), messageDate = 50),
+                ),
+            )
+
+            assertThat(labelOf(1)).isEqualTo("PROMOTIONAL" to "USER_OVERRIDE")
+            assertThat(labelOf(2)).isEqualTo("PERSONAL" to "DEFAULT")
+            assertThat(cache(6)?.first).isEqualTo("PERSONAL")
+        }
+
     @Test
     fun `the user's own verdict does replace an earlier one`() =
         runBlocking<Unit> {
