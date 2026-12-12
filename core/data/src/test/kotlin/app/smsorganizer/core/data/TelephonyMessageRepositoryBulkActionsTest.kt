@@ -140,7 +140,7 @@ class TelephonyMessageRepositoryBulkActionsTest {
             // Not the mms-sms union view: the parts hang off this table and the
             // files behind `part._data` hang off those, and which uri is asked
             // is the only influence this app has over a deleted photo's bytes
-            // (docs/04 §2.1, docs/07 §7.2 row 32).
+            // (docs/04 §2.1, docs/07 §7.2 row 1.6c-a).
             assertThat(provider.deletes.single().uri).isEqualTo(Telephony.Mms.CONTENT_URI)
         }
 

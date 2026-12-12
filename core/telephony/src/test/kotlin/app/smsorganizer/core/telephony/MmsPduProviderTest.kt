@@ -19,7 +19,7 @@ import java.io.File
  * Through a real `ContentResolver` and the real provider, because the whole
  * point of the class is that a *different process* opens the uri: a test that
  * called `openFile` directly would skip the part that can be wrong. What a JVM
- * test cannot do is be that other process, which is why row 25 of docs/07 §7.2
+ * test cannot do is be that other process, which is why row 1.5c-iii-a of docs/07 §7.2
  * exists.
  *
  * The write/read pair stands in for it: the bytes go in through the resolver

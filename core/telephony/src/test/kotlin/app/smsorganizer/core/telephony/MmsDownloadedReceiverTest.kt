@@ -52,7 +52,7 @@ import org.robolectric.shadows.ShadowLooper
  *
  * What a JVM test cannot cover is what comes before all this -- that Android's
  * own MmsService really fetches the message and really writes it into a
- * non-exported provider of ours. That is rows 25 and 26 of docs/07 §7.2.
+ * non-exported provider of ours. That is rows 1.5c-iii-a and 1.5c-iii-b of docs/07 §7.2.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = MmsDownloadedReceiverTest.HostApplication::class)

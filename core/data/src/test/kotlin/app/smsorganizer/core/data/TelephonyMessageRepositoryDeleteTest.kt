@@ -131,7 +131,7 @@ class TelephonyMessageRepositoryDeleteTest {
             // a file holding the photo, and nothing but the provider can delete
             // it. Which uri the delete is sent to is this app's only influence
             // over that file (docs/04 §2.1); whether a real provider keeps its
-            // side of the bargain is docs/07 §7.2's row 32.
+            // side of the bargain is docs/07 §7.2's row 1.6c-a.
             assertThat(provider.mmsParts).isEmpty()
             assertThat(provider.mmsAddresses).isEmpty()
         }
