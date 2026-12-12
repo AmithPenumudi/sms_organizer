@@ -298,6 +298,8 @@ class ScanInboxTest {
             assertThat(seen).containsExactly(ScanProgress(2, 5), ScanProgress(4, 5), ScanProgress(5, 5)).inOrder()
         }
 
+    // Every field of a received message, each defaulted, so a test names only the ones it is about.
+    @Suppress("LongParameterList")
     private fun received(
         id: Long,
         kind: MessageKind = MessageKind.SMS,
