@@ -1866,6 +1866,11 @@ What 1.6d does **not** do, and the first one matters to a user:
   them notifies as if nothing had happened. Nothing is lost but the setting: the
   messages were never deleted, and they are in the inbox again rather than in the
   folder. 2.1 replaces the class and the behaviour stops.
+  - **Marker, step 2.1 shipped:** the behaviour did stop -- `RoomBlockedSenderRepository`
+    keeps a block across a restart -- but the class was **not** replaced.
+    `InMemoryBlockedSenderRepository` stays in `core:data`, with its own test, because the
+    `benchmark` build uses it so that the benchmark never opens the real database. Recorded
+    in `docs/02` §3.3 and `docs/adr/0006`'s `RepositoryOverrides`.
 - Nothing is blocked from a notification, from the inbox row or from a number
   the user types in; there is no block list of raw keys, no "block and delete"
   and no report-as-spam. Blocking from a group thread is not offered (above).
