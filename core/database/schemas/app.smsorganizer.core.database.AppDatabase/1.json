@@ -1,0 +1,158 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "32afd13a545f5514ff7932fc113defaf",
+    "entities": [
+      {
+        "tableName": "message_label",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`kind` TEXT NOT NULL, `provider_id` INTEGER NOT NULL, `thread_id` INTEGER NOT NULL, `sender_kind` TEXT NOT NULL, `sender_key` TEXT NOT NULL, `category` TEXT NOT NULL, `reason` TEXT NOT NULL, `confidence` REAL NOT NULL, `otp` TEXT, `classifier_version` INTEGER NOT NULL, `classified_at` INTEGER NOT NULL, PRIMARY KEY(`kind`, `provider_id`))",
+        "fields": [
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "providerId",
+            "columnName": "provider_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "threadId",
+            "columnName": "thread_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderKind",
+            "columnName": "sender_kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderKey",
+            "columnName": "sender_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otp",
+            "columnName": "otp",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "classifierVersion",
+            "columnName": "classifier_version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "classifiedAt",
+            "columnName": "classified_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "kind",
+            "provider_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_message_label_thread_id",
+            "unique": false,
+            "columnNames": [
+              "thread_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_message_label_thread_id` ON `${TABLE_NAME}` (`thread_id`)"
+          },
+          {
+            "name": "index_message_label_category_thread_id",
+            "unique": false,
+            "columnNames": [
+              "category",
+              "thread_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_message_label_category_thread_id` ON `${TABLE_NAME}` (`category`, `thread_id`)"
+          },
+          {
+            "name": "index_message_label_sender_kind_sender_key",
+            "unique": false,
+            "columnNames": [
+              "sender_kind",
+              "sender_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_message_label_sender_kind_sender_key` ON `${TABLE_NAME}` (`sender_kind`, `sender_key`)"
+          }
+        ]
+      },
+      {
+        "tableName": "sender_profile",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sender_kind` TEXT NOT NULL, `sender_key` TEXT NOT NULL, `override_category` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`sender_kind`, `sender_key`))",
+        "fields": [
+          {
+            "fieldPath": "senderKind",
+            "columnName": "sender_kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderKey",
+            "columnName": "sender_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "overrideCategory",
+            "columnName": "override_category",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sender_kind",
+            "sender_key"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '32afd13a545f5514ff7932fc113defaf')"
+    ]
+  }
+}

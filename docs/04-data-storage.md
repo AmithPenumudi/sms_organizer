@@ -295,6 +295,16 @@ pair, or `sender_key` carries the kind as a prefix. The same question applies to
 `override_category`, which has been keyed on `sender_key` alone since 0.2a and
 has the same collision in it.
 
+**What step 2.1 built of this** (`core:database`, schema version 1):
+`message_label` as drawn, with the sender as two columns, `sender_kind` and
+`sender_key`; and `sender_profile` keyed on `(sender_kind, sender_key)`, with
+**only** `override_category` and `updated_at`. The `blocked` and `muted`
+columns, and `conversation_meta`, `scheduled_message` and `scan_state`, are not
+created: nothing writes them yet, and a column nothing reads is a column nothing
+tests. Each arrives with the step that uses it, as a Room migration
+(`ALL_MIGRATIONS`, §5). The enums are stored by name. The entity for a label has
+no `label_fingerprint`; see the end of "Keeping the two stores in sync".
+
 **Nothing about a blocked sender is stored at all until then** (step 1.6d): the
 set lives in one `StateFlow` in the app's process, so it is empty again after
 every restart. The messages are untouched either way -- a block decides who is
@@ -312,7 +322,7 @@ Phase 4 adds: `card(id, kind, provider_id, type BILL|TXN|TRAVEL, fields JSON, du
 | Event | What happens in the app DB |
 |---|---|
 | New incoming/outgoing message | Label inserted by `ProcessIncomingSms` / `SendMessage` |
-| Message deleted in our app | Label deleted in the same use case |
+| Message deleted in our app | Label deleted in the same use case. **Not implemented in 2.1, and not right as written:** under ADR-0009 the provider delete is deferred until the undo window closes, so there is no single "same use case" moment at which the label can go. What removes a label for a deleted message is open, and 2.2's reconcile (below) is the net that catches whatever it leaves |
 | Message deleted/changed by another app or by Android | Nightly `ReconcileWorker` (and on app start, cheap check of max `_id` and count) removes labels whose `provider_id` no longer exists and labels anything new |
 | Classifier rules change | `CLASSIFIER_VERSION` bumped → `ScanInbox` re-labels rows with older version, except `reason=USER_OVERRIDE` |
 | Restore from a backup made by another app | Provider ids change → reconcile treats them as new → full re-label (fast, rules only) |
@@ -338,7 +348,19 @@ flowchart LR
 ```
 
 - Keystore key: `PURPOSE_ENCRYPT|DECRYPT`, GCM, no user authentication required (receivers must work while the phone is locked), StrongBox if available.
-- The passphrase byte array is zeroed after the DB opens.
+- **The app zeroes its own copy of the passphrase; SQLCipher keeps the one it was
+  given.** `sqlcipher-android` holds the array for as long as the database is
+  open and re-keys every pooled connection from it, so zeroing *that* array would
+  make the second connection unable to open the file. The factory is handed a
+  copy, which lives in process memory for the life of the process and is never
+  written anywhere. ADR-0014.
+- The AAR does not load its own native library: the app calls
+  `System.loadLibrary("sqlcipher")` before the first open.
+- A key that is missing, unreadable as a wrapped key, or no longer opened by the
+  Keystore key means the database is deleted **first** and a new key written
+  second; the other order, interrupted, leaves a valid key beside a database
+  nothing can open. The recovery is reported to the caller (`wasRecreated`) so
+  that a rescan can follow -- which is step 2.2's, and not built in 2.1.
 - `android:allowBackup="false"` and `dataExtractionRules` exclude everything, because a restored DB without its Keystore key is unreadable anyway.
 - If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Only sender overrides and pins are lost; we accept that for v1 and add an encrypted export in phase 5.
 

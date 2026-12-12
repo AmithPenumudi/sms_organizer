@@ -1,6 +1,7 @@
 package app.smsorganizer
 
 import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
@@ -9,9 +10,12 @@ import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
+import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
@@ -41,10 +45,24 @@ internal fun repositoryOverrides(): RepositoryOverrides? =
     RepositoryOverrides(
         messages = BenchmarkMessageRepository(),
         contacts = BenchmarkContactRepository(),
+        labels = BenchmarkLabelRepository(),
         // The whole point: the inbox has to render without the app being the
         // phone's real SMS app.
         showsInboxWithoutRole = true,
     )
+
+/**
+ * No labels: the benchmark scrolls two lists and never receives a message, so
+ * nothing calls this. Throwing, like [BenchmarkMessageRepository]'s writes, makes
+ * a call that appears here a bug the run reports and not a silent no-op -- and
+ * means this build never opens the app's real encrypted database.
+ */
+private class BenchmarkLabelRepository : LabelRepository {
+    override suspend fun save(label: MessageLabel) = error("The benchmark does not receive messages")
+
+    override suspend fun senderOverride(sender: SenderBlockKey): Category? =
+        error("The benchmark does not receive messages")
+}
 
 /**
  * 10,000 of everything, from a fixed seed.
