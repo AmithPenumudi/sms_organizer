@@ -4,6 +4,7 @@ import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.SenderBlockKey
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The app's own record of what each message is (`04-data-storage.md` §3), as
@@ -43,4 +44,17 @@ interface LabelRepository {
 
     /** The category the user moved this sender to, or null if they never did. */
     suspend fun senderOverride(sender: SenderBlockKey): Category?
+
+    /**
+     * The cached category of each conversation by thread id (docs/05 §7,
+     * ADR-0017); a thread no label has reached is absent. Re-emitted when it
+     * changes, so a tab fills as the scan's batches land.
+     *
+     * Never fails: a database that cannot be read is an empty map, which draws
+     * every conversation under Personal rather than none (NFR-3).
+     */
+    fun observeConversationCategories(): Flow<Map<Long, Category>>
+
+    /** Every sender the user has moved, and where to. Never fails, like the above. */
+    fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>>
 }

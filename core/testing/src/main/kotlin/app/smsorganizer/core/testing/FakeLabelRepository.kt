@@ -7,6 +7,8 @@ import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SenderBlockKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Labels held in memory, for the modules that cannot see the encrypted
@@ -66,4 +68,14 @@ class FakeLabelRepository : LabelRepository {
         lookupFailure?.let { throw it }
         return overrides[sender]
     }
+
+    /** The cached category of each conversation; a test sets what a scan would have written. */
+    val conversationCategories = MutableStateFlow<Map<Long, Category>>(emptyMap())
+
+    /** The overrides a screen *observes*, set by the test. [overrides] is what [senderOverride] answers. */
+    val observedOverrides = MutableStateFlow<Map<SenderBlockKey, Category>>(emptyMap())
+
+    override fun observeConversationCategories(): Flow<Map<Long, Category>> = conversationCategories
+
+    override fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>> = observedOverrides
 }

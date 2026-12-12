@@ -4,8 +4,9 @@ package app.smsorganizer.core.model
  * One row of the inbox: a conversation with its recipients already resolved to
  * names (`02-architecture.md` §3.2).
  *
- * Built by `ObserveInbox`, never read from a provider. Categories and unread
- * counts per tab join this in phase 2.1, when labels exist.
+ * Built by `ObserveInbox`, never read from a provider. [category] is the tab it
+ * is drawn in (docs/05 §7); the unread count of a tab is a count of the
+ * conversations in it that are not [isRead].
  */
 data class ConversationSummary(
     val threadId: Long,
@@ -32,4 +33,11 @@ data class ConversationSummary(
      * needs the contacts provider, which no screen may see (docs/03 §1).
      */
     val contactTarget: ContactTarget? = null,
+    /**
+     * Which tab the conversation is in (FR-S2). `PERSONAL` for a conversation
+     * nothing has labelled yet -- never a fourth, hidden place (NFR-3) -- so a
+     * conversation can move tabs as a scan reaches it. `ObserveBlocked` does not
+     * decide a category and leaves the default.
+     */
+    val category: Category = Category.PERSONAL,
 )

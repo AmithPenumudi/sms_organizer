@@ -55,6 +55,19 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    across steps 1.7d and 1.8, by three different authors, passed while testing
    nothing; coverage reported all four as covered and only a mutant exposed any
    of them. `07` §7.4 keeps the illustrations.
+   **The commonest way a test passes without distinguishing is a rule with two
+   sides tested from one:** an override keyed on `(kind, value)`, a block, a
+   guard that must let one thing through and stop another. The standing remedy is
+   to test the **reverse direction** -- TC-BLK-03 has two (a number's override
+   must not move a brand with those digits, *and* a brand's must not move a short
+   code), and step 2.2b's C7 survived until the second was written. Seven
+   instances across steps 1.x to 2.2.
+   **A mutant counts as killed only when the same test was green on unmutated
+   code in the same run.** A test that is already failing fails under every
+   mutant, so a harness that reads only the mutated run records kills it did not
+   earn: step 2.2b had one (`TS1b`, "killed" by a test that was failing on the
+   correct code, because Robolectric measured an eight-character label as nine
+   pixels). Restore and re-run before recording, not only after.
 7. **Every step ends with its documented claims audited against the tests
    behind them, in both directions.** One direction is the obvious one: a claim
    in `docs/` with no test under it. The other is production API that only its

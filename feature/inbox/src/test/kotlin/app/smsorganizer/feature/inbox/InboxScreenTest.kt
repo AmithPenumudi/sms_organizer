@@ -3,20 +3,38 @@ package app.smsorganizer.feature.inbox
 import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
+import app.smsorganizer.core.domain.ScanProgress
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 import com.google.common.truth.Truth.assertThat
@@ -98,6 +116,209 @@ class InboxScreenTest {
 
         compose.onNodeWithTag(InboxTestTags.EMPTY).assertExists()
         compose.onNodeWithText("No messages yet").assertExists()
+    }
+
+    // ---- Tabs and the scan's progress (step 2.2b, FR-S2, TC-SCAN-02) ----
+
+    @Test
+    fun `the three tabs are offered, and the open one is selected`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), tab = Category.TRANSACTIONAL, isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PERSONAL)).assertIsNotSelected()
+        compose.onNodeWithTag(InboxTestTags.tab(Category.TRANSACTIONAL)).assertIsSelected()
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PROMOTIONAL)).assertIsNotSelected()
+        compose.onNodeWithText("Personal").assertExists()
+        compose.onNodeWithText("Transactions").assertExists()
+        compose.onNodeWithText("Promotions").assertExists()
+    }
+
+    @Test
+    fun `tapping a tab asks for that tab`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false), events::add)
+
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PROMOTIONAL)).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.SelectTab(Category.PROMOTIONAL))
+    }
+
+    @Test
+    fun `a tab with unread conversations shows its own count, and one without shows none`() {
+        showInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.TRANSACTIONAL to 3, Category.PROMOTIONAL to 12),
+                isLoading = false,
+            ),
+        )
+
+        compose
+            .onNodeWithTag(
+                InboxTestTags.tabBadge(Category.TRANSACTIONAL),
+                useUnmergedTree = true,
+            ).onChild()
+            .assertTextEquals("3")
+        compose
+            .onNodeWithTag(
+                InboxTestTags.tabBadge(Category.PROMOTIONAL),
+                useUnmergedTree = true,
+            ).onChild()
+            .assertTextEquals("12")
+        compose.onNodeWithTag(InboxTestTags.tabBadge(Category.PERSONAL), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /**
+     * The owner's rule for the tab bar: **the row scrolls, the labels are not
+     * squeezed to fit**. Pinned in semantics because a screenshot is re-recorded
+     * whenever it changes and so is a weak guard. A fixed three-way row at this
+     * width wraps "Transactions"; the scrollable one measures each tab to its own
+     * label.
+     */
+    @Test
+    fun `every tab's label is whole and on one line, on a narrow screen`() {
+        showNarrowInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.PERSONAL to 2, Category.TRANSACTIONAL to 14, Category.PROMOTIONAL to 120),
+                isLoading = false,
+            ),
+            widthDp = 240,
+        )
+
+        listOf("Personal", "Transactions", "Promotions").forEach { name ->
+            val label = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            label.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            assertThat(layouts.single().lineCount).isEqualTo(1)
+            assertThat(layouts.single().isLineEllipsized(0)).isFalse()
+            assertThat(
+                layouts
+                    .single()
+                    .layoutInput.text.text,
+            ).isEqualTo(name)
+        }
+    }
+
+    /**
+     * The half of the owner's rule a picture cannot hold: **the row scrolls**. A
+     * fixed `TabRow` has no scroll action and a scrollable one does, so this is
+     * red the moment the squeezed layout comes back -- where a baseline is simply
+     * re-recorded by whichever step next touches this screen, and a crushed row
+     * becomes the new picture with nothing failing. (That a label is never
+     * *shortened* is not something semantics can see: the node carries the full
+     * string whether or not its pixels are clipped. That half is the baseline's.)
+     */
+    @Test
+    fun `the tab row scrolls, which a fixed row does not`() {
+        showNarrowInbox(
+            InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            widthDp = 200,
+        )
+
+        val inTheRow = hasTestTag(InboxTestTags.TAB_ROW) or hasAnyAncestor(hasTestTag(InboxTestTags.TAB_ROW))
+
+        assertThat(compose.onAllNodes(hasScrollAction() and inTheRow).fetchSemanticsNodes()).isNotEmpty()
+    }
+
+    /** The count sits **beside** the label, inside the tab, and not over its last letter. */
+    @Test
+    fun `a tab's count sits beside its label and does not cover it`() {
+        showNarrowInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.TRANSACTIONAL to 14),
+                isLoading = false,
+            ),
+            widthDp = 400,
+        )
+
+        val label = compose.onNodeWithText("Transactions", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val badge =
+            compose
+                .onNodeWithTag(InboxTestTags.tabBadge(Category.TRANSACTIONAL), useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot
+
+        assertThat(badge.left).isAtLeast(label.right)
+    }
+
+    /** A tab off the edge is reached by scrolling the row, and a tap there selects it. */
+    @Test
+    fun `a tab off the edge is reached by scrolling the row, and tapping it selects it`() {
+        val events = mutableListOf<InboxEvent>()
+        showNarrowInbox(
+            InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            widthDp = 200,
+            fontScale = 2f,
+            onEvent = events::add,
+        )
+
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PROMOTIONAL)).performScrollTo().performClick()
+
+        assertThat(events).containsExactly(InboxEvent.SelectTab(Category.PROMOTIONAL))
+    }
+
+    /** One phrase for TalkBack: the name and the count, not a name and then a bare number. */
+    @Test
+    fun `a tab with unread conversations announces its name and its count together`() {
+        showInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.TRANSACTIONAL to 3),
+                isLoading = false,
+            ),
+        )
+
+        compose.onNodeWithContentDescription("Transactions, 3 unread").assertExists()
+        compose.onNodeWithContentDescription("Personal").assertExists()
+    }
+
+    @Test
+    fun `an empty tab says so by name, while another tab has messages`() {
+        showInbox(
+            InboxUiState(
+                conversations = emptyList(),
+                tab = Category.PROMOTIONAL,
+                hasAnyConversation = true,
+                isLoading = false,
+            ),
+        )
+
+        compose.onNodeWithTag(InboxTestTags.EMPTY_TAB).assertExists()
+        compose.onNodeWithText("Nothing in Promotions yet").assertExists()
+        compose.onNodeWithTag(InboxTestTags.EMPTY).assertDoesNotExist()
+    }
+
+    @Test
+    fun `while the scan runs the screen shows how far it has got`() {
+        showInbox(
+            InboxUiState(conversations = listOf(conversation()), scan = ScanProgress(500, 10_000), isLoading = false),
+        )
+
+        compose.onNodeWithTag(InboxTestTags.SCAN_PROGRESS).assertExists()
+        compose.onNodeWithText("Sorting your messages: 500 of 10000").assertExists()
+    }
+
+    @Test
+    fun `a scan that has not reported yet is shown without numbers`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), scan = ScanProgress(0, 0), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.SCAN_PROGRESS).assertExists()
+        compose.onNodeWithText("Sorting your messages").assertExists()
+    }
+
+    @Test
+    fun `with no scan there is no progress bar`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), scan = null, isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.SCAN_PROGRESS).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a loading inbox offers no tabs`() {
+        showInbox(InboxUiState(isLoading = true))
+
+        compose.onNodeWithTag(InboxTestTags.TAB_ROW).assertDoesNotExist()
     }
 
     /** Loading is not the same as empty, and must not claim there are no messages. */
@@ -497,6 +718,21 @@ class InboxScreenTest {
     ) = compose.setContent {
         SmsOrganizerTheme {
             InboxScreen(state = state, onEvent = onEvent, now = NOW)
+        }
+    }
+
+    /** The screen in a window of [widthDp] at [fontScale], for what only a narrow, large screen shows. */
+    private fun showNarrowInbox(
+        state: InboxUiState,
+        widthDp: Int,
+        fontScale: Float = 1f,
+        onEvent: (InboxEvent) -> Unit = {},
+    ) = compose.setContent {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+            SmsOrganizerTheme {
+                InboxScreen(state = state, onEvent = onEvent, now = NOW, modifier = Modifier.width(widthDp.dp))
+            }
         }
     }
 

@@ -6,6 +6,7 @@ import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -206,7 +207,7 @@ class ObserveInboxTest {
     fun `a changed conversation list is re-emitted`() =
         runTest {
             val messages = FakeMessageRepository()
-            val inbox = ObserveInbox(messages, FakeContactRepository(), blocked)
+            val inbox = ObserveInbox(messages, FakeContactRepository(), blocked, FakeLabelRepository())
 
             inbox().test {
                 assertThat(awaitItem()).isEmpty()
@@ -332,10 +333,12 @@ class ObserveInboxTest {
     private fun observeInbox(
         conversations: List<Conversation>,
         saved: Map<String, Contact> = emptyMap(),
+        labels: FakeLabelRepository = FakeLabelRepository(),
     ) = ObserveInbox(
         messages = FakeMessageRepository().apply { this.conversations.value = conversations },
         contacts = FakeContactRepository(saved),
         blockedSenders = blocked,
+        labels = labels,
     )
 
     private fun conversation(
