@@ -10,10 +10,10 @@ import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
+import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
-import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
@@ -61,7 +61,7 @@ internal fun repositoryOverrides(): RepositoryOverrides? =
  * means this build never opens the app's real encrypted database.
  */
 private class BenchmarkLabelRepository : LabelRepository {
-    override suspend fun save(label: MessageLabel) = error("The benchmark does not receive messages")
+    override suspend fun saveAll(writes: List<LabelWrite>) = error("The benchmark does not receive messages")
 
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =
         error("The benchmark does not receive messages")

@@ -17,6 +17,8 @@ import app.smsorganizer.core.telephony.SmsReceiveHost
 import app.smsorganizer.core.telephony.SmsSendHost
 import app.smsorganizer.core.telephony.SmsStatusHost
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Owns the [AppContainer] for the life of the process (docs/03 §3.2). Receivers
@@ -71,5 +73,10 @@ class SmsOrganizerApp :
         // is dropped without a word, which is not a failure worth risking on
         // one call site.
         MessageChannel.createAll(this)
+
+        // On every launch and not only the first (ADR-0016): the rule is "no
+        // completed scan", and a database recreated on a later launch has none.
+        // Off the main thread because it reads the database.
+        container.applicationScope.launch(Dispatchers.IO) { container.scheduleInboxScan() }
     }
 }
