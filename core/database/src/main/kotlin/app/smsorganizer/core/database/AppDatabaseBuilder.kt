@@ -29,6 +29,7 @@ val ALL_MIGRATIONS: Array<Migration> = emptyArray()
  *   database.
  * @param openHelperFactory null for Android's own SQLite.
  */
+@Suppress("SpreadOperator") // once per process, over an array that is empty at version 1
 fun buildAppDatabase(
     context: Context,
     name: String?,

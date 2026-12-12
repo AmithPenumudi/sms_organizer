@@ -253,6 +253,8 @@ class UnencryptedLabelDaoTest {
         return out
     }
 
+    // Every field of a label, each with a default, so a test names only the ones it is about.
+    @Suppress("LongParameterList")
     private fun label(
         message: MessageRef = MessageRef(1, MessageKind.SMS),
         thread: Long = 1,

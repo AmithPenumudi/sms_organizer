@@ -41,20 +41,29 @@ class KeyManager(
      *   database.
      */
     fun load(): DatabaseKey? {
-        if (!keyFile.exists()) return null
-        val wrapped = keyFile.readBytes()
-        val plain =
-            try {
-                wrappingKey.unwrap(wrapped)
-            } catch (_: UnwrapFailedException) {
-                return null
+        val plain = if (keyFile.exists()) unwrapOrNull(keyFile.readBytes()) else null
+        return when {
+            plain == null -> {
+                null
             }
-        if (plain.size != PASSPHRASE_BYTES) {
-            plain.fill(0)
-            return null
+
+            plain.size != PASSPHRASE_BYTES -> {
+                plain.fill(0)
+                null
+            }
+
+            else -> {
+                DatabaseKey(plain)
+            }
         }
-        return DatabaseKey(plain)
     }
+
+    private fun unwrapOrNull(wrapped: ByteArray): ByteArray? =
+        try {
+            wrappingKey.unwrap(wrapped)
+        } catch (_: UnwrapFailedException) {
+            null
+        }
 
     /** Makes a new passphrase, replaces whatever is in [keyFile] with it, and returns it. */
     fun create(): DatabaseKey {

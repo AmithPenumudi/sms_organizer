@@ -3,8 +3,8 @@ package app.smsorganizer.core.database
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
@@ -46,9 +46,16 @@ internal class KeystoreSecretKey(
                 .getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
                 .apply { init(spec) }
                 .generateKey()
-        } catch (unavailable: StrongBoxUnavailableException) {
-            // Most phones have no StrongBox. Said once, not retried forever.
-            check(strongBox) { "StrongBox refused a request that did not ask for it" }
+        } catch (
+            @Suppress("SwallowedException") unavailable: ProviderException,
+        ) {
+            // `StrongBoxUnavailableException` is a `ProviderException`, and is
+            // expected on most phones, which have no StrongBox. It is named by
+            // its parent because the subclass is API 28 and this app's floor is
+            // 26: a catch of a class the runtime lacks fails verification. Asked
+            // for once; a second failure, or one that never asked for StrongBox,
+            // is a real one and is thrown.
+            if (!strongBox) throw unavailable
             generate(strongBox = false)
         }
     }
