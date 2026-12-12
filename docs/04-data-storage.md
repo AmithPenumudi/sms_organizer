@@ -367,7 +367,7 @@ flowchart LR
   nothing can open. The recovery is reported to the caller (`wasRecreated`) so
   that a rescan can follow -- which is step 2.2's, and not built in 2.1.
 - `android:allowBackup="false"` and `dataExtractionRules` exclude everything, because a restored DB without its Keystore key is unreadable anyway.
-- If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Only sender overrides and pins are lost; we accept that for v1 and add an encrypted export in phase 5.
+- If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Sender overrides, **blocked senders** and pins are lost with it; we accept that for v1 and add an encrypted export in phase 5. Nothing tells the user a block has gone: there is no screen for it, so it is observable only as `files/db.key` and `databases/app.db` having new modification times. A block list that merely *cannot be read* is a different case and fails open: ADR-0015.
 
 Library: `net.zetetic:sqlcipher-android` (the current, maintained artifact; the old `android-database-sqlcipher` is deprecated) with `androidx.sqlite`. SQLCipher 4.18 (Aug 2026) added Room 3 support, so we can move to Room 3 without changing the encryption layer.
 
