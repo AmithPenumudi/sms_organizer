@@ -194,7 +194,7 @@ that is merely unlisted.
   whether a deleted picture message is still on the disk afterwards -- and "the
   photo survived the conversation" is a privacy defect in this app (NFR-1), not
   untidiness. That a real provider does remove the file is the one part of this
-  a phone still has to confirm: docs/07 §7.2, row 32.
+  a phone still has to confirm: docs/07 §7.2, row 1.6c-a.
 - **An empty thread row is the provider's business.** AOSP removes a thread once
   its last message has gone. If an OEM build leaves one, the inbox will draw it
   -- a row with an empty `snippet`, which since step 1.5b reads as
@@ -202,7 +202,7 @@ that is merely unlisted.
   Nothing in this app guesses at that today: filtering the conversation list on
   `message_count = 0` would hide the whole inbox on a provider that does not
   keep that column, which is a far worse failure than a stale row. It is
-  docs/07 §7.2 row 33, and the filter is what that row would justify.
+  docs/07 §7.2 row 1.6c-b, and the filter is what that row would justify.
 
 What the delete deliberately does **not** narrow by: `type`/`msg_box`, `read`,
 or date. The user asked for the conversation, so a failed send and a message

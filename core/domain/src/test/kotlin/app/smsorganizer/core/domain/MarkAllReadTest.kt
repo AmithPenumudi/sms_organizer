@@ -14,7 +14,7 @@ import org.junit.jupiter.api.assertThrows
  * test reads "including muted and archived threads"; muting is FR-M19 and
  * archiving is FR-M15, both of which arrive in phase 2.5, so in phase 1 there
  * is no muted thread and no archived thread for the claim to be about
- * (docs/06 §1.7, docs/07 §7.2 row 36). What is asserted here is the half that
+ * (docs/06 §1.7, docs/07 §7.2 row 1.7d-a). What is asserted here is the half that
  * exists: every thread goes read, in one call rather than a loop.
  *
  * The notifications come down with it, for [MarkConversationRead]'s reason --
