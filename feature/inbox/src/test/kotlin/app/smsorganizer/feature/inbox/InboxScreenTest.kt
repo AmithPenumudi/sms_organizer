@@ -414,7 +414,7 @@ class InboxScreenTest {
      * can see. `InboxRoute`'s dispatch and the `navigate()` call behind it are
      * not covered by anything in this repository -- no test launches a
      * `NavHost` -- and that is true of all seven destinations, not just this
-     * one (docs/07 §7.2 row 48).
+     * one (docs/07 §7.2 row 1.8-d).
      */
     @Test
     fun `the overflow opens Settings`() {
