@@ -13,9 +13,9 @@ sms_organizer/
 │   ├── model/                  JVM  - data classes & enums shared everywhere (Message, Category, ...)
 │   ├── classifier/             JVM  - SenderParser, OtpExtractor, rules Classifier, MlClassifierPort
 │   ├── domain/                 JVM  - use cases + repository interfaces
-│   ├── database/               Android - Room entities, DAOs, AppDatabase, KeyManager (SQLCipher), and the LabelRepository implementation (step 2.1)
+│   ├── database/               Android - Room entities, DAOs, AppDatabase, KeyManager (SQLCipher)
 │   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, PlatformSimRepository
-│   ├── data/                   Android - repository implementations over the Telephony provider (TelephonyMessageRepository, ...)
+│   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
 │   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
 │   ├── datastore/              (step 1.8) Android - Preferences DataStore: theme now, app lock and auto-clean later
 │   ├── designsystem/           Android - Compose theme, colours, typography, shared components (MessageComposer, ContactAvatar)
@@ -61,7 +61,7 @@ Android-side fakes get their own module when phase 1 needs them.
 | `core:model` | nothing | anything |
 | `core:classifier` | `model` | Android, `data`, `database` |
 | `core:domain` | `model`, `classifier` | Android framework, Room |
-| `core:database` | `model`, `domain` | `telephony`, `data`, features, `classifier` |
+| `core:database` | `model` | `telephony`, features |
 | `core:telephony` | `model`, `domain` | features, `database` |
 | `core:data` | `domain`, `database`, `telephony` | features |
 | `core:designsystem` | `model` | `domain`, `data`, `database`, `telephony`, features |
