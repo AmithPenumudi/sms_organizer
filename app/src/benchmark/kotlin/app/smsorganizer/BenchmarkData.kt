@@ -4,6 +4,7 @@ import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingMms
@@ -15,9 +16,8 @@ import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
-import app.smsorganizer.core.model.SenderBlockKey
-import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.SendOutcome
+import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf

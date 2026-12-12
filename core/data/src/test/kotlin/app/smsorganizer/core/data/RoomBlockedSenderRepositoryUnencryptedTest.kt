@@ -42,7 +42,10 @@ class RoomBlockedSenderRepositoryUnencryptedTest {
     private fun repository(
         database: AppDatabase,
         clock: () -> Long = { 0L },
-    ) = RoomBlockedSenderRepository({ database }, Dispatchers.Unconfined, clock) { stage, failure -> failures += stage to failure }
+    ) = RoomBlockedSenderRepository({ database }, Dispatchers.Unconfined, clock) { stage, failure ->
+        failures +=
+            stage to failure
+    }
 
     @Test
     fun `a sender nobody blocked is not blocked`() =
@@ -131,9 +134,14 @@ class RoomBlockedSenderRepositoryUnencryptedTest {
     @Test
     fun `a set that cannot be read is observed as empty and reported`() =
         runBlocking<Unit> {
-            val broken = RoomBlockedSenderRepository({ error("keystore unavailable") }, Dispatchers.Unconfined, { 0L }) { stage, failure ->
-                failures += stage to failure
-            }
+            val broken =
+                RoomBlockedSenderRepository(
+                    { error("keystore unavailable") },
+                    Dispatchers.Unconfined,
+                    { 0L },
+                ) { stage, failure ->
+                    failures += stage to failure
+                }
 
             assertThat(broken.observeBlocked().first()).isEmpty()
             assertThat(failures.map { it.first }).containsExactly("observeBlocked")
@@ -141,7 +149,8 @@ class RoomBlockedSenderRepositoryUnencryptedTest {
 
     @Test
     fun `a lookup that cannot be answered throws and does not guess`() {
-        val broken = RoomBlockedSenderRepository({ error("keystore unavailable") }, Dispatchers.Unconfined, { 0L }) { _, _ -> }
+        val broken =
+            RoomBlockedSenderRepository({ error("keystore unavailable") }, Dispatchers.Unconfined, { 0L }) { _, _ -> }
 
         val thrown = runCatching { runBlocking { broken.isBlocked(hdfc) } }
 
