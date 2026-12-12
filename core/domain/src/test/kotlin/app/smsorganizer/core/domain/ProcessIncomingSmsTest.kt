@@ -1,15 +1,20 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.classifier.CLASSIFIER_VERSION
 import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.IncomingSms
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SmsInput
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import com.google.common.truth.Truth.assertThat
@@ -28,6 +33,7 @@ class ProcessIncomingSmsTest {
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
     private val blocked = FakeBlockedSenderRepository()
+    private val labels = FakeLabelRepository()
     private val failures = mutableListOf<Pair<String, Throwable>>()
 
     @Test
@@ -129,10 +135,13 @@ class ProcessIncomingSmsTest {
     private fun process(
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
+        notifier: Notifier = this.notifier,
     ) = ProcessIncomingSms(
         messages = messages,
         contacts = contacts,
         classify = classify,
+        labels = labels,
+        now = { NOW },
         notifier = notifier,
         blockedSenders = blocked,
         reportFailure = { component, failure -> failures += component to failure },
@@ -259,6 +268,132 @@ class ProcessIncomingSmsTest {
                 .containsExactly(SenderParser.blockKey("  vm-airtel-s  "))
         }
 
+    // ---- Step 2.1: the verdict is remembered -------------------------------
+
+    @Test
+    fun `a classified message is saved as a label carrying the verdict`() =
+        runTest {
+            process()(arrived(address = "AX-HDFCBK-T", body = "123456 is your OTP"))
+
+            val label = labels.saved.single()
+            val shown = notifier.shown.single()
+            assertThat(label.message).isEqualTo(MessageRef(id = messages.nextId - 1, kind = MessageKind.SMS))
+            assertThat(label.threadId).isEqualTo(shown.message.threadId)
+            assertThat(label.sender).isEqualTo(SenderParser.blockKey("AX-HDFCBK-T"))
+            // The label is the verdict the notification was built from, not a
+            // second opinion: category, reason, confidence and the OTP all match.
+            assertThat(label.classification).isEqualTo(shown.classification)
+            assertThat(label.classification.otp).isEqualTo("123456")
+            assertThat(label.classifierVersion).isEqualTo(CLASSIFIER_VERSION)
+            assertThat(label.classifiedAt).isEqualTo(NOW)
+        }
+
+    @Test
+    fun `a classifier that throws saves no label`() =
+        runTest {
+            process(classify = { throw IllegalStateException("boom") })(arrived())
+
+            // TC-UC-02. A confidence-0 fallback is not a verdict; saving it would
+            // make the scan treat the row as done.
+            assertThat(labels.saveCalls).isEqualTo(0)
+            assertThat(notifier.shown).hasSize(1)
+        }
+
+    @Test
+    fun `a blocked sender's message gets no label`() =
+        runTest {
+            blocked.blockAddress("AX-HDFCBK-T")
+
+            process()(arrived(address = "AX-HDFCBK-T"))
+
+            assertThat(labels.saveCalls).isEqualTo(0)
+            assertThat(labels.askedAbout).isEmpty()
+        }
+
+    @Test
+    fun `a redelivered message gets no second label`() =
+        runTest {
+            messages.duplicateAddresses = setOf("AX-HDFCBK-T")
+
+            process()(arrived(address = "AX-HDFCBK-T"))
+
+            assertThat(labels.saveCalls).isEqualTo(0)
+        }
+
+    @Test
+    fun `the label is saved before the user is told`() =
+        runTest {
+            var savedWhenNotified = -1
+            val watching =
+                object : Notifier by notifier {
+                    override fun notifyIncoming(
+                        message: Message,
+                        displayName: String,
+                        classification: Classification,
+                    ) {
+                        savedWhenNotified = labels.saveCalls
+                    }
+                }
+
+            process(notifier = watching)(arrived())
+
+            assertThat(savedWhenNotified).isEqualTo(1)
+        }
+
+    @Test
+    fun `a sender the user moved to another tab is classified as that tab`() =
+        runTest {
+            val sender = SenderParser.blockKey("AX-HDFCBK-T")
+            labels.overrides[sender] = Category.PROMOTIONAL
+
+            // A body the rules call transactional, so the override is what decided.
+            process()(arrived(address = "AX-HDFCBK-T", body = "Rs.2,499.00 debited from a/c XX1234"))
+
+            assertThat(notifier.shown.single().classification.category).isEqualTo(Category.PROMOTIONAL)
+            assertThat(notifier.shown.single().classification.reason).isEqualTo(Reason.USER_OVERRIDE)
+            assertThat(labels.saved.single().classification.reason).isEqualTo(Reason.USER_OVERRIDE)
+            assertThat(labels.askedAbout).containsExactly(sender)
+        }
+
+    /**
+     * TC-BLK-03's question, asked of overrides (docs/04 §3): `56767` is a short
+     * code the user moved, and also the registered brand of `AX-56767-T`, which
+     * is a different sender and must not inherit the move.
+     */
+    @Test
+    fun `an override on a number does not move a brand whose name is those digits`() =
+        runTest {
+            labels.overrides[SenderParser.blockKey("56767")] = Category.PROMOTIONAL
+
+            process()(arrived(address = "AX-56767-T", body = "Rs.2,499.00 debited from a/c XX1234"))
+
+            assertThat(notifier.shown.single().classification.category).isEqualTo(Category.TRANSACTIONAL)
+        }
+
+    @Test
+    fun `an override that cannot be read costs the override, not the message`() =
+        runTest {
+            labels.lookupFailure = IllegalStateException("database is locked")
+
+            process()(arrived(body = "Rs.2,499.00 debited from a/c XX1234"))
+
+            assertThat(notifier.shown.single().classification.category).isEqualTo(Category.TRANSACTIONAL)
+            assertThat(failures.map { it.first }).containsExactly("senderOverride")
+            assertThat(messages.markedSeen).hasSize(1)
+        }
+
+    @Test
+    fun `a label that cannot be written costs the label, not the notification`() =
+        runTest {
+            labels.saveFailure = IllegalStateException("key lost")
+
+            process()(arrived())
+
+            assertThat(notifier.shown).hasSize(1)
+            assertThat(failures.map { it.first }).containsExactly("saveLabel")
+            assertThat(messages.markedSeen).hasSize(1)
+        }
+
     private fun arrived(
         address: String = "AX-HDFCBK-T",
         body: String = "123456 is your OTP",
@@ -271,5 +406,6 @@ class ProcessIncomingSmsTest {
 
     private companion object {
         const val SENT_AT = 1_700_000_000_000L
+        const val NOW = 1_700_000_005_000L
     }
 }

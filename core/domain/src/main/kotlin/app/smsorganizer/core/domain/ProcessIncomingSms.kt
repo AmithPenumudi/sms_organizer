@@ -17,18 +17,17 @@ import app.smsorganizer.core.model.SmsInput
  * (`ProcessIncomingMms`) runs too: the order is what has consequences, and an
  * order written out twice is an order that drifts.
  *
- * What it does *not* do yet, because there is nowhere to put it until 2.1 builds
- * the database: save the label. The verdict picks a notification channel and is
- * then forgotten, so [classify] is asked again by `ScanInbox` later. That also
- * means [SmsInput.senderOverride] is always null here -- a sender the user moved
- * to another tab is still notified on the category the rules give it. Recorded
- * in docs/06 §1.3 and in `docs/07` §3.7.
+ * Since step 2.1 the verdict is saved as a label and a sender the user moved to
+ * another tab is classified as that tab; both are [ClassifyAndNotify]'s, so the
+ * MMS path gets them too.
  *
  * @param classify the classifier's `classify`, passed as a function rather than
  *   as the `Classifier` class. The use case needs *something that classifies*,
  *   not that type: it keeps `core:classifier` out of this module's public API,
  *   and it lets the test for a classifier that throws be a one-line lambda
  *   instead of a mock.
+ * @param labels where the verdict is kept and where an override is read.
+ * @param now epoch milliseconds, for the label's `classifiedAt`.
  * @param blockedSenders who the user has silenced (FR-M12). Consulted after
  *   the write and before the notification, which is the order the requirement
  *   asks for: a blocked sender's message is still stored, it is only never
@@ -43,12 +42,14 @@ class ProcessIncomingSms(
     private val messages: MessageRepository,
     contacts: ContactRepository,
     classify: (SmsInput) -> Classification,
+    labels: LabelRepository,
+    now: () -> Long,
     notifier: Notifier,
     blockedSenders: BlockedSenderRepository,
     reportFailure: (String, Throwable) -> Unit,
 ) {
     private val classifyAndNotify =
-        ClassifyAndNotify(messages, contacts, classify, notifier, blockedSenders, reportFailure)
+        ClassifyAndNotify(messages, contacts, classify, labels, now, notifier, blockedSenders, reportFailure)
 
     suspend operator fun invoke(sms: IncomingSms) {
         val stored = messages.insertIncoming(sms)
