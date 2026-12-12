@@ -43,7 +43,9 @@ class KeyManagerTest {
         val first = manager().create().use { it.passphrase.copyOf() }
         val second = manager().create().use { it.passphrase.copyOf() }
 
-        assertThat(first).hasLength(KeyManager.PASSPHRASE_BYTES)
+        // The literal, not the constant: an assertion about what the value *is*
+        // that read it from the code under test would move with a mutation of it.
+        assertThat(first).hasLength(32)
         assertThat(first.any { it != 0.toByte() }).isTrue()
         assertThat(first).isNotEqualTo(second)
     }

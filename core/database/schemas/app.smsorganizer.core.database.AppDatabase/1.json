@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "32afd13a545f5514ff7932fc113defaf",
+    "identityHash": "42986340e91762f482f6661d423d837c",
     "entities": [
       {
         "tableName": "message_label",
@@ -115,7 +115,7 @@
       },
       {
         "tableName": "sender_profile",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sender_kind` TEXT NOT NULL, `sender_key` TEXT NOT NULL, `override_category` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`sender_kind`, `sender_key`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sender_kind` TEXT NOT NULL, `sender_key` TEXT NOT NULL, `override_category` TEXT, `blocked` INTEGER NOT NULL DEFAULT 0, `muted` INTEGER NOT NULL DEFAULT 0, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`sender_kind`, `sender_key`))",
         "fields": [
           {
             "fieldPath": "senderKind",
@@ -135,6 +135,20 @@
             "affinity": "TEXT"
           },
           {
+            "fieldPath": "blocked",
+            "columnName": "blocked",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "muted",
+            "columnName": "muted",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
             "fieldPath": "updatedAt",
             "columnName": "updated_at",
             "affinity": "INTEGER",
@@ -152,7 +166,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '32afd13a545f5514ff7932fc113defaf')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '42986340e91762f482f6661d423d837c')"
     ]
   }
 }

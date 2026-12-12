@@ -41,7 +41,8 @@ import app.smsorganizer.core.model.ref
  * can be unavailable (a lost key, `04-data-storage.md` §4), so neither is
  * allowed to cost the notification: a lookup that fails means "no override" and
  * a save that fails means "no label", each reported, and the user is still told
- * about their message. `ScanInbox` (2.2) labels what this missed.
+ * about their message. The block list is in the same database and fails the same
+ * way: a block that cannot be read means "not blocked". `ScanInbox` (2.2) labels what this missed.
  *
  * **No label when classification failed** (TC-UC-02): a confidence-0 fallback
  * is not a verdict, and saving it would make the scan treat the row as done.
@@ -87,7 +88,7 @@ internal class ClassifyAndNotify(
         body: String,
     ) {
         val sender = SenderParser.blockKey(address)
-        if (blockedSenders.isBlocked(sender)) {
+        if (isBlocked(sender)) {
             // FR-M12: stored, never announced. The row is already in the
             // provider -- blocking a sender hides their messages, it does not
             // throw them away, and the Blocked folder is that same row read
@@ -134,6 +135,17 @@ internal class ClassifyAndNotify(
 
         markSeen(stored)
     }
+
+    /**
+     * Whether the sender is blocked, **failing open**: a block list that cannot
+     * be read (the database is the thing that can be unavailable, docs/04 §4)
+     * means "not blocked" and a notification, never a message the user was not
+     * told about. The failure is reported.
+     */
+    private suspend fun isBlocked(sender: SenderBlockKey): Boolean =
+        runCatching { blockedSenders.isBlocked(sender) }
+            .onFailure { failure -> reportFailure("isBlocked", failure) }
+            .getOrDefault(false)
 
     private suspend fun saveLabel(
         stored: Message,
