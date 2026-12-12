@@ -491,6 +491,8 @@ The order matters: Play policy says SMS permissions may only be requested **afte
 
 **The move is the sender's, not the thread's**, so it is retrospective: moving one conversation re-labels every message that sender has ever sent, in all of its threads, and the next one from it lands in the new tab (TC-MOVE-02). A user who moves one thread of a shared short-code family moves the family. Undo is offered for 10 seconds.
 
+**Why this category?** (step 2.2d) is the read-only half: the conversation's overflow asks `ExplainCategory` for what the classifier recorded for the **newest** message (`LabelRepository.classificationOf`), and the dialog names that one signal. A group answers "always Personal" without reading; a message with no label answers "not sorted yet"; a store that cannot be read shows nothing rather than either.
+
 ### 4.5 Losing the default role
 
 Read-only mode is driven by two things, both in `PlatformDefaultSmsAppRepository`:

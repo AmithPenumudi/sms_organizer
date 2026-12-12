@@ -1600,6 +1600,8 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-SCAN-02 | Progress UI shows and tabs fill as batches finish | ✓ |
 | TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ |
 | TC-MOVE-02 | Next message from same brand with different prefix lands in Promotional | ✓ |
+| TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
+| TC-WHY-02 | A group says it is always Personal; a conversation no scan has reached says it is not sorted yet; neither reads the store as if it were an answer | ✓ |
 | TC-OTPUI-01 | OTP chip copy button copies code; Android 13+ clipboard marked sensitive | ✓ |
 | TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days | ✓ |
 | TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
@@ -1768,6 +1770,38 @@ its undo there: `SenderMovesUnencryptedTest` runs on Android's SQLite (Robolectr
 cannot load SQLCipher, §3.10); that is row 2.2-d. The two screenshots
 (`inbox_selection.png` re-recorded with the Move to... button, `inbox_move_undo.png`
 new) were looked at; neither asserts anything the tests above do not.
+
+#### Step 2.2d, "Why this category?" (TC-WHY-01, TC-WHY-02, FR-S1)
+
+A read-only dialog from the conversation's overflow. It reads back what the
+classifier **recorded for the conversation's newest message** (the message the tab
+was decided by, ADR-0017) and names the one signal: your own move, a saved
+contact, the DLT header, what the message says, the model, a phone number, or
+nothing at all. It classifies nothing, so it cannot disagree with the tab by
+re-deciding. **A dialog and not a sheet**, as `MessageDetailsDialog` is and for its
+reason (a few lines read and dismissed); `docs/06` §2.2 said "sheet" and now says
+dialog. Mutants as in 2.2c (ids belong to this table; a kill needs the test green
+on the unmutated code in the same run); X1 was rejected once (Room refused an
+unused parameter) and rewritten.
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| Each recorded reason is its own basis | `ExplainCategoryTest.each reason the classifier records is its own basis` (one message per reason: a verdict never displaces the user's, so a shared message would keep answering "your choice") | W5 override read as contact; W6, W7, W8 pairs swapped | killed |
+| The category is the label's, from the **newest** message | `...the category is the label's...`, `...an older message's label is not the answer`, `ConversationViewModelTest.asking why reads the newest message's label...` | W3 always Personal; Y1 first message instead of last | killed |
+| An unlabelled conversation says it is **not sorted yet**, and a thread with no message too | `...a message with no label yet...`, `...a thread with no message is not sorted either` | W4 says DEFAULT; W10 null latest crashes | killed |
+| A **group** is the group rule and reads nothing | `...a group is always Personal and reads nothing`, `ConversationViewModelTest.a group thread's answer...` | W1 reads first; W2 rule dropped; Y2 group never detected | killed |
+| An unreadable store is an error, not "not sorted yet": no dialog, no crash | `...an unreadable store is an error...`, `...a store that cannot be read shows no answer...` | W9 failure swallowed; Y5 not guarded | killed |
+| The label is looked up by kind **and** id, and its reason survives the mapping | `RoomLabelRepositoryUnencryptedTest.the classification of a stored message is read back...` (an SMS and an MMS with the same id) | X1 id only; X2 reason lost | killed |
+| The answer reaches the state, and dismissing clears it | `ConversationViewModelTest` (3 tests) | Y3 dismiss does nothing; Y4 show does nothing; Z7 not passed to the state | killed |
+| The item is in the overflow only with something to explain, and asks once | `ConversationWhyScreenTest` | Z1 offered with no messages; Z2 tap does nothing | killed |
+| The dialog names the category as the tab does, gives each basis its own words, and Close dismisses | `ConversationWhyScreenTest` | Z3 Close does nothing; Z4 two categories share a name; Z5 two bases share words; Z6 dialog always drawn | killed |
+
+**Not claimed in 2.2d.** That `ConversationRoute` and `SmsOrganizerNavHost` hand
+the dialog's events to the ViewModel: no test builds either (the same gap 1.6d
+recorded for Block), and each is one line. The wording itself is the strings'
+and the baselines' (`why_category_light.png`, `why_category_font_scale_2.png`,
+both looked at); no test asserts a sentence is *good*. That the read works under
+SQLCipher is row 2.2-d, extended.
 
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
@@ -2030,6 +2064,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
+| `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
 
 They live in `feature/inbox/src/test/screenshots/` and are committed, so a diff
@@ -3036,7 +3071,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.2-a | **TC-SCAN-01** | On a Pixel 6a-class **device** (a cloud emulator without hardware acceleration is not evidence for a 60 s budget: its provider and CPU are not a phone's), make the debug build the default SMS app (`adb shell cmd role add-role-holder android.app.role.SMS app.smsorganizer.debug 0`), seed **10,000 synthetic SMS** into `content://sms` (synthetic only, CLAUDE.md), open the app, and read `adb logcat -s WM-WorkerWrapper` for `Starting work for app.smsorganizer.scan.InboxScanWorker` and the `Worker result SUCCESS` line | The time from those two lines is the **scan's work**, and it must be under 60 s. It is not the wait before the work starts: ordinary one-time work has no bounded time to start (ADR-0018), and that wait is also what row 2.2-a records, as the gap between opening the app and the first line. Nothing in 2.2 bounds it. Only a phone has the provider read, the SQLCipher write and the scheduler together |
 | 2.2-b | **The scan starts after the role, not before** | On a fresh install, open the app **without** making it the default: `adb logcat -s SmsOrg/Rx` shows `scanDenied failed`. Make it the default and return to the app: an `InboxScanWorker` run starts and finishes | That the provider refuses the read until the role is held (`SecurityException`, not retried), and that `onResume` is what starts it afterwards. Both are platform behaviour: nothing below the OS can say the provider refused, or that a resume followed the role dialog |
 | 2.2-c | **Migration 1→2 under SQLCipher** (TC-DB-02, device half) | Install the build from step 2.1, make it the default SMS app, receive an SMS from a sender and **block** that sender. Install this build over it (`adb install -r`). Open the app: no crash, no `failed` line in `adb logcat -s SmsOrg/Rx SmsOrg/Db`, and the Blocked folder still lists the sender | `MigrationUnencryptedTest` proves the schema change under Android's own SQLite. Whether the same SQL migrates an **encrypted** file, and whether a block written before the upgrade is still there after, only a phone shows. The block is the observable: its row is in `sender_profile`, which the migration did not touch |
-| 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
+| 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Then open it and choose **Why this category?** in the overflow: it says "You moved this sender here". Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
 
 ### 7.3 Already cleared, for the record
 
