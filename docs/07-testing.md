@@ -1717,6 +1717,39 @@ about *hidden* conversations and FR-M12 does not say it about blocked ones, and
 while the blocked set lives only in memory, search is the second way back to a
 thread the inbox no longer shows.
 
+**How long the inbox holds the provider query -- `InboxUpstreamLifetimeTest`
+(`:feature:inbox`).** The inbox's upstream is the expensive one in the app: a
+provider `ContentObserver` and a 150 ms debounced re-query (docs/03 §3.3), so it
+is where the grace period buys something and where it is pinned -- **for
+`InboxViewModel` only**. `SettingsViewModel`, `BlockedViewModel`,
+`ConversationViewModel` and `SearchViewModel` carry the same
+`WhileSubscribed(SUBSCRIPTION_GRACE_MS)` and no test of their own, so
+`Lazily` there still survives. That is scoped, not forgotten: one test through
+the expensive upstream replaces an argument for leaving it untested, and a test
+per ViewModel would be the same claim asserted five times. If one of them ever
+acquires an upstream as costly as the inbox's, it gets its own.
+
+It asks the fake's `MutableStateFlow.subscriptionCount` -- whether the observer
+is running -- and not how sharing is configured, so any implementation that
+holds the query across a rotation and releases it when nobody is watching
+passes. It is **not** a test that `WhileSubscribed` works; that is
+kotlinx.coroutines'.
+
+| Test | Claim | Discriminates? |
+|---|---|---|
+| `a screen that is watching keeps the provider query live` | One subscriber while a screen collects, none before | No: `Lazily` also subscribes |
+| `a rotation does not tear the provider query down` | Detach and reattach inside the grace period never reaches zero | **Only against too short a period**: fails on **M14c** (1 s), passes under `Lazily` and cannot tell it apart |
+| `the provider query is released once no screen has watched for the grace period` | Zero subscribers after the screen has been gone well past it | **Yes. Fails on M14a, M14b (`Lazily` on either layer) and M14d (60 s).** The only one that can |
+| `a screen arriving after the release restarts the query and sees what is true now` | The restart re-subscribes and shows the list as it is now, not as it was | Its precondition is the release, so it fails on the same three |
+
+Mutants, applied one at a time and run with `--no-build-cache cleanTest`: **M14a**
+`SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS)` → `Lazily` on
+`conversations`, **M14b** the same on `uiState` -- both are the mutant step 1.8
+scored as M14 and left surviving -- **M14c** the grace value 5 000 → 1 000 and
+**M14d** 5 000 → 60 000. All four caught. `InboxViewModel` shares in **two**
+layers, each with its own grace, so the observer goes after roughly ten seconds,
+not five; the test waits eleven and does not assert the arithmetic.
+
 ### 3.12 UI / screenshot (TC-UI)
 
 | ID | Case | v1 |
