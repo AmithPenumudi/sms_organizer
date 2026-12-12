@@ -8,6 +8,7 @@ import app.smsorganizer.core.database.buildAppDatabase
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -15,6 +16,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.coroutines.CoroutineContext
 
 /**
  * [RoomBlockedSenderRepository] on **UNENCRYPTED** Room (docs/07 §3.10): the
@@ -157,4 +159,39 @@ class RoomBlockedSenderRepositoryUnencryptedTest {
 
         assertThat(thrown.exceptionOrNull()).hasMessageThat().isEqualTo("keystore unavailable")
     }
+
+    private fun recording(dispatched: MutableList<String>) =
+        object : CoroutineDispatcher() {
+            override fun dispatch(
+                context: CoroutineContext,
+                block: Runnable,
+            ) {
+                dispatched += "dispatch"
+                block.run()
+            }
+        }
+
+    @Test
+    fun `asking runs on the dispatcher it was given`() =
+        runBlocking<Unit> {
+            val dispatched = mutableListOf<String>()
+            RoomBlockedSenderRepository({ open() }, recording(dispatched), { 0L }) { _, _ -> }.isBlocked(hdfc)
+            assertThat(dispatched).isNotEmpty()
+        }
+
+    @Test
+    fun `blocking runs on the dispatcher it was given`() =
+        runBlocking<Unit> {
+            val dispatched = mutableListOf<String>()
+            RoomBlockedSenderRepository({ open() }, recording(dispatched), { 0L }) { _, _ -> }.block(hdfc)
+            assertThat(dispatched).isNotEmpty()
+        }
+
+    @Test
+    fun `unblocking runs on the dispatcher it was given`() =
+        runBlocking<Unit> {
+            val dispatched = mutableListOf<String>()
+            RoomBlockedSenderRepository({ open() }, recording(dispatched), { 0L }) { _, _ -> }.unblock(hdfc)
+            assertThat(dispatched).isNotEmpty()
+        }
 }
