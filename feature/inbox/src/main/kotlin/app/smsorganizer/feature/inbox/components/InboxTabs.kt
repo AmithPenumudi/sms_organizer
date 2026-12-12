@@ -76,7 +76,8 @@ internal fun InboxTabs(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(name, maxLines = 1)
+                        // Never shortened, never wrapped: the row scrolls instead.
+                        Text(name, maxLines = 1, softWrap = false)
                         if (unread > 0) {
                             Badge(modifier = Modifier.testTag(InboxTestTags.tabBadge(category))) {
                                 Text(unread.toString())

@@ -47,7 +47,20 @@ class InboxScreenshotTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = density.density, fontScale = 2f),
             ) {
-                Inbox(darkTheme = false)
+                // Promotions open, so the row has **scrolled** to the third tab:
+                // three whole labels and their counts do not fit any phone at this
+                // scale, and the baseline is what shows the row scrolling rather
+                // than three crushed tabs (the owner's rule, step 2.2b).
+                Inbox(
+                    darkTheme = false,
+                    tab = Category.PROMOTIONAL,
+                    unreadByTab =
+                        mapOf(
+                            Category.PERSONAL to 2,
+                            Category.TRANSACTIONAL to 14,
+                            Category.PROMOTIONAL to 120,
+                        ),
+                )
             }
         }
 
