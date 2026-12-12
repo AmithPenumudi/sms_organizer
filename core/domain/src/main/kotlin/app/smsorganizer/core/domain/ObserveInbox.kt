@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.combine
  * contact names (`02-architecture.md` §3.2), minus the ones the user has
  * blocked.
  *
- * `02` describes this as combining conversations with *labels* as well. Labels
- * do not exist before phase 2.1, so neither does the `category` parameter: the
- * three tabs and their unread counts (FR-S2) join here when there is something
- * to join.
+ * Each row carries the tab it belongs in ([ConversationSummary.category], by
+ * [categoryIn]). The tab is *chosen* downstream, by the screen's state: this
+ * returns every conversation so that the three tabs and their unread counts
+ * come from one list and cannot disagree.
  *
  * What a row is called comes from [summarise], shared with [ObserveBlocked] and
  * with `ObserveConversation` so a thread cannot be called one thing in the list
@@ -27,14 +27,17 @@ class ObserveInbox(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
     private val blockedSenders: BlockedSenderRepository,
+    private val labels: LabelRepository,
 ) {
     operator fun invoke(): Flow<List<ConversationSummary>> =
         combine(
             messages.observeConversations(),
             blockedSenders.observeBlocked(),
-        ) { conversations, blocked ->
+            labels.observeConversationCategories(),
+            labels.observeSenderOverrides(),
+        ) { conversations, blocked, cached, overrides ->
             conversations
                 .filter { it.blockedBy(blocked).isEmpty() }
-                .map { it.summarise(contacts) }
+                .map { it.summarise(contacts).copy(category = it.categoryIn(cached, overrides)) }
         }
 }
