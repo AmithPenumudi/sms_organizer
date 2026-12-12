@@ -1,16 +1,18 @@
 package app.smsorganizer.feature.inbox.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,9 +38,14 @@ internal fun InboxTabs(
     onSelect: (Category) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PrimaryTabRow(
+    // Scrollable and not a fixed three-way split: at a phone's width a fixed tab
+    // is 107 dp, and "Transactions" wraps mid-word -- worse at font scale 2.0
+    // (NFR-7). Each tab takes the width its own label needs; at a large scale the
+    // last one is a scroll away, which is a better failure than a broken word.
+    PrimaryScrollableTabRow(
         selectedTabIndex = Category.entries.indexOf(state.tab),
         modifier = modifier.testTag(InboxTestTags.TAB_ROW),
+        edgePadding = 8.dp,
     ) {
         Category.entries.forEach { category ->
             val unread = state.unread(category)
@@ -52,16 +59,19 @@ internal fun InboxTabs(
                         .testTag(InboxTestTags.tab(category))
                         .semantics { contentDescription = described },
                 text = {
-                    if (unread > 0) {
-                        BadgedBox(
-                            badge = {
-                                Badge(modifier = Modifier.testTag(InboxTestTags.tabBadge(category))) {
-                                    Text(unread.toString())
-                                }
-                            },
-                        ) { Text(name) }
-                    } else {
-                        Text(name)
+                    // The count sits after the name, in the row, and not as a
+                    // `BadgedBox` over its corner: that drew the badge on top of
+                    // the label's last letter at a phone's width.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(name, maxLines = 1)
+                        if (unread > 0) {
+                            Badge(modifier = Modifier.testTag(InboxTestTags.tabBadge(category))) {
+                                Text(unread.toString())
+                            }
+                        }
                     }
                 },
             )

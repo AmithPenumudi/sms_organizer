@@ -12,6 +12,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -142,12 +143,14 @@ class InboxScreenTest {
             .onNodeWithTag(
                 InboxTestTags.tabBadge(Category.TRANSACTIONAL),
                 useUnmergedTree = true,
-            ).assertTextEquals("3")
+            ).onChild()
+            .assertTextEquals("3")
         compose
             .onNodeWithTag(
                 InboxTestTags.tabBadge(Category.PROMOTIONAL),
                 useUnmergedTree = true,
-            ).assertTextEquals("12")
+            ).onChild()
+            .assertTextEquals("12")
         compose.onNodeWithTag(InboxTestTags.tabBadge(Category.PERSONAL), useUnmergedTree = true).assertDoesNotExist()
     }
 
