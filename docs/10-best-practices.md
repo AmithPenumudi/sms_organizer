@@ -45,6 +45,16 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
 3. Every bug gets a failing test first.
 4. Golden corpus stays at 100 %; real-corpus accuracy reported on classifier PRs.
 5. Instrumented tests run on the oldest (API 26) and newest supported API.
+6. **A test is not recorded as covering a behaviour until the mutant it targets
+   has been applied and seen to fail it**, and the mutant's id goes beside the
+   claim in `07`. Writing the test, watching the suite go green and recording it
+   as covered is not enough: a test can exercise the code and still not
+   distinguish the two possible answers, and nothing in a passing run says
+   which. This is ordered deliberately -- the mutant is what makes a *new* test
+   worth keeping, not an audit run once the suite is already green. Four tests
+   across steps 1.7d and 1.8, by three different authors, passed while testing
+   nothing; coverage reported all four as covered and only a mutant exposed any
+   of them. `07` §7.4 keeps the illustrations.
 
 ## 5. UI and accessibility
 
