@@ -23,8 +23,9 @@ val MIGRATION_1_2: Migration =
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `conversation_meta` (`thread_id` INTEGER NOT NULL, `category` TEXT, " +
                     "`category_at` INTEGER, `pinned` INTEGER NOT NULL DEFAULT 0, `pinned_at` INTEGER, " +
-                    "`archived` INTEGER NOT NULL DEFAULT 0, `archived_at` INTEGER, `muted` INTEGER NOT NULL DEFAULT 0, " +
-                    "`hidden` INTEGER NOT NULL DEFAULT 0, `last_sub_id` INTEGER, PRIMARY KEY(`thread_id`))",
+                    "`archived` INTEGER NOT NULL DEFAULT 0, `archived_at` INTEGER, " +
+                    "`muted` INTEGER NOT NULL DEFAULT 0, `hidden` INTEGER NOT NULL DEFAULT 0, " +
+                    "`last_sub_id` INTEGER, PRIMARY KEY(`thread_id`))",
             )
         }
     }

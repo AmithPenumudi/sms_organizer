@@ -105,8 +105,15 @@ class ScanInbox(
         overrides: MutableMap<SenderBlockKey, Category?>,
         contactAddresses: MutableMap<String, Boolean>,
     ): LabelWrite? {
-        if (message.box != MessageBox.INBOX || message.waiting != null) return null
+        val skipped = message.box != MessageBox.INBOX || message.waiting != null
+        return if (skipped) null else classified(message, overrides, contactAddresses)
+    }
 
+    private suspend fun classified(
+        message: Message,
+        overrides: MutableMap<SenderBlockKey, Category?>,
+        contactAddresses: MutableMap<String, Boolean>,
+    ): LabelWrite? {
         val sender = SenderParser.blockKey(message.address)
         // `getOrPut` would remember a null override as "not asked yet".
         val override =
@@ -119,19 +126,21 @@ class ScanInbox(
         val verdict =
             runCatching { classify(SmsInput(message.address, message.body, isContact, override)) }
                 .onFailure { reportFailure("classify", it) }
-                .getOrNull() ?: return null
-        return LabelWrite(
-            label =
-                MessageLabel(
-                    message = message.ref,
-                    threadId = message.threadId,
-                    sender = sender,
-                    classification = verdict,
-                    classifierVersion = CLASSIFIER_VERSION,
-                    classifiedAt = now(),
-                ),
-            messageDate = message.timestamp,
-        )
+                .getOrNull()
+        return verdict?.let {
+            LabelWrite(
+                label =
+                    MessageLabel(
+                        message = message.ref,
+                        threadId = message.threadId,
+                        sender = sender,
+                        classification = it,
+                        classifierVersion = CLASSIFIER_VERSION,
+                        classifiedAt = now(),
+                    ),
+                messageDate = message.timestamp,
+            )
+        }
     }
 
     private fun freshState() =

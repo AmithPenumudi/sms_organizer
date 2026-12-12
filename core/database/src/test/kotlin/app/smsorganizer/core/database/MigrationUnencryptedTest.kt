@@ -41,7 +41,8 @@ class MigrationUnencryptedTest {
         runBlocking<Unit> {
             helper.createDatabase(NAME, 1).apply {
                 execSQL(
-                    "INSERT INTO message_label VALUES ('SMS', 7, 3, 'BRAND', 'HDFCBK', 'TRANSACTIONAL', 'DLT_SUFFIX', 0.9, '1234', 1, 55)",
+                    "INSERT INTO message_label VALUES " +
+                        "('SMS', 7, 3, 'BRAND', 'HDFCBK', 'TRANSACTIONAL', 'DLT_SUFFIX', 0.9, '1234', 1, 55)",
                 )
                 execSQL("INSERT INTO sender_profile VALUES ('BRAND', 'HDFCBK', 'PROMOTIONAL', 1, 0, 9)")
                 close()
