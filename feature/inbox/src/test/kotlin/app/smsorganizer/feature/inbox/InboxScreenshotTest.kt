@@ -96,7 +96,7 @@ class InboxScreenshotTest {
     @Test
     fun inboxInSelectionMode() =
         capture("inbox_selection") {
-            Inbox(darkTheme = false, selected = setOf(1L))
+            Inbox(darkTheme = false, selected = setOf(1L), canMove = true)
         }
 
     /**
@@ -118,6 +118,22 @@ class InboxScreenshotTest {
             )
         }
 
+    /**
+     * **TC-MOVE-01** (step 2.2c): right after a move. The conversation has left the
+     * tab and the offer to take it back is on the screen. A baseline of its own
+     * for the reason the delete's has one: the offer is the whole visible surface
+     * of a move, and no other baseline can see it.
+     */
+    @Test
+    fun inboxWithAMoveToUndo() =
+        capture("inbox_move_undo") {
+            Inbox(
+                darkTheme = false,
+                conversations = SEEDED_CONVERSATIONS.drop(1),
+                moved = MovedNotice(Category.PROMOTIONAL),
+            )
+        }
+
     @Composable
     private fun Inbox(
         darkTheme: Boolean,
@@ -127,6 +143,8 @@ class InboxScreenshotTest {
         tab: Category = Category.PERSONAL,
         unreadByTab: Map<Category, Int> = emptyMap(),
         scan: ScanProgress? = null,
+        moved: MovedNotice? = null,
+        canMove: Boolean = false,
     ) {
         SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             InboxScreen(
@@ -139,6 +157,8 @@ class InboxScreenshotTest {
                         tab = tab,
                         unreadByTab = unreadByTab,
                         scan = scan,
+                        moved = moved,
+                        canMoveSelection = canMove,
                     ),
                 onEvent = {},
                 now = NOW,
