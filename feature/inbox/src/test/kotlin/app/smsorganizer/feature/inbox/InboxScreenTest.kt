@@ -4,7 +4,9 @@ import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -17,6 +19,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
+import app.smsorganizer.core.domain.ScanProgress
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 import com.google.common.truth.Truth.assertThat
@@ -98,6 +102,116 @@ class InboxScreenTest {
 
         compose.onNodeWithTag(InboxTestTags.EMPTY).assertExists()
         compose.onNodeWithText("No messages yet").assertExists()
+    }
+
+    // ---- Tabs and the scan's progress (step 2.2b, FR-S2, TC-SCAN-02) ----
+
+    @Test
+    fun `the three tabs are offered, and the open one is selected`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), tab = Category.TRANSACTIONAL, isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PERSONAL)).assertIsNotSelected()
+        compose.onNodeWithTag(InboxTestTags.tab(Category.TRANSACTIONAL)).assertIsSelected()
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PROMOTIONAL)).assertIsNotSelected()
+        compose.onNodeWithText("Personal").assertExists()
+        compose.onNodeWithText("Transactions").assertExists()
+        compose.onNodeWithText("Promotions").assertExists()
+    }
+
+    @Test
+    fun `tapping a tab asks for that tab`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false), events::add)
+
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PROMOTIONAL)).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.SelectTab(Category.PROMOTIONAL))
+    }
+
+    @Test
+    fun `a tab with unread conversations shows its own count, and one without shows none`() {
+        showInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.TRANSACTIONAL to 3, Category.PROMOTIONAL to 12),
+                isLoading = false,
+            ),
+        )
+
+        compose
+            .onNodeWithTag(
+                InboxTestTags.tabBadge(Category.TRANSACTIONAL),
+                useUnmergedTree = true,
+            ).assertTextEquals("3")
+        compose
+            .onNodeWithTag(
+                InboxTestTags.tabBadge(Category.PROMOTIONAL),
+                useUnmergedTree = true,
+            ).assertTextEquals("12")
+        compose.onNodeWithTag(InboxTestTags.tabBadge(Category.PERSONAL), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** One phrase for TalkBack: the name and the count, not a name and then a bare number. */
+    @Test
+    fun `a tab with unread conversations announces its name and its count together`() {
+        showInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.TRANSACTIONAL to 3),
+                isLoading = false,
+            ),
+        )
+
+        compose.onNodeWithContentDescription("Transactions, 3 unread").assertExists()
+        compose.onNodeWithContentDescription("Personal").assertExists()
+    }
+
+    @Test
+    fun `an empty tab says so by name, while another tab has messages`() {
+        showInbox(
+            InboxUiState(
+                conversations = emptyList(),
+                tab = Category.PROMOTIONAL,
+                hasAnyConversation = true,
+                isLoading = false,
+            ),
+        )
+
+        compose.onNodeWithTag(InboxTestTags.EMPTY_TAB).assertExists()
+        compose.onNodeWithText("Nothing in Promotions yet").assertExists()
+        compose.onNodeWithTag(InboxTestTags.EMPTY).assertDoesNotExist()
+    }
+
+    @Test
+    fun `while the scan runs the screen shows how far it has got`() {
+        showInbox(
+            InboxUiState(conversations = listOf(conversation()), scan = ScanProgress(500, 10_000), isLoading = false),
+        )
+
+        compose.onNodeWithTag(InboxTestTags.SCAN_PROGRESS).assertExists()
+        compose.onNodeWithText("Sorting your messages: 500 of 10000").assertExists()
+    }
+
+    @Test
+    fun `a scan that has not reported yet is shown without numbers`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), scan = ScanProgress(0, 0), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.SCAN_PROGRESS).assertExists()
+        compose.onNodeWithText("Sorting your messages").assertExists()
+    }
+
+    @Test
+    fun `with no scan there is no progress bar`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), scan = null, isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.SCAN_PROGRESS).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a loading inbox offers no tabs`() {
+        showInbox(InboxUiState(isLoading = true))
+
+        compose.onNodeWithTag(InboxTestTags.TAB_ROW).assertDoesNotExist()
     }
 
     /** Loading is not the same as empty, and must not claim there are no messages. */
