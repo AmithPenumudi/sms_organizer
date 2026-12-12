@@ -5,10 +5,13 @@ import app.smsorganizer.core.database.categoryOrNull
 import app.smsorganizer.core.database.moveSender
 import app.smsorganizer.core.database.profileKey
 import app.smsorganizer.core.database.toEntity
+import app.smsorganizer.core.database.toModel
 import app.smsorganizer.core.database.undoMove
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.LabelWrite
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.model.SenderMove
@@ -53,6 +56,15 @@ class RoomLabelRepository(
         withContext(io) {
             val (kind, key) = sender.profileKey
             categoryOrNull(database().senderProfiles().overrideCategory(kind, key))
+        }
+
+    override suspend fun classificationOf(message: MessageRef): Classification? =
+        withContext(io) {
+            database()
+                .messageLabels()
+                .labelOf(message.kind.name, message.id)
+                ?.toModel()
+                ?.classification
         }
 
     override suspend fun moveSender(

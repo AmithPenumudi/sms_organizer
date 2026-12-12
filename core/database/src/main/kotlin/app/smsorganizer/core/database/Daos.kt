@@ -44,6 +44,13 @@ abstract class MessageLabelDao {
         }
     }
 
+    /** One message's label, for "Why this category?"; null when it has none. */
+    @Query("SELECT * FROM message_label WHERE kind = :kind AND provider_id = :providerId")
+    abstract suspend fun labelOf(
+        kind: String,
+        providerId: Long,
+    ): MessageLabelEntity?
+
     /** Every conversation that has a cached category; re-emitted on any write to the table. */
     @Query("SELECT thread_id, category FROM conversation_meta WHERE category IS NOT NULL")
     abstract fun observeCategories(): Flow<List<ThreadCategoryRow>>

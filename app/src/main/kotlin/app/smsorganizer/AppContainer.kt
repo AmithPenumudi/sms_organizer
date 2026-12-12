@@ -17,6 +17,7 @@ import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
+import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
@@ -163,6 +164,9 @@ class AppContainer(
             reportFailure = reportFailure,
         )
     }
+
+    /** "Why this category?" (step 2.2d). */
+    val explainCategory: ExplainCategory by lazy { ExplainCategory(labelRepository) }
 
     /** "Move to..." and its undo (FR-S5, step 2.2c). */
     val moveConversation: MoveConversation by lazy { MoveConversation(labelRepository, System::currentTimeMillis) }

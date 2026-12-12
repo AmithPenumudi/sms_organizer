@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.conversation
 
+import app.smsorganizer.core.model.CategoryExplanation
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageRef
@@ -28,6 +29,8 @@ import app.smsorganizer.core.model.Sim
  *   group, a short code (FR-M17, step 1.7c). `ConversationDetail.contactTarget`,
  *   passed straight through: the decision needs the contacts provider and the
  *   sender parser, and a screen may see neither (docs/03 §1).
+ * @param explanation the answer to "Why this category?" while its dialog is open,
+ *   null otherwise (step 2.2d).
  */
 data class ConversationUiState(
     val title: String = "",
@@ -40,6 +43,7 @@ data class ConversationUiState(
     val selected: Set<MessageRef> = emptySet(),
     val pendingCount: Int = 0,
     val contactTarget: ContactTarget? = null,
+    val explanation: CategoryExplanation? = null,
 ) {
     /** Selection mode (step 1.7d, FR-M18). Derived, so it cannot be empty. */
     val isSelecting: Boolean get() = selected.isNotEmpty()

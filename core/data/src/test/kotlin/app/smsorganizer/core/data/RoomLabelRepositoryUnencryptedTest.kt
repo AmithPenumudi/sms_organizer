@@ -74,6 +74,29 @@ class RoomLabelRepositoryUnencryptedTest {
         }
 
     @Test
+    fun `the classification of a stored message is read back, and of one never stored is null`() =
+        runBlocking<Unit> {
+            val message = MessageRef(9, MessageKind.MMS)
+            repository.save(
+                MessageLabel(
+                    message = message,
+                    threadId = 4,
+                    sender = SenderBlockKey(SenderBlockKind.NUMBER, "9876543210"),
+                    classification = Classification(Category.PROMOTIONAL, Reason.DLT_SUFFIX, 0.7f),
+                    classifierVersion = 2,
+                    classifiedAt = 77,
+                ),
+                messageDate = 5,
+            )
+
+            assertThat(repository.classificationOf(message))
+                .isEqualTo(Classification(Category.PROMOTIONAL, Reason.DLT_SUFFIX, 0.7f))
+            assertThat(repository.classificationOf(MessageRef(10, MessageKind.MMS))).isNull()
+            // The same id in the other table is another message (ADR-0010's key).
+            assertThat(repository.classificationOf(MessageRef(9, MessageKind.SMS))).isNull()
+        }
+
+    @Test
     fun `saving a message twice keeps the second verdict`() =
         runBlocking<Unit> {
             val ref = MessageRef(1, MessageKind.SMS)

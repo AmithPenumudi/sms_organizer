@@ -9,6 +9,23 @@
          whoever sends, on every route they reach the phone by, and their other
          threads go quiet too. -->
     <string name="conversation_block_sender">Block sender</string>
+    <!-- "Why this category?" (step 2.2d): the category, then the one signal
+         that decided it. The category names match the inbox's tabs. -->
+    <string name="conversation_why_category">Why this category?</string>
+    <string name="conversation_why_title">In %1$s</string>
+    <string name="conversation_why_close">Close</string>
+    <string name="conversation_category_personal">Personal</string>
+    <string name="conversation_category_transactions">Transactions</string>
+    <string name="conversation_category_promotions">Promotions</string>
+    <string name="conversation_why_your_choice">You moved this sender here, so everything it sends goes here.</string>
+    <string name="conversation_why_contact">The sender is in your contacts, so this is a person.</string>
+    <string name="conversation_why_dlt">The sender\'s header ends in a code that says what kind of message it is.</string>
+    <string name="conversation_why_content">What the latest message says points here.</string>
+    <string name="conversation_why_ml">The on-device model put it here.</string>
+    <string name="conversation_why_phone_number">The sender is a phone number and the message has no code in it, so this is a person.</string>
+    <string name="conversation_why_default">Nothing about it stood out, so it stays in Personal rather than being hidden.</string>
+    <string name="conversation_why_group">Group conversations are always in Personal.</string>
+    <string name="conversation_why_not_sorted">This conversation has not been sorted yet. It is shown in Personal until it is.</string>
     <string name="conversation_today">Today</string>
     <string name="conversation_yesterday">Yesterday</string>
     <string name="conversation_unknown_sender">Unknown sender</string>
