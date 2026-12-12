@@ -12,6 +12,9 @@ object InboxTestTags {
     const val BLOCKED = "inbox:blocked"
     const val MARK_EVERYTHING_READ = "inbox:markEverythingRead"
 
+    /** The way into Settings (step 1.8, added here -- see docs/06 §1.8). */
+    const val SETTINGS = "inbox:settings"
+
     const val UNDO_BAR = "inbox:undoBar"
     const val UNDO = "inbox:undo"
 

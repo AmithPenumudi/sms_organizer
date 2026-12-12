@@ -93,6 +93,7 @@ fun InboxScreen(
                     onSearch = { onEvent(InboxEvent.Search) },
                     onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
                     onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
+                    onOpenSettings = { onEvent(InboxEvent.OpenSettings) },
                 )
             }
         },
@@ -270,8 +271,11 @@ private fun UndoDeleteBar(
  *
  * Blocked is in the overflow and not an icon of its own: it is a place the user
  * goes once, to undo something, and the bar of the screen they are in all day
- * is not where that belongs. Settings will join it there in step 1.8 (docs/03
- * §1).
+ * is not where that belongs. Settings sits beside it for the same reason
+ * (docs/03 §1): step 1.8 built the screen and registered the route but left the
+ * way in, because this module was being rewritten for selection mode at the
+ * time, and one `DropdownMenuItem` here is cheaper than a conflict in a file
+ * two steps are editing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -279,6 +283,7 @@ private fun InboxTopBar(
     onSearch: () -> Unit,
     onOpenBlocked: () -> Unit,
     onMarkEverythingRead: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(stringResource(R.string.inbox_title)) },
@@ -298,22 +303,27 @@ private fun InboxTopBar(
             InboxMenu(
                 onOpenBlocked = onOpenBlocked,
                 onMarkEverythingRead = onMarkEverythingRead,
+                onOpenSettings = onOpenSettings,
             )
         },
     )
 }
 
 /**
- * The overflow, and the one thing in it: the Blocked folder (FR-M12,
- * step 1.6d).
+ * The overflow: the Blocked folder (FR-M12, step 1.6d), *Mark everything read*
+ * (FR-M18, step 1.7d) and Settings (FR-U1, step 1.8).
  *
  * The menu closes before the event goes up, so the user does not come back from
  * the folder to a menu they left open.
+ *
+ * Settings is last because it is the one that leaves this feature entirely, and
+ * the only one of the three that is not about messages.
  */
 @Composable
 private fun InboxMenu(
     onOpenBlocked: () -> Unit,
     onMarkEverythingRead: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -345,6 +355,14 @@ private fun InboxMenu(
                 onMarkEverythingRead()
             },
             modifier = Modifier.testTag(InboxTestTags.MARK_EVERYTHING_READ),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_settings)) },
+            onClick = {
+                expanded = false
+                onOpenSettings()
+            },
+            modifier = Modifier.testTag(InboxTestTags.SETTINGS),
         )
     }
 }

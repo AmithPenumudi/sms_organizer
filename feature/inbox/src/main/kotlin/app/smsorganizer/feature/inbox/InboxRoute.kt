@@ -13,6 +13,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  *   thread (step 1.4e).
  * @param onSearch the same again, for the search screen (step 1.6a).
  * @param onOpenBlocked the same again, for the Blocked folder (step 1.6d).
+ * @param onOpenSettings the same again, for the Settings screen -- step 1.8
+ *   built it and this step adds the way in (docs/06 §1.8).
  *
  * Deleting is **not** one of these. It does not navigate anywhere and it has to
  * outlive the composition -- the undo window is a timer the ViewModel holds
@@ -27,6 +29,7 @@ fun InboxRoute(
     onComposeNew: () -> Unit,
     onSearch: () -> Unit,
     onOpenBlocked: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -39,6 +42,7 @@ fun InboxRoute(
                 InboxEvent.ComposeNew -> onComposeNew()
                 InboxEvent.Search -> onSearch()
                 InboxEvent.OpenBlocked -> onOpenBlocked()
+                InboxEvent.OpenSettings -> onOpenSettings()
                 is InboxEvent.DeleteConversation -> viewModel.onDelete(event.threadId, event.lastMessageAt)
                 InboxEvent.UndoDelete -> viewModel.onUndoDelete()
                 is InboxEvent.ToggleSelection -> viewModel.onToggleSelection(event.threadId)

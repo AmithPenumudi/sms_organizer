@@ -2405,6 +2405,31 @@ Three things these tests deliberately do not claim:
   Dark chosen on a light phone the window background and the system bars are
   still light (ADR-0013). Row 47.
 
+**The way into the screen arrived with step 1.7d, and only its first layer is
+tested.** Step 1.8 built and tested the screen and registered its route, but
+nothing in the app reached it; the inbox's overflow item is 1.7d's, because
+`feature:inbox` was being rewritten there at the time (`docs/06` §1.8).
+`InboxScreenTest` holds two cases for it -- `the overflow opens Settings`,
+which asserts `InboxEvent.OpenSettings` and nothing else, and `Settings is
+offered by name, not only by tag`, which exists because a test that finds the
+item by its test tag would pass on an item with no label for a screen reader to
+read. Four mutations die against that pair: the item deleted, the item present
+but inert, the item wired to nothing at the screen's own call site, and the item
+left with an empty label.
+
+**Two mutations there survive, and they are a structural gap rather than a
+missing test.** Deleting `InboxEvent.OpenSettings -> onOpenSettings()` from
+`InboxRoute`, and replacing `onOpenSettings = { navController.navigate(Settings) }`
+in the nav graph with `{}`, both leave every test in the repository green. The
+reason is the one §3.16 already names for forwarding: **nothing in this project
+launches a `NavHost`**, and there is no test of `InboxRoute` either, so neither
+layer is observed by anything. This is not specific to Settings -- it is true of
+all seven destinations, and the identical mutant on `OpenBlocked` would survive
+the same way. Closing it means a navigation test that drives the real graph,
+which is its own piece of work and not a line in this step; until then §7.2 row
+48 is the only thing that exercises those two layers, which is part of why it is
+a device row.
+
 ### 3.23 Performance (TC-PERF) — step 1.2d
 
 The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
@@ -2642,7 +2667,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 45 | **The light frame at every cold start** | 1.8 | With **Dark** chosen, force-stop the app (`adb shell am force-stop app.smsorganizer.debug`) and open it from the launcher. Watch the first frames: is there a visible flash of the light theme before the inbox draws dark? Repeat on a cold boot and with the app swiped out of recents, and say whether it is noticeable or whether you had to look for it | DataStore's first value is asynchronous, so the composition starts at `FOLLOW_SYSTEM` and switches when the file has been read -- one frame on a warm cache and an unknown number on a cold one. How long that is depends on the phone's storage and on what Android is doing at launch, which no JVM test can stand in for. The fix if it is visible is a blocking first read at startup, which docs/03 §4 forbids in production code without a reason, and "it looked wrong on a phone" is the reason that would earn the exception. Measure before changing anything |
 | 46 | **The choice survives the process, not just the scope** | 1.8 | Choose **Dark**, then `adb shell am force-stop app.smsorganizer.debug` and reopen: still dark. Then reboot the phone and open it again: still dark. Then `adb shell pm clear app.smsorganizer.debug` and open it: back to Follow the system, and the three choices still work | TC-THEME-02 ends a DataStore's *scope* and builds another over the same file, which is as close to a restart as a JVM test gets. What it cannot reach is Android killing the process mid-write, a reboot with a cold page cache, or the app's data being cleared -- and a preferences file is exactly the kind of small write that an abrupt death is supposed to leave either whole or absent |
 | 47 | **The system's own dark mode, and the window behind Compose** | 1.8 | With **Follow the system** chosen and the app *open*, flip the phone's dark theme in the shade: the app recolours without being reopened. Then set the phone's dark-theme schedule to sunset and leave the app open across it. Then choose **Dark** on a phone in light mode and look at the edges: the status and navigation bars, the window behind the first frame, and the app's card in recents | Two things, both only visible on a phone. TC-THEME-03 drives `LocalConfiguration` itself, because Robolectric's `setQualifiers` does not dispatch `onConfigurationChanged`; whether the platform really publishes a new `Configuration` to a running composition -- and whether an OEM skin does it the same way -- is an observation. The second half is a known gap, not a question: `res/values-night/themes.xml` is picked by Android from the night qualifier before any Kotlin runs, so the preference cannot reach it (ADR-0013). What is open is how much of it the user actually sees |
-| 48 | **Settings as a user reaches it** | 1.8 | Once the inbox's overflow has its Settings item (see below): open Settings from the inbox, change the theme, and come back **both ways** -- the arrow in the bar and the system back gesture -- confirming each time that the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | Both ways, because only one of them is this step's: the arrow is `SettingsEvent.Back` and is unit-tested, while the system gesture is Navigation Compose's own `BackHandler` inside `NavHost` -- step 1.8 adds none, and nothing in this repository launches a `NavHost` (the gap §3.16 names for forwarding). The screen is tested on Robolectric and the route is registered, but **nothing in the app navigates to it yet**: `feature:inbox` was being rewritten by step 1.7d in parallel, so the overflow item is one line for whoever lands second rather than a conflict in a file two steps are editing (docs/06 §1.8). Until that item exists this row cannot be run at all, which is the honest reason it is here and not a tick |
+| 48 | **Settings as a user reaches it** | 1.8 | Open Settings from the inbox's overflow, change the theme, and come back **both ways** -- the arrow in the bar and the system back gesture -- confirming each time that the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | Both ways, because only one of them is this step's: the arrow is `SettingsEvent.Back` and is unit-tested, while the system gesture is Navigation Compose's own `BackHandler` inside `NavHost` -- step 1.8 adds none, and nothing in this repository launches a `NavHost` (the gap §3.16 names for forwarding). **Step 1.7d added the overflow item, so this row is runnable** where before it could not be run at all. It is still a device row, and now for a second reason: the two layers between the tap and the screen -- `InboxRoute`'s dispatch of `OpenSettings` and the `navigate(Settings)` call in the nav graph -- have no test of any kind, which §3.16 records with the two mutants that survive there. A phone is the only thing in this project that exercises them |
 
 ### 7.3 Already cleared, for the record
 

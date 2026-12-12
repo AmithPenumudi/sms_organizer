@@ -2476,6 +2476,27 @@ What 1.7d settles:
   equivalent mutant and the reason a comment in `SystemNotifier` was wrong
   about which line keeps a send failure standing.
 
+- **It took step 1.8's hand-off and added the way into Settings**, which is
+  why a step about selection mode touches `SmsOrganizerNavHost.kt`. 1.8 built
+  the Settings screen and registered its route but could not add the inbox's
+  overflow item, because this step was rewriting `feature:inbox` at the same
+  time, and it left the item to whichever step landed second (§1.8). This is
+  that item: `InboxTestTags.SETTINGS`, `InboxEvent.OpenSettings`, a third
+  `DropdownMenuItem` placed after *Mark everything read*, one string, the
+  `InboxRoute` branch and `onOpenSettings = { navController.navigate(Settings) }`.
+  No screenshot baseline was re-recorded for it, and 1.8's reason for deferring
+  it said four would have to be -- a menu is its own window and is closed in
+  every committed baseline, which §1.8's bullet is corrected to say.
+  **Six mutations, four caught and two survived**, and the two are the same
+  structural gap for every destination this app has rather than anything about
+  Settings: nothing in this repository launches a `NavHost` and there is no
+  `InboxRoute` test, so neither the route's dispatch nor the `navigate()` call
+  is observed by any test, here or for the six that came before. `docs/07`
+  §3.22 records both survivors with the identical `OpenBlocked` mutant that
+  would survive beside them, and `docs/07` §7.2 row 48 -- which could not be
+  run at all before this item existed -- is now the only thing that exercises
+  those two layers.
+
 What 1.7d does **not** do: it does not add a `muted` or `archived` column to
 make TC-SEL-03 assertable (above), it does not give the inbox a "select all",
 and it does not count anything -- the unread count TC-SEL-02 names is still
@@ -2643,17 +2664,21 @@ follows is what it costs and what it deliberately leaves alone.
 
 **What 1.8 deliberately does not do.**
 
-- **It does not add the Settings item to the inbox's overflow, so nothing in the
-  app navigates to Settings yet.** `feature:inbox` is being rewritten by step
-  1.7d -- selection mode -- at the same time as this step, and the item would
-  mean touching `InboxScreen.kt`, `InboxTestTags.kt`, `InboxUiState.kt`,
-  `InboxRoute.kt`, that module's `strings.xml` and its four screenshot
-  baselines, which 1.7d is re-recording anyway. That is a conflict in six files
-  to save one line. The `Settings` route is registered, the screen is built and
-  tested, and whoever merges second adds the item: one `DropdownMenuItem` beside
-  Blocked, one tag, one event, one string, and the four baselines re-recorded
-  once rather than twice. `docs/07` §7.2 row 48 is the device test that cannot
-  be run until it exists, and it says so.
+- **It does not add the Settings item to the inbox's overflow; step 1.7d did,
+  and `docs/07` §7.2 row 48 is runnable because of it.** `feature:inbox` was
+  being rewritten by 1.7d -- selection mode -- at the same time as this step, so
+  the item was left to whichever step landed second rather than written into a
+  file two steps were editing. It is six files and one line each:
+  `InboxScreen.kt`, `InboxTestTags.kt`, `InboxUiState.kt`, `InboxRoute.kt`, that
+  module's `strings.xml`, and `SmsOrganizerNavHost.kt` in `:app`.
+  **One reason given here for deferring it was wrong, and it is worth correcting
+  rather than quietly dropping:** this bullet said the four inbox baselines
+  would have to be re-recorded and that 1.7d was re-recording them anyway.
+  Neither half holds. A `DropdownMenu` is its own window and is closed in every
+  committed baseline -- which is 1.7c's finding, already written down in
+  `docs/07` §3.16 -- so adding a menu item changes no pixel in any of them, and
+  no baseline was re-recorded for this. The real reason to defer was the
+  conflict in `feature:inbox`, which was reason enough on its own.
 - **It does not put the Blocked folder inside Settings.** `docs/03` §1 has had
   both in `feature:settings` since phase 0.1, and a "Blocked senders" row here
   would be the natural second entry -- but the inbox's overflow already reaches

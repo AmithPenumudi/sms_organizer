@@ -67,6 +67,13 @@ sealed interface InboxEvent {
 
     data object OpenBlocked : InboxEvent
 
+    /**
+     * Settings (FR-U1, step 1.8). The screen and its route landed in 1.8;
+     * only the way in was left, because `feature:inbox` was being rewritten
+     * here at the same time (docs/06 §1.8).
+     */
+    data object OpenSettings : InboxEvent
+
     data class DeleteConversation(
         val threadId: Long,
         val lastMessageAt: Long,

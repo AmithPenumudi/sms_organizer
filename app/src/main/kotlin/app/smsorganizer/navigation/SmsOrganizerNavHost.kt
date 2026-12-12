@@ -243,6 +243,7 @@ private fun NavGraphBuilder.inboxDestination(
         onComposeNew = { navController.navigate(Compose()) },
         onSearch = { navController.navigate(Search()) },
         onOpenBlocked = { navController.navigate(Blocked) },
+        onOpenSettings = { navController.navigate(Settings) },
     )
 }
 
