@@ -2822,3 +2822,30 @@ row (§7.2).
   report "rejected by the compiler" as its own answer. Found in step 1.5c-iii,
   where it had turned two compiler-held invariants into two apparent holes in
   the test suite.
+- **A search that returns zero is evidence about the search as much as about
+  the file.** Every prose file in `docs/` wraps at about 78 columns, so a quoted
+  sentence longer than roughly ten words spans two lines with a newline and two
+  spaces of continuation indent in the middle, and a single-line `grep` for it
+  returns a confident 0. **`grep -z` alone does not fix this**: it makes the file
+  one record, but the pattern still holds a literal space where the file holds a
+  newline and an indent, so it returns the same 0 while looking as though it was
+  checked -- which is worse than the plain failure. What works is `-z` *and*
+  `\s+` between the words (`grep -zoP 'the claim\s+as it wraps'`), or collapsing
+  whitespace first (`tr '\n' ' ' | grep -o '...'`), or `rg -U`. This matters
+  because auditing a step's documented claims against the tests behind them is a
+  step-exit habit: searched the wrong way, a claim that is present reads as
+  missing, and a sentence asserting something *about* a claim -- the kind that
+  goes stale when the claim is corrected -- reads as absent when it is there.
+  Step 1.8 told its coordinator that a cited precedent did not exist, on a bare
+  `grep` of a phrase that was in the file and merely wrapped.
+- **A test whose expected value is read from the code under test can never fail
+  on that value.** Step 2.1's first `KeyManager` test asserted that a passphrase
+  is `KeyManager.PASSPHRASE_BYTES` long; the mutant that changed the constant
+  from 32 to 31 survived, because the code and the assertion moved together.
+  That is not the usual hole -- a test that cannot tell the two answers apart --
+  it is a test that *could* and has been wired not to. Coverage shows it as
+  covered and reading it shows nothing wrong; only mutating the constant
+  exposes it. **An assertion about a constant's value hard-codes the literal**
+  (`hasLength(32)`); only an assertion about a *relationship* may name the
+  constant (a buffer is exactly `PASSPHRASE_BYTES` long *because* that is what
+  the code asked for, when the question is whether the two agree).
