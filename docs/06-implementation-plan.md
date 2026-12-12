@@ -2731,7 +2731,7 @@ claim a user would make.
 
 ### 2.1 Encrypted DB and labels (`core:database`)
 - `AppDatabase` with SQLCipher, `KeyManager`, entities from `04-data-storage.md`, DAOs, `LabelRepository`.
-- Wire the real classifier into `ProcessIncomingSms`.
+- Wire the real classifier into `ProcessIncomingSms`. **Already done in 1.3b** (`AppContainer` passes `classifier::classify`); what 2.1 adds is saving the verdict as a label and feeding the sender's stored override into `SmsInput.senderOverride`.
 - **Done when:** TC-DB-*, TC-KEY-* pass; DB file is unreadable with plain `sqlite3`.
 
 ### 2.2 Tabs, first scan, move-to

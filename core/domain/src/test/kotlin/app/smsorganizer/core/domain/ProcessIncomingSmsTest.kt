@@ -341,7 +341,7 @@ class ProcessIncomingSmsTest {
         }
 
     @Test
-    fun `a sender the user moved to another tab is classified as that tab`() =
+    fun `a stored override for the sender decides the category`() =
         runTest {
             val sender = SenderParser.blockKey("AX-HDFCBK-T")
             labels.overrides[sender] = Category.PROMOTIONAL

@@ -1516,7 +1516,7 @@ below from their compiling forms.
 | A blocked sender gets no label (TC-UC-04) | `a blocked sender's message gets no label` | L4 label saved in the block branch | killed |
 | A label is written for a delivered message at all | `a label that cannot be written costs the label, not the notification` and every other test that expects a label | L5 save removed | killed |
 | The label is saved **before** the notification | `the label is saved before the user is told` | L5b save moved after notify | killed |
-| A user's override reaches the classifier | `a sender the user moved to another tab is classified as that tab` | L6 `senderOverride = null` | killed |
+| A stored override reaches the classifier (no user can write one before 2.2; the test writes it through `LabelRepository` directly) | `a stored override for the sender decides the category` | L6 `senderOverride = null` | killed |
 | An override is keyed on kind **and** value | `an override on a number does not move a brand whose name is those digits` | L7 kind forced to `NUMBER` | killed |
 | An unreadable override costs the override, not the message | `an override that cannot be read costs the override, not the message` | L8 lookup unguarded | killed |
 | An unwritable label costs the label, not the notification | `a label that cannot be written costs the label, not the notification` | L9 save unguarded | killed |

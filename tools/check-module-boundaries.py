@@ -25,11 +25,7 @@ ALLOWED: dict[str, set[str] | str] = {
     ":core:classifier": {":core:model"},
     ":core:domain": {":core:model", ":core:classifier"},
     ":core:testing": {":core:model", ":core:domain", ":core:classifier"},
-    # Implements LabelRepository (a core:domain interface) over Room + SQLCipher,
-    # so it sees the interface the same way :core:datastore sees its own. The row
-    # docs/03 §1 carried before step 2.1 said `model` only, which was a guess made
-    # before there was a port to implement.
-    ":core:database": {":core:model", ":core:domain"},
+    ":core:database": {":core:model"},
     ":core:telephony": {":core:model", ":core:domain"},
     ":core:data": {":core:model", ":core:domain", ":core:database", ":core:telephony"},
     ":core:notifications": {":core:model", ":core:domain"},
