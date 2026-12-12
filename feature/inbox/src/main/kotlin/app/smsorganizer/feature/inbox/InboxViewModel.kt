@@ -63,12 +63,6 @@ class InboxViewModel(
         selected.value = emptySet()
     }
 
-    /** The row's own delete (step 1.6c): a selection of one, by the same path. */
-    fun onDelete(
-        threadId: Long,
-        lastMessageAt: Long,
-    ) = startDelete(mapOf(threadId to lastMessageAt))
-
     fun onDeleteSelected() {
         val rows = conversations.value.orEmpty()
         val baselines =

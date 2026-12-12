@@ -476,11 +476,12 @@ composition can see change, because `singleTop` means a second one arrives at
 composer popped: only the provider can say which thread a number belongs to, so
 where to go next is not known until the message has been written.
 
-`Settings` was registered in step 1.8 and **nothing navigates to it yet**. The
-way in is an item in the inbox's overflow beside Blocked, and `feature:inbox` was
-being rewritten by step 1.7d at the same time, so the item is that step's one
-line to add rather than a conflict in a file two steps are editing (docs/06
-§1.8). The route is in the graph because the destination exists and is tested:
+`Settings` is reached from an item in the inbox's overflow, below *Mark
+everything read*. The route was registered in step 1.8 and the way in came one
+step later, in 1.7d: `feature:inbox` was being rewritten there at the same time,
+so the item was left to whichever step landed second rather than written into a
+file two steps were editing (docs/06 §1.8). The route went into the graph
+before the way in existed, because the destination existed and was tested:
 holding it back is what left `Blocked` as a comment in `SmsOrganizerNavHost` for
 four steps.
 
