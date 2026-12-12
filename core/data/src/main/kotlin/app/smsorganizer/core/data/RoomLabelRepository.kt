@@ -6,7 +6,7 @@ import app.smsorganizer.core.database.profileKey
 import app.smsorganizer.core.database.toEntity
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
-import app.smsorganizer.core.model.MessageLabel
+import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.SenderBlockKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -33,9 +33,9 @@ class RoomLabelRepository(
     private val database: () -> AppDatabase,
     private val io: CoroutineDispatcher,
 ) : LabelRepository {
-    override suspend fun save(label: MessageLabel) =
+    override suspend fun saveAll(writes: List<LabelWrite>) =
         withContext(io) {
-            database().messageLabels().upsert(label.toEntity())
+            database().messageLabels().saveAll(writes.map { it.toEntity() })
         }
 
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =

@@ -61,6 +61,7 @@ class RoomLabelRepositoryUnencryptedTest {
                     classifierVersion = 2,
                     classifiedAt = 77,
                 ),
+                messageDate = 5,
             )
 
             assertThat(rows())
@@ -73,8 +74,8 @@ class RoomLabelRepositoryUnencryptedTest {
     fun `saving a message twice keeps the second verdict`() =
         runBlocking<Unit> {
             val ref = MessageRef(1, MessageKind.SMS)
-            repository.save(label(ref, Category.PERSONAL))
-            repository.save(label(ref, Category.PROMOTIONAL))
+            repository.save(label(ref, Category.PERSONAL), messageDate = 1)
+            repository.save(label(ref, Category.PROMOTIONAL), messageDate = 2)
 
             assertThat(rows().map { it[5] }).containsExactly("PROMOTIONAL")
         }
@@ -143,7 +144,7 @@ class RoomLabelRepositoryUnencryptedTest {
             val dispatched = mutableListOf<String>()
 
             RoomLabelRepository({ database }, recordingDispatcher(dispatched))
-                .save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL))
+                .save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL), messageDate = 1)
 
             assertThat(dispatched).isNotEmpty()
         }

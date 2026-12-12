@@ -9,12 +9,12 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 const val DATABASE_NAME = "app.db"
 
 /**
- * Every migration from version 1 up to [AppDatabase.VERSION], in order. Empty
- * while the schema is at 1. A schema change adds the `Migration` here **and** a
- * `MigrationTest` row (docs/04 §5); `ALL_MIGRATIONS` being a chain with no gaps
+ * Every migration from version 1 up to [AppDatabase.VERSION], in order. A
+ * schema change adds the `Migration` here **and** a `MigrationTest` row
+ * (docs/04 §5); `ALL_MIGRATIONS` being a chain with no gaps
  * is what `AppDatabaseBuilderTest` checks.
  */
-val ALL_MIGRATIONS: Array<Migration> = emptyArray()
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
 
 /**
  * The one place a Room database is built, in the app and in tests.
@@ -29,7 +29,7 @@ val ALL_MIGRATIONS: Array<Migration> = emptyArray()
  *   the app never uses one, and a path only tests take is a path the app does not.
  * @param openHelperFactory null for Android's own SQLite.
  */
-@Suppress("SpreadOperator") // once per process, over an array that is empty at version 1
+@Suppress("SpreadOperator") // once per process, over one or two migrations
 fun buildAppDatabase(
     context: Context,
     name: String,

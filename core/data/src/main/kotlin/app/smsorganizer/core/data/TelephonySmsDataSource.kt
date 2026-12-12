@@ -70,6 +70,25 @@ internal class TelephonySmsDataSource(
             .orEmpty()
 
     /**
+     * Up to [limit] messages with `_id` above [afterId], lowest id first, for
+     * `ScanInbox`. The cap is applied while reading the cursor, not as a `LIMIT`
+     * in the sort order (see [search]).
+     */
+    fun readPage(
+        afterId: Long,
+        limit: Int,
+    ): List<Message> =
+        contentResolver
+            .query(
+                Telephony.Sms.CONTENT_URI,
+                MESSAGE_COLUMNS,
+                "${Telephony.Sms._ID} > ?",
+                arrayOf(afterId.toString()),
+                "${Telephony.Sms._ID} ASC",
+            )?.use { it.readMessages(limit) }
+            .orEmpty()
+
+    /**
      * The messages whose body or sender contains [query], or that came from one
      * of [numbers], newest first, at most [limit] of them (FR-M11, docs/04 §7).
      *

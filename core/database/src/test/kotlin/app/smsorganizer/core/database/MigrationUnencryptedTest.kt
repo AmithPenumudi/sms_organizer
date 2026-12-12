@@ -1,0 +1,80 @@
+package app.smsorganizer.core.database
+
+import android.content.Context
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * TC-DB-02 on **UNENCRYPTED** Room (docs/07 §3.10): a database written at
+ * version 1 by `MigrationTestHelper` from the committed `schemas/1.json`, then
+ * opened by the **production builder**, which is what registers
+ * [ALL_MIGRATIONS]. Going through [buildAppDatabase] and not
+ * `runMigrationsAndValidate(..., *ALL_MIGRATIONS)` is the point: a builder that
+ * forgot to add the migrations would pass the second and fail this.
+ *
+ * Whether a migration also works under SQLCipher's SQLite is not shown here;
+ * it runs the same SQL, but only a device says so (docs/07 §7.2).
+ */
+@RunWith(RobolectricTestRunner::class)
+class MigrationUnencryptedTest {
+    @get:Rule
+    val helper =
+        MigrationTestHelper(
+            InstrumentationRegistry.getInstrumentation(),
+            AppDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory(),
+        )
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `a version 1 database opens through the builder at version 2 with its rows`() =
+        runBlocking<Unit> {
+            helper.createDatabase(NAME, 1).apply {
+                execSQL(
+                    "INSERT INTO message_label VALUES ('SMS', 7, 3, 'BRAND', 'HDFCBK', 'TRANSACTIONAL', 'DLT_SUFFIX', 0.9, '1234', 1, 55)",
+                )
+                execSQL("INSERT INTO sender_profile VALUES ('BRAND', 'HDFCBK', 'PROMOTIONAL', 1, 0, 9)")
+                close()
+            }
+
+            val database = buildAppDatabase(context, NAME, openHelperFactory = null)
+            try {
+                // The old rows are there.
+                assertThat(database.senderProfiles().overrideCategory("BRAND", "HDFCBK")).isEqualTo("PROMOTIONAL")
+                assertThat(database.senderProfiles().isBlocked("BRAND", "HDFCBK")).isTrue()
+                database.openHelper.readableDatabase.query("SELECT COUNT(*) FROM message_label").use {
+                    it.moveToFirst()
+                    assertThat(it.getInt(0)).isEqualTo(1)
+                }
+                // The new tables exist and are usable.
+                assertThat(database.scanState().state()).isNull()
+                database.messageLabels().upsert(
+                    MessageLabelEntity("SMS", 8, 4, "BRAND", "X", "PERSONAL", "DEFAULT", 1f, null, 2, 1),
+                    messageDate = 10,
+                )
+                database.openHelper.readableDatabase
+                    .query(
+                        "SELECT category FROM conversation_meta WHERE thread_id = 4",
+                    ).use {
+                        it.moveToFirst()
+                        assertThat(it.getString(0)).isEqualTo("PERSONAL")
+                    }
+            } finally {
+                database.close()
+            }
+        }
+
+    private companion object {
+        const val NAME = "migration-test.db"
+    }
+}
