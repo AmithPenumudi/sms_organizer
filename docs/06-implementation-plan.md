@@ -2417,7 +2417,7 @@ What 1.7d settles:
   seven mutants on the shared delete path were scored **before** the rewiring
   and the identical seven re-scored after: 5 caught and 2 survived both times,
   none going from caught to survived. One of the two survivors was then closed
-  and the other is an equivalent mutant, for 6 of 7 (`P1`-`P7`, §3.16). The
+  and the other is an equivalent mutant, for 6 of 7 (1.7d `P1`-`P7`, §3.16). The
   conversation screen's version of the swap is the one 1.7a wrote down -- the
   long press selects, the tap keeps the menu -- so neither needed an ADR: both
   were the design's own prediction coming true.
@@ -2554,7 +2554,7 @@ at all. It is now one line in `SettingsScreenTest`, and the mutation is caught.
 **The two that are left are both answers rather than holes.**
 
 - **`SharingStarted.WhileSubscribed(5s)` → `Lazily` in `SettingsViewModel`
-  (M14).** Survived at this step, and the reason given here for leaving it --
+  (1.8 M14).** Survived at this step, and the reason given here for leaving it --
   that testing it would pin the implementation rather than the behaviour -- was
   wrong, and has been withdrawn. The behaviour is that the provider query is
   *released* when no screen is watching, which a subscriber count on the fake
