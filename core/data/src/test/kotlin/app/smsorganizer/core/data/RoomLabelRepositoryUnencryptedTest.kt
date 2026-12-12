@@ -37,7 +37,12 @@ class RoomLabelRepositoryUnencryptedTest {
 
     @Before
     fun open() {
-        database = buildAppDatabase(ApplicationProvider.getApplicationContext<Context>(), name = null, openHelperFactory = null)
+        database =
+            buildAppDatabase(
+                ApplicationProvider.getApplicationContext<Context>(),
+                name = null,
+                openHelperFactory = null,
+            )
         repository = RoomLabelRepository({ database }, Dispatchers.Unconfined)
     }
 
@@ -59,7 +64,9 @@ class RoomLabelRepositoryUnencryptedTest {
             )
 
             assertThat(rows())
-                .containsExactly(listOf("MMS", "9", "4", "NUMBER", "9876543210", "TRANSACTIONAL", "CONTENT", "1234", "2", "77"))
+                .containsExactly(
+                    listOf("MMS", "9", "4", "NUMBER", "9876543210", "TRANSACTIONAL", "CONTENT", "1234", "2", "77"),
+                )
         }
 
     @Test
@@ -101,7 +108,10 @@ class RoomLabelRepositoryUnencryptedTest {
     fun `the database is not opened until a label is wanted`() {
         var opened = 0
 
-        RoomLabelRepository({ opened++; database }, Dispatchers.Unconfined)
+        RoomLabelRepository({
+            opened++
+            database
+        }, Dispatchers.Unconfined)
 
         assertThat(opened).isEqualTo(0)
     }
@@ -110,7 +120,8 @@ class RoomLabelRepositoryUnencryptedTest {
     fun `a database that cannot be opened fails the call and not the construction`() {
         val repository = RoomLabelRepository({ error("keystore unavailable") }, Dispatchers.Unconfined)
 
-        val thrown = runCatching { runBlocking { repository.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X")) } }
+        val thrown =
+            runCatching { runBlocking { repository.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X")) } }
 
         assertThat(thrown.exceptionOrNull()).hasMessageThat().isEqualTo("keystore unavailable")
     }

@@ -76,7 +76,10 @@ class OpenDatabaseUnencryptedTest {
     private fun OpenedDatabase.labelCount(): Int =
         database.openHelper.readableDatabase
             .query("SELECT COUNT(*) FROM message_label")
-            .use { it.moveToFirst(); it.getInt(0) }
+            .use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
 
     @Test
     fun `the first launch makes a key and is not a recreation`() {

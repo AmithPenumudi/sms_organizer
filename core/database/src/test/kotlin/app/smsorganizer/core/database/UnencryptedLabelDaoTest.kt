@@ -34,7 +34,12 @@ class UnencryptedLabelDaoTest {
 
     @Before
     fun open() {
-        database = buildAppDatabase(ApplicationProvider.getApplicationContext<Context>(), name = null, openHelperFactory = null)
+        database =
+            buildAppDatabase(
+                ApplicationProvider.getApplicationContext<Context>(),
+                name = null,
+                openHelperFactory = null,
+            )
     }
 
     @After
@@ -55,7 +60,19 @@ class UnencryptedLabelDaoTest {
             )
 
             assertThat(labelRows()).containsExactly(
-                listOf("MMS", "42", "7", "BRAND", "HDFCBK", "TRANSACTIONAL", "DLT_SUFFIX", "0.75", "556677", "3", "1700000000000"),
+                listOf(
+                    "MMS",
+                    "42",
+                    "7",
+                    "BRAND",
+                    "HDFCBK",
+                    "TRANSACTIONAL",
+                    "DLT_SUFFIX",
+                    "0.75",
+                    "556677",
+                    "3",
+                    "1700000000000",
+                ),
             )
         }
 
@@ -86,7 +103,12 @@ class UnencryptedLabelDaoTest {
         runBlocking<Unit> {
             val dao = database.messageLabels()
             dao.upsert(label(classification = Classification(Category.PERSONAL, Reason.DEFAULT, 0f)).toEntity())
-            dao.upsert(label(classification = Classification(Category.PROMOTIONAL, Reason.CONTENT, 0.9f), version = 2).toEntity())
+            dao.upsert(
+                label(
+                    classification = Classification(Category.PROMOTIONAL, Reason.CONTENT, 0.9f),
+                    version = 2,
+                ).toEntity(),
+            )
 
             val rows = labelRows()
             assertThat(rows).hasSize(1)
@@ -177,7 +199,10 @@ class UnencryptedLabelDaoTest {
         runBlocking<Unit> {
             database.senderProfiles().block("BRAND", "HDFCBK", now = 1234)
 
-            val cursor = database.openHelper.readableDatabase.query("SELECT blocked, muted, updated_at FROM sender_profile")
+            val cursor =
+                database.openHelper.readableDatabase.query(
+                    "SELECT blocked, muted, updated_at FROM sender_profile",
+                )
             cursor.use {
                 it.moveToFirst()
                 // muted has no writer: a block must not set it.
