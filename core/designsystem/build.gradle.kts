@@ -30,4 +30,10 @@ dependencies {
     // are tested on Robolectric too, but a guard repeated above is a guard
     // nothing below is checking -- step 1.6a's lesson.
     testImplementation(libs.robolectric)
+
+    // `isDarkTheme` is a @Composable read of the configuration, so the only
+    // thing that can test it is a composition (docs/07 §3.22, TC-THEME-01 and
+    // TC-THEME-03). Robolectric lets that run on every push.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 }

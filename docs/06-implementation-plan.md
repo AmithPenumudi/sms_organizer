@@ -2490,6 +2490,203 @@ appears.
 - Small on purpose, and early on purpose: it is the screen every later preference needs somewhere to live (auto-clean in 2.3, app lock in 2.8), and it is the cheapest thing in the backlog that the user sees.
 - **Done when:** TC-THEME-* pass, including a dark screenshot baseline taken with the setting rather than the system.
 
+Held to the same standard as the rest of phase 1: **22 mutations applied one at
+a time to the six sources this step writes, 20 caught, 2 survived, 0 rejected
+by the compiler once one anchor had been rewritten.** The first run came back 18
+caught, 3 survived and 1 rejected; the rejected one and one of the survivors
+were each dealt with and re-run, which is where the final figures come from.
+
+**The rejected one was an anchor, not a finding.** Removing the corruption
+handler by deleting its *value* left `corruptionHandler = scope = scope`, which
+Kotlin will not compile -- and docs/07 §7.4 is explicit that this reads exactly
+like a survivor if the harness is not watching the clock on its result files.
+Rewritten to delete the whole argument and re-run: **caught**, by the test that
+a settings file which cannot be *parsed* is replaced rather than poisoning every
+read.
+
+**One survivor became a test.** Deleting `selectableGroup()` from the three
+choices changed nothing any test could see, because it changes nothing anybody
+can *see*: it leaves no pixel, moves no tap and fires no event. What it changes
+is what TalkBack says -- "2 of 3, selected" against three unrelated buttons --
+which is NFR-7's business and has to be asserted as a semantics property or not
+at all. It is now one line in `SettingsScreenTest`, and the mutation is caught.
+
+**The two that are left are both answers rather than holes.**
+
+- **`SharingStarted.WhileSubscribed(5s)` → `Lazily` in `SettingsViewModel`.**
+  Nothing fails, and nothing in this repository fails for the same change in
+  `InboxViewModel`, `ConversationViewModel` or `BlockedViewModel` either: what
+  the grace period buys is that a rotation does not tear a collection down and
+  start it again, and no test rotates anything. It is a property of a *running
+  app under configuration change*, not of a state machine, and testing it would
+  mean a `StateFlow` subscriber count asserted through two recompositions --
+  which would pin the implementation rather than the behaviour. Left as it is,
+  consistent with the three ViewModels that came before it.
+- **Reordering `ThemePreference`'s three values.** This one survives *because
+  the design is right*, and it is the only mutation in this step worth running
+  for the survivor rather than for the catch: the stored value is the enum's
+  **name**, so the order of its declarations cannot change what a user's phone
+  reads back. Had the store written an ordinal, the restart tests would have
+  failed on it -- which is exactly what `the theme is stored by name` asserts
+  from the other side. A test that re-ordered an enum to prove it would be
+  testing the compiler.
+
+Two of the 20 are worth naming for what they say about the tests rather than the
+code. **Making `isDarkTheme` ignore its argument and read the system failed 8
+tests across three modules** -- the design system's resolution tests, the
+settings screenshot baselines and the app's theme test -- which is the shape
+this mistake really has: one function, every screen. And **mutating the
+`RadioButton`'s `selected` to a constant `false` failed 3 tests, all of them
+screenshots**: the semantics assertions pass, because `Modifier.selectable` on
+the row is what carries the selection to a screen reader, and only the committed
+images notice that the filled dot has gone. That is the pair working as
+intended -- the semantics test and the baseline look at different halves of the
+same row, and neither covers the other.
+
+The two files this step adds that hold no behaviour were not mutated:
+`SettingsTestTags` is six names and `strings.xml` is seven strings.
+
+The gate (`docs/07` §5, whole repo, each command on its own with its exit code
+read directly): `assembleDebug`, the two benchmark APKs, the
+`connectedBenchmarkAndroidTest --dry-run`, `test verifyRoborazziDebug`,
+`ktlintCheck detekt lint`, and the two Python checks -- **all green**. The test
+run was made after deleting every `build/test-results` directory and with
+`--no-build-cache`, so the figure below came out of tasks that were watched
+executing rather than restored (`docs/07` §7.4):
+**1,077 tests, 0 failures, 1 skipped** -- the pre-existing `@Ignore` on
+TC-OTP-10. `main` carried 1,030, so this step adds 47.
+
+Step **1.7c landed on `main` while this one was in flight**, and the whole gate
+was run again on the merged tree rather than on the merge's silence: a clean
+`git merge` is not evidence, which is the lesson 1.6d, 1.7b and 1.7c each paid
+for in turn. Both conflicts were in files every step appends to -- the ADR index
+and §7.2 -- and both were resolved by keeping both sides. **All seven commands
+green again, 1,120 tests, 0 failures, 1 skipped**, all 94 result files produced
+by that run. 1.7c's 43 tests and this step's 47 are both in that figure. The
+four device rows moved from 44-47 to **45-48**, leaving 44 to step 1.7d which
+had reserved it, and every reference to them moved with them.
+
+**`core:datastore` was created here**, which is what takes the module count from
+17 to 18 and gives `tools/check-module-boundaries.py` an eighteenth rule. Its
+whole public API is one function --
+`preferencesSettingsRepository(context): SettingsRepository` -- and the
+`DataStore<Preferences>` type never leaves it. ADR-0013 is the decision; what
+follows is what it costs and what it deliberately leaves alone.
+
+- **Preferences DataStore, not Proto.** `docs/02` §3.3 left the choice open
+  ("Proto or Preferences") and this is the step that had to make it. What the
+  app will ever keep here is a handful of independent scalars -- a theme now, an
+  auto-clean interval and an app-lock flag later (FR-S8, FR-P1) -- and Proto
+  would put a protobuf plugin, a `.proto` file and a generated-source directory
+  into the build to hold them, with a schema change for each new preference.
+  Preferences costs a string key each and no version bump. It is not a one-way
+  door: the thing above it is an interface.
+- **The interface is in `core:domain` and the implementation is in
+  `core:datastore`,** which is the split every other repository in this app
+  already has (`Notifier`, `SimRepository`, `MessageRepository`). It is what
+  lets `SettingsViewModel` and `FakeSettingsRepository` talk about settings
+  without a `Context`, and it is why the fake could go into `core:testing` with
+  every other fake rather than being written twice. **Two rows of `docs/03` §1's
+  table are corrected in this PR** as a consequence: `core:datastore` may see
+  `core:domain` (it implements an interface from it), and `feature:*` may **not**
+  see `core:datastore` (it has no reason to -- it sees the interface). The second
+  is a boundary getting tighter, not looser.
+- **`SmsOrganizerTheme` cannot read the preference, and the plan's one-line
+  summary of this step says it can.** The theme is in `core:designsystem`, which
+  `docs/03` §1 forbids from seeing `core:domain` -- a component that could reach
+  a repository would be a screen. So the reading happens one layer up, in
+  `SmsOrganizerAppTheme` in `:app`, wrapped around the whole nav graph; the
+  design system gets `isDarkTheme(ThemePreference)`, which maps a value in
+  `core:model` to the `Boolean` the theme already took. `docs/06` §1.8's bullet
+  above is left as written because it describes the intent correctly; what it
+  cannot describe is which module may import what.
+- **`SmsOrganizerTheme`'s signature did not change, and that was a decision, not
+  an oversight.** Changing `darkTheme: Boolean` to `theme: ThemePreference`
+  would have rewritten every `SmsOrganizerTheme(darkTheme = true)` in
+  `feature:inbox`, `feature:conversation`, `feature:compose`, `feature:search`
+  and `feature:settings` -- four of which step 1.7d is editing in parallel, and
+  two of which it owns outright. 1.7b's lesson was that a composable's signature
+  is the one change in this codebase that produces a clean `git merge` and a
+  tree that will not compile. The gain would have been one fewer named function.
+  An *overload* is worse than either: both would have defaults for every
+  parameter, so `SmsOrganizerTheme { }` -- which a dozen previews and tests write
+  -- stops compiling with an ambiguity.
+- **The choice is stored by name, not by ordinal.** `"DARK"`, so that adding a
+  fourth `ThemePreference` or reordering the three cannot silently turn one
+  user's choice into another. A name nothing answers to -- which is what a
+  downgrade from a later version leaves on disk -- reads as `FOLLOW_SYSTEM`,
+  FR-U1's own default, and so does a file that cannot be read at all. That last
+  one matters more than it looks: the flow is collected by the theme wrapped
+  around every screen in the app, so an `IOException` let through there is a
+  blank app over a colour. Only `IOException` is swallowed; anything else is a
+  bug and stays loud.
+- **There is no loading state, and every other screen in this app has one.** The
+  pair a spinner exists for -- "nothing is there" against "not read yet" -- does
+  not exist for a preference: `FOLLOW_SYSTEM` is both FR-U1's default and what
+  the screen shows for the frame before DataStore answers, so for a user who has
+  never chosen, the placeholder and the answer are the same state.
+- **The cost of that is real and is not hidden.** A user who chose Dark gets one
+  frame of light at every cold start, because DataStore's first value is
+  asynchronous. The fix would be a blocking first read at startup, which
+  `docs/03` §4 forbids in production code -- and which is not worth an exception
+  granted on a guess. It is `docs/07` §7.2 row 45 instead: a phone can say
+  whether it is visible, and "it looked wrong on a phone" is the reason that
+  would earn the exception.
+- **The window behind Compose still follows the system, not the setting.**
+  `res/values/themes.xml` and `res/values-night/themes.xml` are chosen by Android
+  from the night resource qualifier before any Kotlin runs, so with Dark picked
+  on a light phone the window background and the system bars are light. Compose's
+  `Surface` covers the window, so what is left is the startup frame and the bar
+  icons. Row 47 asks a phone how much of it a user actually sees; fixing it means
+  deciding about edge-to-edge and the system bar appearance, which is a design
+  pass and not the first preference.
+
+**What 1.8 deliberately does not do.**
+
+- **It does not add the Settings item to the inbox's overflow, so nothing in the
+  app navigates to Settings yet.** `feature:inbox` is being rewritten by step
+  1.7d -- selection mode -- at the same time as this step, and the item would
+  mean touching `InboxScreen.kt`, `InboxTestTags.kt`, `InboxUiState.kt`,
+  `InboxRoute.kt`, that module's `strings.xml` and its four screenshot
+  baselines, which 1.7d is re-recording anyway. That is a conflict in six files
+  to save one line. The `Settings` route is registered, the screen is built and
+  tested, and whoever merges second adds the item: one `DropdownMenuItem` beside
+  Blocked, one tag, one event, one string, and the four baselines re-recorded
+  once rather than twice. `docs/07` §7.2 row 48 is the device test that cannot
+  be run until it exists, and it says so.
+- **It does not put the Blocked folder inside Settings.** `docs/03` §1 has had
+  both in `feature:settings` since phase 0.1, and a "Blocked senders" row here
+  would be the natural second entry -- but the inbox's overflow already reaches
+  it (step 1.6d) and a second path to one screen is not a feature while this
+  screen holds one preference.
+- **It adds no second preference.** FR-S8's auto-clean and FR-S11's OTP masking
+  belong to 2.3, FR-P1's app lock to 2.8, and each needs machinery this step
+  does not build. The point of 1.8 is that they each cost a row when they
+  arrive.
+- **It does not touch the `benchmark` build.** The benchmark APK never opens
+  Settings and reads no preference; `SmsOrganizerAppTheme` resolves to
+  `FOLLOW_SYSTEM` there, which is what it did before this step.
+
+**The tests, and what each one holds** (`docs/07` §3.22 says where each TC-THEME
+row lives):
+
+| Test | Module | What would be wrong if it failed |
+|---|---|---|
+| `ThemeResolutionTest` (9) | `core:designsystem` | Each of the three choices against a phone in light mode *and* in dark mode -- six cases, because "Light" is only a preference if it beats a phone that is in dark mode. Then: follow-the-system flips mid-composition and a chosen theme does not, and the boolean reaches the colour scheme and changes it in place |
+| `DataStoreSettingsRepositoryTest` (11) | `core:datastore` | The choice survives a restart, every one of the three does, the value on disk is the enum's *name*, a name nothing answers to and the wrong case both read as the default, a file that cannot be read is the default rather than an exception, anything that is not an IO failure still comes out, and a file that cannot be *parsed* is replaced rather than poisoning every read |
+| `SettingsViewModelTest` (5) | `feature:settings` | What the screen is told before the store answers, what it is told after, that every choice reaches the store as itself, and that a choice made anywhere else still arrives -- nothing is remembered here about what was tapped |
+| `SettingsScreenTest` (10) | `feature:settings` | The three choices are offered, the stored one is filled in, each row reports *its own* preference, a tap on the current choice is not swallowed, the back arrow is announced, the three are one radio group with exactly one answer, and every row is a 48 dp target |
+| `SettingsRouteTest` (4) | `feature:settings` | The round trip: a tap reaches the store and the store fills the radio in; a choice already stored is filled in on open; Back goes up and stores nothing |
+| `SettingsScreenshotTest` (3) | `feature:settings` | **TC-UI-09**, and **TC-THEME-04** in `settings_dark.png`: there is no `night` qualifier in the class, so the only thing making that baseline dark is the setting |
+| `AppThemeTest` (5) | `:app` | The app opens in the stored theme, a phone in dark mode is followed or overridden as the choice says, and a choice changing under a running composition recolours it with nothing recreated |
+
+The screenshot assertions are about **luminance** in `AppThemeTest` and about
+images everywhere else. `SmsOrganizerAppTheme` deliberately leaves dynamic
+colour on -- the app wants the user's wallpaper palette -- so on API 31+ neither
+scheme is the canonical Material one and "is it `lightColorScheme()`" is not a
+question with a stable answer. "Dark is darker than light" is, and it is the
+claim a user would make.
+
 **Phase 1 exit:** Naruto uses the app as the default for 7 days without losing a message.
 
 ## Phase 2: Smart inbox (MVP, ~4 weeks + 2 weeks daily use)
