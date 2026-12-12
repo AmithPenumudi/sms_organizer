@@ -60,6 +60,20 @@ class UnencryptedLabelDaoTest {
         }
 
     @Test
+    fun `a number sender is stored as a number, and a different reason and category as themselves`() =
+        runBlocking<Unit> {
+            database.messageLabels().upsert(
+                label(
+                    sender = SenderBlockKey(SenderBlockKind.NUMBER, "9876543210"),
+                    classification = Classification(Category.PROMOTIONAL, Reason.PHONE_NUMBER, 1f),
+                ).toEntity(),
+            )
+
+            val row = labelRows().single()
+            assertThat(row.slice(3..6)).containsExactly("NUMBER", "9876543210", "PROMOTIONAL", "PHONE_NUMBER").inOrder()
+        }
+
+    @Test
     fun `a label with no otp stores null and not a string`() =
         runBlocking<Unit> {
             database.messageLabels().upsert(label().toEntity())
@@ -121,6 +135,57 @@ class UnencryptedLabelDaoTest {
         }
 
     @Test
+    fun `blocking a sender makes it blocked, and only that kind and key`() =
+        runBlocking<Unit> {
+            val dao = database.senderProfiles()
+
+            dao.block("NUMBER", "56767", now = 5)
+
+            assertThat(dao.isBlocked("NUMBER", "56767")).isTrue()
+            assertThat(dao.isBlocked("BRAND", "56767")).isFalse()
+            assertThat(dao.isBlocked("NUMBER", "56768")).isFalse()
+        }
+
+    @Test
+    fun `blocking a sender keeps the override the user gave it`() =
+        runBlocking<Unit> {
+            profile(SenderBlockKind.BRAND, "HDFCBK", "PROMOTIONAL")
+
+            database.senderProfiles().block("BRAND", "HDFCBK", now = 9)
+
+            assertThat(overrideOf(SenderBlockKind.BRAND, "HDFCBK")).isEqualTo("PROMOTIONAL")
+            assertThat(database.senderProfiles().isBlocked("BRAND", "HDFCBK")).isTrue()
+        }
+
+    @Test
+    fun `unblocking clears the block and keeps the override, and makes no row for a stranger`() =
+        runBlocking<Unit> {
+            val dao = database.senderProfiles()
+            profile(SenderBlockKind.BRAND, "HDFCBK", "PROMOTIONAL")
+            dao.block("BRAND", "HDFCBK", now = 1)
+
+            dao.unblock("BRAND", "HDFCBK", now = 2)
+            dao.unblock("BRAND", "NOBODY", now = 2)
+
+            assertThat(dao.isBlocked("BRAND", "HDFCBK")).isFalse()
+            assertThat(overrideOf(SenderBlockKind.BRAND, "HDFCBK")).isEqualTo("PROMOTIONAL")
+            assertThat(profileCount()).isEqualTo(1)
+        }
+
+    @Test
+    fun `a block and its timestamp are written together`() =
+        runBlocking<Unit> {
+            database.senderProfiles().block("BRAND", "HDFCBK", now = 1234)
+
+            val cursor = database.openHelper.readableDatabase.query("SELECT blocked, muted, updated_at FROM sender_profile")
+            cursor.use {
+                it.moveToFirst()
+                // muted has no writer: a block must not set it.
+                assertThat(listOf(it.getInt(0), it.getInt(1), it.getLong(2))).containsExactly(1, 0, 1234L).inOrder()
+            }
+        }
+
+    @Test
     fun `a category name nothing answers to reads as no override`() {
         assertThat(categoryOrNull("SOMETHING_NEWER")).isNull()
         assertThat(categoryOrNull(null)).isNull()
@@ -131,6 +196,12 @@ class UnencryptedLabelDaoTest {
         kind: SenderBlockKind,
         key: String,
     ): String? = database.senderProfiles().overrideCategory(kind.name, key)
+
+    private fun profileCount(): Int =
+        database.openHelper.readableDatabase.query("SELECT COUNT(*) FROM sender_profile").use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
 
     private fun profile(
         kind: SenderBlockKind,

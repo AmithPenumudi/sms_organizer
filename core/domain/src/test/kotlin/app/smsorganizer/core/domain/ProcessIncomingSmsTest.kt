@@ -268,6 +268,23 @@ class ProcessIncomingSmsTest {
                 .containsExactly(SenderParser.blockKey("  vm-airtel-s  "))
         }
 
+    /**
+     * The block list is in the database, and the database is the thing that can
+     * be unavailable. Failing closed here would be a message the user was never
+     * told about: it fails open.
+     */
+    @Test
+    fun `a block list that cannot be read costs the block, not the notification`() =
+        runTest {
+            blocked.blockAddress("AX-HDFCBK-T")
+            blocked.lookupFailure = IllegalStateException("database is locked")
+
+            process()(arrived(address = "AX-HDFCBK-T"))
+
+            assertThat(notifier.shown).hasSize(1)
+            assertThat(failures.map { it.first }).containsExactly("isBlocked")
+        }
+
     // ---- Step 2.1: the verdict is remembered -------------------------------
 
     @Test

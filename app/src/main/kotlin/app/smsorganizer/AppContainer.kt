@@ -3,8 +3,8 @@ package app.smsorganizer
 import android.app.Application
 import android.util.Log
 import app.smsorganizer.core.classifier.Classifier
-import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.data.PhoneLookupContactRepository
+import app.smsorganizer.core.data.RoomBlockedSenderRepository
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.database.OpenedDatabase
@@ -112,18 +112,23 @@ class AppContainer(
     }
 
     /**
-     * Who the user has blocked (FR-M12, step 1.6d). In memory, so it is empty
-     * again after every restart. Step 2.1 built `sender_profile` but only its
-     * override column: nothing about a block is stored yet (docs/06 §1.6d
-     * expected otherwise; docs/04 §3 says what 2.1 did instead).
+     * Who the user has blocked (FR-M12, steps 1.6d and 2.1). Stored in the
+     * encrypted database since 2.1, so a block survives a restart; the in-memory
+     * set it replaced is what the benchmark build uses.
      *
-     * One instance for the whole app, which is the only thing holding the
-     * feature together while there is no store: the receive path, the inbox and
-     * the Blocked folder all have to be looking at the same set, and two
-     * instances would mean a sender blocked from a thread that still notifies.
+     * One instance for the whole app: the receive path, the inbox and the
+     * Blocked folder all have to be looking at the same set. Reached through a
+     * function, like [labelRepository], so that a database that cannot be opened
+     * costs the one call and not the receive pipeline.
      */
     private val blockedSenderRepository: BlockedSenderRepository by lazy {
-        InMemoryBlockedSenderRepository()
+        overrides?.blockedSenders
+            ?: RoomBlockedSenderRepository(
+                database = { openedDatabase.database },
+                io = Dispatchers.IO,
+                now = System::currentTimeMillis,
+                reportFailure = { stage, failure -> Log.w("SmsOrg/Db", "$stage failed", failure) },
+            )
     }
 
     /**

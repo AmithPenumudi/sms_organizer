@@ -1,5 +1,6 @@
 package app.smsorganizer
 
+import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MessageRepository
@@ -23,6 +24,8 @@ import app.smsorganizer.core.domain.MessageRepository
  *   build never receives a message, so this is never called -- it is here so
  *   that the build which fabricates messages does not open the app's real
  *   encrypted database either.
+ * @param blockedSenders likewise: the benchmark build keeps the in-memory set
+ *   so that it never opens the app's real database.
  * @param showsInboxWithoutRole lets the inbox render in a build that does not
  *   hold the SMS role. Needed because [MainActivity] gates the inbox on the
  *   role, and a benchmark build must never ask for it: the role would make a
@@ -32,5 +35,6 @@ internal class RepositoryOverrides(
     val messages: MessageRepository,
     val contacts: ContactRepository,
     val labels: LabelRepository,
+    val blockedSenders: BlockedSenderRepository,
     val showsInboxWithoutRole: Boolean,
 )

@@ -1,5 +1,6 @@
 package app.smsorganizer
 
+import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MessageRepository
@@ -46,6 +47,7 @@ internal fun repositoryOverrides(): RepositoryOverrides? =
         messages = BenchmarkMessageRepository(),
         contacts = BenchmarkContactRepository(),
         labels = BenchmarkLabelRepository(),
+        blockedSenders = InMemoryBlockedSenderRepository(),
         // The whole point: the inbox has to render without the app being the
         // phone's real SMS app.
         showsInboxWithoutRole = true,
