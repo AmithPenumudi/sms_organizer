@@ -2735,7 +2735,10 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 
 ### 7.4 Reading a run, not trusting it
 
-Three traps, all observed in this repository (§3.5, §3.23, §3.22):
+Every trap below has been observed in this repository, and the list is not
+numbered on purpose: it was labelled "two" while it held three and "three"
+while it held four, which is the same defect as a cross-reference to a numbered
+row (§7.2).
 
 - **`BUILD SUCCESSFUL` can hide a crashed instrumentation run.** Read
   `app/build/outputs/androidTest-results/connected/debug/*.xml`: the expected
@@ -2755,6 +2758,14 @@ Three traps, all observed in this repository (§3.5, §3.23, §3.22):
   remember before reading either as merely cautious. Closing it means a test
   that drives the real graph, which is its own piece of work and has not been
   done.
+- **A merge brings in facts, not just code.** A clean `git merge` is not
+  evidence that the tree builds -- 1.6d, 1.7b and 1.7c each paid for that one --
+  and it is also not a reason to trust prose written before it. Step 1.8
+  justified deferring a change with a claim that step 1.7c had already
+  disproved in this file; 1.8 then merged 1.7c, re-ran the whole gate on the
+  merged tree, edited that same section twice more, and never re-read its own
+  justification against the fact that had just arrived in its working tree. A
+  merge re-opens every claim the merged work touches, not only every file.
 - **A mutation that does not compile looks exactly like one nothing catches.**
   The harness applies a change, runs the module's tests and reads the result
   XML. A mutation the Kotlin compiler rejects -- `if (false)` where a smart cast
