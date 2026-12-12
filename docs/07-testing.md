@@ -2091,8 +2091,63 @@ written by whoever wrote the tests.** That is the argument for the audit being
 part of the step and not a flourish: §5's gate cannot see a claim that no test
 was ever written for.
 
-Nothing is left recorded as an accepted survivor except `N1`, which is not a
-gap. That is a different outcome from 1.7a, which accepted one for want of a
+**The audit's third finding was a claim in docs/06 rather than in this
+section, and closing it meant deleting production code.** §1.7d said the
+inbox's one-item delete menu was replaced by selection mode "and
+`InboxEvent.DeleteConversation` is deleted with it". The menu was; the event
+was not, nor its branch in `InboxRoute`, nor `InboxViewModel.onDelete`. Nothing
+in the app emitted the event: the only things reaching that code were the dead
+`when` branch and ten call sites in `InboxViewModelTest`. That is the shape
+worth naming -- **production API that only its own tests keep alive, which no
+coverage figure can show as dead** -- and it is why the audit matched claims to
+test names in both directions rather than only looking for claims with no test.
+
+All three are deleted, and the ten tests now delete a row the way the screen
+does, by selecting it. **The rewiring was the risk, not the deletion**, since
+tests moved onto a different entry point can keep passing while testing less:
+`onDelete` took its undo baseline as an argument and `onDeleteSelected` reads
+it off the rows on screen, so a test whose rows had not loaded would silently
+get `Long.MAX_VALUE` for every thread and never exercise sparing at all. So
+seven mutants on the shared path were scored **before** the rewiring and the
+same seven after:
+
+| | What it breaks | Before | After |
+|---|---|---|---|
+| `P1` | the empty-delete guard that protects an open window | caught | caught |
+| `P2` | a thread already spared is spared again | survived | survived |
+| `P3` | the same message counts as an arrival | caught | caught |
+| `P4` | a second gesture no longer commits the first | caught | caught |
+| `P5` | a spared thread is deleted anyway | caught | caught |
+| `P6` | a thread off screen gets a baseline anything beats | survived | **caught** |
+| `P7` | a spared row does not come back until the window ends | caught | caught |
+
+**Nothing went from caught to survived**, which is the only evidence that the
+rewiring kept the tests' teeth. The two that survived the first run are
+different from each other:
+
+- **`P6` is now caught, and the first attempt at catching it did not.** The
+  `?: Long.MAX_VALUE` fallback is for a selected thread that is no longer on
+  screen -- a real state, because the inbox re-emits for every provider change,
+  so a row can vanish between the long press and the tap on Delete. The first
+  test selected a thread, removed it from the rows and asserted the delete went
+  through; it passed, and the mutant survived it, because with the thread
+  absent from every later emission `hasNewerMessage` finds no row of that
+  thread and returns false under **either** baseline. The test was asserting an
+  outcome both versions produce. It now has the thread come back mid-window,
+  which is the only emission that tells `Long.MAX_VALUE` from `0` apart, and
+  the mutant dies. A green test is not evidence until the mutant is re-applied
+  to it -- this section says that twice already, and this is the third time it
+  was the author who needed telling.
+- **`P2` is an equivalent mutant and stays.** Dropping `threadId !in spared`
+  lets an already-spared thread be spared a second time, and both halves of
+  that are idempotent: `spared += threadId` on a set it is already in changes
+  nothing, and `pending.value - threadId` on a value it has already been
+  removed from changes nothing. There is no observable difference to assert, so
+  the guard is a short-circuit rather than a protection -- the same verdict, for
+  the same reason, as `N1`'s tag filter.
+
+Nothing is left recorded as an accepted survivor except `N1` and `P2`, neither
+of which is a gap. That is a different outcome from 1.7a, which accepted one for want of a
 throwing cursor: of this step's eleven, nine are now caught by a test that was
 watched failing against the mutant, two were dead code and are gone, and one
 has no behaviour to catch.
@@ -2680,7 +2735,7 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 
 ### 7.4 Reading a run, not trusting it
 
-Two traps, both observed in this repository (§3.5, §3.23):
+Three traps, all observed in this repository (§3.5, §3.23, §3.22):
 
 - **`BUILD SUCCESSFUL` can hide a crashed instrumentation run.** Read
   `app/build/outputs/androidTest-results/connected/debug/*.xml`: the expected
@@ -2688,6 +2743,18 @@ Two traps, both observed in this repository (§3.5, §3.23):
   run.
 - **A benchmark that prints nothing may have measured nothing.** Read
   `benchmark/build/outputs/connected_android_test_additional_output/.../*-benchmarkData.json`.
+- **A whole green suite says nothing about the navigation graph.** Nothing in
+  this repository launches `SmsOrganizerNavHost`, and no route composable has a
+  test of its own, so for **every one of the seven destinations** both the
+  route's dispatch of an event and the `navigate()` call behind it are
+  unobserved: replacing either with `{}` leaves every test passing. This is not
+  a gap in one step's work -- it was found from `onForward` in 1.7b (row 41) and
+  again from `onOpenSettings` in 1.7d (§3.22), and the identical mutant on
+  `onOpenBlocked`, `onSearch` or `onComposeNew` would survive the same way.
+  Rows 41 and 48 are device rows **because** of it, which is the thing to
+  remember before reading either as merely cautious. Closing it means a test
+  that drives the real graph, which is its own piece of work and has not been
+  done.
 - **A mutation that does not compile looks exactly like one nothing catches.**
   The harness applies a change, runs the module's tests and reads the result
   XML. A mutation the Kotlin compiler rejects -- `if (false)` where a smart cast

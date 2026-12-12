@@ -74,11 +74,12 @@ sealed interface InboxEvent {
      */
     data object OpenSettings : InboxEvent
 
-    data class DeleteConversation(
-        val threadId: Long,
-        val lastMessageAt: Long,
-    ) : InboxEvent
-
+    /**
+     * Undo is still an event, where `DeleteConversation` is not: deleting is a
+     * **selection** since step 1.7d -- [ToggleSelection] then [DeleteSelected],
+     * which is the only path the screen has -- but the Undo bar is a button in
+     * the inbox's own chrome and has nothing to toggle.
+     */
     data object UndoDelete : InboxEvent
 
     /** Selection mode (step 1.7d, FR-M18). */

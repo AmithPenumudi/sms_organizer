@@ -21,6 +21,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * (step 1.6c) -- so it goes straight back to it. The same is true of the
  * selection itself (step 1.7d): a `remember` would lose it on a rotation, and
  * the bulk actions are about rows rather than about where the user goes next.
+ * There is no single-thread delete among them, because since 1.7d there is no
+ * single-thread delete at all: a row is deleted by being selected.
  */
 @Composable
 fun InboxRoute(
@@ -43,7 +45,6 @@ fun InboxRoute(
                 InboxEvent.Search -> onSearch()
                 InboxEvent.OpenBlocked -> onOpenBlocked()
                 InboxEvent.OpenSettings -> onOpenSettings()
-                is InboxEvent.DeleteConversation -> viewModel.onDelete(event.threadId, event.lastMessageAt)
                 InboxEvent.UndoDelete -> viewModel.onUndoDelete()
                 is InboxEvent.ToggleSelection -> viewModel.onToggleSelection(event.threadId)
                 InboxEvent.ClearSelection -> viewModel.onClearSelection()

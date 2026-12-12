@@ -307,6 +307,49 @@ class InboxSelectionTest {
             assertThat(model.uiState.value.isSelecting).isFalse()
         }
 
+    /**
+     * The baseline is read off the rows on screen, so a selected thread that is
+     * no longer on screen has none -- and that is a real state, not a contrived
+     * one: the inbox re-emits for every change in the provider, so a thread can
+     * disappear between the long press and the tap on Delete.
+     *
+     * It gets `Long.MAX_VALUE`, which nothing can beat, so nothing can spare
+     * it. The alternative is worse than it looks: a baseline of 0 would make
+     * the *next* emission of any row spare a thread the user asked to delete,
+     * and they would be left looking at a row they watched disappear.
+     */
+    @Test
+    fun `a selected thread that has left the inbox cannot be spared`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1), conversation(threadId = 2))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+
+            // Thread 1 is gone from the provider's answer before Delete is
+            // tapped, so there is no row to take a baseline from.
+            messages.conversations.value = listOf(conversation(threadId = 2))
+            runCurrent()
+
+            model.onDeleteSelected()
+            runCurrent()
+
+            // Then it comes back mid-window -- provider churn, not a new
+            // message. This is the emission that tells the two baselines
+            // apart: against `Long.MAX_VALUE` nothing here is newer, so the
+            // delete stands; against a baseline of 0 this row would read as an
+            // arrival and spare a thread the user asked to delete.
+            messages.conversations.value =
+                listOf(conversation(threadId = 1), conversation(threadId = 2))
+            runCurrent()
+
+            advanceTimeBy(UNDO_WINDOW_MS + 1)
+            runCurrent()
+            assertThat(messages.deletedThreads).containsExactly(1L)
+        }
+
     private fun viewModel() =
         InboxViewModel(
             observeInbox = ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository()),

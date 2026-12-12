@@ -2399,7 +2399,20 @@ What 1.7d settles:
   probably replace this menu when [selection mode] lands". It has: a long press
   on a row now selects it, the one-item menu is **deleted** rather than left as
   a second way in, and `InboxEvent.DeleteConversation` is deleted with it. Two
-  gestures for one action is how a screen grows a path no test covers. The
+  gestures for one action is how a screen grows a path no test covers.
+  **That last clause was written before it was true, and it is the third false
+  claim this step's own docs audit turned up** (§3.16 has the other two). The
+  menu went, but the event, its branch in `InboxRoute` and
+  `InboxViewModel.onDelete` all stayed -- reachable only from that dead branch
+  and from ten call sites in `InboxViewModelTest`, which is production API kept
+  alive by its own tests. All three are gone now and those ten tests go through
+  the path a finger takes: `onToggleSelection` then `onDeleteSelected`. The
+  rewiring is the risk in that change rather than the deletion, because moving
+  tests onto a different entry point is how coverage quietly disappears, so the
+  seven mutants on the shared delete path were scored **before** the rewiring
+  and the identical seven re-scored after: 5 caught and 2 survived both times,
+  none going from caught to survived. One of the two survivors was then closed
+  and the other is an equivalent mutant, for 6 of 7 (`P1`-`P7`, §3.16). The
   conversation screen's version of the swap is the one 1.7a wrote down -- the
   long press selects, the tap keeps the menu -- so neither needed an ADR: both
   were the design's own prediction coming true.
