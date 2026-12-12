@@ -19,11 +19,20 @@ import app.smsorganizer.core.model.SenderBlockKey
  * a sender, so moving one sender moves every thread that sender is alone in
  * without a write to each, and undoing it moves them back.
  */
+
+/**
+ * The one sender this conversation is with, or null when it is a group or names
+ * nobody: the sender "Move to..." moves.
+ */
+internal fun Conversation.soleSender(): SenderBlockKey? =
+    if (isGroup()) null else addresses.singleOrNull()?.let(SenderParser::blockKey)
+
+private fun Conversation.isGroup() = recipientIds.size > 1 || addresses.size > 1
+
 internal fun Conversation.categoryIn(
     cached: Map<Long, Category>,
     overrides: Map<SenderBlockKey, Category>,
 ): Category {
-    if (recipientIds.size > 1 || addresses.size > 1) return Category.PERSONAL
-    val sender = addresses.singleOrNull()?.let(SenderParser::blockKey)
-    return sender?.let(overrides::get) ?: cached[threadId] ?: Category.PERSONAL
+    if (isGroup()) return Category.PERSONAL
+    return soleSender()?.let(overrides::get) ?: cached[threadId] ?: Category.PERSONAL
 }
