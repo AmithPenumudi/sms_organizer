@@ -37,7 +37,14 @@ import app.smsorganizer.core.model.SmsInput
  *   misclassified message is a misclassification nobody can see afterwards. The
  *   composition root passes the Android logger; `core:domain` is a pure JVM
  *   module and cannot reach one (docs/03 §1).
+ *
+ * `LongParameterList` is suppressed: the parameters are the pipeline's ports (the
+ * provider, contacts, the classifier, the label store, the notifier, the block
+ * list) plus the clock and the failure sink, and each is a different thing the
+ * pipeline needs. Bundling them into a holder would only move the list, and
+ * would hide from the composition root which of them a use case really uses.
  */
+@Suppress("LongParameterList")
 class ProcessIncomingSms(
     private val messages: MessageRepository,
     contacts: ContactRepository,

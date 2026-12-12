@@ -31,7 +31,14 @@ import app.smsorganizer.core.model.SmsInput
  *   actually under.
  * @param reportFailure where a swallowed failure goes, with no default, for the
  *   reason [ProcessIncomingSms] gives.
+ *
+ * `LongParameterList` is suppressed: the parameters are the pipeline's ports (the
+ * provider, contacts, the classifier, the label store, the notifier, the block
+ * list) plus the clock and the failure sink, and each is a different thing the
+ * pipeline needs. Bundling them into a holder would only move the list, and
+ * would hide from the composition root which of them a use case really uses.
  */
+@Suppress("LongParameterList")
 class ProcessIncomingMms(
     private val messages: MessageRepository,
     contacts: ContactRepository,

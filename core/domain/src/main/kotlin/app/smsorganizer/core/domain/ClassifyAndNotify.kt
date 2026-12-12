@@ -57,7 +57,14 @@ import app.smsorganizer.core.model.ref
  * @param reportFailure where a swallowed failure goes. No default: the one thing
  *   worse than a misclassified message is a misclassification nobody can see
  *   afterwards.
+ *
+ * `LongParameterList` is suppressed: the parameters are the pipeline's ports (the
+ * provider, contacts, the classifier, the label store, the notifier, the block
+ * list) plus the clock and the failure sink, and each is a different thing the
+ * pipeline needs. Bundling them into a holder would only move the list, and
+ * would hide from the composition root which of them a use case really uses.
  */
+@Suppress("LongParameterList")
 internal class ClassifyAndNotify(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
