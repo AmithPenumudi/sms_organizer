@@ -199,12 +199,12 @@ interface MessageRepository {
     fun pageAll(afterId: Long, limit: Int): List<Message>          // for ScanInbox
 }
 
-interface LabelRepository {
-    fun observeLabels(): Flow<Map<MessageKey, Label>>
-    suspend fun upsert(labels: List<Label>)
-    suspend fun senderOverride(senderKey: String): Category?
-    suspend fun setSenderOverride(senderKey: String, category: Category?)
-    suspend fun unlabeledOrStale(version: Int, limit: Int): List<MessageKey>
+interface LabelRepository {                                        // 2.1: only what has a caller
+    suspend fun save(label: MessageLabel)
+    suspend fun senderOverride(sender: SenderBlockKey): Category?
+    // Later, with the step that calls each: observeLabels, setSenderOverride,
+    // unlabeledOrStale (2.2's scan). Keyed on SenderBlockKey, not a bare string
+    // (docs/04 §3: a short code and a brand can share their digits).
 }
 
 interface Notifier {

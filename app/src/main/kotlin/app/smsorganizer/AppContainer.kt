@@ -3,9 +3,12 @@ package app.smsorganizer
 import android.app.Application
 import android.util.Log
 import app.smsorganizer.core.classifier.Classifier
-import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.data.PhoneLookupContactRepository
+import app.smsorganizer.core.data.RoomBlockedSenderRepository
+import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
+import app.smsorganizer.core.database.OpenedDatabase
+import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
@@ -13,6 +16,7 @@ import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
+import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
@@ -89,17 +93,42 @@ class AppContainer(
     }
 
     /**
-     * Who the user has blocked (FR-M12, step 1.6d). In memory, so it is empty
-     * again after every restart: the `sender_profile` table that remembers it
-     * arrives in 2.1 (docs/06 §1.6, `InMemoryBlockedSenderRepository`).
+     * The encrypted database (docs/04 §4), opened on first use and not at
+     * start-up: opening it is a Keystore call, a file read and a native library
+     * load, and a failure in any of them must cost the label and nothing else.
+     * `Lazy` does not remember a failure, so a failed open is tried again on the
+     * next message.
+     */
+    private val openedDatabase: OpenedDatabase by lazy { openEncryptedDatabase(application) }
+
+    /**
+     * What the receive path saves each verdict to and reads a sender's override
+     * from (step 2.1). The database is reached through a function, so that this
+     * property -- and with it `processIncomingSms` -- can be built even when the
+     * database cannot be opened; see [RoomLabelRepository].
+     */
+    private val labelRepository: LabelRepository by lazy {
+        overrides?.labels ?: RoomLabelRepository({ openedDatabase.database }, Dispatchers.IO)
+    }
+
+    /**
+     * Who the user has blocked (FR-M12, steps 1.6d and 2.1). Stored in the
+     * encrypted database since 2.1, so a block survives a restart; the in-memory
+     * set it replaced is what the benchmark build uses.
      *
-     * One instance for the whole app, which is the only thing holding the
-     * feature together while there is no store: the receive path, the inbox and
-     * the Blocked folder all have to be looking at the same set, and two
-     * instances would mean a sender blocked from a thread that still notifies.
+     * One instance for the whole app: the receive path, the inbox and the
+     * Blocked folder all have to be looking at the same set. Reached through a
+     * function, like [labelRepository], so that a database that cannot be opened
+     * costs the one call and not the receive pipeline.
      */
     private val blockedSenderRepository: BlockedSenderRepository by lazy {
-        InMemoryBlockedSenderRepository()
+        overrides?.blockedSenders
+            ?: RoomBlockedSenderRepository(
+                database = { openedDatabase.database },
+                io = Dispatchers.IO,
+                now = System::currentTimeMillis,
+                reportFailure = { stage, failure -> Log.w("SmsOrg/Db", "$stage failed", failure) },
+            )
     }
 
     /**
@@ -273,6 +302,8 @@ class AppContainer(
             messages = messageRepository,
             contacts = contactRepository,
             classify = classifier::classify,
+            labels = labelRepository,
+            now = System::currentTimeMillis,
             notifier = notifier,
             blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
@@ -295,6 +326,8 @@ class AppContainer(
             messages = messageRepository,
             contacts = contactRepository,
             classify = classifier::classify,
+            labels = labelRepository,
+            now = System::currentTimeMillis,
             notifier = notifier,
             blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
