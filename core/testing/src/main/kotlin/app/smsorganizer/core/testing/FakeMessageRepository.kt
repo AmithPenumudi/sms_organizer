@@ -377,10 +377,18 @@ class FakeMessageRepository : MessageRepository {
         limit: Int,
     ): List<Message> {
         pageCalls += Triple(kind, afterId, limit)
+        // A scan that cannot find the end of a table must fail the test that ran
+        // it, not hang or exhaust the heap of the run: a red test is evidence, a
+        // timeout is noise.
+        check(pageCalls.size <= MAX_PAGE_CALLS) { "the scan read $MAX_PAGE_CALLS pages and did not stop" }
         onPage(pageCalls.size)
         return pageable
             .filter { it.kind == kind && it.id > afterId }
             .sortedBy { it.id }
             .take(limit)
+    }
+
+    private companion object {
+        const val MAX_PAGE_CALLS = 1_000
     }
 }
