@@ -19,6 +19,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import com.google.common.truth.Truth.assertThat
@@ -108,6 +109,8 @@ class MmsDownloadedReceiverTest {
                 messages = messages,
                 contacts = contacts,
                 classify = { PERSONAL },
+                labels = FakeLabelRepository(),
+                now = { 0L },
                 notifier = notifier,
                 blockedSenders = FakeBlockedSenderRepository(),
                 reportFailure = { stage, failure -> failures += stage to failure },
