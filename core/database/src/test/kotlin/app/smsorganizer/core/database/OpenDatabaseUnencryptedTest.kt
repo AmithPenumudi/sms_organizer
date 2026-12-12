@@ -29,7 +29,7 @@ import javax.crypto.KeyGenerator
  * not prove SQLCipher: docs/07 §7.2, rows 2.1-b and 2.1-c.
  *
  * "Rescan scheduled" is not observable here and is not claimed: `ScanInbox` is
- * step 2.2. What exists is [OpenedDatabase.wasRecreated], the flag it will read.
+ * step 2.2. What exists is [AppDatabase.wasRecreated], the flag it will read.
  */
 @RunWith(RobolectricTestRunner::class)
 class OpenDatabaseUnencryptedTest {
@@ -45,7 +45,7 @@ class OpenDatabaseUnencryptedTest {
     private val builtWith = mutableListOf<ByteArray>()
     private val events = mutableListOf<String>()
 
-    private fun open(): OpenedDatabase =
+    private fun open(): AppDatabase =
         openDatabase(
             keys = keys,
             databaseFile = databaseFile,
@@ -59,9 +59,9 @@ class OpenDatabaseUnencryptedTest {
             buildAppDatabase(context, NAME, openHelperFactory = null)
         }
 
-    private fun OpenedDatabase.putLabel() =
+    private fun AppDatabase.putLabel() =
         runBlocking<Unit> {
-            database.messageLabels().upsert(
+            messageLabels().upsert(
                 MessageLabel(
                     message = MessageRef(1, MessageKind.SMS),
                     threadId = 1,
@@ -73,8 +73,15 @@ class OpenDatabaseUnencryptedTest {
             )
         }
 
-    private fun OpenedDatabase.labelCount(): Int =
-        database.openHelper.readableDatabase
+    private fun AppDatabase.putCompletedScan() =
+        runBlocking<Unit> {
+            scanState().save(ScanStateEntity(lastSmsId = 9, lastMmsId = 4, classifierVersion = 1, completedAt = 77))
+        }
+
+    private fun AppDatabase.savedScan(): ScanStateEntity? = runBlocking { scanState().state() }
+
+    private fun AppDatabase.labelCount(): Int =
+        openHelper.readableDatabase
             .query("SELECT COUNT(*) FROM message_label")
             .use {
                 it.moveToFirst()
@@ -82,11 +89,9 @@ class OpenDatabaseUnencryptedTest {
             }
 
     @Test
-    fun `the first launch makes a key and is not a recreation`() {
+    fun `the first launch makes a key and deletes nothing`() {
         val opened = open()
-        opened.database.close()
-
-        assertThat(opened.wasRecreated).isFalse()
+        opened.close()
         assertThat(keyFile.exists()).isTrue()
         assertThat(events).isEmpty()
     }
@@ -95,58 +100,59 @@ class OpenDatabaseUnencryptedTest {
     fun `a restart with the same key opens the same data with the same passphrase`() {
         open().apply {
             putLabel()
-            database.close()
+            putCompletedScan()
+            close()
         }
 
         val second = open()
-
-        assertThat(second.wasRecreated).isFalse()
         assertThat(second.labelCount()).isEqualTo(1)
         assertThat(builtWith).hasSize(2)
         assertThat(builtWith[0]).isEqualTo(builtWith[1])
-        second.database.close()
+        second.close()
     }
 
     @Test
-    fun `an unreadable key file recreates the database and says so`() {
+    fun `an unreadable key file recreates the database, and the completed scan is gone with it`() {
         open().apply {
             putLabel()
-            database.close()
+            putCompletedScan()
+            close()
         }
         keyFile.writeBytes(ByteArray(50) { 3 })
 
         val second = open()
-
-        assertThat(second.wasRecreated).isTrue()
         assertThat(second.labelCount()).isEqualTo(0)
+        // What makes a rescan happen: no completed scan in the new database
+        // (ADR-0016). There is no flag to read.
+        assertThat(second.savedScan()).isNull()
         assertThat(builtWith[1]).isNotEqualTo(builtWith[0])
-        second.database.close()
+        second.close()
     }
 
     @Test
-    fun `a missing key file with a database present recreates it too`() {
+    fun `a missing key file with a database present recreates it too, scan state included`() {
         open().apply {
             putLabel()
-            database.close()
+            putCompletedScan()
+            close()
         }
         keyFile.delete()
 
         val second = open()
-
-        assertThat(second.wasRecreated).isTrue()
         assertThat(second.labelCount()).isEqualTo(0)
-        second.database.close()
+        second.close()
     }
 
     @Test
     fun `the old database goes before the new key is written`() {
         open().apply {
             putLabel()
-            database.close()
+            putCompletedScan()
+            close()
         }
         keyFile.writeBytes(ByteArray(50) { 3 })
 
-        open().database.close()
+        open().close()
 
         // The other order, interrupted between the two, leaves a valid key beside
         // a database it cannot open, for ever.
@@ -157,7 +163,8 @@ class OpenDatabaseUnencryptedTest {
     fun `the recreated database is usable`() {
         open().apply {
             putLabel()
-            database.close()
+            putCompletedScan()
+            close()
         }
         keyFile.delete()
 
@@ -165,7 +172,7 @@ class OpenDatabaseUnencryptedTest {
         second.putLabel()
 
         assertThat(second.labelCount()).isEqualTo(1)
-        second.database.close()
+        second.close()
     }
 
     @Test
@@ -176,7 +183,7 @@ class OpenDatabaseUnencryptedTest {
             openDatabase(keys, databaseFile, deleteDatabase = {}) { passphrase ->
                 seen += passphrase
                 buildAppDatabase(context, NAME, openHelperFactory = null)
-            }.database.close()
+            }.close()
         }
 
         assertThat(seen).hasSize(2)

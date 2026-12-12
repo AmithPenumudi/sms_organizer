@@ -7,7 +7,7 @@ import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.RoomBlockedSenderRepository
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
-import app.smsorganizer.core.database.OpenedDatabase
+import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
 import app.smsorganizer.core.domain.BlockSender
@@ -99,7 +99,7 @@ class AppContainer(
      * `Lazy` does not remember a failure, so a failed open is tried again on the
      * next message.
      */
-    private val openedDatabase: OpenedDatabase by lazy { openEncryptedDatabase(application) }
+    private val database: AppDatabase by lazy { openEncryptedDatabase(application) }
 
     /**
      * What the receive path saves each verdict to and reads a sender's override
@@ -108,7 +108,7 @@ class AppContainer(
      * database cannot be opened; see [RoomLabelRepository].
      */
     private val labelRepository: LabelRepository by lazy {
-        overrides?.labels ?: RoomLabelRepository({ openedDatabase.database }, Dispatchers.IO)
+        overrides?.labels ?: RoomLabelRepository({ database }, Dispatchers.IO)
     }
 
     /**
@@ -124,7 +124,7 @@ class AppContainer(
     private val blockedSenderRepository: BlockedSenderRepository by lazy {
         overrides?.blockedSenders
             ?: RoomBlockedSenderRepository(
-                database = { openedDatabase.database },
+                database = { database },
                 io = Dispatchers.IO,
                 now = System::currentTimeMillis,
                 reportFailure = { stage, failure -> Log.w("SmsOrg/Db", "$stage failed", failure) },
