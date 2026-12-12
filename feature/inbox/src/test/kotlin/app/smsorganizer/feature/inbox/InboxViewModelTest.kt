@@ -353,6 +353,43 @@ class InboxViewModelTest {
         }
 
     @Test
+    fun `a second move gets a whole window of its own`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+            advanceTimeBy(UNDO_WINDOW_MS / 2)
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+            viewModel.onToggleSelection(1)
+            runCurrent()
+            viewModel.onMoveSelected(Category.TRANSACTIONAL)
+            runCurrent()
+
+            // The first move's window would end here; the second one's has half left.
+            advanceTimeBy(UNDO_WINDOW_MS / 2 + 1)
+            runCurrent()
+            assertThat(viewModel.uiState.value.moved).isNotNull()
+
+            advanceTimeBy(UNDO_WINDOW_MS / 2)
+            runCurrent()
+            assertThat(viewModel.uiState.value.moved).isNull()
+        }
+
+    @Test
+    fun `a move that fails with any exception makes no offer and does not crash`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            labels.moveFailure = java.io.IOException("disk I/O error")
+            val viewModel = selecting(1)
+
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.moved).isNull()
+        }
+
+    @Test
     fun `a selection of groups cannot be moved, and moving it makes no offer`() =
         runTest {
             messages.conversations.value =
