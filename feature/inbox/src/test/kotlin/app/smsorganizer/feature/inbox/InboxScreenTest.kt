@@ -13,6 +13,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -212,11 +215,9 @@ class InboxScreenTest {
             widthDp = 200,
         )
 
-        compose
-            .onNode(
-                hasScrollAction() and
-                    hasAnyAncestor(hasTestTag(InboxTestTags.TAB_ROW)).or(hasTestTag(InboxTestTags.TAB_ROW)),
-            ).assertHasScrollAction()
+        val inTheRow = hasTestTag(InboxTestTags.TAB_ROW) or hasAnyAncestor(hasTestTag(InboxTestTags.TAB_ROW))
+
+        assertThat(compose.onAllNodes(hasScrollAction() and inTheRow).fetchSemanticsNodes()).isNotEmpty()
     }
 
     /** The count sits **beside** the label, inside the tab, and not over its last letter. */
