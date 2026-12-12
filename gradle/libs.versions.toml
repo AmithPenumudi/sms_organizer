@@ -33,6 +33,16 @@ datastore = "1.3.0"
 # read ("binary version of its metadata is 2.4.0, expected 2.2.0"), so taking it
 # would mean an AGP bump. 3.4.0 brings stdlib 2.3.10, which it can read.
 coil = "3.4.0"
+# Encrypted app database (step 2.1, ADR-0014, docs/04 §4). Room 2.8.5 is the
+# last of the 2.8 line and brings kotlin-stdlib 2.1.20 (runtime), which the
+# Kotlin 2.2.10 compiler built into AGP 9.5.3 reads. sqlcipher-android 4.21.0
+# depends on stdlib 2.2.10 -- checked against the POM, because Coil and
+# kotlinx-serialization both hit the metadata ceiling above.
+room = "2.8.5"
+sqlcipher = "4.21.0"
+# KSP versions are decoupled from the Kotlin version since 2.3.0; this line is
+# the one that supports AGP 9's built-in Kotlin.
+ksp = "2.3.15"
 
 # --- Kotlin libraries ---
 coroutines = "1.11.0"
@@ -96,6 +106,12 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 
+room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
+
 # Test
 junit5-bom = { group = "org.junit", name = "junit-bom", version.ref = "junit5" }
 junit5-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter" }
@@ -124,6 +140,7 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }

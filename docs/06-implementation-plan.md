@@ -2521,6 +2521,7 @@ appears.
 
 ### 1.8 Settings and theme (`feature:settings`, `core:datastore`)
 - The Settings screen, DataStore, and the first preference in it: Light / Dark / follow the system (FR-U1), read by `SmsOrganizerTheme`, which today only follows the system.
+- **The preference is read by `SmsOrganizerAppTheme` in `:app`, not by the theme this line names.** "read by `SmsOrganizerTheme`" was written before the boundary was checked: `core:designsystem` may not see `core:domain` (docs/03 §1), so the composition root collects the preference and hands the theme a `Boolean` (ADR-0013).
 - Small on purpose, and early on purpose: it is the screen every later preference needs somewhere to live (auto-clean in 2.3, app lock in 2.8), and it is the cheapest thing in the backlog that the user sees.
 - **Done when:** TC-THEME-* pass, including a dark screenshot baseline taken with the setting rather than the system.
 
@@ -2635,8 +2636,9 @@ follows is what it costs and what it deliberately leaves alone.
   `SmsOrganizerAppTheme` in `:app`, wrapped around the whole nav graph; the
   design system gets `isDarkTheme(ThemePreference)`, which maps a value in
   `core:model` to the `Boolean` the theme already took. `docs/06` §1.8's bullet
-  above is left as written because it describes the intent correctly; what it
-  cannot describe is which module may import what.
+  above keeps the plan's own words and now carries a marker saying where the
+  reading really happens; what a plan line cannot describe is which module may
+  import what.
 - **`SmsOrganizerTheme`'s signature did not change, and that was a decision, not
   an oversight.** Changing `darkTheme: Boolean` to `theme: ThemePreference`
   would have rewritten every `SmsOrganizerTheme(darkTheme = true)` in
@@ -2734,7 +2736,8 @@ claim a user would make.
 
 ### 2.1 Encrypted DB and labels (`core:database`)
 - `AppDatabase` with SQLCipher, `KeyManager`, entities from `04-data-storage.md`, DAOs, `LabelRepository`.
-- Wire the real classifier into `ProcessIncomingSms`. **Already done in 1.3b** (`AppContainer` passes `classifier::classify`); what 2.1 adds is saving the verdict as a label and feeding the sender's stored override into `SmsInput.senderOverride`.
+- Wire the real classifier into `ProcessIncomingSms`.
+- **The classifier is already wired; 2.1 does not wire it.** "Wire the real classifier into `ProcessIncomingSms`" was written before step 1.3b did it: `AppContainer` passes `classify = classifier::classify` to both `ProcessIncomingSms` and `ProcessIncomingMms`. What 2.1 adds is saving the verdict as a label *before* the notification, and reading the sender's stored override into `SmsInput.senderOverride`.
 - **Done when:** TC-DB-*, TC-KEY-* pass; DB file is unreadable with plain `sqlite3`.
 
 ### 2.2 Tabs, first scan, move-to

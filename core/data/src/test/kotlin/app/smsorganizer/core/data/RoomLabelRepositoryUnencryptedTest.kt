@@ -1,0 +1,171 @@
+package app.smsorganizer.core.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.database.AppDatabase
+import app.smsorganizer.core.database.buildAppDatabase
+import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageLabel
+import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderBlockKind
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * [RoomLabelRepository] on **UNENCRYPTED** Room: Robolectric cannot load
+ * SQLCipher's native library (docs/07 §3.10), so this goes through the same
+ * [buildAppDatabase] the app uses with Android's own SQLite. Green here is
+ * "the repository maps and stores correctly", never "the encrypted database
+ * works" (docs/07 §7.2, rows 2.1-b and 2.1-c).
+ */
+@RunWith(RobolectricTestRunner::class)
+class RoomLabelRepositoryUnencryptedTest {
+    private lateinit var database: AppDatabase
+    private lateinit var repository: RoomLabelRepository
+
+    @Before
+    fun open() {
+        database = buildAppDatabase(ApplicationProvider.getApplicationContext<Context>(), name = null, openHelperFactory = null)
+        repository = RoomLabelRepository({ database }, Dispatchers.Unconfined)
+    }
+
+    @After
+    fun close() = database.close()
+
+    @Test
+    fun `a saved label is stored under its message, thread and sender`() =
+        runBlocking<Unit> {
+            repository.save(
+                MessageLabel(
+                    message = MessageRef(9, MessageKind.MMS),
+                    threadId = 4,
+                    sender = SenderBlockKey(SenderBlockKind.NUMBER, "9876543210"),
+                    classification = Classification(Category.TRANSACTIONAL, Reason.CONTENT, 0.5f, otp = "1234"),
+                    classifierVersion = 2,
+                    classifiedAt = 77,
+                ),
+            )
+
+            assertThat(rows())
+                .containsExactly(listOf("MMS", "9", "4", "NUMBER", "9876543210", "TRANSACTIONAL", "CONTENT", "1234", "2", "77"))
+        }
+
+    @Test
+    fun `saving a message twice keeps the second verdict`() =
+        runBlocking<Unit> {
+            val ref = MessageRef(1, MessageKind.SMS)
+            repository.save(label(ref, Category.PERSONAL))
+            repository.save(label(ref, Category.PROMOTIONAL))
+
+            assertThat(rows().map { it[5] }).containsExactly("PROMOTIONAL")
+        }
+
+    @Test
+    fun `a sender with no override has none`() =
+        runBlocking<Unit> {
+            assertThat(repository.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"))).isNull()
+        }
+
+    @Test
+    fun `a stored override is the category for that sender`() =
+        runBlocking<Unit> {
+            profile("BRAND", "HDFCBK", "PROMOTIONAL")
+
+            assertThat(repository.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK")))
+                .isEqualTo(Category.PROMOTIONAL)
+        }
+
+    @Test
+    fun `an override on a number does not move a brand with those digits`() =
+        runBlocking<Unit> {
+            profile("NUMBER", "56767", "PROMOTIONAL")
+
+            assertThat(repository.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "56767"))).isNull()
+            assertThat(repository.senderOverride(SenderBlockKey(SenderBlockKind.NUMBER, "56767")))
+                .isEqualTo(Category.PROMOTIONAL)
+        }
+
+    @Test
+    fun `the database is not opened until a label is wanted`() {
+        var opened = 0
+
+        RoomLabelRepository({ opened++; database }, Dispatchers.Unconfined)
+
+        assertThat(opened).isEqualTo(0)
+    }
+
+    @Test
+    fun `a database that cannot be opened fails the call and not the construction`() {
+        val repository = RoomLabelRepository({ error("keystore unavailable") }, Dispatchers.Unconfined)
+
+        val thrown = runCatching { runBlocking { repository.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X")) } }
+
+        assertThat(thrown.exceptionOrNull()).hasMessageThat().isEqualTo("keystore unavailable")
+    }
+
+    @Test
+    fun `database work runs on the dispatcher it was given`() =
+        runBlocking<Unit> {
+            val dispatched = mutableListOf<String>()
+            val recording =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        dispatched += "dispatch"
+                        block.run()
+                    }
+                }
+            val onRecording = RoomLabelRepository({ database }, recording)
+
+            onRecording.save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL))
+            onRecording.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X"))
+
+            assertThat(dispatched).isNotEmpty()
+        }
+
+    private fun label(
+        ref: MessageRef,
+        category: Category,
+    ) = MessageLabel(
+        message = ref,
+        threadId = 1,
+        sender = SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"),
+        classification = Classification(category, Reason.DEFAULT, 1f),
+        classifierVersion = 1,
+        classifiedAt = 0,
+    )
+
+    private fun profile(
+        kind: String,
+        key: String,
+        category: String,
+    ) = database.openHelper.writableDatabase.execSQL(
+        "INSERT INTO sender_profile (sender_kind, sender_key, override_category, updated_at) VALUES (?, ?, ?, 0)",
+        arrayOf<Any?>(kind, key, category),
+    )
+
+    private fun rows(): List<List<String?>> =
+        database.openHelper.readableDatabase
+            .query(
+                "SELECT kind, provider_id, thread_id, sender_kind, sender_key, category, reason, otp, " +
+                    "classifier_version, classified_at FROM message_label ORDER BY rowid",
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add((0 until cursor.columnCount).map { cursor.getString(it) })
+                }
+            }
+}
