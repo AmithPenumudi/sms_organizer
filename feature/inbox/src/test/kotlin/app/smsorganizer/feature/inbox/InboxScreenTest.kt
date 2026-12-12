@@ -402,6 +402,47 @@ class InboxScreenTest {
         assertThat(events).containsExactly(InboxEvent.MarkEverythingRead)
     }
 
+    // ---- The way into Settings (step 1.8's screen, this step's door) ----
+
+    /**
+     * Step 1.8 built the Settings screen and registered its route, but nothing
+     * in the app could reach it: `feature:inbox` was being rewritten here at the
+     * same time, so the overflow item was left to whichever step landed second
+     * (docs/06 §1.8). This is that item.
+     *
+     * This asserts the event and nothing further, which is as far as the inbox
+     * can see. `InboxRoute`'s dispatch and the `navigate()` call behind it are
+     * not covered by anything in this repository -- no test launches a
+     * `NavHost` -- and that is true of all seven destinations, not just this
+     * one (docs/07 §7.2 row 48).
+     */
+    @Test
+    fun `the overflow opens Settings`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            onEvent = { events += it },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.SETTINGS).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.OpenSettings)
+    }
+
+    /**
+     * The tag is how this test finds the item; the words are how a person does.
+     * Asserting only the tag would pass on an item with no label at all.
+     */
+    @Test
+    fun `Settings is offered by name, not only by tag`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+
+        compose.onNodeWithText("Settings").assertExists()
+    }
+
     @Test
     fun `a pending delete is on offer to undo`() {
         showInbox(InboxUiState(conversations = emptyList(), isLoading = false, pendingCount = 1))
