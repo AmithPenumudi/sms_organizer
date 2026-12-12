@@ -2437,6 +2437,15 @@ What 1.7d settles:
   return early and the data sources never build a clause with no placeholders --
   and both halves are asserted, because the guard that is only in the use case
   is a guard the next caller of the repository does not get.
+
+  That sentence was written before it was true, and the audit described in
+  docs/07 §3.16 is what caught it. The data-layer half has **four** guards,
+  not one -- delete and mark-read, in each of the two data sources, because
+  `TelephonyMessageRepository` splits a selection by kind and hands the other
+  source an empty list. Only the SMS delete was asserted. The most frequently
+  reached of the four was not: almost every real selection is text only, so
+  `mmsSource` is handed an empty list on almost every delete. All four are
+  asserted now.
 - **Both marks filter on `read = 0`.** Not an optimisation: an `update` that
   changes no row still notifies every `ContentObserver` on the table, so
   marking an already-read thread read would wake the inbox for nothing. SMS sets

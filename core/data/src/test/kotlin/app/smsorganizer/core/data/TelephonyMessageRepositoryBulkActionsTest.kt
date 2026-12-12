@@ -84,6 +84,52 @@ class TelephonyMessageRepositoryBulkActionsTest {
             assertThat(provider.deletes.map { it.uri }).containsExactly(Telephony.Mms.CONTENT_URI)
         }
 
+    /**
+     * The mirror of the case above, and the one the repository reaches far more
+     * often: almost every selection is text only, so `mmsSource` is handed an
+     * empty list on almost every delete.
+     *
+     * Both directions are needed because the two guards are separate lines in
+     * separate files. docs/07 claimed this whole row covered "an empty list
+     * writing nothing at all" while only the SMS side was asserted -- found by
+     * auditing the claim against the test names rather than by reading the
+     * prose, the same way 1.7d found TC-SEL-04 unasserted.
+     */
+    @Test
+    fun `a selection of only text messages sends no MMS statement`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1))
+            provider.mmsMessages = listOf(mms(id = 1))
+
+            repository().deleteMessages(listOf(MessageRef(id = 1, kind = MessageKind.SMS)))
+
+            assertThat(provider.deletes.map { it.uri }).containsExactly(Telephony.Sms.CONTENT_URI)
+        }
+
+    @Test
+    fun `marking a selection of only text messages read sends no MMS statement`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1, read = 0))
+            provider.mmsMessages = listOf(mms(id = 1, read = 0))
+
+            repository().markMessagesRead(listOf(MessageRef(id = 1, kind = MessageKind.SMS)))
+
+            // The read path has its own pair of guards, one per data source,
+            // and the delete path's tests say nothing about them.
+            assertThat(provider.updates.map { it.uri }).containsExactly(Telephony.Sms.CONTENT_URI)
+        }
+
+    @Test
+    fun `marking a selection of only photos read sends no SMS statement`() =
+        runTest {
+            provider.messages = listOf(sms(id = 1, read = 0))
+            provider.mmsMessages = listOf(mms(id = 1, read = 0))
+
+            repository().markMessagesRead(listOf(MessageRef(id = 1, kind = MessageKind.MMS)))
+
+            assertThat(provider.updates.map { it.uri }).containsExactly(Telephony.Mms.CONTENT_URI)
+        }
+
     @Test
     fun `a photo's delete is sent to the mms table, where its files hang off`() =
         runTest {

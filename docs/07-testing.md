@@ -1933,7 +1933,7 @@ archived half until 2.5 brings those features.
 
 | Where | What it holds |
 |---|---|
-| `TelephonyMessageRepositoryBulkActionsTest` (`:core:data`) | What a bulk write really touches: the refs split by table and each table asked once, `IN (?, ?)` built to match, the MMS delete sent to `content://mms` and not the union view, SMS setting `read` **and** `seen` where MMS sets only `read`, both filtered on `read = 0` so a no-op update cannot notify the observer, and an empty list writing nothing at all -- `IN ()` is a syntax error, not an empty match |
+| `TelephonyMessageRepositoryBulkActionsTest` (`:core:data`) | What a bulk write really touches: the refs split by table and each table asked once, `IN (?, ?)` built to match, the MMS delete sent to `content://mms` and not the union view, SMS setting `read` **and** `seen` where MMS sets only `read`, both filtered on `read = 0` so a no-op update cannot notify the observer, and an empty list writing nothing at all -- `IN ()` is a syntax error, not an empty match, asserted in **all four** places the repository's split can produce one (delete and mark-read, against each data source) |
 | `DeleteMessagesTest`, `MarkReadTest`, `MarkAllReadTest` (`:core:domain`) | Which of the three touches notifications and which does not: `MarkAllRead` cancels every incoming one in a `finally`, `MarkRead` cancels nothing (it is about some of a thread's messages, so clearing the badge would lie about the rest), and the two list-taking ones return early rather than writing an empty list |
 | `InboxViewModelTest`, `InboxSelectionTest` (`:feature:inbox`) | One undo for a whole selection: every chosen thread hidden at once, all of them deleted when the window runs out, all kept when Undo is tapped -- and the sparing rule, where a message arriving in one selected thread takes **that** thread out of the pending set immediately and leaves the others to be deleted |
 | `MessageSelectionTest` (`:feature:conversation`) | The same window inside a thread, with no sparing rule because nothing arrives *into* a message: toggle, clear, the ten seconds, undo, a second delete superseding the first, and a failed write swallowed rather than crashing after the gesture is over |
@@ -2046,6 +2046,28 @@ guards no longer exist, which is the confirmation that they were deleted rather
 than merely commented. The one survivor is `N1`, for the reason above. Both
 `enabled = true` mutants died, so the pairing described earlier is doing the
 job claimed for it and not half of it.
+
+**Then the claims in this section were audited against the test names behind
+them, mechanically, and that found a second false claim.** The method was to
+match each assertion this section makes to a test method by name rather than
+to re-read the prose -- because the prose is what was wrong the first time.
+Thirteen named test classes all exist. Of twenty-five specific claims, three
+apparent misses were artefacts of the audit itself (the screenshot cases are
+`conversationInSelectionMode()` and `inboxInSelectionMode()`, camelCase rather
+than backticked, and `MarkAllRead`'s `finally` is covered under a
+differently-worded name). The fourth was real, and it is the same species as
+TC-SEL-04: the row above credited this file with "an empty list writing
+nothing at all", and docs/06 said "both halves are asserted", when the data
+layer has **four** such guards -- delete and mark-read, in each data source,
+because `TelephonyMessageRepository` splits a selection by kind and hands the
+other source an empty list -- and exactly one was asserted. The unasserted
+three included the one reached most often, since almost every real selection
+is text only. All four are now asserted and all four mutants die (`G1`-`G4`,
+4 applied, 4 caught). **Twice in one step a docs claim about coverage was
+false in a way only a mechanical check caught, and both times the prose was
+written by whoever wrote the tests.** That is the argument for the audit being
+part of the step and not a flourish: §5's gate cannot see a claim that no test
+was ever written for.
 
 Nothing is left recorded as an accepted survivor except `N1`, which is not a
 gap. That is a different outcome from 1.7a, which accepted one for want of a
