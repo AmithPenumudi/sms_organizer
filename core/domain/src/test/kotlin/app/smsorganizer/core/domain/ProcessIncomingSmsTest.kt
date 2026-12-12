@@ -281,7 +281,10 @@ class ProcessIncomingSmsTest {
 
             process()(arrived(address = "AX-HDFCBK-T"))
 
+            // Stored, announced and seen: the triple a delivered message gets.
+            assertThat(messages.inserted).hasSize(1)
             assertThat(notifier.shown).hasSize(1)
+            assertThat(messages.markedSeen).containsExactly(messages.nextId - 1)
             assertThat(failures.map { it.first }).containsExactly("isBlocked")
         }
 

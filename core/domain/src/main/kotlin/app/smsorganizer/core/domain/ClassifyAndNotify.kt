@@ -41,8 +41,13 @@ import app.smsorganizer.core.model.ref
  * can be unavailable (a lost key, `04-data-storage.md` §4), so neither is
  * allowed to cost the notification: a lookup that fails means "no override" and
  * a save that fails means "no label", each reported, and the user is still told
- * about their message. The block list is in the same database and fails the same
- * way: a block that cannot be read means "not blocked". `ScanInbox` (2.2) labels what this missed.
+ * about their message. `ScanInbox` (2.2) labels what this missed.
+ *
+ * **The block list fails open, and that is a decision, not a consequence**
+ * (ADR-0015): it is in the same database, but unlike a label it is a *user
+ * preference*, so the two goals conflict -- "never announce a blocked sender"
+ * (FR-M12) against "the user learns of their messages". A block that cannot be
+ * read means "not blocked".
  *
  * **No label when classification failed** (TC-UC-02): a confidence-0 fallback
  * is not a verdict, and saving it would make the scan treat the row as done.
