@@ -70,4 +70,8 @@
          scan that has not reported yet says; the second has its numbers. -->
     <string name="inbox_scanning">Sorting your messages</string>
     <string name="inbox_scanning_progress">Sorting your messages: %1$d of %2$d</string>
+    <!-- "Move to..." on a selection (FR-S5): the action's description (an icon with no
+         words of its own), and the offer that follows. %1$s is the tab's name. -->
+    <string name="inbox_move_to">Move to…</string>
+    <string name="inbox_moved_to">Moved to %1$s</string>
 </resources>

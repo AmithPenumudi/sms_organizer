@@ -3,6 +3,7 @@ package app.smsorganizer.feature.inbox
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
@@ -360,6 +361,7 @@ class InboxSelectionTest {
             deleteConversation = DeleteConversation(messages, notifier),
             markConversationRead = MarkConversationRead(messages, notifier),
             markAllRead = MarkAllRead(messages, notifier),
+            moveConversation = MoveConversation(labels) { 0L },
             scanProgress = scanProgress,
         )
 

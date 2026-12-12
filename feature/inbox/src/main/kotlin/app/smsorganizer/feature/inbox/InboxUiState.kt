@@ -4,6 +4,11 @@ import app.smsorganizer.core.domain.ScanProgress
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
 
+/** What the undo bar says after a move: where the conversations went. */
+data class MovedNotice(
+    val to: Category,
+)
+
 data class InboxUiState(
     /** The conversations in the tab being shown, minus any waiting out a delete. */
     val conversations: List<ConversationSummary> = emptyList(),
@@ -22,6 +27,13 @@ data class InboxUiState(
     val selected: Set<Long> = emptySet(),
     /** Whether any tab has a conversation, so an empty *tab* is not mistaken for an empty phone. */
     val hasAnyConversation: Boolean = conversations.isNotEmpty(),
+    /**
+     * Whether any selected conversation has a sender that can be moved: a group has
+     * none (it is always Personal), so a selection of groups cannot offer "Move to...".
+     */
+    val canMoveSelection: Boolean = false,
+    /** A move waiting out its undo window, or null. The move is already made; this is the offer to take it back. */
+    val moved: MovedNotice? = null,
 ) {
     /** The phone has no conversations at all. */
     val isEmpty: Boolean get() = !isLoading && !hasAnyConversation
@@ -64,6 +76,7 @@ internal fun stateFrom(
     chosen: Set<Long>,
     tab: Category = Category.PERSONAL,
     scan: ScanProgress? = null,
+    moved: MovedNotice? = null,
 ): InboxUiState {
     val shown = rows.orEmpty().filterNot { it.threadId in hidden }
     return InboxUiState(
@@ -77,6 +90,8 @@ internal fun stateFrom(
         // be in the selection the top bar counts either.
         selected = chosen - hidden,
         hasAnyConversation = shown.isNotEmpty(),
+        canMoveSelection = shown.any { it.threadId in chosen && it.sender != null },
+        moved = moved,
     )
 }
 
@@ -124,6 +139,13 @@ sealed interface InboxEvent {
     data object MarkSelectedRead : InboxEvent
 
     data object MarkEverythingRead : InboxEvent
+
+    /** "Move to..." on the selection (FR-S5). The move is made at once; undo takes it back. */
+    data class MoveSelected(
+        val to: Category,
+    ) : InboxEvent
+
+    data object UndoMove : InboxEvent
 
     /** A tab was chosen (FR-S2). Leaves selection mode: a selection is of one tab's rows. */
     data class SelectTab(

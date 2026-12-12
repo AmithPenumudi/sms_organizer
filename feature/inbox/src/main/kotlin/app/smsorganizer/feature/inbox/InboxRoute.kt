@@ -52,6 +52,8 @@ fun InboxRoute(
                 InboxEvent.MarkSelectedRead -> viewModel.onMarkSelectedRead()
                 InboxEvent.MarkEverythingRead -> viewModel.onMarkEverythingRead()
                 is InboxEvent.SelectTab -> viewModel.onSelectTab(event.category)
+                is InboxEvent.MoveSelected -> viewModel.onMoveSelected(event.to)
+                InboxEvent.UndoMove -> viewModel.onUndoMove()
             }
         },
         modifier = modifier,

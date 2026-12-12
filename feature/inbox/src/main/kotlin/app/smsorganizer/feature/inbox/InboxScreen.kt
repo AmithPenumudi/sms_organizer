@@ -55,6 +55,7 @@ import app.smsorganizer.feature.inbox.components.EmptyTab
 import app.smsorganizer.feature.inbox.components.InboxTabs
 import app.smsorganizer.feature.inbox.components.ScanProgressBar
 import app.smsorganizer.feature.inbox.components.SelectionTopBar
+import app.smsorganizer.feature.inbox.components.UndoMoveBar
 
 /**
  * The conversation list (FR-M6): newest first, names where the sender is saved.
@@ -83,7 +84,10 @@ fun InboxScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { InboxHeader(state = state, onEvent = onEvent) },
-        snackbarHost = { UndoDeleteBar(count = state.pendingCount, onEvent = onEvent) },
+        snackbarHost = {
+            UndoDeleteBar(count = state.pendingCount, onEvent = onEvent)
+            UndoMoveBar(moved = state.moved, onEvent = onEvent)
+        },
         floatingActionButton = {
             // The only way into the new-message screen from inside the app; the
             // other way in is a `SENDTO` from another app (FR-M8). Drawn in
@@ -146,6 +150,8 @@ private fun InboxHeader(
                 onClearSelection = { onEvent(InboxEvent.ClearSelection) },
                 onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
                 onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
+                moveTargets = if (state.canMoveSelection) Category.entries.filter { it != state.tab } else emptyList(),
+                onMoveSelected = { onEvent(InboxEvent.MoveSelected(it)) },
             )
         } else {
             InboxTopBar(
