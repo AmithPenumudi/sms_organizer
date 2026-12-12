@@ -22,6 +22,7 @@ import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveBlocked
 import app.smsorganizer.core.domain.ObserveConversation
@@ -162,6 +163,9 @@ class AppContainer(
             reportFailure = reportFailure,
         )
     }
+
+    /** "Move to..." and its undo (FR-S5, step 2.2c). */
+    val moveConversation: MoveConversation by lazy { MoveConversation(labelRepository, System::currentTimeMillis) }
 
     /** What the inbox's progress bar reads (TC-SCAN-02). No scan in the benchmark build. */
     val scanProgress: ScanProgressSource by lazy {

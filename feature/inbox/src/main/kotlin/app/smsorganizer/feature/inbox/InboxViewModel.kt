@@ -6,12 +6,15 @@ import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ScanProgressSource
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
+import app.smsorganizer.core.model.SenderMove
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,7 @@ class InboxViewModel(
     private val deleteConversation: DeleteConversation,
     private val markConversationRead: MarkConversationRead,
     private val markAllRead: MarkAllRead,
+    private val moveConversation: MoveConversation,
     scanProgress: ScanProgressSource,
 ) : ViewModel() {
     private val conversations: StateFlow<List<ConversationSummary>?> =
@@ -49,20 +53,73 @@ class InboxViewModel(
     /** The tab on screen. Personal first: it is where an unlabelled conversation is (docs/05 §7). */
     private val tab = MutableStateFlow(Category.PERSONAL)
 
+    /**
+     * The move whose undo is on offer. The move is **already made** -- it is not
+     * deferred the way a delete is, because nothing about a category is
+     * irreversible -- so this holds what each part of it was, for the undo.
+     */
+    private val moved = MutableStateFlow<Pair<MovedNotice, List<SenderMove>>?>(null)
+
+    private var moveWindow: Job? = null
+
     private var window: Job? = null
 
     val uiState: StateFlow<InboxUiState> =
-        combine(conversations, pending, selected, tab, scanProgress.observe(), ::stateFrom)
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
-                initialValue = stateFrom(rows = null, hidden = emptySet(), chosen = emptySet()),
-            )
+        combine(
+            conversations,
+            pending,
+            selected,
+            // `combine` has typed overloads up to five flows: the two that change
+            // what the screen *shows* rather than what it holds go in as one.
+            combine(tab, moved, ::Pair),
+            scanProgress.observe(),
+        ) { rows, hidden, chosen, (tabNow, move), scan ->
+            stateFrom(rows, hidden, chosen, tabNow, scan, move?.first)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
+            initialValue = stateFrom(rows = null, hidden = emptySet(), chosen = emptySet()),
+        )
 
     /** FR-S2. A selection is of the rows of one tab, so changing tab ends it. */
     fun onSelectTab(category: Category) {
         selected.value = emptySet()
         tab.value = category
+    }
+
+    /**
+     * FR-S5: moves the senders of the selected conversations to [to], at once, and
+     * offers an undo for [UNDO_WINDOW_MS]. A group is skipped and so is a
+     * conversation already there (`MoveConversation`); if that leaves nothing, no
+     * offer is made.
+     *
+     * A second move while an offer is up **replaces** it: the first stays made, but
+     * its undo is gone, which is the rule a delete's window has too (step 1.6c).
+     */
+    fun onMoveSelected(to: Category) {
+        val rows = conversations.value.orEmpty().filter { it.threadId in selected.value }
+        selected.value = emptySet()
+        moveWindow?.cancel()
+        moveWindow =
+            viewModelScope.launch {
+                val moves = guardedResult { moveConversation(rows, to) }.orEmpty()
+                if (moves.isEmpty()) {
+                    moved.value = null
+                    return@launch
+                }
+                moved.value = MovedNotice(to) to moves
+                withTimeoutOrNull(UNDO_WINDOW_MS) { awaitCancellation() }
+                moved.value = null
+            }
+    }
+
+    /** Takes the offered move back: the override, the labels and the cached categories. */
+    fun onUndoMove() {
+        val offered = moved.value ?: return
+        moveWindow?.cancel()
+        moveWindow = null
+        moved.value = null
+        viewModelScope.launch { guarded { moveConversation.undo(offered.second) } }
     }
 
     fun onToggleSelection(threadId: Long) {
@@ -173,6 +230,18 @@ class InboxViewModel(
             Log.w(TAG, "provider write failed", failure)
         }
     }
+
+    /** [guarded], for a write that answers: null when it failed. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun <T> guardedResult(write: suspend () -> T): T? =
+        try {
+            write()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "move failed", failure)
+            null
+        }
 
     private companion object {
         const val TAG = "SmsOrg/Ui"
