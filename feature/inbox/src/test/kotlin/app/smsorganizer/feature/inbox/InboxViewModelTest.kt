@@ -5,6 +5,8 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.ScanProgress
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
@@ -94,6 +96,148 @@ class InboxViewModelTest {
                 assertThat(awaitItem().conversations.single().snippet).isEqualTo("Your OTP is 123456")
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    // ---- Tabs, unread counts and the scan's progress (step 2.2b, FR-S2, TC-SCAN-02) ----
+
+    @Test
+    fun `the inbox opens on Personal and shows only that tab's conversations`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1), conversation(threadId = 2), conversation(threadId = 3))
+            labels.conversationCategories.value = mapOf(2L to Category.TRANSACTIONAL, 3L to Category.PROMOTIONAL)
+            val viewModel = collecting()
+
+            val state = viewModel.uiState.value
+
+            assertThat(state.tab).isEqualTo(Category.PERSONAL)
+            assertThat(state.conversations.map { it.threadId }).containsExactly(1L)
+        }
+
+    @Test
+    fun `choosing a tab shows that tab's conversations`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1), conversation(threadId = 2), conversation(threadId = 3))
+            labels.conversationCategories.value = mapOf(2L to Category.TRANSACTIONAL, 3L to Category.PROMOTIONAL)
+            val viewModel = collecting()
+
+            viewModel.onSelectTab(Category.TRANSACTIONAL)
+
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(2L)
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(3L)
+        }
+
+    @Test
+    fun `each tab counts its own unread conversations, and not the read ones`() =
+        runTest {
+            messages.conversations.value =
+                listOf(
+                    conversation(threadId = 1, isRead = false),
+                    conversation(threadId = 2, isRead = false),
+                    conversation(threadId = 3, isRead = true),
+                    conversation(threadId = 4, isRead = false),
+                )
+            labels.conversationCategories.value =
+                mapOf(2L to Category.TRANSACTIONAL, 3L to Category.TRANSACTIONAL, 4L to Category.PROMOTIONAL)
+            val state = collecting().uiState.value
+
+            assertThat(state.unread(Category.PERSONAL)).isEqualTo(1)
+            assertThat(state.unread(Category.TRANSACTIONAL)).isEqualTo(1)
+            assertThat(state.unread(Category.PROMOTIONAL)).isEqualTo(1)
+        }
+
+    /** The count follows the tab being chosen, not the tab being shown. */
+    @Test
+    fun `the counts of the tabs not on screen are still counted`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1, isRead = false), conversation(threadId = 2, isRead = false))
+            labels.conversationCategories.value = mapOf(2L to Category.PROMOTIONAL)
+            val viewModel = collecting()
+
+            viewModel.onSelectTab(Category.PERSONAL)
+
+            assertThat(viewModel.uiState.value.unread(Category.PROMOTIONAL)).isEqualTo(1)
+        }
+
+    @Test
+    fun `a conversation waiting out its delete is in no tab's count`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1, isRead = false), conversation(threadId = 2, isRead = false))
+            val viewModel = collecting()
+
+            viewModel.deleteRow(1)
+
+            assertThat(viewModel.uiState.value.unread(Category.PERSONAL)).isEqualTo(1)
+        }
+
+    @Test
+    fun `choosing a tab ends a selection, because a selection is of one tab's rows`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = collecting()
+            viewModel.onToggleSelection(1)
+            assertThat(viewModel.uiState.value.isSelecting).isTrue()
+
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+
+            assertThat(viewModel.uiState.value.isSelecting).isFalse()
+        }
+
+    @Test
+    fun `an empty tab is not an empty phone`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = collecting()
+
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+
+            val state = viewModel.uiState.value
+            assertThat(state.isTabEmpty).isTrue()
+            assertThat(state.isEmpty).isFalse()
+        }
+
+    @Test
+    fun `a conversation moves tab as a scan reaches it`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = collecting()
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(1L)
+
+            labels.conversationCategories.value = mapOf(1L to Category.PROMOTIONAL)
+
+            assertThat(viewModel.uiState.value.conversations).isEmpty()
+            assertThat(viewModel.uiState.value.unread(Category.PROMOTIONAL)).isEqualTo(0)
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(1L)
+        }
+
+    @Test
+    fun `the scan's progress reaches the state, and goes when the scan does`() =
+        runTest {
+            val viewModel = collecting()
+            assertThat(viewModel.uiState.value.scan).isNull()
+
+            scanProgress.progress.value = ScanProgress(500, 10_000)
+            assertThat(viewModel.uiState.value.scan).isEqualTo(ScanProgress(500, 10_000))
+
+            scanProgress.progress.value = null
+            assertThat(viewModel.uiState.value.scan).isNull()
         }
 
     // ---- Deleting, with undo (step 1.6c, TC-DEL-01) ----
@@ -331,12 +475,13 @@ class InboxViewModelTest {
         snippet: String = "snippet",
         threadId: Long = THREAD,
         at: Long = SENT,
+        isRead: Boolean = true,
     ) = Conversation(
         threadId = threadId,
         timestamp = at,
         snippet = snippet,
         messageCount = 1,
-        isRead = true,
+        isRead = isRead,
         recipientIds = listOf(1L),
         addresses = listOf("+919876500000"),
     )
