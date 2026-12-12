@@ -1728,6 +1728,7 @@ thread the inbox no longer shows.
 | TC-UI-06 | Message details screenshot: light, dark, and font scale 2.0. Step **1.7a**. Captured as the dialog's own node -- a dialog is a window of its own, and `onRoot` is the thread behind it | ✓ |
 | TC-UI-07 | Blocked folder screenshot: light, dark, font scale 2.0, and nothing blocked. Step **1.6d** | ✓ |
 | TC-UI-08 | Selection mode screenshot: the inbox with rows selected, and a thread with messages selected. Step **1.7d**. Two selected rather than one in both, because the plural is what the bar says most of the time and a baseline at one would never show it | ✓ |
+| TC-UI-09 | Settings screenshot: light, dark, and font scale 2.0. Step **1.8**. The dark one is taken from the *setting* on a phone in light mode, which is TC-THEME-04 | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
@@ -1870,6 +1871,27 @@ and the two that were **not** are the interesting half: `conversation_empty.png`
 has no thread to block and `conversation_mms.png` is a group, and a group is
 exactly where this step does not offer a block. The baselines say so without a
 word.
+
+**TC-UI-09 runs from step 1.8**, in `:feature:settings` beside TC-UI-07:
+
+| Baseline | What it covers |
+|---|---|
+| `settings_light.png` | The screen as it ships: an Appearance header, the three choices of FR-U1 as one radio group with Light filled in, and the line that says what following the system means |
+| `settings_dark.png` | The same with Dark chosen -- **and it is dark because of the choice**. There is no `night` qualifier anywhere in `SettingsScreenshotTest`, so Robolectric's phone is in light mode for every test in the class. This file is TC-THEME-04 |
+| `settings_font_scale_2.png` | Follow-the-system chosen, at font scale 2.0. This screen breaks differently again: a radio and its label must stay on one line and clear of the rows above and below, under a header and above an explanation long enough to wrap at any size |
+
+They live in `feature/settings/src/test/screenshots/`, dynamic colour off for the
+reason every other baseline has it off. No clock is pinned: nothing on this
+screen is a time, so there is no empty state either -- a preference always has a
+value, and the value is the default until the user picks another.
+
+**The light and the dark baseline are a pair, and that is what TC-THEME-04
+actually tests.** A mutation that makes `isDarkTheme` ignore its argument and
+read the system records `settings_dark.png` light; one that always answers dark
+records `settings_light.png` dark. Either way a committed image stops matching.
+Neither would be caught by a baseline recorded with `darkTheme = true` written
+out by hand, which is what every other dark baseline in this repository is and
+is exactly why this step was given a test id of its own.
 
 ### 3.13 ML (TC-ML), phase 2b
 
@@ -2353,6 +2375,36 @@ is the one real hole this run found.
 | TC-THEME-03 | Follow system flips with the system setting while the app is open | ✓ |
 | TC-THEME-04 | A dark screenshot baseline taken from the *setting*, not from the system theme (docs/07 §3.12) | ✓ |
 
+**Where each of the four lives**, as built in step 1.8. The theme is decided in
+three places on its way to the screen -- a file, a `when`, and the composable
+wrapped around the app -- and each row below is tested at the place that decides
+it, not once at the end through all three:
+
+| ID | Test | Module |
+|---|---|---|
+| TC-THEME-01 | `ThemeResolutionTest` (the choice decides the colour scheme, and changes it in place), `AppThemeTest` (the running app recolours, nothing recreated), `SettingsRouteTest` (the tap reaches the store and the store fills the radio in) | `core:designsystem`, `:app`, `feature:settings` |
+| TC-THEME-02 | `DataStoreSettingsRepositoryTest` -- a real DataStore over a real file, written by one instance and read by a second one built over the same file | `core:datastore` |
+| TC-THEME-03 | `ThemeResolutionTest`: follow-the-system flips mid-composition, and a *chosen* theme does not | `core:designsystem` |
+| TC-THEME-04 | `SettingsScreenshotTest` -- `settings_dark.png`, recorded with the phone in light mode (§3.12) | `feature:settings` |
+
+Three things these tests deliberately do not claim:
+
+- **"Survives a restart" is a scope being cancelled, not a process dying.** A
+  DataStore's life is the scope it was built with, so the test ends one and
+  builds another over the same file. A real cold start -- the process gone, the
+  page cache cold, Android having killed the app rather than the user leaving it
+  -- is §7.2 row 46.
+- **"Follows the system" is tested from the `Configuration` down.**
+  `RuntimeEnvironment.setQualifiers` changes Robolectric's resources without
+  dispatching `onConfigurationChanged`, which is what refreshes a composition on
+  a phone, so the two mid-composition tests provide `LocalConfiguration`
+  themselves. That the platform really publishes a new one when the user flips
+  dark mode in the shade is row 47.
+- **Nothing here tests the window behind Compose.** `res/values-night/themes.xml`
+  is chosen by Android from the night qualifier before any Kotlin runs, so with
+  Dark chosen on a light phone the window background and the system bars are
+  still light (ADR-0013). Row 47.
+
 ### 3.23 Performance (TC-PERF) — step 1.2d
 
 The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
@@ -2587,6 +2639,10 @@ adb shell cmd role remove-role-holder android.app.role.SMS app.smsorganizer.debu
 | 42 | **A text-only MMS, if Indian traffic has any** | 1.7b | On a phone with real messages, find an MMS with words and no attachment -- `adb shell content query --uri content://mms/part --projection mid:ct:seq` and look for a message whose only part is `text/plain` -- and confirm **Forward is offered** on it. Then open a photo message, once with a caption and once without, and confirm it is **not** | `canBeForwarded` admits a message whose whole content is its words, whatever table it came from, and the text-only MMS is the case that clause exists for. Whether such rows occur at all in an Indian inbox is a finding and not something CI can decide: every MMS in CI is one this repo wrote. If they never occur, the honest rule is "SMS only" and the clause is admitting a case that does not happen -- worth knowing before 1.7d or 2.1 builds anything else on it |
 | 43 | **The round trip out to a real contacts app and back** | 1.7c | From a thread with an unsaved number, open the sender overflow and tap *Add to contacts*: the phone's contacts app opens on its new-contact screen with the number already in it. Save, press Back once, and the thread's title and the inbox row should read the new name **without the app being restarted**. Then long-press that row: the item should now read *Open contact*, and tapping it should show the contact that was just saved. Repeat the first half on an OEM contacts app (Xiaomi, Samsung) and note whether `RawContacts.CONTENT_TYPE` resolves there as it does on AOSP | Three links, none of them reachable from CI. That the intent is accepted and the extra honoured is the contacts app's contract with the platform; that saving a contact makes the provider notify **this** process is the platform's; and only then does the observer in `PhoneLookupContactRepository` do the job CI tests it doing. The repository test fakes the notification with `notifyChange`, and docs/07 §3.16 says so. The MIME type is the one place two current Android pages contradict each other (ADR-0012): "Modify contacts using intents" says `RawContacts.CONTENT_TYPE`, Common Intents says `Contacts.CONTENT_TYPE`, and which one an OEM's manifest filters on is an observation rather than something this repo can decide |
 | 44 | **Mark everything read, against a real notification shade** | 1.7d | On a phone with real unread threads: let two or three notifications post, send a message that fails (airplane mode mid-send) so a **send-failed** notification is up too, then use *Mark everything read* from the inbox overflow. Every conversation notification goes; the send-failed one stays. Then repeat with the shade already empty, and with the app's notifications blocked in system settings | `cancelAllIncoming` reads `NotificationManager.activeNotifications` and cancels the ones with a null tag, keeping `SEND_FAILED_TAG`. Robolectric's shadow of `activeNotifications` returns what this repo posted into it, in this process -- it cannot show what a real shade does with grouped notifications, a summary, or a notification the system has already dismissed, and `activeNotifications` is documented to return only what the app itself posted. Whether "every incoming one" really means every badge the user can see is therefore a device finding, and the send-failed survivor is the half most likely to be wrong |
+| 45 | **The light frame at every cold start** | 1.8 | With **Dark** chosen, force-stop the app (`adb shell am force-stop app.smsorganizer.debug`) and open it from the launcher. Watch the first frames: is there a visible flash of the light theme before the inbox draws dark? Repeat on a cold boot and with the app swiped out of recents, and say whether it is noticeable or whether you had to look for it | DataStore's first value is asynchronous, so the composition starts at `FOLLOW_SYSTEM` and switches when the file has been read -- one frame on a warm cache and an unknown number on a cold one. How long that is depends on the phone's storage and on what Android is doing at launch, which no JVM test can stand in for. The fix if it is visible is a blocking first read at startup, which docs/03 §4 forbids in production code without a reason, and "it looked wrong on a phone" is the reason that would earn the exception. Measure before changing anything |
+| 46 | **The choice survives the process, not just the scope** | 1.8 | Choose **Dark**, then `adb shell am force-stop app.smsorganizer.debug` and reopen: still dark. Then reboot the phone and open it again: still dark. Then `adb shell pm clear app.smsorganizer.debug` and open it: back to Follow the system, and the three choices still work | TC-THEME-02 ends a DataStore's *scope* and builds another over the same file, which is as close to a restart as a JVM test gets. What it cannot reach is Android killing the process mid-write, a reboot with a cold page cache, or the app's data being cleared -- and a preferences file is exactly the kind of small write that an abrupt death is supposed to leave either whole or absent |
+| 47 | **The system's own dark mode, and the window behind Compose** | 1.8 | With **Follow the system** chosen and the app *open*, flip the phone's dark theme in the shade: the app recolours without being reopened. Then set the phone's dark-theme schedule to sunset and leave the app open across it. Then choose **Dark** on a phone in light mode and look at the edges: the status and navigation bars, the window behind the first frame, and the app's card in recents | Two things, both only visible on a phone. TC-THEME-03 drives `LocalConfiguration` itself, because Robolectric's `setQualifiers` does not dispatch `onConfigurationChanged`; whether the platform really publishes a new `Configuration` to a running composition -- and whether an OEM skin does it the same way -- is an observation. The second half is a known gap, not a question: `res/values-night/themes.xml` is picked by Android from the night qualifier before any Kotlin runs, so the preference cannot reach it (ADR-0013). What is open is how much of it the user actually sees |
+| 48 | **Settings as a user reaches it** | 1.8 | Once the inbox's overflow has its Settings item (see below): open Settings from the inbox, change the theme, and come back **both ways** -- the arrow in the bar and the system back gesture -- confirming each time that the inbox behind it is already in the new theme rather than recolouring on arrival. Then rotate the phone on the Settings screen and confirm the chosen radio survives | Both ways, because only one of them is this step's: the arrow is `SettingsEvent.Back` and is unit-tested, while the system gesture is Navigation Compose's own `BackHandler` inside `NavHost` -- step 1.8 adds none, and nothing in this repository launches a `NavHost` (the gap §3.16 names for forwarding). The screen is tested on Robolectric and the route is registered, but **nothing in the app navigates to it yet**: `feature:inbox` was being rewritten by step 1.7d in parallel, so the overflow item is one line for whoever lands second rather than a conflict in a file two steps are editing (docs/06 §1.8). Until that item exists this row cannot be run at all, which is the honest reason it is here and not a tick |
 
 ### 7.3 Already cleared, for the record
 

@@ -35,6 +35,8 @@ include(":core:database")
 include(":core:telephony")
 include(":core:data")
 include(":core:notifications")
+// User preferences, on Jetpack DataStore (step 1.8, FR-U1, ADR-0013).
+include(":core:datastore")
 include(":core:designsystem")
 
 // Features

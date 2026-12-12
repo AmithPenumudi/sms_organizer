@@ -1,0 +1,82 @@
+package app.smsorganizer.feature.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.designsystem.isDarkTheme
+import app.smsorganizer.core.model.ThemePreference
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * **TC-UI-09** and **TC-THEME-04** (docs/07 §3.12, §3.22): the Settings screen in
+ * light, in dark, and at font scale 2.0, against baselines committed next to
+ * this test.
+ *
+ * **TC-THEME-04 is how `settings_dark.png` is produced, not which file it is.**
+ * There is no `night` resource qualifier on this class, so Robolectric's phone is
+ * in light mode for every test in it -- and the dark baseline is dark anyway,
+ * because [ThemePreference.DARK] went through [isDarkTheme]. The pair is what
+ * makes the claim: a mutation that ignores the preference and reads the system
+ * records the dark baseline light, and one that always answers dark records the
+ * light baseline dark. Either way a committed image stops matching.
+ *
+ * Font scale 2.0 is what this screen breaks at, differently from the Blocked
+ * folder beside it: three radio rows whose labels must stay beside their buttons
+ * and clear of each other, under a section header and above an explanation long
+ * enough to wrap.
+ *
+ * Dynamic colour is off, or the baselines would carry the host's wallpaper
+ * palette and the comparison would depend on the machine that recorded them. No
+ * clock is pinned: nothing on this screen is a time.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SettingsScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun settingsInLightTheme() = capture("settings_light") { Settings(ThemePreference.LIGHT) }
+
+    @Test
+    fun settingsInDarkTheme() = capture("settings_dark") { Settings(ThemePreference.DARK) }
+
+    @Test
+    fun settingsAtDoubleFontScale() =
+        capture("settings_font_scale_2") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = density.density, fontScale = 2f),
+            ) {
+                Settings(ThemePreference.FOLLOW_SYSTEM)
+            }
+        }
+
+    /**
+     * The screen as the user left it: the radio that is filled in is the theme
+     * the screen is drawn in, because both come from the one stored choice.
+     */
+    @Composable
+    private fun Settings(theme: ThemePreference) {
+        SmsOrganizerTheme(darkTheme = isDarkTheme(theme), dynamicColor = false) {
+            SettingsScreen(state = SettingsUiState(theme = theme), onEvent = {})
+        }
+    }
+
+    private fun capture(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContent(content)
+        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+    }
+}
