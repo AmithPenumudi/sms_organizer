@@ -7,6 +7,7 @@ import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -152,7 +153,7 @@ class ObserveBlockedTest {
         ObserveBlocked(messages, FakeContactRepository(saved), blocked)
 
     private fun observeInbox(saved: Map<String, Contact> = emptyMap()) =
-        ObserveInbox(messages, FakeContactRepository(saved), blocked)
+        ObserveInbox(messages, FakeContactRepository(saved), blocked, FakeLabelRepository())
 
     private fun conversation(
         threadId: Long = 7,
