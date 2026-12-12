@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.Attachment
+import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.CategoryExplanation
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -17,6 +19,7 @@ import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
+import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import coil3.ColorImage
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -241,6 +244,28 @@ class ConversationScreenshotTest {
     @Test
     @Config(fontScale = 2f)
     fun messageDetailsAtDoubleFontScale() = captureDialog("message_details_font_scale_2") { Details(darkTheme = false) }
+
+    /**
+     * "Why this category?" (step 2.2d), with the longest of its nine sentences
+     * (a DLT header's), because that is the one that overflows first at a large
+     * font scale (NFR-7).
+     */
+    @Test
+    fun whyThisCategoryInLightTheme() = captureDialog("why_category_light") { Why() }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun whyThisCategoryAtDoubleFontScale() = captureDialog("why_category_font_scale_2") { Why() }
+
+    @Composable
+    private fun Why() {
+        SmsOrganizerTheme(darkTheme = false, dynamicColor = false) {
+            WhyCategoryDialog(
+                explanation = CategoryExplanation(Category.TRANSACTIONAL, CategoryExplanation.Basis.DLT_SUFFIX),
+                onDismiss = {},
+            )
+        }
+    }
 
     @Composable
     private fun Details(darkTheme: Boolean) {

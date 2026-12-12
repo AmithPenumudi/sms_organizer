@@ -1,0 +1,48 @@
+package app.smsorganizer.core.domain
+
+import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.CategoryExplanation
+import app.smsorganizer.core.model.CategoryExplanation.Basis
+import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.Reason
+
+/**
+ * "Why this category?": reads back what the classifier recorded for the
+ * conversation's **latest** message, which is the message the tab was decided by
+ * (`docs/05` §7, ADR-0017). Read-only; it classifies nothing.
+ *
+ * - A **group** is always Personal and has no sender, so no label is read.
+ * - A conversation whose latest message has **no label yet** (a scan has not
+ *   reached it) is shown under Personal and says so, rather than inventing a
+ *   reason.
+ * - The user's own move is a label like any other (`USER_OVERRIDE`), so "because
+ *   you moved this sender" needs no second source.
+ */
+class ExplainCategory(
+    private val labels: LabelRepository,
+) {
+    /** @param latest the newest message of the thread, or null if it has none. */
+    suspend operator fun invoke(
+        latest: MessageRef?,
+        isGroup: Boolean,
+    ): CategoryExplanation {
+        if (isGroup) return CategoryExplanation(Category.PERSONAL, Basis.GROUP)
+        val classification = latest?.let { labels.classificationOf(it) }
+        return if (classification == null) {
+            CategoryExplanation(Category.PERSONAL, Basis.NOT_SORTED_YET)
+        } else {
+            CategoryExplanation(classification.category, basisOf(classification.reason))
+        }
+    }
+
+    private fun basisOf(reason: Reason): Basis =
+        when (reason) {
+            Reason.USER_OVERRIDE -> Basis.YOUR_CHOICE
+            Reason.CONTACT -> Basis.CONTACT
+            Reason.DLT_SUFFIX -> Basis.DLT_SUFFIX
+            Reason.CONTENT -> Basis.CONTENT
+            Reason.ML -> Basis.ML
+            Reason.PHONE_NUMBER -> Basis.PHONE_NUMBER
+            Reason.DEFAULT -> Basis.DEFAULT
+        }
+}

@@ -102,6 +102,11 @@ object ConversationTestTags {
         messageId: Long,
     ) = "conversation:forward:$kind:$messageId"
 
+    /** "Why this category?" (step 2.2d): the menu item, and the dialog it opens. */
+    const val WHY_CATEGORY = "conversation:whyCategory"
+    const val WHY_DIALOG = "conversation:whyDialog"
+    const val WHY_REASON = "conversation:whyReason"
+
     /** Selection mode inside a thread (step 1.7d). */
     const val SELECTION_BAR = "conversation:selectionBar"
     const val SELECTION_COUNT = "conversation:selectionCount"

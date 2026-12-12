@@ -63,6 +63,7 @@ internal fun ConversationTopBar(
     contactTarget: ContactTarget?,
     onBack: () -> Unit,
     onBlockSender: () -> Unit,
+    onWhyThisCategory: (() -> Unit)? = null,
 ) {
     val unknownSender = stringResource(R.string.conversation_unknown_sender)
 
@@ -90,11 +91,12 @@ internal fun ConversationTopBar(
             }
         },
         actions = {
-            if (canBlockSender || contactTarget != null) {
+            if (canBlockSender || contactTarget != null || onWhyThisCategory != null) {
                 SenderMenu(
                     canBlockSender = canBlockSender,
                     contactTarget = contactTarget,
                     onBlockSender = onBlockSender,
+                    onWhyThisCategory = onWhyThisCategory,
                 )
             }
         },
@@ -118,6 +120,7 @@ private fun SenderMenu(
     canBlockSender: Boolean,
     contactTarget: ContactTarget?,
     onBlockSender: () -> Unit,
+    onWhyThisCategory: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -133,6 +136,16 @@ private fun SenderMenu(
     }
 
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        onWhyThisCategory?.let { why ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.conversation_why_category)) },
+                onClick = {
+                    expanded = false
+                    why()
+                },
+                modifier = Modifier.testTag(ConversationTestTags.WHY_CATEGORY),
+            )
+        }
         contactTarget?.let { target ->
             ContactMenuItem(target = target, onChosen = { expanded = false })
         }

@@ -1,8 +1,10 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageLabel
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderMove
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +57,14 @@ interface LabelRepository {
      * every conversation under Personal rather than none (NFR-3).
      */
     fun observeConversationCategories(): Flow<Map<Long, Category>>
+
+    /**
+     * What the classifier recorded for one message, or null if it has no label
+     * yet. For "Why this category?" (step 2.2d). Unlike the observing flows it
+     * **fails**: an answer that could not be read must not read as "not sorted
+     * yet", so the caller decides what to say.
+     */
+    suspend fun classificationOf(message: MessageRef): Classification?
 
     /** Every sender the user has moved, and where to. Never fails, like the above. */
     fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>>

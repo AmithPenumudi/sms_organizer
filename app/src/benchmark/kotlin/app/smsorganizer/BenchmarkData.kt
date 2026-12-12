@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingMms
@@ -84,6 +85,9 @@ private class BenchmarkLabelRepository : LabelRepository {
 
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =
         error("The benchmark does not receive messages")
+
+    override suspend fun classificationOf(message: MessageRef): Classification? =
+        error("The benchmark does not explain categories")
 }
 
 /**
