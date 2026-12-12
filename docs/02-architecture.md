@@ -113,7 +113,7 @@ Supporting (not required by the role, but needed):
 | `MmsNotificationParser`, `MmsMessageParser` (internal) | The MMS PDU codec, on top of `WspReader`: the WAP push's notification into an `MmsNotification`, and the downloaded `M-Retrieve.conf` into an `MmsMessage` with its parts. Pure Kotlin on byte arrays -- no Android, no I/O -- so every carrier quirk is a JVM test (docs/07 §3.9). A PDU it cannot read is `null`, never an exception: the callers are broadcast receivers. There is no *writer*: `downloadMultimediaMessage` has Android's own MmsService build the acknowledgement. Internal to the module, because the bytes of a PDU are not a shape any other module should see. Step 1.5c-i. |
 | `MmsDownloadedReceiver` (not exported) | The other half of the download: the result `PendingIntent` `MmsWapPushReceiver` handed the platform. Reads the PDU back out of `MmsPduProvider`, parses it, maps it to an `IncomingMms` and hands that to `ProcessIncomingMms` -- then deletes the PDU, whether or not any of that worked. Which SIM fetched the message and which PDU it is travel on the intent's own uri, because a `PendingIntent`'s extras are the *sender's* and the platform fills in only its own. Step 1.5c-iii. |
 | `MmsPduProvider` (not exported) | A `ContentProvider` over a cache subdirectory whose whole job is to be somewhere Android's MmsService can write. `downloadMultimediaMessage` takes a uri, not a path, and the service runs in another process, so a file of ours is not reachable and a uri of ours is -- with `grantUriPermissions` and one uri per download. **This is also why the app needs no `INTERNET` permission (NFR-1): the HTTP fetch is the platform's, not ours.** The uri's last segment is treated as untrusted input and has to be a 32-character hex token, because the caller is another process. Step 1.5c-iii. |
-| `InboxScanWorker` (WorkManager) | First-launch and "re-classify all" scans, in batches, resumable. |
+| `InboxScanWorker` (WorkManager) | First-launch and "re-classify all" scans, in batches of 500, resumable from `scan_state`. Ordinary work, not expedited (ADR-0018); queued on **every** launch when no scan has completed (ADR-0016). |
 | `AutoCleanWorker` (WorkManager, daily) | Optional deletion of old OTPs/promotions (FR-S8). |
 
 ### 3.2 Domain (`:core:domain`, `:core:classifier`, `:core:model`)
@@ -512,7 +512,7 @@ and in fact none is available, because Android revokes them with the role.
 | Compose UI | Main thread |
 | Provider queries, DB, classification | `Dispatchers.IO` (injected `CoroutineDispatcher`, so tests can swap it) |
 | Receiver work | `goAsync()` + an application-scoped `CoroutineScope` with `SupervisorJob` |
-| Long scans | WorkManager `CoroutineWorker`, expedited for first scan, batches of 500, checkpoint after each batch |
+| Long scans | WorkManager `CoroutineWorker`, **not** expedited (ADR-0018), batches of 500, checkpoint after each batch, checkpoint per table (`scan_state.last_sms_id` / `last_mms_id`) |
 
 ## 6. Security and privacy boundaries
 

@@ -196,7 +196,7 @@ interface MessageRepository {
     suspend fun deleteMessages(refs: List<MessageRef>)     // 1.7d, not ids
     suspend fun markMessagesRead(refs: List<MessageRef>)
     suspend fun markAllRead()
-    fun pageAll(afterId: Long, limit: Int): List<Message>          // for ScanInbox
+    suspend fun page(kind: MessageKind, afterId: Long, limit: Int): List<Message>   // for ScanInbox (2.2)
 }
 
 interface LabelRepository {                                        // 2.1: only what has a caller
@@ -266,7 +266,7 @@ in three ways decided while writing them:
   combinations unrepresentable, and keeps the knowledge that "did it leave" is
   the `type` column while "did it arrive" is `status` inside the data source,
   where every other column name already lives. It also leaves the interface room
-  to grow: 1.6's `delete` and `ScanInbox`'s `pageAll` would have pushed this
+  to grow: 1.6's `delete` and `ScanInbox`'s `page` would have pushed this
   class past detekt's function limit otherwise.
 
 `SmsGateway` differs from the sketch above in two ways decided while writing
