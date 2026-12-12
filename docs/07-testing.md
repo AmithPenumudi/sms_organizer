@@ -1682,6 +1682,9 @@ rejected and rewritten (C7 and R4 once each).
 | An empty tab is not an empty phone | `...an empty tab is not an empty phone`, `InboxScreenTest.an empty tab says so by name...` | U9 always "has conversations"; T7 the empty-tab state never shown | killed |
 | The scan's progress reaches the state, and goes when the scan does | `...the scan's progress reaches the state...` | U7 progress dropped | killed |
 | The three tabs are offered, the open one is selected, a tap asks for that tab | `InboxScreenTest` (3 tests) | T2 a tap always asks for Personal | killed |
+| **The tab row scrolls and the labels are never squeezed** (owner's rule) | `InboxScreenTest.a tab off the edge is reached by scrolling the row, and tapping it selects it` (at 200 dp and font scale 2.0: `performScrollTo` fails on a row that does not scroll) | TS1 a fixed `PrimaryTabRow` | killed |
+| Every label is whole text on one line, on a narrow screen | `...every tab's label is whole and on one line, on a narrow screen` | TS2 `maxLines = 2`; TS3 `softWrap` left on | **survived, and equivalent**: in a scrollable row a tab has unbounded width, so neither can change the layout. The two are kept as defence, and the assertion is a guard against a *change of container*, which TS1 above is what catches. A width/overflow assertion (`didOverflowWidth`) was tried and **removed**: Robolectric's text metrics are placeholders (an 8-character label measured 9 px), so it failed on the correct code and "killed" the fixed row for the wrong reason |
+| The count sits **beside** the label and does not cover it | `...a tab's count sits beside its label and does not cover it` | TS4 negative spacing (the count over the label, as the first version drew it) | killed |
 | A tab shows its count only above zero, and announces name and count as one phrase | `...a tab with unread conversations shows its own count...`, `...announces its name and its count together` | T1 badge drawn at zero | killed |
 | While the scan runs the screen shows how far; before it reports, without numbers; with no scan, no bar; no tabs while loading | `InboxScreenTest` (4 tests) | T3 bar never drawn; T6 never determinate; T5 tabs over a spinner | killed |
 | The category flows read what was stored, re-emitted as scans land; a database that cannot be read is "nothing labelled" and says so | `RoomLabelRepositoryUnencryptedTest` (4 tests) | R3 failure not caught; R4 every override read as BRAND | killed |
@@ -1971,7 +1974,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 |---|---|
 | `inbox_light.png` | The seeded inbox: a DLT transactional sender, a promotional one, a saved contact, an unread OTP, and a thread with no recipient left |
 | `inbox_dark.png` | The same, dark |
-| `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row |
+| `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
 

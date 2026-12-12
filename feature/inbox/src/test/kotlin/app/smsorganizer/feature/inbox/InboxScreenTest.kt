@@ -164,8 +164,6 @@ class InboxScreenTest {
         compose.onNodeWithTag(InboxTestTags.tabBadge(Category.PERSONAL), useUnmergedTree = true).assertDoesNotExist()
     }
 
-    /** One phrase for TalkBack: the name and the count, not a name and then a bare number. */
-
     /**
      * The owner's rule for the tab bar: **the row scrolls, the labels are not
      * squeezed to fit**. Pinned in semantics because a screenshot is re-recorded
@@ -236,6 +234,7 @@ class InboxScreenTest {
         assertThat(events).containsExactly(InboxEvent.SelectTab(Category.PROMOTIONAL))
     }
 
+    /** One phrase for TalkBack: the name and the count, not a name and then a bare number. */
     @Test
     fun `a tab with unread conversations announces its name and its count together`() {
         showInbox(
