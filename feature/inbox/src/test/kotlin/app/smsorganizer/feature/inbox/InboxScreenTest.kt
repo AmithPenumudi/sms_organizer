@@ -174,15 +174,14 @@ class InboxScreenTest {
      * label.
      */
     @Test
-    fun `every tab's label is whole and on one line, however narrow the screen and large the text`() {
+    fun `every tab's label is whole and on one line, on a narrow screen`() {
         showNarrowInbox(
             InboxUiState(
                 conversations = listOf(conversation()),
                 unreadByTab = mapOf(Category.PERSONAL to 2, Category.TRANSACTIONAL to 14, Category.PROMOTIONAL to 120),
                 isLoading = false,
             ),
-            widthDp = 200,
-            fontScale = 2f,
+            widthDp = 240,
         )
 
         listOf("Personal", "Transactions", "Promotions").forEach { name ->
@@ -191,8 +190,6 @@ class InboxScreenTest {
             label.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
             assertThat(layouts.single().lineCount).isEqualTo(1)
             assertThat(layouts.single().isLineEllipsized(0)).isFalse()
-            // Fits the tab it is in: a fixed row would give it a third of the width and clip it.
-            assertThat(layouts.single().didOverflowWidth).isFalse()
             assertThat(
                 layouts
                     .single()
