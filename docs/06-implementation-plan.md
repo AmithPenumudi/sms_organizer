@@ -2447,6 +2447,26 @@ What 1.7d settles:
   §2.5, so neither belongs on a bar that acts on a set. An absence stated only
   in a comment is an absence that grows back.
 
+- **The mutation run found a named test case with no test behind it, and that
+  is this step's real finding.** docs/07 §3.16 claimed
+  `ConversationSelectionTest` and `InboxScreenTest` held TC-SEL-04 -- back
+  deselects rather than leaving the screen -- and neither did: nothing in the
+  repository tested a back press at all, so `BackHandler(enabled = false)`
+  survived on both screens untouched. Two more survivors were the same kind of
+  thing one layer down: `SystemNotifier.cancelAllIncoming` had no test at all
+  (the use case's test only counts that the notifier was *called*), and the MMS
+  `read = 0` filter was claimed by a doc row that had only ever asserted the
+  SMS one. All of them are closed in this PR, and two guards that turned out to
+  be unreachable branches are deleted rather than left untested. The eleventh
+  survivor is a fact about the driver and not about the code: screen mutations
+  were scored against `testDebugUnitTest`, which runs the screenshot cases
+  while comparing them to nothing, so a mutation visible only in a baseline
+  could not be caught by it. The full account -- 50 applied, 39 caught, 11
+  survived, 0 rejected, then 14 re-applied against the new tests for 11 caught
+  and 1 survived -- is docs/07 §3.16, including the one survivor that is an
+  equivalent mutant and the reason a comment in `SystemNotifier` was wrong
+  about which line keeps a send failure standing.
+
 What 1.7d does **not** do: it does not add a `muted` or `archived` column to
 make TC-SEL-03 assertable (above), it does not give the inbox a "select all",
 and it does not count anything -- the unread count TC-SEL-02 names is still

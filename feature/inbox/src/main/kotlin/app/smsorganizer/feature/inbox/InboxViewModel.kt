@@ -90,7 +90,9 @@ class InboxViewModel(
 
     fun onMarkSelectedRead() {
         val selection = selected.value
-        if (selection.isEmpty()) return
+        // No empty guard, unlike [startDelete], which has a window to protect:
+        // an empty selection here is an empty loop below and nothing else, so a
+        // guard would be a branch no test can reach.
         selected.value = emptySet()
         viewModelScope.launch {
             // Thread by thread, because each carries a notification of its own
@@ -118,6 +120,9 @@ class InboxViewModel(
      * watched three rows disappear.
      */
     private fun startDelete(baselines: Map<Long, Long>) {
+        // Not tidiness: without this an empty delete would `cancel()` the
+        // window below and clear `pending`, so a delete still waiting out its
+        // undo would quietly never happen.
         if (baselines.isEmpty()) return
         val superseded = pending.value
         window?.cancel()

@@ -2,9 +2,10 @@ package app.smsorganizer.feature.inbox
 
 import android.content.Intent
 import android.provider.ContactsContract
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -34,8 +35,11 @@ import org.robolectric.Shadows.shadowOf
  */
 @RunWith(RobolectricTestRunner::class)
 class InboxScreenTest {
+    // The activity, not just a composition: `BackHandler` registers on the
+    // activity's `OnBackPressedDispatcher`, and whether back is swallowed or
+    // reaches the activity is exactly what TC-SEL-04 is about.
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun `a conversation shows who it is with, the last message and when`() {
@@ -330,6 +334,43 @@ class InboxScreenTest {
                 InboxEvent.ClearSelection,
             ).inOrder()
     }
+
+    /**
+     * **TC-SEL-04**, the inbox's half. The pair below is what pins
+     * `BackHandler(enabled = state.isSelecting)`: the first case still passes
+     * with the handler always enabled, the second still passes with it never
+     * enabled.
+     */
+    @Test
+    fun `back leaves the selection rather than the inbox`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false, selected = setOf(7L)),
+            onEvent = { events += it },
+        )
+
+        pressBack()
+
+        assertThat(events).containsExactly(InboxEvent.ClearSelection)
+        assertThat(compose.activity.isFinishing).isFalse()
+    }
+
+    @Test
+    fun `back with nothing selected is left to the system`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            onEvent = { events += it },
+        )
+
+        pressBack()
+
+        // The inbox is the start destination, so back out of it leaves the app.
+        assertThat(events).isEmpty()
+        assertThat(compose.activity.isFinishing).isTrue()
+    }
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
     @Test
     fun `the bar offers nothing that phase 1 cannot do`() {

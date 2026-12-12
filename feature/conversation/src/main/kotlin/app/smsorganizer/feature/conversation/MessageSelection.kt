@@ -71,13 +71,20 @@ internal class MessageSelection(
      */
     fun markSelectedRead() {
         val chosen = mutable.value.chosen.toList()
-        if (chosen.isEmpty()) return
+        // No empty guard, deliberately, and the asymmetry with [deleteSelected]
+        // is the point: an empty list here reaches [MarkRead], which drops it
+        // (`MarkReadTest`), and nothing else happens. [deleteSelected] *does*
+        // guard, because an empty delete there would cancel a window that is
+        // already open. A guard here would be a branch no test can reach.
         mutable.value = mutable.value.copy(chosen = emptySet())
         scope.launch { guarded { markRead(chosen) } }
     }
 
     fun deleteSelected() {
         val chosen = mutable.value.chosen
+        // Not tidiness: without this an empty delete would `cancel()` the
+        // window below and wipe `hidden`, so a delete still waiting out its
+        // undo would quietly never happen.
         if (chosen.isEmpty()) return
         val superseded = mutable.value.hidden
         window?.cancel()

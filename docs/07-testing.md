@@ -1939,11 +1939,24 @@ archived half until 2.5 brings those features.
 | `MessageSelectionTest` (`:feature:conversation`) | The same window inside a thread, with no sparing rule because nothing arrives *into* a message: toggle, clear, the ten seconds, undo, a second delete superseding the first, and a failed write swallowed rather than crashing after the gesture is over |
 | `ConversationSelectionTest`, `InboxScreenTest` | The gestures and the two bars: long press starts a selection, a tap extends it only once one is live and otherwise opens the message menu, the last deselection ends selection mode, back leaves the selection (TC-SEL-04), and the selection bar offering **neither** Forward nor Archive |
 | `ConversationActionsTest` | The other half of the gesture swap, asserted in the file that owns the menu: a long press offers no menu at all |
+| `SystemNotifierSendFailedTest` (`:core:notifications`) | That *Mark everything read* takes the conversation notifications down and leaves a **send failure** standing: the two kinds share an id space and `cancelAll()` would clear both, taking away the only thing telling the user a message of theirs never went |
 | `InboxScreenshotTest`, `ConversationScreenshotTest` | TC-UI-08, each screen in selection mode |
 
-Two things about those tests are there to stop them passing for the wrong
+Three things about those tests are there to stop them passing for the wrong
 reason.
 
+- **Back is asserted as a pair of cases per screen, and both read
+  `isFinishing`.** `BackHandler(enabled = state.isSelecting)` has two ways to
+  be wrong and one case cannot see both: "back clears the selection" still
+  passes with the handler enabled unconditionally, and "back leaves the screen"
+  still passes with it never enabled. Only the pair pins the condition. Both
+  look at the activity rather than only at what is drawn, because TC-SEL-04's
+  claim is *rather than leaving the screen* -- a screen that cleared the
+  selection and also closed would satisfy any assertion made on the bar alone.
+  These cases need `createAndroidComposeRule<ComponentActivity>()`, not
+  `createComposeRule()`: the handler registers on the activity's
+  `OnBackPressedDispatcher`, and without the activity there is nothing to
+  dispatch to or to ask whether it is finishing.
 - **The menu is asserted on its items, never on `ConversationTestTags.MENU`.**
   That tag is the *bar's* overflow button, which is on screen whenever the
   thread's own bar is -- so "the menu opened" written against it passes however
@@ -1959,6 +1972,86 @@ reason.
   the thread from the list it serves, so a test cannot pass with the rows merely
   hidden by the undo state while nothing was ever written (1.6c's rule, and the
   reason that fake does two things).
+
+1.7d's mutation run, in full, because its result is the most useful thing this
+step produced: **50 mutations applied, 0 rejected, 39 caught, 11 survived.**
+The eleven fell into five groups.
+
+1. **A named test case with nothing behind it.** `BackHandler(enabled = false)`
+   survived in `ConversationScreen`, and the table above already claimed
+   TC-SEL-04. Reading why showed the gap was wider than the mutation: nothing
+   in the repository tested a back press at all, so the inbox's identical
+   handler was equally unasserted -- it was simply never mutated, and would
+   have survived too. A doc that claims coverage it does not have is worse than
+   a gap, because it is the reason nobody looks. Closed with the pair of cases
+   described above, in `ConversationSelectionTest` **and** `InboxScreenTest`,
+   the inbox's half on the strength of the reading rather than of a mutant.
+2. **A method with no test at all.** Both mutations of
+   `SystemNotifier.cancelAllIncoming` survived -- dropping the `tag == null`
+   filter, so send failures are cancelled too, and dropping the cancel itself.
+   `MarkAllReadTest` asserts that the use case *calls* it (`FakeNotifier`
+   counts), which says nothing about what the real notifier then does. Now
+   tested in `SystemNotifierSendFailedTest`, in that file rather than
+   `SystemNotifierTest` because the claim is about the seam between the two
+   notification kinds. Dropping the cancel is caught. **Dropping the filter is
+   not, and chasing that is what produced this step's best finding**: the
+   comment on `cancelAllIncoming` credited the filter with keeping send
+   failures standing, and it does no such thing. `NotificationManager.cancel`
+   with an id alone means `cancel(null, id)` and cannot reach a notification
+   posted under a tag, so the protection is the **tag** on
+   `notifySendFailed`. The filter is a readability no-op. It stays, the
+   comment is corrected to say which line actually protects what, and `N1` is
+   recorded here as an equivalent mutant rather than dressed up as covered --
+   no test can distinguish it, because there is no behaviour to distinguish.
+3. **A filter asserted on one of the two tables.** Deleting the MMS
+   `read = 0` filter survived while the SMS one was caught: the row above
+   claimed "both filtered on `read = 0`" and only one was. Separate statements
+   against separate uris need separate assertions. The same run showed
+   `markAllRead`'s sweep could be keyed on `seen` instead of `read` with every
+   test still green; the case that separates them is a row that is **read but
+   unseen**, which the `sms()` helper could not express because it set `seen`
+   from `read`.
+4. **Five guards against states the UI cannot reach**, and they split two ways.
+   `MessageSelection.deleteSelected` and `InboxViewModel.startDelete` keep
+   theirs, because an empty delete there would `cancel()` a window already open
+   and clear the pending set -- a delete still waiting out its undo would
+   quietly never happen, which is now asserted on both screens.
+   `markSelectedRead` and `onMarkSelectedRead` **lost** theirs: an empty list
+   reaches `MarkRead`, which drops it, and an empty `forEach` is an empty
+   `forEach`, so both guards were branches no test could reach. The asymmetry
+   is commented in both files so it does not grow back. The eleventh,
+   `onMarkEverythingRead` leaving the selection standing, is reachable only
+   from the ViewModel and is asserted there.
+5. **One that the run could not have caught, because of how the run was
+   driven.** Replacing the selected row's `if (isSelected)` tint with
+   `if (false)` survived `:feature:conversation:testDebugUnitTest`, which is
+   the target every conversation-screen mutation was scored against -- and
+   that task *runs* the Roborazzi cases while comparing them to nothing.
+   `verifyRoborazziDebug` is what compares, and it was outside the driver's
+   target for every mutation. So this is a statement about the harness and not
+   about the screen: the tint is covered, by `conversation_selection`, and
+   `a selected message says it is selected` covers the half a baseline cannot
+   (the `selected` semantics a screen reader reads). Confirmed by applying the
+   mutation and running `verifyRoborazziDebug` on its own rather than left as
+   an inference; the next driver should score screen mutations against
+   `test verifyRoborazziDebug`, not `test`.
+
+**The mutations were then re-applied against the new tests, because a green
+suite is not evidence that it catches anything.** Fourteen in that second run:
+the eleven survivors, re-scored (`C13` against `verifyRoborazziDebug` this
+time), plus the inbox's own `BackHandler` and both screens' `enabled = true`
+direction, which the first run never tried. **11 caught, 1 survived, 0
+rejected, and 2 reported no anchor** -- those two being `C3` and `I9`, whose
+guards no longer exist, which is the confirmation that they were deleted rather
+than merely commented. The one survivor is `N1`, for the reason above. Both
+`enabled = true` mutants died, so the pairing described earlier is doing the
+job claimed for it and not half of it.
+
+Nothing is left recorded as an accepted survivor except `N1`, which is not a
+gap. That is a different outcome from 1.7a, which accepted one for want of a
+throwing cursor: of this step's eleven, nine are now caught by a test that was
+watched failing against the mutant, two were dead code and are gone, and one
+has no behaviour to catch.
 
 **TC-DET-01 and TC-FWD-02 run from step 1.7a**, across four modules, because
 what a bubble's long press offers is two unrelated claims that happen to share a

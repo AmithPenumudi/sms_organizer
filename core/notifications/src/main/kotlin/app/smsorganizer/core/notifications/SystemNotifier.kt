@@ -123,9 +123,18 @@ class SystemNotifier(
      * `cancelAll()` would have been one line and is the wrong line: it also
      * clears the send-failure notifications, which are not unread messages and
      * are the only thing telling the user a message of theirs never went. So
-     * the shade is read instead and the untagged notifications are cancelled --
-     * untagged being exactly what [notifyIncoming] posts, against
-     * [SEND_FAILED_TAG] for a failure.
+     * the shade is read instead and cancelled one at a time.
+     *
+     * **What keeps a send failure standing is its tag, not the filter below.**
+     * This comment used to credit the filter, and 1.7d's mutation run showed
+     * that was wrong: deleting `filter { tag == null }` changes no outcome,
+     * because [NotificationManagerCompat.cancel] with an id alone delegates to
+     * `cancel(null, id)` and cannot reach a notification posted under a tag.
+     * [notifySendFailed] posts against [SEND_FAILED_TAG] and that is the whole
+     * protection. The filter stays because iterating the failures only to call
+     * a cancel that cannot match them is a confusing no-op, not because it is
+     * load-bearing -- so a reader must not infer from it that an untagged
+     * cancel would otherwise take a failure down.
      *
      * A notification this app did not post cannot appear here: the shade is
      * queried per package.

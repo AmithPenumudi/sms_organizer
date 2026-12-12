@@ -259,6 +259,54 @@ class InboxSelectionTest {
             assertThat(notifier.cancelledAllIncoming).isEqualTo(1)
         }
 
+    /**
+     * The empty guard in `startDelete` earns its place: without it a
+     * subjectless delete cancels the open window and clears `pending`, so the
+     * conversations come back on screen and are never deleted.
+     */
+    @Test
+    fun `an empty delete does not disturb a window already open`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+            model.onDeleteSelected()
+            runCurrent()
+
+            model.onDeleteSelected()
+            runCurrent()
+
+            assertThat(model.uiState.value.isDeletePending).isTrue()
+            advanceTimeBy(UNDO_WINDOW_MS * 2)
+            runCurrent()
+            assertThat(messages.deletedThreads).containsExactly(1L)
+        }
+
+    /**
+     * Everything is read, so a selection whose only remaining action is *mark
+     * read* has nothing left to do. Leaving it standing would leave a bar
+     * offering a write that changes nothing.
+     */
+    @Test
+    fun `mark everything read leaves selection mode`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+
+            model.onMarkEverythingRead()
+            runCurrent()
+
+            assertThat(model.uiState.value.selected).isEmpty()
+            assertThat(model.uiState.value.isSelecting).isFalse()
+        }
+
     private fun viewModel() =
         InboxViewModel(
             observeInbox = ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository()),
