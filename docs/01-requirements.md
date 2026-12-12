@@ -68,7 +68,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | ID | Requirement |
 |---|---|
 | FR-S1 | Every message gets exactly one category: Personal, Transactional or Promotional. |
-| FR-S2 | Inbox has three tabs; a conversation appears in the tab of its category (see `05` for how a conversation's category is chosen). Each tab shows its own unread count. |
+| FR-S2 | Inbox has three tabs; a conversation appears in the tab of its category (see `05` for how a conversation's category is chosen). Each tab shows its own unread count. The count is of unread **conversations**, not of unread messages; the per-conversation count of unread messages that FR-M19 keeps for a muted conversation is a different number, which arrives with step 2.5. |
 | FR-S3 | Categorisation uses India DLT sender headers first (`-T`, `-S`, `-P`, `-G`), then content rules, then (phase 2b) an on-device ML model. |
 | FR-S4 | OTP detection: extract the code; notification has a **Copy OTP** action; OTP chip in the conversation. |
 | FR-S5 | "Move to…" on a conversation changes its category and remembers it for that sender (sender override). |
