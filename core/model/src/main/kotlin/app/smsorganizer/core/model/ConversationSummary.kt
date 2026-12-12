@@ -40,4 +40,10 @@ data class ConversationSummary(
      * decide a category and leaves the default.
      */
     val category: Category = Category.PERSONAL,
+    /**
+     * Who the conversation is with, as the key an override is stored against, or
+     * null for a group and for a thread with no recipient left -- neither is a
+     * sender the user can move (FR-S5, docs/05 §7: a group is always Personal).
+     */
+    val sender: SenderBlockKey? = null,
 )

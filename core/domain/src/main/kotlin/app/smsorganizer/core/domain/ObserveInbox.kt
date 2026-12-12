@@ -38,6 +38,11 @@ class ObserveInbox(
         ) { conversations, blocked, cached, overrides ->
             conversations
                 .filter { it.blockedBy(blocked).isEmpty() }
-                .map { it.summarise(contacts).copy(category = it.categoryIn(cached, overrides)) }
+                .map {
+                    it.summarise(contacts).copy(
+                        category = it.categoryIn(cached, overrides),
+                        sender = it.soleSender(),
+                    )
+                }
         }
 }

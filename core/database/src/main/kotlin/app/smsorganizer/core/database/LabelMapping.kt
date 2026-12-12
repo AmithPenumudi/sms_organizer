@@ -1,10 +1,15 @@
 package app.smsorganizer.core.database
 
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.LabelWrite
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageLabel
+import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.ScanState
 import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderBlockKind
 
 /** The row for [this] label. Enums go in by name. */
 fun MessageLabel.toEntity(): MessageLabelEntity =
@@ -50,4 +55,15 @@ fun ScanStateEntity.toModel(): ScanState =
         lastMmsId = lastMmsId,
         classifierVersion = classifierVersion,
         completedAt = completedAt,
+    )
+
+/** The label a stored row describes. Unknown enum names are not expected here: the row was written by this code. */
+fun MessageLabelEntity.toModel(): MessageLabel =
+    MessageLabel(
+        message = MessageRef(providerId, MessageKind.valueOf(kind)),
+        threadId = threadId,
+        sender = SenderBlockKey(SenderBlockKind.valueOf(senderKind), senderKey),
+        classification = Classification(Category.valueOf(category), Reason.valueOf(reason), confidence, otp),
+        classifierVersion = classifierVersion,
+        classifiedAt = classifiedAt,
     )
