@@ -3032,7 +3032,9 @@ row (§7.2).
   was carrying a non-null type, say -- leaves the *previous* run's XML on disk,
   which reads as zero failures, which reads as a survivor. So the harness must
   require every XML it counts to be newer than the run that produced it and
-  report "rejected by the compiler" as its own answer. Found in step 1.5c-iii,
+  report "rejected by the compiler" as its own answer (it does: the harness
+  reads the build log for `e: file://` before it reads any XML, since 2.2a).
+  Found in step 1.5c-iii,
   where it had turned two compiler-held invariants into two apparent holes in
   the test suite.
 - **A search that returns zero is evidence about the search as much as about
