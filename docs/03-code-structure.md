@@ -402,14 +402,16 @@ Implementations live in `core:data` / `core:telephony` / `core:notifications`. U
 ```kotlin
 class AppContainer(app: Application) {
     val dispatchers = AppDispatchers()
-    val database by lazy { AppDatabase.open(app, KeyManager(app)) }
+    private val openedDatabase by lazy { openEncryptedDatabase(app) }
     val messageRepository: MessageRepository by lazy { TelephonyMessageRepository(app.contentResolver, dispatchers.io) }
-    val labelRepository: LabelRepository by lazy { RoomLabelRepository(database, dispatchers.io) }
+    val labelRepository: LabelRepository by lazy { RoomLabelRepository({ openedDatabase.database }, Dispatchers.IO) }
     val classifier by lazy { Classifier(mlPort = NoOpMlClassifier) }
     val processIncomingSms by lazy { ProcessIncomingSms(messageRepository, labelRepository, contactRepository, classifier, notifier) }
     // ...
 }
 ```
+
+The repository takes the database as a **function**, not a database, so that a failed open costs one call rather than the container's construction: `processIncomingSms` can still be built, and only what needs the database fails (`RoomLabelRepository`, `AppContainer`).
 
 Receivers and workers reach it through `(context.applicationContext as SmsOrganizerApp).container`. ViewModels get it via a `viewModelFactory { initializer { ... } }`. If the graph grows past ~40 bindings we switch to Hilt; the interfaces make that a mechanical change.
 
