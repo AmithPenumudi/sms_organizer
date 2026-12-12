@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.domain.ScanProgress
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -45,7 +47,20 @@ class InboxScreenshotTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = density.density, fontScale = 2f),
             ) {
-                Inbox(darkTheme = false)
+                // Promotions open, so the row has **scrolled** to the third tab:
+                // three whole labels and their counts do not fit any phone at this
+                // scale, and the baseline is what shows the row scrolling rather
+                // than three crushed tabs (the owner's rule, step 2.2b).
+                Inbox(
+                    darkTheme = false,
+                    tab = Category.PROMOTIONAL,
+                    unreadByTab =
+                        mapOf(
+                            Category.PERSONAL to 2,
+                            Category.TRANSACTIONAL to 14,
+                            Category.PROMOTIONAL to 120,
+                        ),
+                )
             }
         }
 
@@ -84,12 +99,34 @@ class InboxScreenshotTest {
             Inbox(darkTheme = false, selected = setOf(1L))
         }
 
+    /**
+     * **TC-SCAN-02** (step 2.2b): the first scan under way. The three tabs with
+     * their unread counts, the Transactions tab open, and the progress bar with
+     * its numbers. A baseline of its own because the tab row is on *every*
+     * inbox now and the other baselines show it with nothing in it: a badge
+     * that lost its colour, or a bar that stopped reaching the edge, is a change
+     * only this one can see.
+     */
+    @Test
+    fun inboxWhileTheScanRuns() =
+        capture("inbox_scanning") {
+            Inbox(
+                darkTheme = false,
+                tab = Category.TRANSACTIONAL,
+                unreadByTab = mapOf(Category.PERSONAL to 2, Category.TRANSACTIONAL to 14, Category.PROMOTIONAL to 120),
+                scan = ScanProgress(processed = 4_000, total = 10_000),
+            )
+        }
+
     @Composable
     private fun Inbox(
         darkTheme: Boolean,
         conversations: List<ConversationSummary> = SEEDED_CONVERSATIONS,
         pendingCount: Int = 0,
         selected: Set<Long> = emptySet(),
+        tab: Category = Category.PERSONAL,
+        unreadByTab: Map<Category, Int> = emptyMap(),
+        scan: ScanProgress? = null,
     ) {
         SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             InboxScreen(
@@ -99,6 +136,9 @@ class InboxScreenshotTest {
                         isLoading = false,
                         pendingCount = pendingCount,
                         selected = selected,
+                        tab = tab,
+                        unreadByTab = unreadByTab,
+                        scan = scan,
                     ),
                 onEvent = {},
                 now = NOW,

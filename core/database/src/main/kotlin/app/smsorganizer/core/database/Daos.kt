@@ -44,6 +44,10 @@ abstract class MessageLabelDao {
         }
     }
 
+    /** Every conversation that has a cached category; re-emitted on any write to the table. */
+    @Query("SELECT thread_id, category FROM conversation_meta WHERE category IS NOT NULL")
+    abstract fun observeCategories(): Flow<List<ThreadCategoryRow>>
+
     @Upsert
     protected abstract suspend fun upsert(label: MessageLabelEntity)
 
@@ -81,6 +85,19 @@ interface ScanStateDao {
     suspend fun save(state: ScanStateEntity)
 }
 
+/** A conversation's cached category, as `conversation_meta` stores it. */
+data class ThreadCategoryRow(
+    @ColumnInfo(name = "thread_id") val threadId: Long,
+    @ColumnInfo(name = "category") val category: String,
+)
+
+/** A sender the user moved, as `sender_profile` stores it. */
+data class SenderOverrideRow(
+    @ColumnInfo(name = "sender_kind") val senderKind: String,
+    @ColumnInfo(name = "sender_key") val senderKey: String,
+    @ColumnInfo(name = "override_category") val category: String,
+)
+
 /** A blocked sender's key, as the two columns it is stored in. */
 data class BlockedKeyRow(
     @ColumnInfo(name = "sender_kind") val senderKind: String,
@@ -101,6 +118,10 @@ abstract class SenderProfileDao {
         senderKind: String,
         senderKey: String,
     ): String?
+
+    /** Every sender with an override; re-emitted on any write to the table. */
+    @Query("SELECT sender_kind, sender_key, override_category FROM sender_profile WHERE override_category IS NOT NULL")
+    abstract fun observeOverrides(): Flow<List<SenderOverrideRow>>
 
     /** Asked once per arriving message, so a `WHERE` and not a loaded table. */
     @Query(

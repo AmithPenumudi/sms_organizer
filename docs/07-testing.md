@@ -1655,6 +1655,68 @@ which is where it gets a test. That the scan is fast: **the 60 s of TC-SCAN-01 i
 open, row 2.2-a**, and the plan says so. That a migration works under SQLCipher
 (row 2.2-c).
 
+#### Step 2.2b, tabs, unread counts and the scan's progress (TC-SCAN-02, FR-S2)
+
+The inbox is three tabs, each with its own unread count, and a progress bar while
+the first scan runs. A conversation's tab is decided by `05` §7's three rules
+(`ConversationCategory.categoryIn`); the unread count is of **conversations**
+(`docs/01` FR-S2 says so, and says FR-M19's per-conversation count is another
+number, arriving with 2.5). Each behaviour below was recorded as covered only
+after its mutant had been applied and seen to fail it (docs/10 §4.6); one change
+at a time, restored in a `finally`, and a mutation that did not compile was
+rejected and rewritten (C7 and R4 once each).
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| A conversation takes the cached category of its latest message | `ConversationCategoryTest.a conversation takes the cached category...` | C5 cache ignored; O2 the join drops the cache | killed |
+| A conversation no label has reached is **Personal**, not hidden | `...nothing has labelled yet is Personal, not hidden` | C6 defaults to Transactions | killed |
+| The sender's override beats the cache, and moves only that sender's conversations | `...the sender's override beats the cache`, `...moves that sender's conversations and no other` | C4 override ignored; O1 the join drops the overrides | killed |
+| An override is keyed on kind **and** value, in both directions (TC-BLK-03) | `...an override on a number does not move a brand...`, `...an override on a brand does not move a short code...` | C7 kind forced to BRAND (it survived until the second direction was tested) | killed |
+| A group is always Personal, including one whose second recipient has no address | `...a group is always Personal...`, `...a group whose second recipient has no address...` | C1 rule removed; C2 recipient count ignored | killed |
+| A tab fills as the scan's batches land | `...a tab fills as the scan's batches land`, `InboxViewModelTest.a conversation moves tab as a scan reaches it` | (O1, O2) | killed |
+| The screen opens on Personal and shows only the chosen tab | `InboxViewModelTest.the inbox opens on Personal...`, `...choosing a tab shows that tab's conversations` | U3 no filter; U6 tab never set | killed |
+| Each tab counts **its own** unread conversations, and not the read ones | `InboxViewModelTest.each tab counts its own unread conversations...` | U1 read ones counted; U8 every count to Personal | killed |
+| The counts of the tabs not on screen are still counted | `...the counts of the tabs not on screen are still counted` | (U3) | killed |
+| A conversation waiting out its delete is in no tab's count | `...a conversation waiting out its delete is in no tab's count` | U2 hidden ones counted | killed |
+| Choosing a tab ends a selection | `...choosing a tab ends a selection...` | U5 selection kept | killed |
+| An empty tab is not an empty phone | `...an empty tab is not an empty phone`, `InboxScreenTest.an empty tab says so by name...` | U9 always "has conversations"; T7 the empty-tab state never shown | killed |
+| The scan's progress reaches the state, and goes when the scan does | `...the scan's progress reaches the state...` | U7 progress dropped | killed |
+| The three tabs are offered, the open one is selected, a tap asks for that tab | `InboxScreenTest` (3 tests) | T2 a tap always asks for Personal | killed |
+| **The tab row scrolls** (owner's rule) | `InboxScreenTest.the tab row scrolls, which a fixed row does not` (the row has a scroll action; a fixed `TabRow` has none) and `...a tab off the edge is reached by scrolling the row, and tapping it selects it` (200 dp, font scale 2.0) | TS1 a fixed `PrimaryTabRow` | killed, by **each** of the two on its own. This is the half a baseline cannot hold: a baseline is re-recorded by whichever step next touches the screen, and a crushed row would become the new picture with nothing red |
+| **A label is never shortened** | the baselines `inbox_scanning.png` and `inbox_font_scale_2.png`, **and nothing else** | -- | **Not asserted.** The semantics node carries the full string whether or not its pixels are clipped, and Robolectric's text metrics are placeholders, so no assertion can see a clipped or wrapped label. That half is the baseline's alone, and it was seen in a picture (the first baseline had "Transactio/ns"), not in a failing test |
+| Every label is whole text on one line, on a narrow screen | `...every tab's label is whole and on one line, on a narrow screen` | TS2 `maxLines = 2`; TS3 `softWrap` left on | **survived, and equivalent**: in a scrollable row a tab has unbounded width, so neither can change the layout. The two are kept as defence, and the assertion is a guard against a *change of container*, which TS1 above is what catches. A width/overflow assertion (`didOverflowWidth`) was tried and **removed**: Robolectric's text metrics are placeholders (an 8-character label measured 9 px), so it failed on the correct code and "killed" the fixed row for the wrong reason |
+| The count sits **beside** the label and does not cover it | `...a tab's count sits beside its label and does not cover it` | TS4 negative spacing (the count over the label, as the first version drew it) | killed |
+| A tab shows its count only above zero, and announces name and count as one phrase | `...a tab with unread conversations shows its own count...`, `...announces its name and its count together` | T1 badge drawn at zero | killed |
+| While the scan runs the screen shows how far; before it reports, without numbers; with no scan, no bar; no tabs while loading | `InboxScreenTest` (4 tests) | T3 bar never drawn; T6 never determinate; T5 tabs over a spinner | killed |
+| The category flows read what was stored, re-emitted as scans land; a database that cannot be read is "nothing labelled" and says so | `RoomLabelRepositoryUnencryptedTest` (4 tests) | R3 failure not caught; R4 every override read as BRAND | killed |
+| **A conversation row with no category (step 2.5's pins) is not a category and hides nobody** | `...a conversation row with no category is not a category...` | D1 the `WHERE category IS NOT NULL` removed (it survived until this test: no row without a category exists until 2.5 writes one. **How it was found:** by inserting, with raw SQL, the row step 2.5 will write -- a `conversation_meta` row with a pin and no category -- which nothing in this step writes, and asking what the tabs would do with it) | killed |
+| An override row with no category is not an override | `...the sender overrides observed are the ones stored...` | D2 the `WHERE` removed | killed |
+| A work state means what the bar draws | `WorkManagerScanProgressTest` | A9 queued shown as no scan; A10 running shown without numbers | killed |
+
+**One equivalent mutant, recorded and not killed.** C3, dropping
+`addresses.size > 1` from the group rule, changes nothing observable: addresses
+are the recipients that resolved, so they are never more numerous than the
+recipients, and `recipientIds.size > 1` is true whenever the other is. The
+condition is kept because it costs nothing and a conversation built without
+recipient ids (a test, a future source) would otherwise read as one-to-one.
+
+**Not claimed in 2.2b.** That the worker's `setProgress` reaches
+`WorkManagerScanProgress` through a real WorkManager: `scanProgressOf` is tested,
+the `getWorkInfosForUniqueWorkFlow` call that feeds it is not (it needs an
+initialised WorkManager), and it is one line. TC-SCAN-02's "tabs fill as batches
+finish" is claimed for the state it drives (a labelled conversation moves tab) and
+not for a scan running on a phone, which is row 2.2-a.
+
+**Screenshot baselines.** Every inbox baseline now has the tab row, so
+`inbox_light`, `inbox_dark`, `inbox_font_scale_2`, `inbox_empty`, `inbox_delete_undo`
+and `inbox_selection` were re-recorded, and `inbox_scanning.png` is new: the three
+tabs with counts, Transactions open, and the bar at 4,000 of 10,000. The tab row
+is **scrollable**: the first version split the width three ways, and at a phone's
+width "Transactions" broke mid-word with its badge drawn over the last letter
+(seen in that baseline, not in an assertion). At 320 dp the selected tab is
+scrolled into view, which is why `inbox_scanning.png` shows "Personal" cut at the
+left edge.
+
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
 
@@ -1913,8 +1975,9 @@ not five; the test waits eleven and does not assert the arithmetic.
 |---|---|
 | `inbox_light.png` | The seeded inbox: a DLT transactional sender, a promotional one, a saved contact, an unread OTP, and a thread with no recipient left |
 | `inbox_dark.png` | The same, dark |
-| `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row |
+| `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
+| `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
 
 They live in `feature/inbox/src/test/screenshots/` and are committed, so a diff
 in a PR shows the UI change as a picture. Dynamic colour is off in all four:
@@ -2969,7 +3032,9 @@ row (§7.2).
   was carrying a non-null type, say -- leaves the *previous* run's XML on disk,
   which reads as zero failures, which reads as a survivor. So the harness must
   require every XML it counts to be newer than the run that produced it and
-  report "rejected by the compiler" as its own answer. Found in step 1.5c-iii,
+  report "rejected by the compiler" as its own answer (it does: the harness
+  reads the build log for `e: file://` before it reads any XML, since 2.2a).
+  Found in step 1.5c-iii,
   where it had turned two compiler-held invariants into two apparent holes in
   the test suite.
 - **A search that returns zero is evidence about the search as much as about

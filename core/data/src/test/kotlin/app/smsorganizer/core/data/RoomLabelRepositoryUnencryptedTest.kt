@@ -2,6 +2,7 @@ package app.smsorganizer.core.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.buildAppDatabase
 import app.smsorganizer.core.model.Category
@@ -16,6 +17,7 @@ import app.smsorganizer.core.model.SenderBlockKind
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -44,7 +46,7 @@ class RoomLabelRepositoryUnencryptedTest {
                 name = "test.db",
                 openHelperFactory = null,
             )
-        repository = RoomLabelRepository({ database }, Dispatchers.Unconfined)
+        repository = RoomLabelRepository({ database }, Dispatchers.Unconfined) { _, _ -> }
     }
 
     @After
@@ -113,14 +115,14 @@ class RoomLabelRepositoryUnencryptedTest {
         RoomLabelRepository({
             opened++
             database
-        }, Dispatchers.Unconfined)
+        }, Dispatchers.Unconfined) { _, _ -> }
 
         assertThat(opened).isEqualTo(0)
     }
 
     @Test
     fun `a database that cannot be opened fails the call and not the construction`() {
-        val repository = RoomLabelRepository({ error("keystore unavailable") }, Dispatchers.Unconfined)
+        val repository = RoomLabelRepository({ error("keystore unavailable") }, Dispatchers.Unconfined) { _, _ -> }
 
         val thrown =
             runCatching { runBlocking { repository.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X")) } }
@@ -159,6 +161,71 @@ class RoomLabelRepositoryUnencryptedTest {
             assertThat(rows().map { it[5] }).containsExactly("PROMOTIONAL")
         }
 
+    @Test
+    fun `the conversation categories are what the labels cached, re-emitted as scans land`() =
+        runBlocking<Unit> {
+            repository.observeConversationCategories().test {
+                assertThat(awaitItem()).isEmpty()
+
+                repository.save(label(MessageRef(1, MessageKind.SMS), Category.TRANSACTIONAL), messageDate = 10)
+                assertThat(awaitItem()).containsExactly(1L, Category.TRANSACTIONAL)
+
+                repository.save(label(MessageRef(2, MessageKind.SMS), Category.PROMOTIONAL), messageDate = 20)
+                assertThat(awaitItem()).containsExactly(1L, Category.PROMOTIONAL)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * Step 2.5's pins and mutes write `conversation_meta` rows that have **no
+     * category**. Reading them as one would break the tabs for every
+     * conversation, not just theirs.
+     */
+    @Test
+    fun `a conversation row with no category is not a category and does not hide the others`() =
+        runBlocking<Unit> {
+            repository.save(label(MessageRef(1, MessageKind.SMS), Category.PROMOTIONAL), messageDate = 10)
+            database.openHelper.writableDatabase.execSQL(
+                "INSERT INTO conversation_meta (thread_id, pinned) VALUES (99, 1)",
+            )
+
+            assertThat(repository.observeConversationCategories().first()).containsExactly(1L, Category.PROMOTIONAL)
+        }
+
+    @Test
+    fun `the sender overrides observed are the ones stored, by kind and key`() =
+        runBlocking<Unit> {
+            profile("BRAND", "HDFCBK", "PROMOTIONAL")
+            profile("NUMBER", "56767", "TRANSACTIONAL")
+            profile("BRAND", "NOBODY", null)
+
+            repository.observeSenderOverrides().test {
+                assertThat(awaitItem())
+                    .containsExactly(
+                        SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"),
+                        Category.PROMOTIONAL,
+                        SenderBlockKey(SenderBlockKind.NUMBER, "56767"),
+                        Category.TRANSACTIONAL,
+                    )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a database that cannot be read draws nothing labelled, and says so`() =
+        runBlocking<Unit> {
+            val failures = mutableListOf<String>()
+            val broken =
+                RoomLabelRepository({ error("keystore unavailable") }, Dispatchers.Unconfined) { stage, _ ->
+                    failures +=
+                        stage
+                }
+
+            assertThat(broken.observeConversationCategories().first()).isEmpty()
+            assertThat(broken.observeSenderOverrides().first()).isEmpty()
+            assertThat(failures).containsExactly("observeConversationCategories", "observeSenderOverrides").inOrder()
+        }
+
     private fun recordingDispatcher(dispatched: MutableList<String>) =
         object : CoroutineDispatcher() {
             override fun dispatch(
@@ -175,7 +242,7 @@ class RoomLabelRepositoryUnencryptedTest {
         runBlocking<Unit> {
             val dispatched = mutableListOf<String>()
 
-            RoomLabelRepository({ database }, recordingDispatcher(dispatched))
+            RoomLabelRepository({ database }, recordingDispatcher(dispatched)) { _, _ -> }
                 .save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL), messageDate = 1)
 
             assertThat(dispatched).isNotEmpty()
@@ -186,7 +253,7 @@ class RoomLabelRepositoryUnencryptedTest {
         runBlocking<Unit> {
             val dispatched = mutableListOf<String>()
 
-            RoomLabelRepository({ database }, recordingDispatcher(dispatched))
+            RoomLabelRepository({ database }, recordingDispatcher(dispatched)) { _, _ -> }
                 .senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X"))
 
             assertThat(dispatched).isNotEmpty()
@@ -208,7 +275,7 @@ class RoomLabelRepositoryUnencryptedTest {
     private fun profile(
         kind: String,
         key: String,
-        category: String,
+        category: String?,
     ) = database.openHelper.writableDatabase.execSQL(
         "INSERT INTO sender_profile (sender_kind, sender_key, override_category, updated_at) VALUES (?, ?, ?, 0)",
         arrayOf<Any?>(kind, key, category),
