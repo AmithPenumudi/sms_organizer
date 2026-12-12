@@ -115,24 +115,35 @@ class RoomLabelRepositoryUnencryptedTest {
         assertThat(thrown.exceptionOrNull()).hasMessageThat().isEqualTo("keystore unavailable")
     }
 
+    private fun recordingDispatcher(dispatched: MutableList<String>) =
+        object : CoroutineDispatcher() {
+            override fun dispatch(
+                context: CoroutineContext,
+                block: Runnable,
+            ) {
+                dispatched += "dispatch"
+                block.run()
+            }
+        }
+
     @Test
-    fun `database work runs on the dispatcher it was given`() =
+    fun `saving runs on the dispatcher it was given`() =
         runBlocking<Unit> {
             val dispatched = mutableListOf<String>()
-            val recording =
-                object : CoroutineDispatcher() {
-                    override fun dispatch(
-                        context: CoroutineContext,
-                        block: Runnable,
-                    ) {
-                        dispatched += "dispatch"
-                        block.run()
-                    }
-                }
-            val onRecording = RoomLabelRepository({ database }, recording)
 
-            onRecording.save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL))
-            onRecording.senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X"))
+            RoomLabelRepository({ database }, recordingDispatcher(dispatched))
+                .save(label(MessageRef(1, MessageKind.SMS), Category.PERSONAL))
+
+            assertThat(dispatched).isNotEmpty()
+        }
+
+    @Test
+    fun `reading an override runs on the dispatcher it was given`() =
+        runBlocking<Unit> {
+            val dispatched = mutableListOf<String>()
+
+            RoomLabelRepository({ database }, recordingDispatcher(dispatched))
+                .senderOverride(SenderBlockKey(SenderBlockKind.BRAND, "X"))
 
             assertThat(dispatched).isNotEmpty()
         }
