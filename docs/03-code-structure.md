@@ -422,12 +422,14 @@ Room DAO Flow (labels, overrides) ────┘                         │
                                                                 ▼
                        ObserveInbox(category) = combine(conversations, labels, contacts)
                                                                 │
-                                                     InboxViewModel.state (StateFlow, WhileSubscribed(5s))
+                                                     InboxViewModel.uiState (StateFlow, WhileSubscribed(5s))
                                                                 │
                                                      InboxScreen (Compose, LazyColumn with keys)
 ```
 
 Re-queries are debounced (150 ms) because a single incoming SMS can fire the observer several times.
+
+The 5 s in `WhileSubscribed(5s)` is a grace period: a configuration change detaches the screen's collector and attaches a new one moments later, and the window lets that happen without tearing the observer down and re-running the provider query. Past it, with no screen watching, the observer is released. `InboxUpstreamLifetimeTest` pins both sides: a value too short fails the rotation test, one that never releases fails the release test (docs/07 §3.11).
 
 ### 3.4 Navigation
 
