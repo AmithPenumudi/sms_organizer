@@ -2547,15 +2547,17 @@ at all. It is now one line in `SettingsScreenTest`, and the mutation is caught.
 
 **The two that are left are both answers rather than holes.**
 
-- **`SharingStarted.WhileSubscribed(5s)` → `Lazily` in `SettingsViewModel`.**
-  Nothing fails, and nothing in this repository fails for the same change in
-  `InboxViewModel`, `ConversationViewModel` or `BlockedViewModel` either: what
-  the grace period buys is that a rotation does not tear a collection down and
-  start it again, and no test rotates anything. It is a property of a *running
-  app under configuration change*, not of a state machine, and testing it would
-  mean a `StateFlow` subscriber count asserted through two recompositions --
-  which would pin the implementation rather than the behaviour. Left as it is,
-  consistent with the three ViewModels that came before it.
+- **`SharingStarted.WhileSubscribed(5s)` → `Lazily` in `SettingsViewModel`
+  (M14).** Survived at this step, and the reason given here for leaving it --
+  that testing it would pin the implementation rather than the behaviour -- was
+  wrong, and has been withdrawn. The behaviour is that the provider query is
+  *released* when no screen is watching, which a subscriber count on the fake
+  repository's flow asks directly, with no Compose and no recomposition in it,
+  and which any other way of holding the query across a rotation would satisfy
+  equally. It is pinned for `InboxViewModel`, where the upstream is a
+  `ContentObserver` and a debounced re-query, by `InboxUpstreamLifetimeTest`
+  (docs/07 §3.11) -- where `Lazily` fails it. `SettingsViewModel` itself is
+  still unpinned, on purpose; the same section says why.
 - **Reordering `ThemePreference`'s three values.** This one survives *because
   the design is right*, and it is the only mutation in this step worth running
   for the survivor rather than for the catch: the stored value is the enum's
