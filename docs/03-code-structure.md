@@ -422,7 +422,7 @@ ContentObserver(content://mms-sms/) ──┐
                                       ├─ callbackFlow ─> MessageRepository.observeConversations()
 Room DAO Flow (labels, overrides) ────┘                         │
                                                                 ▼
-                       ObserveInbox(category) = combine(conversations, labels, contacts)
+                       ObserveInbox = combine(conversations, blocked, categories, overrides)
                                                                 │
                                                      InboxViewModel.uiState (StateFlow, WhileSubscribed(5s))
                                                                 │
