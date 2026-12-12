@@ -1030,7 +1030,7 @@ internal class TelephonyMmsDataSource(
      * [deleteThread]'s reason: the parts hang off this table and the files
      * behind `part._data` hang off those, and which uri is asked is the only
      * influence this app has over a deleted photo's bytes on disk
-     * (docs/04 §2.1, docs/07 §7.2 row 32).
+     * (docs/04 §2.1, docs/07 §7.2 row 1.6c-a).
      *
      * An empty list is answered without asking the provider -- `IN ()` is a
      * syntax error rather than an empty match.
