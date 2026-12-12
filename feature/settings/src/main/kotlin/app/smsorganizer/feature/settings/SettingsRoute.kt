@@ -1,0 +1,31 @@
+package app.smsorganizer.feature.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/**
+ * Wires [SettingsViewModel] to [SettingsScreen] (docs/03 §2).
+ *
+ * @param onBack navigation, which is the composition root's job.
+ */
+@Composable
+fun SettingsRoute(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    SettingsScreen(
+        state = state,
+        onEvent = { event ->
+            when (event) {
+                is SettingsEvent.ChooseTheme -> viewModel.onChooseTheme(event.theme)
+                SettingsEvent.Back -> onBack()
+            }
+        },
+        modifier = modifier,
+    )
+}

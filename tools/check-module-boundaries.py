@@ -30,6 +30,9 @@ ALLOWED: dict[str, set[str] | str] = {
     ":core:data": {":core:model", ":core:domain", ":core:database", ":core:telephony"},
     ":core:notifications": {":core:model", ":core:domain"},
     ":core:designsystem": {":core:model"},
+    # Implements SettingsRepository over Jetpack DataStore, so it sees the
+    # interface the same way :core:telephony and :core:notifications see theirs.
+    ":core:datastore": {":core:model", ":core:domain"},
     ":feature:inbox": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:conversation": {":core:model", ":core:domain", ":core:designsystem"},
     ":feature:compose": {":core:model", ":core:domain", ":core:designsystem"},
