@@ -7,6 +7,7 @@ import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderMove
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -78,4 +79,49 @@ class FakeLabelRepository : LabelRepository {
     override fun observeConversationCategories(): Flow<Map<Long, Category>> = conversationCategories
 
     override fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>> = observedOverrides
+
+    /** Every [moveSender] call as `(sender, to)`, in order. */
+    val moves = mutableListOf<Pair<SenderBlockKey, Category>>()
+
+    /** Every [undoMove] call, in order. */
+    val undone = mutableListOf<SenderMove>()
+
+    /** Set to make [moveSender] throw. */
+    var moveFailure: Throwable? = null
+
+    override suspend fun moveSender(
+        sender: SenderBlockKey,
+        to: Category,
+        now: Long,
+    ): SenderMove {
+        moveFailure?.let { throw it }
+        moves += sender to to
+        val previous = observedOverrides.value[sender]
+        observedOverrides.value = observedOverrides.value + (sender to to)
+        overrides[sender] = to
+        return SenderMove(sender, to, previous, emptyList(), emptyList())
+    }
+
+    override suspend fun undoMove(
+        move: SenderMove,
+        now: Long,
+    ) {
+        undone += move
+        val restored = observedOverrides.value.toMutableMap()
+        if (move.previousOverride ==
+            null
+        ) {
+            restored.remove(move.sender)
+        } else {
+            restored[move.sender] = move.previousOverride!!
+        }
+        observedOverrides.value = restored
+        if (move.previousOverride ==
+            null
+        ) {
+            overrides.remove(move.sender)
+        } else {
+            overrides[move.sender] = move.previousOverride!!
+        }
+    }
 }

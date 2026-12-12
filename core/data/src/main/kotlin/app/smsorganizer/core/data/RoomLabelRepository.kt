@@ -2,13 +2,16 @@ package app.smsorganizer.core.data
 
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.categoryOrNull
+import app.smsorganizer.core.database.moveSender
 import app.smsorganizer.core.database.profileKey
 import app.smsorganizer.core.database.toEntity
+import app.smsorganizer.core.database.undoMove
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
+import app.smsorganizer.core.model.SenderMove
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -51,6 +54,17 @@ class RoomLabelRepository(
             val (kind, key) = sender.profileKey
             categoryOrNull(database().senderProfiles().overrideCategory(kind, key))
         }
+
+    override suspend fun moveSender(
+        sender: SenderBlockKey,
+        to: Category,
+        now: Long,
+    ): SenderMove = withContext(io) { database().moveSender(sender, to, now) }
+
+    override suspend fun undoMove(
+        move: SenderMove,
+        now: Long,
+    ) = withContext(io) { database().undoMove(move, now) }
 
     /**
      * **Fails open to "nothing labelled"**: a database that cannot be read is an

@@ -48,6 +48,68 @@ abstract class MessageLabelDao {
     @Query("SELECT thread_id, category FROM conversation_meta WHERE category IS NOT NULL")
     abstract fun observeCategories(): Flow<List<ThreadCategoryRow>>
 
+    @Upsert
+    protected abstract suspend fun upsert(label: MessageLabelEntity)
+
+    @Query("SELECT reason FROM message_label WHERE kind = :kind AND provider_id = :providerId")
+    protected abstract suspend fun reasonOf(
+        kind: String,
+        providerId: Long,
+    ): String?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertMetaIfAbsent(meta: ConversationMetaEntity)
+
+    /** `>=`, so of two messages with one date the one written last decides. */
+    @Query(
+        "UPDATE conversation_meta SET category = :category, category_at = :messageDate " +
+            "WHERE thread_id = :threadId AND (category_at IS NULL OR category_at <= :messageDate)",
+    )
+    protected abstract suspend fun moveCategory(
+        threadId: Long,
+        category: String,
+        messageDate: Long,
+    )
+
+    private companion object {
+        const val USER_OVERRIDE = "USER_OVERRIDE"
+    }
+}
+
+@Dao
+interface ScanStateDao {
+    @Query("SELECT * FROM scan_state WHERE id = 1")
+    suspend fun state(): ScanStateEntity?
+
+    @Upsert
+    suspend fun save(state: ScanStateEntity)
+}
+
+/** A conversation's cached category, as `conversation_meta` stores it. */
+data class ThreadCategoryRow(
+    @ColumnInfo(name = "thread_id") val threadId: Long,
+    @ColumnInfo(name = "category") val category: String,
+)
+
+/** A sender the user moved, as `sender_profile` stores it. */
+data class SenderOverrideRow(
+    @ColumnInfo(name = "sender_kind") val senderKind: String,
+    @ColumnInfo(name = "sender_key") val senderKey: String,
+    @ColumnInfo(name = "override_category") val category: String,
+)
+
+/** A blocked sender's key, as the two columns it is stored in. */
+data class BlockedKeyRow(
+    @ColumnInfo(name = "sender_kind") val senderKind: String,
+    @ColumnInfo(name = "sender_key") val senderKey: String,
+)
+
+/**
+ * The queries behind "Move to..." and its undo (`SenderMoves.kt`): a sender's
+ * labels, the threads it is alone in, and those threads' cached categories.
+ */
+@Dao
+abstract class SenderMoveDao {
     /** Every label of one sender, for a move's snapshot. */
     @Query("SELECT * FROM message_label WHERE sender_kind = :senderKind AND sender_key = :senderKey")
     abstract suspend fun labelsOfSender(
@@ -110,62 +172,7 @@ abstract class MessageLabelDao {
         category: String?,
         categoryAt: Long?,
     )
-
-    @Upsert
-    protected abstract suspend fun upsert(label: MessageLabelEntity)
-
-    @Query("SELECT reason FROM message_label WHERE kind = :kind AND provider_id = :providerId")
-    protected abstract suspend fun reasonOf(
-        kind: String,
-        providerId: Long,
-    ): String?
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    protected abstract suspend fun insertMetaIfAbsent(meta: ConversationMetaEntity)
-
-    /** `>=`, so of two messages with one date the one written last decides. */
-    @Query(
-        "UPDATE conversation_meta SET category = :category, category_at = :messageDate " +
-            "WHERE thread_id = :threadId AND (category_at IS NULL OR category_at <= :messageDate)",
-    )
-    protected abstract suspend fun moveCategory(
-        threadId: Long,
-        category: String,
-        messageDate: Long,
-    )
-
-    private companion object {
-        const val USER_OVERRIDE = "USER_OVERRIDE"
-    }
 }
-
-@Dao
-interface ScanStateDao {
-    @Query("SELECT * FROM scan_state WHERE id = 1")
-    suspend fun state(): ScanStateEntity?
-
-    @Upsert
-    suspend fun save(state: ScanStateEntity)
-}
-
-/** A conversation's cached category, as `conversation_meta` stores it. */
-data class ThreadCategoryRow(
-    @ColumnInfo(name = "thread_id") val threadId: Long,
-    @ColumnInfo(name = "category") val category: String,
-)
-
-/** A sender the user moved, as `sender_profile` stores it. */
-data class SenderOverrideRow(
-    @ColumnInfo(name = "sender_kind") val senderKind: String,
-    @ColumnInfo(name = "sender_key") val senderKey: String,
-    @ColumnInfo(name = "override_category") val category: String,
-)
-
-/** A blocked sender's key, as the two columns it is stored in. */
-data class BlockedKeyRow(
-    @ColumnInfo(name = "sender_kind") val senderKind: String,
-    @ColumnInfo(name = "sender_key") val senderKey: String,
-)
 
 @Dao
 abstract class SenderProfileDao {

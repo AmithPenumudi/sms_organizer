@@ -20,6 +20,14 @@ import app.smsorganizer.core.model.SenderBlockKey
  * without a write to each, and undoing it moves them back.
  */
 
+internal fun Conversation.categoryIn(
+    cached: Map<Long, Category>,
+    overrides: Map<SenderBlockKey, Category>,
+): Category {
+    if (isGroup()) return Category.PERSONAL
+    return soleSender()?.let(overrides::get) ?: cached[threadId] ?: Category.PERSONAL
+}
+
 /**
  * The one sender this conversation is with, or null when it is a group or names
  * nobody: the sender "Move to..." moves.
@@ -28,11 +36,3 @@ internal fun Conversation.soleSender(): SenderBlockKey? =
     if (isGroup()) null else addresses.singleOrNull()?.let(SenderParser::blockKey)
 
 private fun Conversation.isGroup() = recipientIds.size > 1 || addresses.size > 1
-
-internal fun Conversation.categoryIn(
-    cached: Map<Long, Category>,
-    overrides: Map<SenderBlockKey, Category>,
-): Category {
-    if (isGroup()) return Category.PERSONAL
-    return soleSender()?.let(overrides::get) ?: cached[threadId] ?: Category.PERSONAL
-}
