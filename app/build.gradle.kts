@@ -71,6 +71,7 @@ dependencies {
     implementation(projects.core.domain)
     implementation(projects.core.classifier)
     implementation(projects.core.data)
+    implementation(projects.core.datastore)
     implementation(projects.core.database)
     implementation(projects.core.telephony)
     implementation(projects.core.notifications)
@@ -93,6 +94,14 @@ dependencies {
     // Lets a benchmark ask for a compilation mode rather than measuring
     // whatever ART had cached from the last run (docs/07 §3.23).
     implementation(libs.androidx.profileinstaller)
+
+    // `SmsOrganizerAppTheme` is the composition root's one job in FR-U1: read
+    // the preference, hand the design system a Boolean. TC-THEME-01 is a
+    // Robolectric Compose test of exactly that, in this module, because this is
+    // where the reading happens (docs/07 §3.22).
+    testImplementation(projects.core.testing)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 
     // Robolectric parses this module's *merged* manifest, which is the only place
     // the four role components and the permission list exist as one unit. That is

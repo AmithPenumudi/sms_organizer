@@ -1,0 +1,52 @@
+package app.smsorganizer.core.domain
+
+import app.smsorganizer.core.model.ThemePreference
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * The user's own preferences (`02-architecture.md` §3.3, step 1.8).
+ *
+ * **Deliberately not in the encrypted database.** The app database holds what
+ * Android does not know about the user's messages and is unreadable without a
+ * key wrapped by the Keystore (NFR-2, ADR-0002). Losing that key should cost
+ * the user their labels, not their theme, so preferences live in a DataStore
+ * file of their own -- which `allowBackup=false` still keeps off any cloud.
+ * Nothing in here is message content, a sender or an extracted code.
+ *
+ * The interface is here, next to every other repository interface, and the
+ * DataStore implementation is in `core:datastore`: that is what lets
+ * `core:domain`, `core:testing` and the features talk about settings without
+ * any of them seeing a `Context` (docs/03 §1).
+ *
+ * It grows one preference per step, as the plan reaches them: auto-clean in 2.3
+ * (FR-S8), OTP masking during a call in 2.3 (FR-S11), the app lock in 2.8
+ * (FR-P1). Step 1.8 built the screen and this interface for one preference,
+ * because a screen is the cheapest thing to add the second preference to and
+ * the most expensive thing to add the first one to.
+ */
+interface SettingsRepository {
+    /**
+     * Light, dark, or whatever the phone is doing (FR-U1).
+     *
+     * A `Flow`, and the whole of **TC-THEME-01** rests on it: the choice has to
+     * reach the theme wrapped around every screen without anything being
+     * recreated, so the composition root collects this and nothing re-reads it.
+     *
+     * **It never fails and never completes.** A preferences file that cannot be
+     * read emits [ThemePreference.FOLLOW_SYSTEM] -- FR-U1's default -- because
+     * the alternative is an app that will not draw a screen over a colour. The
+     * same goes for a stored value no [ThemePreference] answers to, which is
+     * what a downgrade from a later version that added a value would leave
+     * behind.
+     */
+    val theme: Flow<ThemePreference>
+
+    /**
+     * Remembers [theme] (FR-U1: "The choice persists across restarts",
+     * **TC-THEME-02**), and re-emits it from [theme] to everyone collecting.
+     *
+     * `suspend` because it writes a file. Setting the preference that is already
+     * stored rewrites it and changes nothing anybody can see.
+     */
+    suspend fun setTheme(theme: ThemePreference)
+}

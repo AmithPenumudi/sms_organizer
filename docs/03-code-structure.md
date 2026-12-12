@@ -17,7 +17,7 @@ sms_organizer/
 │   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, PlatformSimRepository
 │   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
 │   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
-│   ├── datastore/              (step 1.8) Android - DataStore: theme, app lock, auto-clean settings
+│   ├── datastore/              (step 1.8) Android - Preferences DataStore: theme now, app lock and auto-clean later
 │   ├── designsystem/           Android - Compose theme, colours, typography, shared components (MessageComposer, ContactAvatar)
 │   └── testing/                JVM/Android - fakes, test fixtures, golden SMS corpus loader
 ├── feature/
@@ -45,10 +45,12 @@ sms_organizer/
         └── JvmLibraryConventionPlugin.kt          smsorganizer.jvm.library
 ```
 
-Created in phase 0.1: every module above except `core:datastore` (step 1.8),
-`ml/` (phase 2.4) and `tools/corpus/` (phase 0.3, Python, not a Gradle module).
-`tools/check-module-boundaries.py` gets `core:datastore`'s rule when the module
-is created, not before: a rule for a module that does not exist fails the check. `core:testing` is a
+Created in phase 0.1: every module above except `core:datastore`, `ml/` (phase
+2.4) and `tools/corpus/` (phase 0.3, Python, not a Gradle module).
+**`core:datastore` was created in step 1.8** and got its rule in
+`tools/check-module-boundaries.py` in the same PR -- not before, because a rule
+for a module that does not exist fails the check, which is why the check now
+reports 18 modules and not 17. `core:testing` is a
 JVM module for now because the only fakes it holds are for JVM interfaces; the
 Android-side fakes get their own module when phase 1 needs them.
 
@@ -63,8 +65,8 @@ Android-side fakes get their own module when phase 1 needs them.
 | `core:telephony` | `model`, `domain` | features, `database` |
 | `core:data` | `domain`, `database`, `telephony` | features |
 | `core:designsystem` | `model` | `domain`, `data`, `database`, `telephony`, features |
-| `core:datastore` | `model` | `data`, `database`, `telephony`, features |
-| `feature:*` | `domain`, `model`, `designsystem`, `datastore` | other features, `data`, `database`, `telephony` |
+| `core:datastore` | `model`, `domain` | `data`, `database`, `telephony`, features |
+| `feature:*` | `domain`, `model`, `designsystem` | other features, `data`, `database`, `telephony`, `datastore` |
 | `app` | everything | (it is the composition root) |
 
 `core:testing` may depend on `model`, `domain` and `classifier`; `core:notifications` on `model` and `domain` (it implements the `Notifier` interface).
@@ -81,8 +83,34 @@ screen: the **Blocked folder** (FR-M12), which §1's table has assigned to this
 module since phase 0.1. It needed no new rule either -- it draws
 `BlockedConversation`s from `core:domain` and nothing else -- and it is reached
 from the inbox's overflow through the `Blocked` route the nav graph had been
-holding open. Settings itself is still step 1.8, which is why the module's build
-file names Roborazzi and a test fixture and no preferences library yet.
+holding open. Settings itself arrived in **step 1.8**, and it needed no preferences library
+in this module either: it reads `SettingsRepository` from `core:domain` like any
+other repository.
+
+**Two rows of §1's table changed in step 1.8, when `core:datastore` stopped
+being a plan** (ADR-0013):
+
+- `core:datastore` may see **`core:domain`** as well as `core:model`. It
+  implements `SettingsRepository`, so it has to see the interface -- the row
+  `core:telephony` and `core:notifications` have had since phase 0.1 for exactly
+  the same reason. Nothing else about the module is public: its whole API is
+  `preferencesSettingsRepository(context): SettingsRepository`, and the
+  `DataStore<Preferences>` type never leaves it.
+- `feature:*` may **not** see `core:datastore` any more. The old row let a
+  feature reach the store directly, which would mean a ViewModel holding a
+  `Context`-built DataStore and a fake of it that no module could share. A
+  feature sees the interface in `core:domain`, the composition root supplies the
+  implementation, and `FakeSettingsRepository` lives in `core:testing` with every
+  other fake.
+
+`isDarkTheme(ThemePreference)` was added to `core:designsystem` in step 1.8, for
+the reason `formatConversationTimestamp` is there: it is the mapping from a
+value in `core:model` to something this module draws with, and it is the one
+place a mistake would make dark mean light. It is a `@Composable` because
+"follow the system" has to keep following (TC-THEME-03). The module still may
+not see `core:domain`, so it never learns that a *preference* is a thing that is
+stored anywhere -- `SmsOrganizerTheme` still takes a `Boolean`, and who resolves
+it is `:app`'s `SmsOrganizerAppTheme`.
 
 `core:designsystem` gained its `core:model` rule in step 1.4e, when the message
 composer moved there: two features draw one now, and a feature may not import
@@ -183,6 +211,12 @@ interface Notifier {
 }
 interface SmsGateway { fun send(smsId: Long, address: String, body: String, subId: Int) }
 interface SimRepository { suspend fun activeSims(): List<Sim> }   // 1.4d
+
+interface SettingsRepository {                                     // 1.8
+    val theme: Flow<ThemePreference>
+    suspend fun setTheme(theme: ThemePreference)
+}
+
 interface Clock { fun now(): Instant }
 ```
 
@@ -328,6 +362,16 @@ it reached the other one. The conversation screen draws a different word for
 each, and collapsing them would put a Retry button under a message that is
 sitting on the recipient's phone.
 
+`SettingsRepository` arrived in 1.8 and is the smallest interface in this file:
+one `Flow` and one write. Two things about it are decisions and not shape
+(ADR-0013). It is **here** rather than in `core:datastore`, so that a ViewModel,
+a use case and a fake can all name it without a `Context` -- the same split
+`Notifier` and `SimRepository` have. And `theme` **never fails and never
+completes**: a preferences file that cannot be read emits `FOLLOW_SYSTEM`,
+because the collector is the theme wrapped around every screen in the app and a
+throw there is a blank app over a colour. It grows one property per preference
+as the plan reaches them (FR-S8 and FR-S11 in 2.3, FR-P1 in 2.8).
+
 `Clock` is still unbuilt. `SendMessage` is the first use case that needs the
 time, and it takes `now: () -> Long` -- the same bargain `ProcessIncomingSms`
 makes with `classify`. One caller needing one timestamp does not pay for an
@@ -381,7 +425,9 @@ Single activity, Navigation Compose with type-safe routes:
 | `Conversation` | `threadId: Long`, `openAtMessageId: Long?`, `openAtMessageKind: String?` | Conversation |
 | `Compose` | `address: String?`, `body: String?` | New message (also used for `SENDTO` and shared text) |
 | `Search` | `query: String?` | Search |
-| `Settings`, `Blocked`, `Onboarding` | — | — |
+| `Settings` | — | Settings (step 1.8) |
+| `Blocked` | — | Blocked folder (step 1.6d) |
+| `Onboarding` | — | not a route: `MainActivity` shows it until the app holds the role |
 
 `Conversation` grew its two `openAt` arguments in step 1.6a. They say which
 message to open the thread at, and only a search result supplies them
@@ -415,6 +461,14 @@ composition can see change, because `singleTop` means a second one arrives at
 `onNewIntent`. Sending from it navigates to `Conversation(threadId)` with the
 composer popped: only the provider can say which thread a number belongs to, so
 where to go next is not known until the message has been written.
+
+`Settings` was registered in step 1.8 and **nothing navigates to it yet**. The
+way in is an item in the inbox's overflow beside Blocked, and `feature:inbox` was
+being rewritten by step 1.7d at the same time, so the item is that step's one
+line to add rather than a conflict in a file two steps are editing (docs/06
+§1.8). The route is in the graph because the destination exists and is tested:
+holding it back is what left `Blocked` as a comment in `SmsOrganizerNavHost` for
+four steps.
 
 A notification tap opens `Conversation(threadId)`, through an **explicit intent**
 at `MainActivity` carrying the thread id as an extra -- not a Navigation Compose
