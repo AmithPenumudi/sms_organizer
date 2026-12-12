@@ -12,6 +12,7 @@ import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
@@ -337,4 +338,52 @@ class TelephonyMessageRepository(
          */
         const val SEARCH_LIMIT = 200
     }
+
+    /**
+     * Splits the selection by table and sends each half to the class that knows
+     * its column names (FR-M18, step 1.7d).
+     *
+     * The split is the whole point of [MessageRef]: both tables count `_id`
+     * from 1 (docs/04 §2.1), so a bulk delete given bare numbers would take the
+     * SMS that shares an MMS's id. SMS first, as [deleteConversation] does, so
+     * that losing the default-SMS role mid-delete stops the first statement and
+     * nothing goes at all.
+     *
+     * Each half guards its own empty list, so a selection of only photos sends
+     * one statement and not two.
+     */
+    override suspend fun deleteMessages(refs: List<MessageRef>) {
+        withContext(io) {
+            source.deleteMessages(refs.ids(MessageKind.SMS))
+            mmsSource.deleteMessages(refs.ids(MessageKind.MMS))
+        }
+    }
+
+    /**
+     * The same split, for read (FR-M18, step 1.7d).
+     *
+     * Both tables for [markThreadRead]'s reason: the thread's own unread flag --
+     * what the inbox draws in bold -- is computed by the provider from both, so
+     * marking only the SMS of a selection leaves a thread bold whose last
+     * unread message was the photo in it.
+     */
+    override suspend fun markMessagesRead(refs: List<MessageRef>) {
+        withContext(io) {
+            source.markRead(refs.ids(MessageKind.SMS))
+            mmsSource.markRead(refs.ids(MessageKind.MMS))
+        }
+    }
+
+    /**
+     * *Mark everything read*: two statements, one per table, neither naming a
+     * thread (TC-SEL-03, step 1.7d).
+     */
+    override suspend fun markAllRead() {
+        withContext(io) {
+            source.markAllRead()
+            mmsSource.markAllRead()
+        }
+    }
+
+    private fun List<MessageRef>.ids(kind: MessageKind) = filter { it.kind == kind }.map { it.id }
 }

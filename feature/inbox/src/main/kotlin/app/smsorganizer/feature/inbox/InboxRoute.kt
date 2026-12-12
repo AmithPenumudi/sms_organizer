@@ -13,10 +13,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  *   thread (step 1.4e).
  * @param onSearch the same again, for the search screen (step 1.6a).
  * @param onOpenBlocked the same again, for the Blocked folder (step 1.6d).
+ * @param onOpenSettings the same again, for the Settings screen -- step 1.8
+ *   built it and this step adds the way in (docs/06 §1.8).
  *
  * Deleting is **not** one of these. It does not navigate anywhere and it has to
  * outlive the composition -- the undo window is a timer the ViewModel holds
- * (step 1.6c) -- so it goes straight back to it.
+ * (step 1.6c) -- so it goes straight back to it. The same is true of the
+ * selection itself (step 1.7d): a `remember` would lose it on a rotation, and
+ * the bulk actions are about rows rather than about where the user goes next.
+ * There is no single-thread delete among them, because since 1.7d there is no
+ * single-thread delete at all: a row is deleted by being selected.
  */
 @Composable
 fun InboxRoute(
@@ -25,6 +31,7 @@ fun InboxRoute(
     onComposeNew: () -> Unit,
     onSearch: () -> Unit,
     onOpenBlocked: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -37,8 +44,13 @@ fun InboxRoute(
                 InboxEvent.ComposeNew -> onComposeNew()
                 InboxEvent.Search -> onSearch()
                 InboxEvent.OpenBlocked -> onOpenBlocked()
-                is InboxEvent.DeleteConversation -> viewModel.onDelete(event.threadId, event.lastMessageAt)
+                InboxEvent.OpenSettings -> onOpenSettings()
                 InboxEvent.UndoDelete -> viewModel.onUndoDelete()
+                is InboxEvent.ToggleSelection -> viewModel.onToggleSelection(event.threadId)
+                InboxEvent.ClearSelection -> viewModel.onClearSelection()
+                InboxEvent.DeleteSelected -> viewModel.onDeleteSelected()
+                InboxEvent.MarkSelectedRead -> viewModel.onMarkSelectedRead()
+                InboxEvent.MarkEverythingRead -> viewModel.onMarkEverythingRead()
             }
         },
         modifier = modifier,

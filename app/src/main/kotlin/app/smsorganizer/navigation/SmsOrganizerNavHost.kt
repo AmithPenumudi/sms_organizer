@@ -226,7 +226,14 @@ private fun NavGraphBuilder.inboxDestination(
         viewModel(
             factory =
                 viewModelFactory {
-                    initializer { InboxViewModel(container.observeInbox, container.deleteConversation) }
+                    initializer {
+                        InboxViewModel(
+                            container.observeInbox,
+                            container.deleteConversation,
+                            container.markConversationRead,
+                            container.markAllRead,
+                        )
+                    }
                 },
         )
 
@@ -236,6 +243,7 @@ private fun NavGraphBuilder.inboxDestination(
         onComposeNew = { navController.navigate(Compose()) },
         onSearch = { navController.navigate(Search()) },
         onOpenBlocked = { navController.navigate(Blocked) },
+        onOpenSettings = { navController.navigate(Settings) },
     )
 }
 
@@ -260,6 +268,8 @@ private fun NavGraphBuilder.conversationDestination(
                             retrySend = container.retrySend,
                             downloadWaitingMms = container.downloadWaitingMms,
                             blockSender = container.blockSender,
+                            deleteMessages = container.deleteMessages,
+                            markRead = container.markRead,
                             simRepository = container.simRepository,
                             threadId = threadId,
                         )

@@ -2,7 +2,9 @@ package app.smsorganizer.feature.conversation
 
 import app.cash.turbine.test
 import app.smsorganizer.core.domain.BlockSender
+import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
+import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
@@ -649,6 +651,8 @@ class ConversationViewModelTest {
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
         blockSender = BlockSender(blocked),
+        deleteMessages = DeleteMessages(messages),
+        markRead = MarkRead(messages),
         simRepository = sims,
         threadId = threadId,
     )

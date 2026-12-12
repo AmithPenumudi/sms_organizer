@@ -30,6 +30,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.model.Attachment
@@ -78,14 +80,20 @@ import coil3.compose.AsyncImage
  * @param senderName who sent this message, in a thread where that is not
  *   obvious -- a group (`ConversationDetail.senderNames`). Null in a one-to-one
  *   thread, and never set on our own messages, which are "You".
- * @param onShowActions opens the menu of what can be done to this message --
- *   copy its text, see its details (step 1.7a). A tap and a long press both
- *   call it, deliberately: a long press alone is the gesture the inbox's own
- *   delete uses (step 1.6c) but it is **invisible to a screen reader** unless
- *   something declares it, and a bubble has no other action in v1 for a tap to
- *   compete with. When 1.7d brings selection mode the long press starts a
- *   selection and the tap keeps the menu. Both click labels are set, which is
- *   what TalkBack reads out as what activating a bubble does.
+ * @param onTap opens the menu of what can be done to this message -- copy its
+ *   text, see its details, forward it (steps 1.7a, 1.7b) -- or, while a
+ *   selection is live, adds this message to it.
+ * @param onLongPress starts a selection (step 1.7d).
+ * @param isSelected whether this message is one of the selected ones, which
+ *   a screen reader reads off this bubble (step 1.7d).
+ *
+ *   Step 1.7a wired a tap and a long press to the same thing, because a long
+ *   press alone is **invisible to a screen reader** unless something declares
+ *   it and a bubble had no other action for a tap to compete with. It also said
+ *   what would happen here: "when 1.7d brings selection mode the long press
+ *   starts a selection and the tap keeps the menu". Both click labels are still
+ *   set, and they now say different things, because the two gestures now do
+ *   different things -- which is the whole of what TalkBack has to convey.
  */
 @Composable
 fun MessageBubble(
@@ -98,7 +106,9 @@ fun MessageBubble(
     senderName: String? = null,
     waitingState: WaitingState? = null,
     onDownload: () -> Unit = {},
-    onShowActions: () -> Unit = {},
+    onTap: () -> Unit = {},
+    onLongPress: () -> Unit = {},
+    isSelected: Boolean = false,
 ) {
     val actions = stringResource(R.string.conversation_actions)
     val failed = message.box == MessageBox.FAILED
@@ -132,10 +142,15 @@ fun MessageBubble(
                     .background(bubbleColour(isOutgoing, failed))
                     .combinedClickable(
                         onClickLabel = actions,
-                        onLongClickLabel = actions,
-                        onLongClick = onShowActions,
-                        onClick = onShowActions,
-                    ).testTag(ConversationTestTags.actions(message.kind, message.id))
+                        onLongClickLabel = stringResource(R.string.conversation_select),
+                        onLongClick = onLongPress,
+                        onClick = onTap,
+                    )
+                    // On the bubble and not on the row that tints it: this is
+                    // the node a screen reader focuses, and "selected" belongs
+                    // where the gesture is (step 1.7d).
+                    .semantics { selected = isSelected }
+                    .testTag(ConversationTestTags.actions(message.kind, message.id))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.End,
         ) {

@@ -60,4 +60,14 @@ interface Notifier {
      * that is already on its way again.
      */
     fun cancelSendFailed(messageId: Long)
+
+    /**
+     * Takes down every incoming-message notification (step 1.7d).
+     *
+     * *Mark everything read* has no thread to name, so [cancel] cannot do it.
+     * Only the message notifications go: a failed send is not an unread message
+     * and [cancelSendFailed] stays the only way to clear one, so a send that
+     * failed is still on screen afterwards -- which is the point of it.
+     */
+    fun cancelAllIncoming()
 }

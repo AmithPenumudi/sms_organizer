@@ -193,7 +193,9 @@ interface MessageRepository {
     suspend fun insertOutgoing(sms: OutgoingSms): Message
     suspend fun recordSendOutcome(messageId: Long, outcome: SendOutcome)
     suspend fun markThreadRead(threadId: Long)
-    suspend fun delete(smsIds: List<Long>)
+    suspend fun deleteMessages(refs: List<MessageRef>)     // 1.7d, not ids
+    suspend fun markMessagesRead(refs: List<MessageRef>)
+    suspend fun markAllRead()
     fun pageAll(afterId: Long, limit: Int): List<Message>          // for ScanInbox
 }
 
@@ -316,9 +318,21 @@ second is the real one:
   thread -- bodies and all -- to delete it. `thread_id = ?` is one statement per
   table and reads nothing (ADR-0009).
 
-The sketch's signature is still the right one for FR-M18's "delete these
-messages", which is step 1.7, and the two will live side by side: one takes a
-conversation, the other takes a selection.
+Step 1.7d then settled the other half, and the sketch was wrong there too:
+FR-M18's "delete these messages" is **`deleteMessages(refs: List<MessageRef>)`**,
+not `delete(smsIds: List<Long>)`. The first bullet above is the whole reason --
+a list of ids cannot say which of the two tables a row is in -- and it applies
+to a hand-picked selection exactly as it does to a thread. The sketch has been
+corrected rather than annotated, because a signature that cannot be implemented
+is not a design to keep. `markMessagesRead` takes the same pair for the same
+reason.
+
+The two *do* live side by side as the sketch expected: `deleteConversation`
+takes a thread and reads nothing, `deleteMessages` takes a selection the user
+has already made. `markAllRead` is a third shape again and takes no argument at
+all, because nothing in this app counts unread messages (`Conversation.isRead`
+and `Message.isRead` are Booleans), so "everything" cannot be enumerated --
+only matched, with `read = 0`.
 
 `MessageRepository` gained **`search(query): List<Message>`** in 1.6a. It is the
 only read in this interface that is not a `Flow`, and deliberately: the inbox and
@@ -462,11 +476,12 @@ composition can see change, because `singleTop` means a second one arrives at
 composer popped: only the provider can say which thread a number belongs to, so
 where to go next is not known until the message has been written.
 
-`Settings` was registered in step 1.8 and **nothing navigates to it yet**. The
-way in is an item in the inbox's overflow beside Blocked, and `feature:inbox` was
-being rewritten by step 1.7d at the same time, so the item is that step's one
-line to add rather than a conflict in a file two steps are editing (docs/06
-§1.8). The route is in the graph because the destination exists and is tested:
+`Settings` is reached from an item in the inbox's overflow, below *Mark
+everything read*. The route was registered in step 1.8 and the way in came one
+step later, in 1.7d: `feature:inbox` was being rewritten there at the same time,
+so the item was left to whichever step landed second rather than written into a
+file two steps were editing (docs/06 §1.8). The route went into the graph
+before the way in existed, because the destination existed and was tested:
 holding it back is what left `Blocked` as a comment in `SmsOrganizerNavHost` for
 four steps.
 

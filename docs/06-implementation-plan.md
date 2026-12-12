@@ -1938,7 +1938,7 @@ of a thread id, so it is cheapest once that is in `main`.
 | 1.7a | Message details, and copying a message's text | TC-DET-01, TC-FWD-02 | **implemented 2026-12-08** |
 | 1.7b | Forward a message to another conversation | TC-FWD-01 | **implemented 2026-12-10** |
 | 1.7c | Add an unsaved number to contacts, or open the contact it already has | TC-CONT-01, TC-CONT-02 | **implemented 2026-12-10** |
-| 1.7d | Selection mode: several conversations or messages for delete / mark read, and mark everything read | TC-SEL-01..04 | not started |
+| 1.7d | Selection mode: several conversations or messages for delete / mark read, and mark everything read | TC-SEL-01..04 | **implemented 2026-12-10** |
 
 **Details and copy are one step and not two** because they are the same gesture
 on the same bubble: a long press that offers both, and a menu with one item in
@@ -1952,7 +1952,7 @@ including muted and archived threads". Muting is FR-M19 and archiving is
 FR-M15; neither exists yet and §2.5 is where both arrive, so in phase 1 there
 is no muted thread and no archived thread for the claim to be about. 1.7d
 implements the half it can -- every thread the inbox holds goes read -- and
-docs/07 §7.2 row 34 carries the other half until 2.5 can close it. What 1.7d
+docs/07 §7.2 row 36 carries the other half until 2.5 can close it. What 1.7d
 must **not** do is add a `muted` or `archived` column to make the test
 assertable: that is 2.5's design decision and FR-M19's own requirement, and a
 flag written by the step that marks threads read is a flag nothing reads.
@@ -2362,6 +2362,163 @@ the user sends from the composer there is no row, and after it there is an
 ordinary sent message with the ordinary Retry on it. No message is marked read,
 nothing is re-dated, and no notification is touched.
 
+What 1.7d settles:
+
+- **One undo for the whole selection, not one per row.** TC-SEL-01 asks for
+  "delete three, one undo restores all three", and the cheapest reading --
+  three of 1.6c's windows -- is the wrong one: three timers expire at three
+  moments, so the bar would have to say something different as each ran out,
+  and an Undo tapped at the wrong second would restore some of them. So the
+  pending set is a `Set<Long>` behind **one** timer and one bar, and
+  `isDeletePending: Boolean` became `pendingCount: Int` because the bar now has
+  a number to say. Deleting a single conversation is the n = 1 case of the same
+  code, which is why 1.6c's own tests still pass unchanged.
+- **A message arriving spares its own thread and only its own.** 1.6c's rule
+  was "a message arrives, keep the thread" -- there was one thread, so there was
+  nothing to decide. With a selection there is: an SMS landing in one of three
+  pending threads must not cancel the other two, because the user asked for
+  those two to go and nothing has happened in them. It spares the one thread,
+  immediately, and the rest are deleted when the window runs out. The
+  `spared` set exists so that a second message in an already-spared thread does
+  not re-emit anything.
+- **The long press's second meaning cost the inbox its menu -- and 1.7c's
+  shortcut with it.** This is the one place 1.7d narrows something already
+  merged, so it is stated plainly rather than left in a diff. 1.7c (merged as
+  e9680ab, after this step was branched) put *Add to contacts* / *Open contact*
+  into the inbox row's long-press menu as well as into the thread's sender
+  overflow. 1.7d takes that menu, so the inbox's copy goes: a long press cannot
+  mean both "select this row" and "open a menu", and there is no other gesture
+  on a row to give the menu instead. FR-M17 is **not** narrowed -- the thread's
+  sender overflow carries it, which is where 1.7c itself said there is one
+  menu, and TC-CONT-01 and TC-CONT-02 are asserted there by
+  `ConversationContactsTest`. What is lost is reaching the contacts app without
+  opening the thread. If that shortcut is wanted back, the honest place for it
+  is an overflow on the inbox's selection bar when exactly one row is selected,
+  which is a decision for whoever wants it and not a side effect of this step.
+- **The rest of the swap is exactly as §1.6c predicted.** That section chose a long press for delete and said it "will
+  probably replace this menu when [selection mode] lands". It has: a long press
+  on a row now selects it, the one-item menu is **deleted** rather than left as
+  a second way in, and `InboxEvent.DeleteConversation` is deleted with it. Two
+  gestures for one action is how a screen grows a path no test covers.
+  **That last clause was written before it was true, and it is the third false
+  claim this step's own docs audit turned up** (§3.16 has the other two). The
+  menu went, but the event, its branch in `InboxRoute` and
+  `InboxViewModel.onDelete` all stayed -- reachable only from that dead branch
+  and from ten call sites in `InboxViewModelTest`, which is production API kept
+  alive by its own tests. All three are gone now and those ten tests go through
+  the path a finger takes: `onToggleSelection` then `onDeleteSelected`. The
+  rewiring is the risk in that change rather than the deletion, because moving
+  tests onto a different entry point is how coverage quietly disappears, so the
+  seven mutants on the shared delete path were scored **before** the rewiring
+  and the identical seven re-scored after: 5 caught and 2 survived both times,
+  none going from caught to survived. One of the two survivors was then closed
+  and the other is an equivalent mutant, for 6 of 7 (`P1`-`P7`, §3.16). The
+  conversation screen's version of the swap is the one 1.7a wrote down -- the
+  long press selects, the tap keeps the menu -- so neither needed an ADR: both
+  were the design's own prediction coming true.
+- **Mark everything read is not Mark selected read with a longer list**, and
+  that is a fact about this app's data and not a shortcut. Nothing counts
+  unread messages: `Conversation.isRead` and `Message.isRead` are Booleans, so
+  "everything" cannot be enumerated into a list to pass -- only matched, with
+  `read = 0`. It is therefore `MarkAllRead()`, taking nothing, and it lives in
+  the inbox's **overflow** rather than in the selection bar: it is not an action
+  on a selection, and a bar that mixed "these three" with "all of them" would
+  put the most far-reaching item in this step next to the most specific.
+- **`MarkRead` cancels no notification; `MarkAllRead` cancels all of them.**
+  Marking some of a thread's messages read must leave that thread's badge
+  standing, because the rest of it is still unread -- cancelling would tell the
+  user they had read something they had not. Marking everything read has no such
+  problem and the opposite obligation, so it cancels in a `finally`: a write
+  that half-succeeded still leaves badges for messages that are now read, and a
+  badge the user cannot clear is worse than a write that failed. Send-failed
+  notifications survive both, because they are about the user's own outgoing
+  messages. What CI cannot settle is whether "every incoming one" is every
+  badge the user can see: `activeNotifications` returns only what this app
+  posted, in this process, so grouped notifications and summaries are docs/07
+  §7.2 row 44.
+- **`deleteMessages` takes `MessageRef`, and `docs/03` §3.1's sketch was wrong
+  about this twice.** The sketch said `delete(smsIds: List<Long>)`; 1.6c showed
+  that a *thread* cannot be a list of ids, and said the signature was "still the
+  right one" for FR-M18. It is not: `content://sms` and `content://mms` both
+  count `_id` from 1, so a hand-picked selection of five messages needs the pair
+  for the same reason a thread did. `docs/03` is corrected in this PR rather
+  than annotated, because a signature that cannot be implemented is not a design
+  worth keeping.
+- **The empty-list guard is behaviour, not tidiness.** `IN ()` is a SQLite
+  syntax error, not a match of nothing, so a bulk write handed an empty
+  selection would throw rather than do nothing. Both list-taking use cases
+  return early and the data sources never build a clause with no placeholders --
+  and both halves are asserted, because the guard that is only in the use case
+  is a guard the next caller of the repository does not get.
+
+  That sentence was written before it was true, and the audit described in
+  docs/07 §3.16 is what caught it. The data-layer half has **four** guards,
+  not one -- delete and mark-read, in each of the two data sources, because
+  `TelephonyMessageRepository` splits a selection by kind and hands the other
+  source an empty list. Only the SMS delete was asserted. The most frequently
+  reached of the four was not: almost every real selection is text only, so
+  `mmsSource` is handed an empty list on almost every delete. All four are
+  asserted now.
+- **Both marks filter on `read = 0`.** Not an optimisation: an `update` that
+  changes no row still notifies every `ContentObserver` on the table, so
+  marking an already-read thread read would wake the inbox for nothing. SMS sets
+  `read` **and** `seen`; MMS sets only `read`, because `seen` there is written
+  per message by `markSeen` when a notification goes out (docs/04 §2.1).
+- **The selection bar offers no Forward and no Archive, and a test says so.**
+  Forwarding is singular (ADR-0011) and archiving a conversation is FR-M15 in
+  §2.5, so neither belongs on a bar that acts on a set. An absence stated only
+  in a comment is an absence that grows back.
+
+- **The mutation run found a named test case with no test behind it, and that
+  is this step's real finding.** docs/07 §3.16 claimed
+  `ConversationSelectionTest` and `InboxScreenTest` held TC-SEL-04 -- back
+  deselects rather than leaving the screen -- and neither did: nothing in the
+  repository tested a back press at all, so `BackHandler(enabled = false)`
+  survived on both screens untouched. Two more survivors were the same kind of
+  thing one layer down: `SystemNotifier.cancelAllIncoming` had no test at all
+  (the use case's test only counts that the notifier was *called*), and the MMS
+  `read = 0` filter was claimed by a doc row that had only ever asserted the
+  SMS one. All of them are closed in this PR, and two guards that turned out to
+  be unreachable branches are deleted rather than left untested. The eleventh
+  survivor is a fact about the driver and not about the code: screen mutations
+  were scored against `testDebugUnitTest`, which runs the screenshot cases
+  while comparing them to nothing, so a mutation visible only in a baseline
+  could not be caught by it. The full account -- 50 applied, 39 caught, 11
+  survived, 0 rejected, then 14 re-applied against the new tests for 11 caught
+  and 1 survived -- is docs/07 §3.16, including the one survivor that is an
+  equivalent mutant and the reason a comment in `SystemNotifier` was wrong
+  about which line keeps a send failure standing.
+
+- **It took step 1.8's hand-off and added the way into Settings**, which is
+  why a step about selection mode touches `SmsOrganizerNavHost.kt`. 1.8 built
+  the Settings screen and registered its route but could not add the inbox's
+  overflow item, because this step was rewriting `feature:inbox` at the same
+  time, and it left the item to whichever step landed second (§1.8). This is
+  that item: `InboxTestTags.SETTINGS`, `InboxEvent.OpenSettings`, a third
+  `DropdownMenuItem` placed after *Mark everything read*, one string, the
+  `InboxRoute` branch and `onOpenSettings = { navController.navigate(Settings) }`.
+  No screenshot baseline was re-recorded for it, and 1.8's reason for deferring
+  it said four would have to be -- a menu is its own window and is closed in
+  every committed baseline, which §1.8's bullet is corrected to say.
+  **Six mutations, four caught and two survived**, and the two are the same
+  structural gap for every destination this app has rather than anything about
+  Settings: nothing in this repository launches a `NavHost` and there is no
+  `InboxRoute` test, so neither the route's dispatch nor the `navigate()` call
+  is observed by any test, here or for the six that came before. `docs/07`
+  §3.22 records both survivors with the identical `OpenBlocked` mutant that
+  would survive beside them, and `docs/07` §7.2 row 48 -- which could not be
+  run at all before this item existed -- is now the only thing that exercises
+  those two layers.
+
+What 1.7d does **not** do: it does not add a `muted` or `archived` column to
+make TC-SEL-03 assertable (above), it does not give the inbox a "select all",
+and it does not count anything -- the unread count TC-SEL-02 names is still
+owed, and docs/07 §3.16 says so rather than letting the test read as satisfied.
+Selecting a conversation and selecting a message are two independent selections
+with two separate undo windows, deliberately: they act on different things and
+share no state, and `MessageSelection` is the shape to copy if a third ever
+appears.
+
 ### 1.8 Settings and theme (`feature:settings`, `core:datastore`)
 - The Settings screen, DataStore, and the first preference in it: Light / Dark / follow the system (FR-U1), read by `SmsOrganizerTheme`, which today only follows the system.
 - Small on purpose, and early on purpose: it is the screen every later preference needs somewhere to live (auto-clean in 2.3, app lock in 2.8), and it is the cheapest thing in the backlog that the user sees.
@@ -2520,17 +2677,21 @@ follows is what it costs and what it deliberately leaves alone.
 
 **What 1.8 deliberately does not do.**
 
-- **It does not add the Settings item to the inbox's overflow, so nothing in the
-  app navigates to Settings yet.** `feature:inbox` is being rewritten by step
-  1.7d -- selection mode -- at the same time as this step, and the item would
-  mean touching `InboxScreen.kt`, `InboxTestTags.kt`, `InboxUiState.kt`,
-  `InboxRoute.kt`, that module's `strings.xml` and its four screenshot
-  baselines, which 1.7d is re-recording anyway. That is a conflict in six files
-  to save one line. The `Settings` route is registered, the screen is built and
-  tested, and whoever merges second adds the item: one `DropdownMenuItem` beside
-  Blocked, one tag, one event, one string, and the four baselines re-recorded
-  once rather than twice. `docs/07` §7.2 row 48 is the device test that cannot
-  be run until it exists, and it says so.
+- **It does not add the Settings item to the inbox's overflow; step 1.7d did,
+  and `docs/07` §7.2 row 48 is runnable because of it.** `feature:inbox` was
+  being rewritten by 1.7d -- selection mode -- at the same time as this step, so
+  the item was left to whichever step landed second rather than written into a
+  file two steps were editing. It is six files and one line each:
+  `InboxScreen.kt`, `InboxTestTags.kt`, `InboxUiState.kt`, `InboxRoute.kt`, that
+  module's `strings.xml`, and `SmsOrganizerNavHost.kt` in `:app`.
+  **One reason given here for deferring it was wrong, and it is worth correcting
+  rather than quietly dropping:** this bullet said the four inbox baselines
+  would have to be re-recorded and that 1.7d was re-recording them anyway.
+  Neither half holds. A `DropdownMenu` is its own window and is closed in every
+  committed baseline -- which is 1.7c's finding, already written down in
+  `docs/07` §3.16 -- so adding a menu item changes no pixel in any of them, and
+  no baseline was re-recorded for this. The real reason to defer was the
+  conflict in `feature:inbox`, which was reason enough on its own.
 - **It does not put the Blocked folder inside Settings.** `docs/03` §1 has had
   both in `feature:settings` since phase 0.1, and a "Blocked senders" row here
   would be the natural second entry -- but the inbox's overflow already reaches

@@ -11,8 +11,11 @@ import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.DeleteConversation
+import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
+import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveBlocked
@@ -182,6 +185,21 @@ class AppContainer(
     val markConversationRead: MarkConversationRead by lazy {
         MarkConversationRead(messageRepository, notifier)
     }
+
+    /**
+     * The bulk actions of selection mode (FR-M18, step 1.7d).
+     *
+     * [markAllRead] takes the notifier and the other two do not: *Mark
+     * everything read* is about every thread, so every conversation
+     * notification goes with it, while a selection is a handful of messages
+     * inside one thread and cancelling would clear the badge for the ones still
+     * unread.
+     */
+    val deleteMessages: DeleteMessages by lazy { DeleteMessages(messageRepository) }
+
+    val markRead: MarkRead by lazy { MarkRead(messageRepository) }
+
+    val markAllRead: MarkAllRead by lazy { MarkAllRead(messageRepository, notifier) }
 
     /**
      * Deleting a conversation (FR-M10, step 1.6c). It takes the notifier as well

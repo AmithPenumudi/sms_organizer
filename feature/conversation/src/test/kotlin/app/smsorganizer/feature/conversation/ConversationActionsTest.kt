@@ -47,29 +47,40 @@ class ConversationActionsTest {
     @get:Rule
     val compose = createComposeRule()
 
+    /**
+     * The tap is the gesture, and TalkBack's "activate" is the same thing, so
+     * the menu needs no second way in (NFR-7). It was the long press in 1.7a;
+     * 1.7d took that gesture for selection, because a long press cannot mean
+     * both "select this" and "open the menu".
+     */
     @Test
-    fun `a long press on a bubble offers copy and details`() {
+    fun `a tap on a bubble offers copy and details`() {
         show(state(messages = listOf(received())))
 
-        compose.onNodeWithTag(ConversationTestTags.actions(MessageKind.SMS, 1)).performTouchInput { longClick() }
+        compose.onNodeWithTag(ConversationTestTags.actions(MessageKind.SMS, 1)).performClick()
 
         compose.onNodeWithTag(ConversationTestTags.copy(MessageKind.SMS, 1)).assertExists()
         compose.onNodeWithTag(ConversationTestTags.details(MessageKind.SMS, 1)).assertExists()
     }
 
     /**
-     * A long press is the gesture, and it is invisible to a screen reader
-     * unless something declares it. A bubble has no other action in v1, so the
-     * tap is the second way in and TalkBack's "activate" reaches the same menu
-     * (NFR-7).
+     * The other half of that swap, asserted here rather than left to
+     * `ConversationSelectionTest`: this is the file that owns the menu, and a
+     * long press quietly growing the menu back is exactly the regression the
+     * swap is vulnerable to (step 1.7d).
+     *
+     * Only the absence, because this file's [show] gives the screen no
+     * selection to put on screen -- that the long press *selects* is
+     * `ConversationSelectionTest`, which keeps the selection in state.
      */
     @Test
-    fun `a tap on a bubble offers the same menu`() {
+    fun `a long press offers no menu`() {
         show(state(messages = listOf(received())))
 
-        compose.onNodeWithTag(ConversationTestTags.actions(MessageKind.SMS, 1)).performClick()
+        compose.onNodeWithTag(ConversationTestTags.actions(MessageKind.SMS, 1)).performTouchInput { longClick() }
 
-        compose.onNodeWithTag(ConversationTestTags.copy(MessageKind.SMS, 1)).assertExists()
+        compose.onAllNodesWithTag(ConversationTestTags.copy(MessageKind.SMS, 1)).assertCountEquals(0)
+        compose.onAllNodesWithTag(ConversationTestTags.details(MessageKind.SMS, 1)).assertCountEquals(0)
     }
 
     /** TC-FWD-02, first half. */
@@ -239,7 +250,7 @@ class ConversationActionsTest {
     private fun openMenu(
         kind: MessageKind = MessageKind.SMS,
         id: Long = 1,
-    ) = compose.onNodeWithTag(ConversationTestTags.actions(kind, id)).performTouchInput { longClick() }
+    ) = compose.onNodeWithTag(ConversationTestTags.actions(kind, id)).performClick()
 
     private fun openDetails(
         kind: MessageKind = MessageKind.SMS,
@@ -279,6 +290,11 @@ class ConversationActionsTest {
                     onDownload = {},
                     onBlockSender = {},
                     onForward = {},
+                    onToggleSelection = {},
+                    onClearSelection = {},
+                    onDeleteSelected = {},
+                    onMarkSelectedRead = {},
+                    onUndoDelete = {},
                     now = NOW,
                     zone = UTC,
                 )

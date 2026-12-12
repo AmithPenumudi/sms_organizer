@@ -50,4 +50,11 @@ class FakeNotifier : Notifier {
     override fun cancelSendFailed(messageId: Long) {
         cancelledSendFailures += messageId
     }
+
+    var cancelledAllIncoming = 0
+        private set
+
+    override fun cancelAllIncoming() {
+        cancelledAllIncoming++
+    }
 }
