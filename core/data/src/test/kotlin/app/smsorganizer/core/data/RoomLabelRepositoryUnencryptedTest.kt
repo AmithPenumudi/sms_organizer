@@ -176,6 +176,22 @@ class RoomLabelRepositoryUnencryptedTest {
             }
         }
 
+    /**
+     * Step 2.5's pins and mutes write `conversation_meta` rows that have **no
+     * category**. Reading them as one would break the tabs for every
+     * conversation, not just theirs.
+     */
+    @Test
+    fun `a conversation row with no category is not a category and does not hide the others`() =
+        runBlocking<Unit> {
+            repository.save(label(MessageRef(1, MessageKind.SMS), Category.PROMOTIONAL), messageDate = 10)
+            database.openHelper.writableDatabase.execSQL(
+                "INSERT INTO conversation_meta (thread_id, pinned) VALUES (99, 1)",
+            )
+
+            assertThat(repository.observeConversationCategories().first()).containsExactly(1L, Category.PROMOTIONAL)
+        }
+
     @Test
     fun `the sender overrides observed are the ones stored, by kind and key`() =
         runBlocking<Unit> {
