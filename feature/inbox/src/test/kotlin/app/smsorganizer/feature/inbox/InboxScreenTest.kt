@@ -196,6 +196,29 @@ class InboxScreenTest {
         }
     }
 
+    /**
+     * The half of the owner's rule a picture cannot hold: **the row scrolls**. A
+     * fixed `TabRow` has no scroll action and a scrollable one does, so this is
+     * red the moment the squeezed layout comes back -- where a baseline is simply
+     * re-recorded by whichever step next touches this screen, and a crushed row
+     * becomes the new picture with nothing failing. (That a label is never
+     * *shortened* is not something semantics can see: the node carries the full
+     * string whether or not its pixels are clipped. That half is the baseline's.)
+     */
+    @Test
+    fun `the tab row scrolls, which a fixed row does not`() {
+        showNarrowInbox(
+            InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            widthDp = 200,
+        )
+
+        compose
+            .onNode(
+                hasScrollAction() and
+                    hasAnyAncestor(hasTestTag(InboxTestTags.TAB_ROW)).or(hasTestTag(InboxTestTags.TAB_ROW)),
+            ).assertHasScrollAction()
+    }
+
     /** The count sits **beside** the label, inside the tab, and not over its last letter. */
     @Test
     fun `a tab's count sits beside its label and does not cover it`() {
