@@ -869,7 +869,7 @@ What 1.4f settled, with the reasoning, since the code alone does not show it:
   disappears and the only trace is the failed bubble in the app. It is the same
   behaviour as pressing send on any screen, and giving the reply path its own
   failure notification would need a display name, which means a contacts read in a
-  broadcast receiver. Left as it is, deliberately; row 19 of docs/07 §7.2 is where
+  broadcast receiver. Left as it is, deliberately; row 1.4f-a of docs/07 §7.2 is where
   it gets looked at on a phone.
 
 ### 1.5 MMS receive and display
@@ -1481,7 +1481,7 @@ What 1.6a settles:
   them rather than ignoring them, which is what makes the escaping testable at
   all: a selection the fake cannot read is a selection the test is no longer
   checking. What it leaves open is whether SQLite's `LIKE` agrees with this one,
-  which is docs/07 §7.2's row 31 and the only part of this step a phone still
+  which is docs/07 §7.2's row 1.6a-a and the only part of this step a phone still
   owes.
 
 Held to the same standard as the rest of phase 1: **33 mutations applied one at
@@ -1701,7 +1701,7 @@ What 1.6c settles:
   own `delete`. Which provider is asked is the only influence this app has over
   whether a deleted photo is still on the disk, and "the photo outlived the
   conversation" is a privacy defect here, not untidiness (NFR-1). That a real
-  provider keeps its side of it is docs/07 §7.2 row 32 -- the one thing in this
+  provider keeps its side of it is docs/07 §7.2 row 1.6c-a -- the one thing in this
   step a phone still owes.
 - **The thread row is the provider's.** Nothing in this app may write
   `content://mms-sms/conversations`, so a conversation stops existing when the
@@ -1709,7 +1709,7 @@ What 1.6c settles:
   empty row, the inbox draws it -- as **"Attachment"**, because an empty snippet
   is how an image MMS looks (step 1.5b). Nothing guesses at that: filtering the
   list on `message_count = 0` would empty the whole inbox on a provider that does
-  not keep the column, which is a much worse failure than a stale row. Row 33 of
+  not keep the column, which is a much worse failure than a stale row. Row 1.6c-b of
   §7.2 is what a filter would have to be justified by.
 - **The notification goes with the conversation, and only if the delete worked.**
   The notification id is the thread id (docs/02 §3.4), so one left showing is a
@@ -1952,7 +1952,7 @@ including muted and archived threads". Muting is FR-M19 and archiving is
 FR-M15; neither exists yet and §2.5 is where both arrive, so in phase 1 there
 is no muted thread and no archived thread for the claim to be about. 1.7d
 implements the half it can -- every thread the inbox holds goes read -- and
-docs/07 §7.2 row 36 carries the other half until 2.5 can close it. What 1.7d
+docs/07 §7.2 row 1.7d-a carries the other half until 2.5 can close it. What 1.7d
 must **not** do is add a `muted` or `archived` column to make the test
 assertable: that is 2.5's design decision and FR-M19's own requirement, and a
 flag written by the step that marks threads read is a flag nothing reads.
@@ -2017,7 +2017,7 @@ What 1.7a settles:
   own paste. Android documents the flag as a rendering hint asking the clipboard
   UI to redact the text, not as security; what it buys is the preview toast and
   the clipboard history not showing somebody's bank OTP to whoever is looking at
-  the screen. Whether a given OEM's preview honours it is docs/07 §7.2 row 35.
+  the screen. Whether a given OEM's preview honours it is docs/07 §7.2 row 1.7a-b.
 - **The helper is in `core:designsystem` and the decision is not.** Two screens
   copy a message's words -- the bubble now, the OTP chip in 2.3 -- a feature may
   not import another feature, and the flag is the kind of thing that gets set in
@@ -2132,7 +2132,7 @@ What 1.7c settles:
   exactly that, and it asserts the lookup uri as well as the name, because the
   uri is what flips the menu item's words. No second cache was built. What CI
   still cannot see is the round trip through a real contacts app, which is
-  docs/07 §7.2's row 43.
+  docs/07 §7.2's row 1.7c-a.
 - **The lookup uri rides along with the name** (ADR-0012). The projection grows
   by two columns on a query that was being made anyway, which is the difference
   between offering "Open contact" for free and paying an IPC round trip per row
@@ -2341,7 +2341,7 @@ which arguments the single call site passes and not what those arguments mean.
 Closing it needs a test that launches the `NavHost` with a
 `TestNavHostController` and an `AppContainer`, which is a kind of test this
 project does not have and should not acquire as a side effect of a menu item. It
-is docs/07 §7.2 row 41 instead, where a phone answers it in one tap.
+is docs/07 §7.2 row 1.7b-a instead, where a phone answers it in one tap.
 
 Two of the caught ones are worth naming for what they say about the tests rather
 than the code. **Inverting the attachment clause failed six tests, not one**:
@@ -2435,7 +2435,7 @@ What 1.7d settles:
   messages. What CI cannot settle is whether "every incoming one" is every
   badge the user can see: `activeNotifications` returns only what this app
   posted, in this process, so grouped notifications and summaries are docs/07
-  §7.2 row 44.
+  §7.2 row 1.7d-b.
 - **`deleteMessages` takes `MessageRef`, and `docs/03` §3.1's sketch was wrong
   about this twice.** The sketch said `delete(smsIds: List<Long>)`; 1.6c showed
   that a *thread* cannot be a list of ids, and said the signature was "still the
@@ -2506,7 +2506,7 @@ What 1.7d settles:
   `InboxRoute` test, so neither the route's dispatch nor the `navigate()` call
   is observed by any test, here or for the six that came before. `docs/07`
   §3.22 records both survivors with the identical `OpenBlocked` mutant that
-  would survive beside them, and `docs/07` §7.2 row 48 -- which could not be
+  would survive beside them, and `docs/07` §7.2 row 1.8-d -- which could not be
   run at all before this item existed -- is now the only thing that exercises
   those two layers.
 
@@ -2597,8 +2597,11 @@ for in turn. Both conflicts were in files every step appends to -- the ADR index
 and §7.2 -- and both were resolved by keeping both sides. **All seven commands
 green again, 1,120 tests, 0 failures, 1 skipped**, all 94 result files produced
 by that run. 1.7c's 43 tests and this step's 47 are both in that figure. The
-four device rows moved from 44-47 to **45-48**, leaving 44 to step 1.7d which
-had reserved it, and every reference to them moved with them.
+four device rows had to be renumbered, and every reference to them in six files
+moved with them. (Those were §7.2's globally-numbered rows, which is the
+scheme this near-collision ended: the rows now carry step-scoped ids that no
+other step can allocate, so the numbers in that sentence no longer name
+anything -- see docs/10 §4 and §7.2.)
 
 **`core:datastore` was created here**, which is what takes the module count from
 17 to 18 and gives `tools/check-module-boundaries.py` an eighteenth rule. Its
@@ -2663,7 +2666,7 @@ follows is what it costs and what it deliberately leaves alone.
   frame of light at every cold start, because DataStore's first value is
   asynchronous. The fix would be a blocking first read at startup, which
   `docs/03` §4 forbids in production code -- and which is not worth an exception
-  granted on a guess. It is `docs/07` §7.2 row 45 instead: a phone can say
+  granted on a guess. It is `docs/07` §7.2 row 1.8-a instead: a phone can say
   whether it is visible, and "it looked wrong on a phone" is the reason that
   would earn the exception.
 - **The window behind Compose still follows the system, not the setting.**
@@ -2671,14 +2674,14 @@ follows is what it costs and what it deliberately leaves alone.
   from the night resource qualifier before any Kotlin runs, so with Dark picked
   on a light phone the window background and the system bars are light. Compose's
   `Surface` covers the window, so what is left is the startup frame and the bar
-  icons. Row 47 asks a phone how much of it a user actually sees; fixing it means
+  icons. Row 1.8-c asks a phone how much of it a user actually sees; fixing it means
   deciding about edge-to-edge and the system bar appearance, which is a design
   pass and not the first preference.
 
 **What 1.8 deliberately does not do.**
 
 - **It does not add the Settings item to the inbox's overflow; step 1.7d did,
-  and `docs/07` §7.2 row 48 is runnable because of it.** `feature:inbox` was
+  and `docs/07` §7.2 row 1.8-d is runnable because of it.** `feature:inbox` was
   being rewritten by 1.7d -- selection mode -- at the same time as this step, so
   the item was left to whichever step landed second rather than written into a
   file two steps were editing. It is six files and one line each:

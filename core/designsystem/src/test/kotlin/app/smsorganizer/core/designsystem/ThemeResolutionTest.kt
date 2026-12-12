@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * refreshes the composition's configuration on a phone. So the honest reading of
  * those two is: given that the platform publishes a new `Configuration`, the
  * theme follows it. That the platform really publishes one when the user flips
- * dark mode in the shade is docs/07 §7.2 row 47.
+ * dark mode in the shade is docs/07 §7.2 row 1.8-c.
  */
 @RunWith(RobolectricTestRunner::class)
 class ThemeResolutionTest {

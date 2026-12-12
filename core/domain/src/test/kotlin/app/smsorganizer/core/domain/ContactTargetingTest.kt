@@ -151,7 +151,7 @@ class ContactTargetingTest {
     @Test
     fun `a thread with nobody left to name offers nothing`() =
         runTest {
-            // A recipient row the provider has dropped (docs/07 §7.2 row 33's
+            // A recipient row the provider has dropped (docs/07 §7.2 row 1.6c-b's
             // neighbour): there is no address, so there is nothing to save.
             assertThat(FakeContactRepository().contactTargetFor(emptyList())).isNull()
         }

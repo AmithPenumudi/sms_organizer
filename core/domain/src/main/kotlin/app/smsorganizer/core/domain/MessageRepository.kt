@@ -300,7 +300,7 @@ interface MessageRepository {
      *
      * In phase 1 "everything" is every thread there is. The muted and archived
      * threads TC-SEL-03 also names arrive with FR-M19 and FR-M15 in phase 2.5;
-     * docs/07 7.2 row 36 holds that half until then.
+     * docs/07 7.2 row 1.7d-a holds that half until then.
      */
     suspend fun markAllRead()
 }
