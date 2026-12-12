@@ -10,6 +10,7 @@ import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -83,8 +84,8 @@ class InboxUpstreamLifetimeTest {
             screenWatching(viewModel)
             runCurrent()
 
-            assertThat(seen).doesNotContain(0)
-            assertThat(upstream()).isEqualTo(1)
+            assertWithMessage(ROTATION_CLAIM).that(seen).doesNotContain(0)
+            assertWithMessage(ROTATION_CLAIM).that(upstream()).isEqualTo(1)
         }
 
     /** The discriminating one: `Lazily` never gets to zero. */
@@ -97,7 +98,7 @@ class InboxUpstreamLifetimeTest {
             advanceTimeBy(ABSENT_MS)
             runCurrent()
 
-            assertThat(upstream()).isEqualTo(0)
+            assertWithMessage(RELEASE_CLAIM).that(upstream()).isEqualTo(0)
         }
 
     @Test
@@ -159,6 +160,17 @@ class InboxUpstreamLifetimeTest {
         )
 
     private companion object {
+        const val ROTATION_CLAIM =
+            "A rotation must not tear the provider query down: the upstream survives a " +
+                "configuration change. If SUBSCRIPTION_GRACE_MS was shortened, it no longer " +
+                "outlasts a rotation (docs/03 §3.3)."
+
+        const val RELEASE_CLAIM =
+            "The provider query must be released when no screen is watching: the upstream " +
+                "is a ContentObserver and a re-query, and holding it forever is the Lazily " +
+                "mutant. If SUBSCRIPTION_GRACE_MS was lengthened or sharing was changed to " +
+                "never stop, nothing releases it any more (docs/03 §3.3)."
+
         const val STALE = 1L
         const val CURRENT = 2L
 
