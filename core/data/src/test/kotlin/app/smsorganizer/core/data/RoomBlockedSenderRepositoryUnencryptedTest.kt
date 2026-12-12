@@ -37,7 +37,8 @@ class RoomBlockedSenderRepositoryUnencryptedTest {
     @After
     fun close() = opened.forEach { it.close() }
 
-    private fun open(name: String? = null): AppDatabase = buildAppDatabase(context, name, null).also { opened += it }
+    private fun open(name: String = "test.db"): AppDatabase =
+        buildAppDatabase(context, name, null).also { opened += it }
 
     private fun repository(
         database: AppDatabase,

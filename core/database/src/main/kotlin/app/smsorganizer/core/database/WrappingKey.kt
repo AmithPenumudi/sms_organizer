@@ -73,5 +73,5 @@ class AesGcmWrappingKey(
     }
 }
 
-/** For tests that need a [SecureRandom] they can read; the app uses the default. */
+/** [KeyManager]'s default source of randomness. */
 internal val defaultRandom: SecureRandom by lazy { SecureRandom() }

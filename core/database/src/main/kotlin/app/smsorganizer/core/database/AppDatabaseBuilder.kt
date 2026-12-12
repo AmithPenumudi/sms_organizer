@@ -25,24 +25,19 @@ val ALL_MIGRATIONS: Array<Migration> = emptyArray()
  * code, with the same migrations. A test that built its own `Room.databaseBuilder`
  * would be testing a database the app never ships.
  *
- * @param name the file name under `databases/`, or null for an in-memory
- *   database.
+ * @param name the file name under `databases/`. There is no in-memory variant:
+ *   the app never uses one, and a path only tests take is a path the app does not.
  * @param openHelperFactory null for Android's own SQLite.
  */
 @Suppress("SpreadOperator") // once per process, over an array that is empty at version 1
 fun buildAppDatabase(
     context: Context,
-    name: String?,
+    name: String,
     openHelperFactory: SupportSQLiteOpenHelper.Factory?,
 ): AppDatabase {
     val appContext = context.applicationContext
-    val builder =
-        if (name == null) {
-            Room.inMemoryDatabaseBuilder(appContext, AppDatabase::class.java)
-        } else {
-            Room.databaseBuilder(appContext, AppDatabase::class.java, name)
-        }
-    return builder
+    return Room
+        .databaseBuilder(appContext, AppDatabase::class.java, name)
         .apply { openHelperFactory?.let { openHelperFactory(it) } }
         .addMigrations(*ALL_MIGRATIONS)
         .build()
