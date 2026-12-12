@@ -3,6 +3,7 @@ package app.smsorganizer.feature.inbox.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
@@ -15,9 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.domain.ScanProgress
 import app.smsorganizer.core.model.Category
@@ -50,7 +53,14 @@ internal fun InboxTabs(
         Category.entries.forEach { category ->
             val unread = state.unread(category)
             val name = stringResource(category.titleRes())
-            val described = if (unread > 0) stringResource(R.string.inbox_tab_unread, name, unread) else name
+            val described =
+                if (unread >
+                    0
+                ) {
+                    pluralStringResource(R.plurals.inbox_tab_unread, unread, name, unread)
+                } else {
+                    name
+                }
             Tab(
                 selected = category == state.tab,
                 onClick = { onSelect(category) },
@@ -110,6 +120,33 @@ internal fun ScanProgressBar(
         } else {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         }
+    }
+}
+
+/** One tab with nothing in it while another has something (step 2.2b). */
+@Composable
+internal fun EmptyTab(
+    tab: Category,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(32.dp)
+                .testTag(InboxTestTags.EMPTY_TAB),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text =
+                stringResource(
+                    R.string.inbox_empty_tab,
+                    stringResource(tab.titleRes()),
+                ),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

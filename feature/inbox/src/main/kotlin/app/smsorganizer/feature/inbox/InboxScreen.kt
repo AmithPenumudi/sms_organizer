@@ -51,6 +51,7 @@ import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.feature.inbox.components.ConversationRow
+import app.smsorganizer.feature.inbox.components.EmptyTab
 import app.smsorganizer.feature.inbox.components.InboxTabs
 import app.smsorganizer.feature.inbox.components.ScanProgressBar
 import app.smsorganizer.feature.inbox.components.SelectionTopBar
@@ -81,33 +82,7 @@ fun InboxScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            Column {
-                // Two bars and never both: in selection mode a tap on a row does
-                // something other than open it, and the bar is what says so.
-                if (state.isSelecting) {
-                    SelectionTopBar(
-                        count = state.selected.size,
-                        onClearSelection = { onEvent(InboxEvent.ClearSelection) },
-                        onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
-                        onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
-                    )
-                } else {
-                    InboxTopBar(
-                        onSearch = { onEvent(InboxEvent.Search) },
-                        onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
-                        onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
-                        onOpenSettings = { onEvent(InboxEvent.OpenSettings) },
-                    )
-                }
-                // Not in the loading state: three tabs over a spinner say there
-                // is something to choose between.
-                if (!state.isLoading) {
-                    InboxTabs(state = state, onSelect = { onEvent(InboxEvent.SelectTab(it)) })
-                    state.scan?.let { ScanProgressBar(progress = it) }
-                }
-            }
-        },
+        topBar = { InboxHeader(state = state, onEvent = onEvent) },
         snackbarHost = { UndoDeleteBar(count = state.pendingCount, onEvent = onEvent) },
         floatingActionButton = {
             // The only way into the new-message screen from inside the app; the
@@ -148,6 +123,43 @@ fun InboxScreen(
                     modifier = Modifier.padding(insets),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Everything above the list: the bar, the tabs and the scan's progress. Extracted
+ * from [InboxScreen] for the reason [ConversationList] was -- everything in here
+ * is the frame the inbox is drawn in.
+ */
+@Composable
+private fun InboxHeader(
+    state: InboxUiState,
+    onEvent: (InboxEvent) -> Unit,
+) {
+    Column {
+        // Two bars and never both: in selection mode a tap on a row does
+        // something other than open it, and the bar is what says so.
+        if (state.isSelecting) {
+            SelectionTopBar(
+                count = state.selected.size,
+                onClearSelection = { onEvent(InboxEvent.ClearSelection) },
+                onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
+                onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
+            )
+        } else {
+            InboxTopBar(
+                onSearch = { onEvent(InboxEvent.Search) },
+                onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
+                onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
+                onOpenSettings = { onEvent(InboxEvent.OpenSettings) },
+            )
+        }
+        // Not in the loading state: three tabs over a spinner say there is
+        // something to choose between.
+        if (!state.isLoading) {
+            InboxTabs(state = state, onSelect = { onEvent(InboxEvent.SelectTab(it)) })
+            state.scan?.let { ScanProgressBar(progress = it) }
         }
     }
 }
@@ -395,39 +407,6 @@ private fun Loading(modifier: Modifier = Modifier) {
                 Modifier
                     .testTag(InboxTestTags.LOADING)
                     .semantics { contentDescription = loading },
-        )
-    }
-}
-
-/** One tab with nothing in it while another has something (step 2.2b). */
-@Composable
-private fun EmptyTab(
-    tab: Category,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(32.dp)
-                .testTag(InboxTestTags.EMPTY_TAB),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text =
-                stringResource(
-                    R.string.inbox_empty_tab,
-                    stringResource(
-                        when (tab) {
-                            Category.PERSONAL -> R.string.inbox_tab_personal
-                            Category.TRANSACTIONAL -> R.string.inbox_tab_transactions
-                            Category.PROMOTIONAL -> R.string.inbox_tab_promotions
-                        },
-                    ),
-                ),
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
         )
     }
 }
