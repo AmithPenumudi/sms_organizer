@@ -191,6 +191,8 @@ class InboxScreenTest {
             label.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
             assertThat(layouts.single().lineCount).isEqualTo(1)
             assertThat(layouts.single().isLineEllipsized(0)).isFalse()
+            // Fits the tab it is in: a fixed row would give it a third of the width and clip it.
+            assertThat(layouts.single().didOverflowWidth).isFalse()
             assertThat(
                 layouts
                     .single()
