@@ -3,6 +3,12 @@ package app.smsorganizer.feature.inbox
 import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -17,7 +23,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.domain.ScanProgress
@@ -155,6 +165,78 @@ class InboxScreenTest {
     }
 
     /** One phrase for TalkBack: the name and the count, not a name and then a bare number. */
+
+    /**
+     * The owner's rule for the tab bar: **the row scrolls, the labels are not
+     * squeezed to fit**. Pinned in semantics because a screenshot is re-recorded
+     * whenever it changes and so is a weak guard. A fixed three-way row at this
+     * width wraps "Transactions"; the scrollable one measures each tab to its own
+     * label.
+     */
+    @Test
+    fun `every tab's label is whole and on one line, however narrow the screen and large the text`() {
+        showNarrowInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.PERSONAL to 2, Category.TRANSACTIONAL to 14, Category.PROMOTIONAL to 120),
+                isLoading = false,
+            ),
+            widthDp = 200,
+            fontScale = 2f,
+        )
+
+        listOf("Personal", "Transactions", "Promotions").forEach { name ->
+            val label = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            label.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            assertThat(layouts.single().lineCount).isEqualTo(1)
+            assertThat(layouts.single().isLineEllipsized(0)).isFalse()
+            assertThat(
+                layouts
+                    .single()
+                    .layoutInput.text.text,
+            ).isEqualTo(name)
+        }
+    }
+
+    /** The count sits **beside** the label, inside the tab, and not over its last letter. */
+    @Test
+    fun `a tab's count sits beside its label and does not cover it`() {
+        showNarrowInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                unreadByTab = mapOf(Category.TRANSACTIONAL to 14),
+                isLoading = false,
+            ),
+            widthDp = 400,
+        )
+
+        val label = compose.onNodeWithText("Transactions", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val badge =
+            compose
+                .onNodeWithTag(InboxTestTags.tabBadge(Category.TRANSACTIONAL), useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot
+
+        assertThat(badge.left).isAtLeast(label.right)
+    }
+
+    /** A tab off the edge is reached by scrolling the row, and a tap there selects it. */
+    @Test
+    fun `a tab off the edge is reached by scrolling the row, and tapping it selects it`() {
+        val events = mutableListOf<InboxEvent>()
+        showNarrowInbox(
+            InboxUiState(conversations = listOf(conversation()), isLoading = false),
+            widthDp = 200,
+            fontScale = 2f,
+            onEvent = events::add,
+        )
+
+        compose.onNodeWithTag(InboxTestTags.tab(Category.PROMOTIONAL)).performScrollTo().performClick()
+
+        assertThat(events).containsExactly(InboxEvent.SelectTab(Category.PROMOTIONAL))
+    }
+
     @Test
     fun `a tab with unread conversations announces its name and its count together`() {
         showInbox(
@@ -614,6 +696,21 @@ class InboxScreenTest {
     ) = compose.setContent {
         SmsOrganizerTheme {
             InboxScreen(state = state, onEvent = onEvent, now = NOW)
+        }
+    }
+
+    /** The screen in a window of [widthDp] at [fontScale], for what only a narrow, large screen shows. */
+    private fun showNarrowInbox(
+        state: InboxUiState,
+        widthDp: Int,
+        fontScale: Float = 1f,
+        onEvent: (InboxEvent) -> Unit = {},
+    ) = compose.setContent {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+            SmsOrganizerTheme {
+                InboxScreen(state = state, onEvent = onEvent, now = NOW, modifier = Modifier.width(widthDp.dp))
+            }
         }
     }
 
