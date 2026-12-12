@@ -45,17 +45,25 @@ fun InboxRoute(
                 InboxEvent.Search -> onSearch()
                 InboxEvent.OpenBlocked -> onOpenBlocked()
                 InboxEvent.OpenSettings -> onOpenSettings()
-                InboxEvent.UndoDelete -> viewModel.onUndoDelete()
-                is InboxEvent.ToggleSelection -> viewModel.onToggleSelection(event.threadId)
-                InboxEvent.ClearSelection -> viewModel.onClearSelection()
-                InboxEvent.DeleteSelected -> viewModel.onDeleteSelected()
-                InboxEvent.MarkSelectedRead -> viewModel.onMarkSelectedRead()
-                InboxEvent.MarkEverythingRead -> viewModel.onMarkEverythingRead()
-                is InboxEvent.SelectTab -> viewModel.onSelectTab(event.category)
-                is InboxEvent.MoveSelected -> viewModel.onMoveSelected(event.to)
-                InboxEvent.UndoMove -> viewModel.onUndoMove()
+                else -> viewModel.handle(event)
             }
         },
         modifier = modifier,
     )
+}
+
+/** The events that change what the inbox holds, as opposed to the ones that leave it. */
+private fun InboxViewModel.handle(event: InboxEvent) {
+    when (event) {
+        InboxEvent.UndoDelete -> onUndoDelete()
+        is InboxEvent.ToggleSelection -> onToggleSelection(event.threadId)
+        InboxEvent.ClearSelection -> onClearSelection()
+        InboxEvent.DeleteSelected -> onDeleteSelected()
+        InboxEvent.MarkSelectedRead -> onMarkSelectedRead()
+        InboxEvent.MarkEverythingRead -> onMarkEverythingRead()
+        is InboxEvent.SelectTab -> onSelectTab(event.category)
+        is InboxEvent.MoveSelected -> onMoveSelected(event.to)
+        InboxEvent.UndoMove -> onUndoMove()
+        else -> Unit
+    }
 }

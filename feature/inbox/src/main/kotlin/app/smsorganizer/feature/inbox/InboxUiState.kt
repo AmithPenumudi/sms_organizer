@@ -4,6 +4,13 @@ import app.smsorganizer.core.domain.ScanProgress
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
 
+/** What the screen is showing rather than what it holds: the tab, the scan, the offer to undo a move. */
+internal data class InboxView(
+    val tab: Category = Category.PERSONAL,
+    val scan: ScanProgress? = null,
+    val moved: MovedNotice? = null,
+)
+
 /** What the undo bar says after a move: where the conversations went. */
 data class MovedNotice(
     val to: Category,
@@ -74,10 +81,9 @@ internal fun stateFrom(
     rows: List<ConversationSummary>?,
     hidden: Set<Long>,
     chosen: Set<Long>,
-    tab: Category = Category.PERSONAL,
-    scan: ScanProgress? = null,
-    moved: MovedNotice? = null,
+    view: InboxView = InboxView(),
 ): InboxUiState {
+    val (tab, scan, moved) = view
     val shown = rows.orEmpty().filterNot { it.threadId in hidden }
     return InboxUiState(
         conversations = shown.filter { it.category == tab },
