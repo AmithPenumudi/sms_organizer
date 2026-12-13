@@ -6,11 +6,13 @@ import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
+import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
+import app.smsorganizer.core.model.CategoryExplanation
 import app.smsorganizer.core.model.ConversationDetail
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageRef
@@ -51,6 +53,7 @@ class ConversationViewModel(
     deleteMessages: DeleteMessages,
     markRead: MarkRead,
     simRepository: SimRepository,
+    private val explainCategory: ExplainCategory,
     threadId: Long,
 ) : ViewModel() {
     private val draft = MutableStateFlow("")
@@ -73,6 +76,9 @@ class ConversationViewModel(
         viewModelScope.launch { sims.value = simRepository.activeSims() }
     }
 
+    /** The answer to "Why this category?" while the dialog is open, else null (step 2.2d). */
+    internal val why = WhyCategory()
+
     /** Selection mode inside the thread (step 1.7d). */
     internal val selection = MessageSelection(deleteMessages, markRead, viewModelScope)
 
@@ -82,13 +88,29 @@ class ConversationViewModel(
             draft,
             sims,
             chosenSubscriptionId,
-            selection.state,
+            // The selection and the explanation are the two that change what the
+            // screen *shows* rather than what the thread holds; `combine` has
+            // typed overloads up to five flows.
+            combine(selection.state, why.state, ::Pair),
             ::stateFrom,
         ).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
             initialValue = ConversationUiState(),
         )
+
+    /**
+     * "Why this category?" (step 2.2d): reads what was recorded for the newest
+     * message and opens the dialog with it. A read that fails shows nothing
+     * (logged): the dialog must not claim "not sorted yet" for a database it
+     * could not read.
+     */
+    fun onWhyThisCategory() {
+        val state = uiState.value
+        val latest = state.messages.lastOrNull()?.let { MessageRef(it.id, it.kind) }
+        val isGroup = state.senderNames.isNotEmpty()
+        launchReporting("explain") { why.show(explainCategory(latest, isGroup)) }
+    }
 
     fun onDraftChange(text: String) {
         draft.value = text
@@ -190,19 +212,20 @@ class ConversationViewModel(
         draft: String,
         sims: List<Sim>,
         chosen: Int?,
-        selected: MessageSelection.State,
+        shown: Pair<MessageSelection.State, CategoryExplanation?>,
     ) = ConversationUiState(
         title = detail.displayName,
         // A message waiting out its undo window is off the screen, exactly as a
         // conversation pending deletion is off the inbox.
-        messages = detail.messages.filterNot { MessageRef(it.id, it.kind) in selected.hidden },
+        messages = detail.messages.filterNot { MessageRef(it.id, it.kind) in shown.first.hidden },
         isLoading = false,
         draft = draft,
         sims = sims,
         sendingSubscriptionId = sendingSubscription(chosen, sims, detail.messages),
         senderNames = detail.senderNames,
-        selected = selected.chosen - selected.hidden,
-        pendingCount = selected.hidden.size,
+        selected = shown.first.chosen - shown.first.hidden,
+        pendingCount = shown.first.hidden.size,
+        explanation = shown.second,
         // Straight through: what the contacts app can be asked about this
         // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
         // nothing here adds to it.

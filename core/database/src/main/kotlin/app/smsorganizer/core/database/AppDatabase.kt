@@ -29,6 +29,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun senderMoves(): SenderMoveDao
 
+    abstract fun labelMaintenance(): LabelMaintenanceDao
+
     companion object {
         /** The schema version; `schemas/` holds one JSON per version (docs/04 §5). */
         const val VERSION = 2

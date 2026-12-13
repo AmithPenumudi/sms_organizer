@@ -1488,7 +1488,7 @@ After the three tests, all 45 are caught.
 |---|---|---|---|
 | TC-DB-01 | DAO upsert/query/delete labels | Robolectric (in-memory), **on UNENCRYPTED Room** -- see below | ✓ for upsert and the override and block queries; query-all and delete have no caller until 2.2 and are not built |
 | TC-DB-02 | Migration N→N+1 for every version (`MigrationTestHelper`) | Robolectric, **on UNENCRYPTED Room** (`MigrationUnencryptedTest`); the SQLCipher half is row 2.2-c | ✓ for 1→2 (step 2.2) |
-| TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented | ✓ -- reconcile is step 2.2's |
+| TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented. The logic, the mass-delete refusal and the unreadable provider are JVM tests on **UNENCRYPTED Room** (§3.11, step 2.2e); SQLCipher and the real provider are row 2.2-e | ✓ in 2.2e (the `✓` is "in v1 scope", not "needs no device") |
 | TC-KEY-01 | Same passphrase after app restart | JVM half (`KeyManagerTest`, `OpenDatabaseUnencryptedTest`) + device half (row 2.1-a) | ✓ |
 | TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Device only (row 2.1-b) | ✓ |
 | TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | JVM half for the recreate rule + device half (row 2.1-c); **"rescan scheduled" is not observable until 2.2** | ✓ |
@@ -1600,6 +1600,8 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-SCAN-02 | Progress UI shows and tabs fill as batches finish | ✓ |
 | TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ |
 | TC-MOVE-02 | Next message from same brand with different prefix lands in Promotional | ✓ |
+| TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
+| TC-WHY-02 | A group says it is always Personal; a conversation no scan has reached says it is not sorted yet; neither reads the store as if it were an answer | ✓ |
 | TC-OTPUI-01 | OTP chip copy button copies code; Android 13+ clipboard marked sensitive | ✓ |
 | TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days | ✓ |
 | TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
@@ -1768,6 +1770,90 @@ its undo there: `SenderMovesUnencryptedTest` runs on Android's SQLite (Robolectr
 cannot load SQLCipher, §3.10); that is row 2.2-d. The two screenshots
 (`inbox_selection.png` re-recorded with the Move to... button, `inbox_move_undo.png`
 new) were looked at; neither asserts anything the tests above do not.
+
+#### Step 2.2d, "Why this category?" (TC-WHY-01, TC-WHY-02, FR-S1)
+
+A read-only dialog from the conversation's overflow (FR-S9, which asked for a *per-message* answer: this is the conversation's, and `docs/01` now says so and leaves the per-message half to the owner). It reads back what the
+classifier **recorded for the conversation's newest message** (the message the tab
+was decided by, ADR-0017) and names the one signal: your own move, a saved
+contact, the DLT header, what the message says, the model, a phone number, or
+nothing at all. It classifies nothing, so it cannot disagree with the tab by
+re-deciding. **A dialog and not a sheet**, as `MessageDetailsDialog` is and for its
+reason (a few lines read and dismissed); `docs/06` §2.2 said "sheet" and now says
+dialog. Mutants as in 2.2c (ids belong to this table; a kill needs the test green
+on the unmutated code in the same run); X1 was rejected once (Room refused an
+unused parameter) and rewritten.
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| Each recorded reason is its own basis | `ExplainCategoryTest.each reason the classifier records is its own basis` (one message per reason: a verdict never displaces the user's, so a shared message would keep answering "your choice") | W5 override read as contact; W6, W7, W8 pairs swapped | killed |
+| The category is the label's, from the **newest** message | `...the category is the label's...`, `...an older message's label is not the answer`, `ConversationViewModelTest.asking why reads the newest message's label...` | W3 always Personal; Y1 first message instead of last | killed |
+| An unlabelled conversation says it is **not sorted yet**, and a thread with no message too | `...a message with no label yet...`, `...a thread with no message is not sorted either` | W4 says DEFAULT; W10 null latest crashes | killed |
+| A **group** is the group rule and reads nothing | `...a group is always Personal and reads nothing`, `ConversationViewModelTest.a group thread's answer...` | W1 reads first; W2 rule dropped; Y2 group never detected | killed |
+| An unreadable store is an error, not "not sorted yet": no dialog, no crash | `...an unreadable store is an error...`, `...a store that cannot be read shows no answer...` | W9 failure swallowed; Y5 not guarded | killed |
+| The label is looked up by kind **and** id, and its reason survives the mapping | `RoomLabelRepositoryUnencryptedTest.the classification of a stored message is read back...` (an SMS and an MMS with the same id) | X1 id only; X2 reason lost | killed |
+| **After a move the reason is the user's own** (FR-S9: not what the content rules said before it), and after an undo it is what the classifier said | `ExplainAfterMoveUnencryptedTest` (the real move, store and use case, on unencrypted Room) | 2.2d V8 re-label dropped; V16 old reason kept; V3 labels not restored on undo; V14 undo through the guarded insert | killed (these ids are 2.2c's V-mutants re-run against this test, and carry the step) |
+| The answer reaches the state, and dismissing clears it | `ConversationViewModelTest` (3 tests) | Y3 dismiss does nothing; Y4 show does nothing; Z7 not passed to the state | killed |
+| The item is in the overflow only with something to explain, and asks once | `ConversationWhyScreenTest` | Z1 offered with no messages; Z2 tap does nothing | killed |
+| The dialog names the category as the tab does, gives each basis its own words, and Close dismisses | `ConversationWhyScreenTest` | Z3 Close does nothing; Z4 two categories share a name; Z5 two bases share words; Z6 dialog always drawn | killed |
+
+**Not claimed in 2.2d.** That `ConversationRoute` and `SmsOrganizerNavHost` hand
+the dialog's events to the ViewModel: no test builds either (the same gap 1.6d
+recorded for Block), and each is one line. The wording itself is the strings'
+and the baselines' (`why_category_light.png`, `why_category_font_scale_2.png`,
+both looked at); no test asserts a sentence is *good*. That the read works under
+SQLCipher is row 2.2-d, extended.
+
+#### Step 2.2e, reconcile and the app's own deletes (TC-DB-03; ADR-0019)
+
+Reconcile deletes rows from the encrypted database on the strength of what the
+provider says, so what matters is what it refuses to believe. Mutants as before
+(ids belong to this table; a kill needs the test green on unmutated code in the
+same run; a mutant that did not compile is rejected). **What a wrong mutant costs**
+is the design's own question, and `docs/adr/0019` answers it: a label is derived
+data; `sender_profile` is not, and nothing here can reach it.
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| A label whose message is gone is deleted; one whose message is there is kept | `ReconcileLabelsTest.a label whose message is gone...` | E1 predicate inverted | killed |
+| A label is looked for in **its own table** | `...a label is looked for in its own table` | E2 kind ignored | killed |
+| Labels are read and asked about a page (500) at a time | `...labels are read a page at a time...` | E9 page of 1,000 | killed |
+| **A provider that fails ends the run before anything is deleted**, even on a later page | `...a provider that fails...`, `...dies on the second page...` | E8 failure swallowed as "none exist" | killed |
+| **A provider that says nothing exists deletes nothing** above the floor | `...says nothing exists...` | E7 refusal removed | killed |
+| The refusal's two sides: over half *and* over 100 refuses; exactly half does not; at the floor a table that lost most of itself is cleaned; above it a minority is | `just over half...`, `exactly half...`, `at the floor...`, `a table above the floor that lost a minority...` | E3 `>=`; E4 reversed; E5 floor inclusive; E6 floor +1 | killed |
+| **Every label an orphan is refused, whatever the count**; all-but-one is deleted; an empty table is a clean run | `...when every label is an orphan...`, `...when one label's message exists...`, `...a single label whose message is gone is kept...`, `...an empty table...` | E43 rule removed; E44 all-but-one refused too; E45 empty table refused; E46 refuses every delete | killed |
+| A message arriving mid-run keeps its label: **the label page is read before the provider is asked** | `...a message that arrives while the run is in progress...` | E47 labels re-read after the provider answered | killed |
+| Every affected thread's cache follows its new newest message and its date; a thread with nothing left is emptied, not deleted; an untouched thread is not touched; an unanswerable thread is left alone and reported | `ReconcileLabelsTest` (4), `DeleteForgetsLabelsTest.deleting the newest message sets the cache...`, `...a newest message with no label empties the cache` | E10 not refreshed; E14 stale date for an unlabelled newest; E15 date 0; E16 failure not reported; E13 only the first batch | killed (E13 and the two unlabelled-newest mutants **survived the first suite**: tests added for more orphans than a batch, and E14 was first rejected as not compiling and rewritten) |
+| The result says what it did | `...a label whose message is gone...` | E11, E12 | killed |
+| **The app's own deletes drop their labels once the provider has answered**, and not before; a failing label store never fails the delete | `DeleteForgetsLabelsTest` | E17-E24 | killed |
+| The SQL: page boundary and order, kind and id, a thread's labels together, the cache of one thread only, batches under SQLite's variable limit | `RoomLabelMaintenanceUnencryptedTest` | E25-E30 | killed, except **E26** (see below) |
+| **Reconcile cannot reach `sender_profile` or a conversation's user columns**, in the worst run (every label an orphan) | `...deleting every label leaves sender_profile and the conversation user columns as they were` | E31 reconcile path also clears overrides; E32 cache write deletes the conversation row | killed |
+| The provider reads: which ids exist (table asked), the newest of a thread with its date in ms, and **a null cursor is an error and not "no rows"** | `TelephonyMessageRepositoryReconcileReadsTest` | E33-E37 | killed (E33 and E36 were first rejected / badly anchored and rewritten) |
+| What an attempt means, and when it is queued: refusal is a logged failure, a denied read is not retried, nothing is queued while the scan is needed or the check fails | `ReconcileWorkerTest` | E38-E42 | killed |
+
+The floor (100 orphans) left a hole the coordinator named: a lying provider on a
+table of 100 labels or fewer would take every label. **A second refusal closes it: if
+every label asked about is an orphan, nothing is deleted, whatever the count.** It
+heals itself (a provider that is really empty leaves invisible stale labels, and the
+moment one message exists they go); E43-E46 pin both boundaries.
+
+**One survivor, recorded and not claimed.** E26 (the page query without its
+`ORDER BY provider_id ASC`) changes nothing observable: the query filters on
+`kind` and `provider_id`, which are the table's primary key, so SQLite reads it in
+that order whatever the clause says. The clause stays as the contract the cursor
+(`after = page.last()`) relies on. **E30** (one batch of 50,000) and **E13** survived
+until a delete larger than SQLite's variable limit and a run with more orphans than
+a batch were tested.
+
+**Not claimed in 2.2e.** (1) *(Withdrawn.)* The first version of this list said no
+single mutant could reverse the order of "read our labels, then ask the provider"; that was read, not tried. E47 (re-reading the labels after the provider has
+answered) is one textual change, compiles, and is killed.
+(2) **SQLCipher and the real provider**: row 2.2-e. (3) **A foreign backup
+restore is not recovered** (ADR-0019 §5; `docs/04`). (4) The nightly schedule
+itself, and `ReconcileWorker`'s `Context` wiring (`doWork`, `enqueue*`): no test
+builds a WorkManager, the same gap `InboxScanWorker` has. (5) The refusal means a
+real mass delete made in another app leaves its orphan labels in place, harmless
+and a few bytes each.
 
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
@@ -2030,6 +2116,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
+| `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
 
 They live in `feature/inbox/src/test/screenshots/` and are committed, so a diff
@@ -3036,7 +3123,8 @@ places that could disagree about which step owns a row is one too many.
 | 2.2-a | **TC-SCAN-01** | On a Pixel 6a-class **device** (a cloud emulator without hardware acceleration is not evidence for a 60 s budget: its provider and CPU are not a phone's), make the debug build the default SMS app (`adb shell cmd role add-role-holder android.app.role.SMS app.smsorganizer.debug 0`), seed **10,000 synthetic SMS** into `content://sms` (synthetic only, CLAUDE.md), open the app, and read `adb logcat -s WM-WorkerWrapper` for `Starting work for app.smsorganizer.scan.InboxScanWorker` and the `Worker result SUCCESS` line | The time from those two lines is the **scan's work**, and it must be under 60 s. It is not the wait before the work starts: ordinary one-time work has no bounded time to start (ADR-0018), and that wait is also what row 2.2-a records, as the gap between opening the app and the first line. Nothing in 2.2 bounds it. Only a phone has the provider read, the SQLCipher write and the scheduler together |
 | 2.2-b | **The scan starts after the role, not before** | On a fresh install, open the app **without** making it the default: `adb logcat -s SmsOrg/Rx` shows `scanDenied failed`. Make it the default and return to the app: an `InboxScanWorker` run starts and finishes | That the provider refuses the read until the role is held (`SecurityException`, not retried), and that `onResume` is what starts it afterwards. Both are platform behaviour: nothing below the OS can say the provider refused, or that a resume followed the role dialog |
 | 2.2-c | **Migration 1→2 under SQLCipher** (TC-DB-02, device half) | Install the build from step 2.1, make it the default SMS app, receive an SMS from a sender and **block** that sender. Install this build over it (`adb install -r`). Open the app: no crash, no `failed` line in `adb logcat -s SmsOrg/Rx SmsOrg/Db`, and the Blocked folder still lists the sender | `MigrationUnencryptedTest` proves the schema change under Android's own SQLite. Whether the same SQL migrates an **encrypted** file, and whether a block written before the upgrade is still there after, only a phone shows. The block is the observable: its row is in `sender_profile`, which the migration did not touch |
-| 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
+| 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Then open it and choose **Why this category?** in the overflow: it says "You moved this sender here". Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
+| 2.2-e | **Reconcile on a phone** (TC-DB-03, device half; ADR-0019) | With the scan complete and mail in two conversations: in another SMS app, or `adb shell content delete --uri content://sms --where "_id=<newest id of one conversation>"`, delete that conversation's newest message. Force-stop and reopen the app (reconcile is queued at process start). `adb logcat -s SmsOrg/Db` shows `reconcile DONE ... orphans=1 deleted=1`, and the conversation is in the tab its previous message was; open it and **Why this category?** names that message's reason. Then `adb shell appops set app.smsorganizer.debug READ_SMS ignore`, force-stop and reopen: the log says `reconcileDenied`, not a deletion, and no tab changes; restore with `appops set ... READ_SMS allow` | The JVM tests prove the logic and the refusals on Android's SQLite against a fake provider. That the real `ContentResolver` answers `existingIds` and `latestOf` as assumed (a null cursor, a `SecurityException` with the permission revoked), and that SQLCipher deletes and updates as unencrypted Room does, only a phone shows. The second half is the lying provider, which no JVM test can produce honestly |
 
 ### 7.3 Already cleared, for the record
 

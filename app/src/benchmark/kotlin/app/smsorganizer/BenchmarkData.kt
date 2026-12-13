@@ -2,19 +2,23 @@ package app.smsorganizer
 
 import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
+import app.smsorganizer.core.model.LabelRef
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.MessageStamp
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
@@ -49,11 +53,33 @@ internal fun repositoryOverrides(): RepositoryOverrides? =
         messages = BenchmarkMessageRepository(),
         contacts = BenchmarkContactRepository(),
         labels = BenchmarkLabelRepository(),
+        labelMaintenance = BenchmarkLabelMaintenance(),
         blockedSenders = InMemoryBlockedSenderRepository(),
         // The whole point: the inbox has to render without the app being the
         // phone's real SMS app.
         showsInboxWithoutRole = true,
     )
+
+/** Throws from everything, as the stores around it do: the benchmark build must never delete labels (ADR-0019). */
+private class BenchmarkLabelMaintenance : LabelMaintenance {
+    override suspend fun labelCount(): Int = error("The benchmark does not reconcile")
+
+    override suspend fun labelRefsAfter(
+        kind: MessageKind,
+        afterId: Long,
+        limit: Int,
+    ): List<LabelRef> = error("The benchmark does not reconcile")
+
+    override suspend fun deleteLabels(refs: List<MessageRef>): Set<Long> = error("The benchmark does not delete")
+
+    override suspend fun deleteLabelsOfThread(threadId: Long) = error("The benchmark does not delete")
+
+    override suspend fun setConversationCache(
+        threadId: Long,
+        category: Category?,
+        categoryAt: Long?,
+    ) = error("The benchmark does not delete")
+}
 
 /**
  * No labels: the benchmark scrolls two lists and never receives a message, so
@@ -84,6 +110,9 @@ private class BenchmarkLabelRepository : LabelRepository {
 
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =
         error("The benchmark does not receive messages")
+
+    override suspend fun classificationOf(message: MessageRef): Classification? =
+        error("The benchmark does not explain categories")
 }
 
 /**
@@ -149,6 +178,15 @@ private class BenchmarkMessageRepository : MessageRepository {
         afterId: Long,
         limit: Int,
     ): List<Message> = error("The benchmark does not scan")
+
+    // Nor does it reconcile: it has no provider, and the database it never opens must
+    // not be reached by deleting labels on the strength of a provider that is not there.
+    override suspend fun existingIds(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Set<Long> = error("The benchmark does not reconcile")
+
+    override suspend fun latestOf(threadId: Long): MessageStamp? = error("The benchmark does not reconcile")
 
     override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
 
