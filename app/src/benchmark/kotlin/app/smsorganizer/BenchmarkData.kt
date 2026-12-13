@@ -108,6 +108,8 @@ private class BenchmarkLabelRepository : LabelRepository {
 
     override fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>> = flowOf(emptyMap())
 
+    override fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>> = flowOf(emptyMap())
+
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =
         error("The benchmark does not receive messages")
 

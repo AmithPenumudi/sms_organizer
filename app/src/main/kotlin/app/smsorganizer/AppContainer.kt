@@ -260,7 +260,7 @@ class AppContainer(
     val unblockSenders: UnblockSenders by lazy { UnblockSenders(blockedSenderRepository) }
 
     val observeConversation: ObserveConversation by lazy {
-        ObserveConversation(messageRepository, contactRepository)
+        ObserveConversation(messageRepository, contactRepository, labelRepository)
     }
 
     /** Searching every message by what it says and who sent it (FR-M11, step 1.6a). */

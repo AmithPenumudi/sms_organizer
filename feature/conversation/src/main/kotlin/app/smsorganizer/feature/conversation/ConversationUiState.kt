@@ -44,6 +44,7 @@ data class ConversationUiState(
     val pendingCount: Int = 0,
     val contactTarget: ContactTarget? = null,
     val explanation: CategoryExplanation? = null,
+    val otps: Map<MessageRef, String> = emptyMap(),
 ) {
     /** Selection mode (step 1.7d, FR-M18). Derived, so it cannot be empty. */
     val isSelecting: Boolean get() = selected.isNotEmpty()

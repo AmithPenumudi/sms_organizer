@@ -66,6 +66,16 @@ interface LabelRepository {
      */
     suspend fun classificationOf(message: MessageRef): Classification?
 
+    /**
+     * The one-time code of each message of [threadId] that has one (FR-S4: the
+     * OTP chip), re-emitted when a label changes. A message with no code is absent.
+     *
+     * **Never fails**, like the flows above: a database that cannot be read is
+     * "no codes", which draws no chips rather than no conversation (NFR-3). The
+     * failure is reported.
+     */
+    fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>>
+
     /** Every sender the user has moved, and where to. Never fails, like the above. */
     fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>>
 

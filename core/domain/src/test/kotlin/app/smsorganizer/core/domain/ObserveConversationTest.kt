@@ -5,7 +5,10 @@ import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -185,6 +188,7 @@ class ObserveConversationTest {
                                 )
                         },
                     contacts = contacts,
+                    labels = labels,
                 )
 
             conversation(threadId = 7).test {
@@ -194,11 +198,48 @@ class ObserveConversationTest {
             }
         }
 
+    // ---- the OTP chip (FR-S4, step 2.3a) ----
+
+    @Test
+    fun `the codes recorded for a thread's messages are in its detail`() =
+        runTest {
+            labels.otpsByThread.value = mapOf(7L to mapOf(MessageRef(1, MessageKind.SMS) to "483921"))
+
+            observeConversation(listOf(message(id = 1)))(threadId = 7).test {
+                assertThat(awaitItem().otps).containsExactly(MessageRef(1, MessageKind.SMS), "483921")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `another thread's codes are not in this one`() =
+        runTest {
+            labels.otpsByThread.value = mapOf(8L to mapOf(MessageRef(1, MessageKind.SMS) to "483921"))
+
+            observeConversation(listOf(message(id = 1)))(threadId = 7).test {
+                assertThat(awaitItem().otps).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a code recorded while the thread is open reaches it`() =
+        runTest {
+            observeConversation(listOf(message(id = 1)))(threadId = 7).test {
+                assertThat(awaitItem().otps).isEmpty()
+
+                labels.otpsByThread.value = mapOf(7L to mapOf(MessageRef(1, MessageKind.SMS) to "483921"))
+
+                assertThat(awaitItem().otps).containsExactly(MessageRef(1, MessageKind.SMS), "483921")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     fun `a message arriving while the thread is open re-emits it`() =
         runTest {
             val repository = FakeMessageRepository()
-            val conversation = ObserveConversation(repository, FakeContactRepository())
+            val conversation = ObserveConversation(repository, FakeContactRepository(), labels)
 
             conversation(threadId = 7).test {
                 assertThat(awaitItem().messages).isEmpty()
@@ -260,12 +301,15 @@ class ObserveConversationTest {
             }
         }
 
+    private val labels = FakeLabelRepository()
+
     private fun observeConversation(
         messages: List<Message>,
         saved: Map<String, Contact> = emptyMap(),
     ) = ObserveConversation(
         messages = FakeMessageRepository().apply { this.messages.value = messages },
         contacts = FakeContactRepository(saved),
+        labels = labels,
     )
 
     private fun message(

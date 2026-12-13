@@ -46,6 +46,7 @@ import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
 import app.smsorganizer.feature.conversation.components.MessageUndoBar
+import app.smsorganizer.feature.conversation.components.OtpChip
 import app.smsorganizer.feature.conversation.components.ThreadBar
 import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import java.time.Instant
@@ -163,6 +164,7 @@ fun ConversationScreen(
                     messages = state.messages,
                     sims = state.sims,
                     senderNames = state.senderNames,
+                    otps = state.otps,
                     openAt = openAt,
                     now = now,
                     zone = zone,
@@ -193,6 +195,7 @@ private fun Messages(
     selected: Set<MessageRef>,
     isSelecting: Boolean,
     onToggleSelection: (MessageRef) -> Unit,
+    otps: Map<MessageRef, String>,
     modifier: Modifier = Modifier,
 ) {
     val items = remember(messages, zone) { conversationItems(messages, zone) }
@@ -252,6 +255,7 @@ private fun Messages(
                         message = item.message,
                         sims = sims,
                         senderNames = senderNames,
+                        otp = otps[item.message.ref],
                         now = now,
                         zone = zone,
                         onRetry = onRetry,
@@ -286,6 +290,7 @@ private fun MessageRow(
     message: Message,
     sims: List<Sim>,
     senderNames: Map<String, String>,
+    otp: String?,
     now: Long,
     zone: ZoneId,
     onRetry: (Long) -> Unit,
@@ -314,34 +319,49 @@ private fun MessageRow(
                     },
                 ),
     ) {
-        MessageBubble(
-            message = message,
-            timeLabel = bubbleTime(message.timestamp, zone),
-            isOutgoing = message.isOutgoing,
-            onRetry = { onRetry(message.id) },
-            modifier = Modifier.testTag(ConversationTestTags.bubble(message.kind, message.id)),
-            simLabel = simLabel(message.subscriptionId, sims),
-            // Only on what arrived: our own messages are "You", whoever else is
-            // in the thread, and in a group they carry the address they were
-            // sent *to*, which would name the wrong person.
-            senderName = if (message.isOutgoing) null else senderNames[message.address],
-            // The clock the rest of the screen already takes, for the same
-            // reason: a message that expires has to look the same in a
-            // screenshot as it did when the baseline was recorded (step
-            // 1.5d-ii).
-            waitingState = message.waitingState(now),
-            onDownload = { onDownload(message.id) },
-            // Long press starts or extends a selection; a tap toggles one
-            // only once a selection is live, and otherwise opens the menu
-            // (TC-SEL-02). A long press cannot mean both "select" and "open
-            // the menu", so the menu keeps the tap -- the reverse of the
-            // inbox, where a row's tap already opens the thread.
-            onTap = {
-                if (isSelecting) onToggleSelection(message.ref) else menuOpen = true
-            },
-            onLongPress = { onToggleSelection(message.ref) },
-            isSelected = isSelected,
-        )
+        Column {
+            MessageBubble(
+                message = message,
+                timeLabel = bubbleTime(message.timestamp, zone),
+                isOutgoing = message.isOutgoing,
+                onRetry = { onRetry(message.id) },
+                modifier = Modifier.testTag(ConversationTestTags.bubble(message.kind, message.id)),
+                simLabel = simLabel(message.subscriptionId, sims),
+                // Only on what arrived: our own messages are "You", whoever else is
+                // in the thread, and in a group they carry the address they were
+                // sent *to*, which would name the wrong person.
+                senderName = if (message.isOutgoing) null else senderNames[message.address],
+                // The clock the rest of the screen already takes, for the same
+                // reason: a message that expires has to look the same in a
+                // screenshot as it did when the baseline was recorded (step
+                // 1.5d-ii).
+                waitingState = message.waitingState(now),
+                onDownload = { onDownload(message.id) },
+                // Long press starts or extends a selection; a tap toggles one
+                // only once a selection is live, and otherwise opens the menu
+                // (TC-SEL-02). A long press cannot mean both "select" and "open
+                // the menu", so the menu keeps the tap -- the reverse of the
+                // inbox, where a row's tap already opens the thread.
+                onTap = {
+                    if (isSelecting) onToggleSelection(message.ref) else menuOpen = true
+                },
+                onLongPress = { onToggleSelection(message.ref) },
+                isSelected = isSelected,
+            )
+
+            // The code, with its own button (FR-S4, TC-OTPUI-01): copying through the
+            // same function the bubble's Copy uses, so it inherits the sensitive flag.
+            otp?.let { code ->
+                val context = LocalContext.current
+                OtpChip(
+                    kind = message.kind,
+                    messageId = message.id,
+                    code = code,
+                    isOutgoing = message.isOutgoing,
+                    onCopy = { copyToClipboard(context = context, text = code, isSensitive = true) },
+                )
+            }
+        }
 
         MessageActions(
             message = message,
