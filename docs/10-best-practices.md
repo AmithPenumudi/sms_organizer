@@ -77,6 +77,15 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    until `ExplainAfterMoveUnencryptedTest` was written by asking what one change
    would make that sentence false. Listing mutants first would not have found it,
    because each half had its own.
+   **A limit is recorded only after its mutant was attempted**, the mirror of the
+   rule that a kill is recorded only after the mutant was applied. Step 2.2e's
+   limits list first said that no single mutant could reverse the order "read our
+   labels, then ask the provider"; the sentence was reached by reading the code, and
+   E47 (re-read the labels after the provider has answered) was one textual change
+   that compiled and was killed by a test that already existed. An honest-limits
+   list can be wrong by under-claiming, and nothing else catches that. If the
+   mutant does not compile, it is rejected and the record says so, which is still an
+   answer reached by trying.
    **A mutant counts as killed only when the same test was green on unmutated
    code in the same run.** A test that is already failing fails under every
    mutant, so a harness that reads only the mutated run records kills it did not
