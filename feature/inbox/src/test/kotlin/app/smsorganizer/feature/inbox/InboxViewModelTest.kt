@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ScanProgress
 import app.smsorganizer.core.model.Category
@@ -240,6 +241,187 @@ class InboxViewModelTest {
             assertThat(viewModel.uiState.value.scan).isNull()
         }
 
+    // ---- Move to... and its undo (step 2.2c, FR-S5, TC-MOVE-01) ----
+
+    private fun TestScope.selecting(vararg threads: Long): InboxViewModel {
+        val viewModel = collecting()
+        threads.forEach(viewModel::onToggleSelection)
+        runCurrent()
+        return viewModel
+    }
+
+    @Test
+    fun `moving a selected conversation moves its sender, ends the selection and offers an undo`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+            assertThat(viewModel.uiState.value.canMoveSelection).isTrue()
+
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            assertThat(labels.moves.map { it.second }).containsExactly(Category.PROMOTIONAL)
+            assertThat(viewModel.uiState.value.isSelecting).isFalse()
+            assertThat(viewModel.uiState.value.moved).isEqualTo(MovedNotice(Category.PROMOTIONAL))
+        }
+
+    @Test
+    fun `a moved conversation leaves its tab and is in the one it was moved to`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.conversations).isEmpty()
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(1L)
+        }
+
+    @Test
+    fun `undo brings the conversation back to its tab and takes the offer away`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            viewModel.onUndoMove()
+            runCurrent()
+
+            assertThat(labels.undone).hasSize(1)
+            assertThat(viewModel.uiState.value.moved).isNull()
+            assertThat(
+                viewModel.uiState.value.conversations
+                    .map { it.threadId },
+            ).containsExactly(1L)
+        }
+
+    @Test
+    fun `the offer goes when its window does, and the move stays made`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            advanceTimeBy(UNDO_WINDOW_MS + 1)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.moved).isNull()
+            assertThat(labels.undone).isEmpty()
+            assertThat(viewModel.uiState.value.conversations).isEmpty()
+        }
+
+    @Test
+    fun `an undo after the window has nothing to take back`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+            advanceTimeBy(UNDO_WINDOW_MS + 1)
+            runCurrent()
+
+            viewModel.onUndoMove()
+            runCurrent()
+
+            assertThat(labels.undone).isEmpty()
+        }
+
+    @Test
+    fun `a second move replaces the offer, and undo takes back only the second`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+            viewModel.onToggleSelection(1)
+            runCurrent()
+
+            viewModel.onMoveSelected(Category.TRANSACTIONAL)
+            runCurrent()
+            viewModel.onUndoMove()
+            runCurrent()
+
+            assertThat(labels.undone.map { it.to }).containsExactly(Category.TRANSACTIONAL)
+        }
+
+    @Test
+    fun `a second move gets a whole window of its own`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            val viewModel = selecting(1)
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+            advanceTimeBy(UNDO_WINDOW_MS / 2)
+            viewModel.onSelectTab(Category.PROMOTIONAL)
+            viewModel.onToggleSelection(1)
+            runCurrent()
+            viewModel.onMoveSelected(Category.TRANSACTIONAL)
+            runCurrent()
+
+            // The first move's window would end here; the second one's has half left.
+            advanceTimeBy(UNDO_WINDOW_MS / 2 + 1)
+            runCurrent()
+            assertThat(viewModel.uiState.value.moved).isNotNull()
+
+            advanceTimeBy(UNDO_WINDOW_MS / 2)
+            runCurrent()
+            assertThat(viewModel.uiState.value.moved).isNull()
+        }
+
+    @Test
+    fun `a move that fails with any exception makes no offer and does not crash`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            labels.moveFailure = java.io.IOException("disk I/O error")
+            val viewModel = selecting(1)
+
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.moved).isNull()
+        }
+
+    @Test
+    fun `a selection of groups cannot be moved, and moving it makes no offer`() =
+        runTest {
+            messages.conversations.value =
+                listOf(
+                    conversation(
+                        threadId = 1,
+                    ).copy(recipientIds = listOf(1L, 2L), addresses = listOf("+919876500000", "+919876500001")),
+                )
+            val viewModel = selecting(1)
+            assertThat(viewModel.uiState.value.canMoveSelection).isFalse()
+
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            assertThat(labels.moves).isEmpty()
+            assertThat(viewModel.uiState.value.moved).isNull()
+        }
+
+    @Test
+    fun `a move that fails makes no offer and does not crash`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            labels.moveFailure = IllegalStateException("database is locked")
+            val viewModel = selecting(1)
+
+            viewModel.onMoveSelected(Category.PROMOTIONAL)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.moved).isNull()
+            assertThat(viewModel.uiState.value.isSelecting).isFalse()
+        }
+
     // ---- Deleting, with undo (step 1.6c, TC-DEL-01) ----
 
     /**
@@ -468,6 +650,7 @@ class InboxViewModelTest {
             deleteConversation = DeleteConversation(messages, notifier),
             markConversationRead = MarkConversationRead(messages, notifier),
             markAllRead = MarkAllRead(messages, notifier),
+            moveConversation = MoveConversation(labels) { 0L },
             scanProgress = scanProgress,
         )
 

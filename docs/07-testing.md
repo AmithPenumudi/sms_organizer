@@ -1555,7 +1555,7 @@ parameter -- and rewritten as S1b). "Test" is a test in the named class.
 
 TC-UC-04 (a blocked sender's message is stored, notified of nothing and gets no
 label) was waiting on `sender_profile`; it is covered by L4 above and L14, and
-the persistence under it by P1.
+the persistence under it by 2.1 P1.
 
 #### Step 2.1, receive-path half (JVM)
 
@@ -1610,6 +1610,12 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
 | TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
 | TC-BLK-03 | Blocking a 10-digit number does not block a DLT sender that happens to contain those digits | ✓ |
+
+**Mutant ids belong to the step's table.** `R1`, `D1` and `M1`..`M8` each name
+different mutants in different steps, so an id means what the table it sits in
+says, and any reference from outside that table carries the step: "2.2c M7".
+The one deliberate exception is a mutant re-scored across steps, which keeps its
+id (`B2`, killed in 2.2 after surviving at version 1).
 
 #### Step 2.2a, the scan engine (TC-UC-08, TC-UC-09, TC-DB-02; TC-SCAN-01 is open)
 
@@ -1716,6 +1722,52 @@ width "Transactions" broke mid-word with its badge drawn over the last letter
 (seen in that baseline, not in an assertion). At 320 dp the selected tab is
 scrolled into view, which is why `inbox_scanning.png` shows "Personal" cut at the
 left edge.
+
+#### Step 2.2c, Move to... with undo (TC-MOVE-01, TC-MOVE-02, FR-S5)
+
+"Move to..." in the selection bar moves the **sender**, not the thread: one
+transaction (`AppDatabase.moveSender`) writes the override, re-labels every label
+of that sender as `USER_OVERRIDE`, and sets the cached category of the threads
+that sender is alone in (ADR-0017 said `MoveConversation` must write the cache
+itself, because the scan's guard skips a `USER_OVERRIDE` label). The undo restores
+all three **from a snapshot taken in the same transaction**: the override (or its
+absence), the labels exactly, and each thread's cached category *with its date*,
+including a thread that had no cache row, which undo leaves without one. The move
+is made at once and the bar offers undo for 10 s; a second move replaces the
+offer. Mutants applied one at a time, restored in a `finally`; each test was green
+on the unmutated code in the same run (docs/10 §4.6); a mutant that did not
+compile was rejected.
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| **Undo puts the cached category and its date back** (the state nothing else reaches) | `SenderMovesUnencryptedTest.undo puts the conversation's cached category and its date back exactly` | V1 cache restore dropped; V2 category restored, date not | killed |
+| Undo of a thread that had **no cache row** leaves it without a category | `...undo of a move on a thread that had no cache row...` | V10 snapshot says Personal for a missing row; V6 `createConversation` dropped | killed |
+| Undo restores the labels exactly, reason and certainty included | `...undo puts the labels back exactly...` | V3 labels not restored; V14 restore through the guarded insert | killed |
+| Undo of a first move removes the override; of a second brings back the first's | `...undo of a first move removes the override`, `...undo of a second move brings back the first move's override` | V4 override not restored; V5 override cleared | killed |
+| A move writes the override, so the next message from the sender is read as moved (TC-MOVE-02) | `...a move writes the override...`, `MoveConversationFlowTest` (a different prefix lands in the moved tab as `USER_OVERRIDE`) | V9 override not written | killed |
+| A move re-labels that sender's labels only | `...a move re-labels every label of that sender...` | V8 re-label dropped; V12 `WHERE ... OR ...`; V16 old reason kept | killed |
+| The cache moves for threads the sender is **alone** in, and not for shared ones, and the date stays | `...a move changes the cached category...`, `...a thread that another sender is also in keeps...` | V7 cache not set; V13 shared threads moved | killed |
+| A move is **all or nothing** | `...a move is all or nothing` (a trigger fails the last write) | V11 no transaction | killed |
+| A move does not unblock a blocked sender | `...a move does not unblock a blocked sender` | V15 `setOverride` writes `blocked = false` | killed |
+| A sender with several threads selected is moved once; groups and conversations already there are not moved; undo is last-first | `MoveConversationTest` | D1 `distinct` removed; D2 `category != to` removed; D3 undo not reversed; D4 | killed |
+| The offer is made, goes with its window, and is taken back by undo | `InboxViewModelTest` (move, undo, window) | M1 offer kept after undo; M2 window never ends; M6 undo never runs; M8 window 10x | killed |
+| A second move gets **a whole window of its own** and its undo takes back only the second | `...a second move gets a whole window...`, `...a second move replaces the offer...` | M3 first window not cancelled | killed (**the first version of the suite let it survive**: the test of the replaced offer never waited long enough for the old window to end) |
+| A selection of groups makes no offer; a move that fails (any exception) makes no offer and does not crash | `InboxViewModelTest` | M5 offer when nothing moved; M7 catches `IllegalStateException` only | killed (M7 survived until a test threw a different exception) |
+| Selection ends on a move; only the selected rows are moved | `InboxViewModelTest` | M9, M10 | killed |
+| The menu is offered only when something can move, with the other tabs only, and a choice asks for that tab | `InboxScreenTest` | U1, U2, U5, U6 | killed |
+| The undo bar says where it went and its button asks to undo | `InboxScreenTest.after a move the screen says where it went...` | U4 button sends nothing | killed |
+
+**Two not killed.** M4 (undo does not cancel the offer's window) is equivalent
+given a move cancels the previous window: the stale window can only write `null`
+over a `null`, and any later move cancels it first. It is kept as defence and not
+claimed. U3 (the bar drawn even with no move) does not compile -- the null check
+is what makes `moved` non-null below it -- so it was rejected, as in step 1.5c-iii.
+
+**Not claimed in 2.2c.** That a move survives a process death under SQLCipher, and
+its undo there: `SenderMovesUnencryptedTest` runs on Android's SQLite (Robolectric
+cannot load SQLCipher, §3.10); that is row 2.2-d. The two screenshots
+(`inbox_selection.png` re-recorded with the Move to... button, `inbox_move_undo.png`
+new) were looked at; neither asserts anything the tests above do not.
 
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
@@ -1977,6 +2029,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `inbox_dark.png` | The same, dark |
 | `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
+| `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
 
 They live in `feature/inbox/src/test/screenshots/` and are committed, so a diff
@@ -2983,6 +3036,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.2-a | **TC-SCAN-01** | On a Pixel 6a-class **device** (a cloud emulator without hardware acceleration is not evidence for a 60 s budget: its provider and CPU are not a phone's), make the debug build the default SMS app (`adb shell cmd role add-role-holder android.app.role.SMS app.smsorganizer.debug 0`), seed **10,000 synthetic SMS** into `content://sms` (synthetic only, CLAUDE.md), open the app, and read `adb logcat -s WM-WorkerWrapper` for `Starting work for app.smsorganizer.scan.InboxScanWorker` and the `Worker result SUCCESS` line | The time from those two lines is the **scan's work**, and it must be under 60 s. It is not the wait before the work starts: ordinary one-time work has no bounded time to start (ADR-0018), and that wait is also what row 2.2-a records, as the gap between opening the app and the first line. Nothing in 2.2 bounds it. Only a phone has the provider read, the SQLCipher write and the scheduler together |
 | 2.2-b | **The scan starts after the role, not before** | On a fresh install, open the app **without** making it the default: `adb logcat -s SmsOrg/Rx` shows `scanDenied failed`. Make it the default and return to the app: an `InboxScanWorker` run starts and finishes | That the provider refuses the read until the role is held (`SecurityException`, not retried), and that `onResume` is what starts it afterwards. Both are platform behaviour: nothing below the OS can say the provider refused, or that a resume followed the role dialog |
 | 2.2-c | **Migration 1→2 under SQLCipher** (TC-DB-02, device half) | Install the build from step 2.1, make it the default SMS app, receive an SMS from a sender and **block** that sender. Install this build over it (`adb install -r`). Open the app: no crash, no `failed` line in `adb logcat -s SmsOrg/Rx SmsOrg/Db`, and the Blocked folder still lists the sender | `MigrationUnencryptedTest` proves the schema change under Android's own SQLite. Whether the same SQL migrates an **encrypted** file, and whether a block written before the upgrade is still there after, only a phone shows. The block is the observable: its row is in `sender_profile`, which the migration did not touch |
+| 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
 
 ### 7.3 Already cleared, for the record
 

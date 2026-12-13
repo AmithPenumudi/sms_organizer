@@ -486,7 +486,10 @@ The order matters: Play policy says SMS permissions may only be requested **afte
 2. `MoveConversation` writes `sender_profile(senderKey="HDFCBK", overrideCategory=PROMOTIONAL)`.
 3. It re-labels all existing messages of that sender with `reason=USER_OVERRIDE` in one transaction.
 4. Future messages from any operator prefix (`AX-HDFCBK-*`, `VM-HDFCBK-*`) use the override.
-5. Undo snackbar reverts both writes.
+5. It also sets the cached category (`conversation_meta.category`) of the threads that sender is alone in (ADR-0017), in the same transaction.
+6. Undo snackbar puts all three back from a snapshot taken in that transaction: the override (or its absence), the labels exactly, and each cached category with its date.
+
+**The move is the sender's, not the thread's**, so it is retrospective: moving one conversation re-labels every message that sender has ever sent, in all of its threads, and the next one from it lands in the new tab (TC-MOVE-02). A user who moves one thread of a shared short-code family moves the family. Undo is offered for 10 seconds.
 
 ### 4.5 Losing the default role
 

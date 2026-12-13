@@ -1,9 +1,12 @@
 package app.smsorganizer.feature.inbox.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -12,10 +15,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import app.smsorganizer.core.model.Category
 import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.inbox.R
 
@@ -42,6 +50,8 @@ internal fun SelectionTopBar(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onMarkSelectedRead: () -> Unit,
+    moveTargets: List<Category>,
+    onMoveSelected: (Category) -> Unit,
 ) {
     TopAppBar(
         modifier = Modifier.testTag(InboxTestTags.SELECTION_BAR),
@@ -72,6 +82,9 @@ internal fun SelectionTopBar(
             )
         },
         actions = {
+            // Absent, not disabled, when nothing selected can move (every row a
+            // group): a disabled control says "not yet", and for a group it is "never".
+            if (moveTargets.isNotEmpty()) MoveMenu(moveTargets, onMoveSelected)
             IconButton(
                 onClick = onMarkSelectedRead,
                 modifier = Modifier.testTag(InboxTestTags.MARK_SELECTED_READ),
@@ -92,4 +105,34 @@ internal fun SelectionTopBar(
             }
         },
     )
+}
+
+/** "Move to...": one entry per tab the selection is not already in (FR-S5). */
+@Composable
+private fun MoveMenu(
+    targets: List<Category>,
+    onMove: (Category) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    IconButton(
+        onClick = { open = true },
+        modifier = Modifier.testTag(InboxTestTags.MOVE_SELECTED),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = stringResource(R.string.inbox_move_to),
+        )
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        targets.forEach { category ->
+            DropdownMenuItem(
+                text = { Text(stringResource(category.tabNameRes())) },
+                onClick = {
+                    open = false
+                    onMove(category)
+                },
+                modifier = Modifier.testTag(InboxTestTags.moveTarget(category)),
+            )
+        }
+    }
 }

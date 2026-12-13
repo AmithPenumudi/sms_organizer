@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ScanProgressSource
 import app.smsorganizer.core.model.Category
@@ -21,11 +22,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+// One public function per thing the user can do on this screen; the move logic is in MoveOffer.
+@Suppress("TooManyFunctions")
 class InboxViewModel(
     observeInbox: ObserveInbox,
     private val deleteConversation: DeleteConversation,
     private val markConversationRead: MarkConversationRead,
     private val markAllRead: MarkAllRead,
+    moveConversation: MoveConversation,
     scanProgress: ScanProgressSource,
 ) : ViewModel() {
     private val conversations: StateFlow<List<ConversationSummary>?> =
@@ -51,19 +55,39 @@ class InboxViewModel(
 
     private var window: Job? = null
 
+    private val moveOffer = MoveOffer(viewModelScope, moveConversation)
+
     val uiState: StateFlow<InboxUiState> =
-        combine(conversations, pending, selected, tab, scanProgress.observe(), ::stateFrom)
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
-                initialValue = stateFrom(rows = null, hidden = emptySet(), chosen = emptySet()),
-            )
+        combine(
+            conversations,
+            pending,
+            selected,
+            // `combine` has typed overloads up to five flows: the two that change
+            // what the screen *shows* rather than what it holds go in as one.
+            combine(tab, moveOffer.notice, ::Pair),
+            scanProgress.observe(),
+        ) { rows, hidden, chosen, (tabNow, move), scan ->
+            stateFrom(rows, hidden, chosen, InboxView(tabNow, scan, move))
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
+            initialValue = stateFrom(rows = null, hidden = emptySet(), chosen = emptySet()),
+        )
 
     /** FR-S2. A selection is of the rows of one tab, so changing tab ends it. */
     fun onSelectTab(category: Category) {
         selected.value = emptySet()
         tab.value = category
     }
+
+    /** FR-S5: moves the selection's senders to [to], and offers an undo (`MoveOffer`). */
+    fun onMoveSelected(to: Category) {
+        val rows = conversations.value.orEmpty().filter { it.threadId in selected.value }
+        selected.value = emptySet()
+        moveOffer.move(rows, to)
+    }
+
+    fun onUndoMove() = moveOffer.undo()
 
     fun onToggleSelection(threadId: Long) {
         selected.value =

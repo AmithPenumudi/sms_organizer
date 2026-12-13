@@ -232,6 +232,7 @@ private fun NavGraphBuilder.inboxDestination(
                             container.deleteConversation,
                             container.markConversationRead,
                             container.markAllRead,
+                            container.moveConversation,
                             container.scanProgress,
                         )
                     }
