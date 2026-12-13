@@ -1093,6 +1093,46 @@ internal class TelephonyMmsDataSource(
             arrayOf(UNREAD),
         )
 
+    /**
+     * Which of [ids] are in the table (reconcile, ADR-0019). **A null cursor is a
+     * failure and not an empty answer**: the provider returns null when it cannot
+     * serve the query, and reading that as "none exist" would have reconcile
+     * delete every label.
+     */
+    fun existingIds(ids: List<Long>): Set<Long> {
+        if (ids.isEmpty()) return emptySet()
+        val cursor =
+            checkNotNull(
+                contentResolver.query(
+                    Telephony.Mms.CONTENT_URI,
+                    arrayOf(Telephony.Mms._ID),
+                    "${Telephony.Mms._ID} IN (${ids.placeholders()})",
+                    ids.asArguments(),
+                    null,
+                ),
+            ) { "the provider returned no cursor" }
+        return cursor.use {
+            buildSet { while (it.moveToNext()) add(it.getLong(0)) }
+        }
+    }
+
+    /** The newest message of [threadId] as (`_id`, date in milliseconds), or null; null cursor throws, as above. */
+    fun latestStamp(threadId: Long): Pair<Long, Long>? {
+        val cursor =
+            checkNotNull(
+                contentResolver.query(
+                    Telephony.Mms.CONTENT_URI,
+                    arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE),
+                    "${Telephony.Mms.THREAD_ID} = ?",
+                    arrayOf(threadId.toString()),
+                    "${Telephony.Mms.DATE} DESC",
+                ),
+            ) { "the provider returned no cursor" }
+        return cursor.use {
+            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) * MILLIS_PER_SECOND else null
+        }
+    }
+
     private fun List<Long>.placeholders() = joinToString(separator = ",") { "?" }
 
     private fun List<Long>.asArguments() = map { it.toString() }.toTypedArray()

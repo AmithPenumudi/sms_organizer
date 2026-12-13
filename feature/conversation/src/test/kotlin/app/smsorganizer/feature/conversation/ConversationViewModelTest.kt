@@ -33,6 +33,7 @@ import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
+import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -746,7 +747,7 @@ class ConversationViewModelTest {
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
         blockSender = BlockSender(blocked),
-        deleteMessages = DeleteMessages(messages),
+        deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
         markRead = MarkRead(messages),
         simRepository = sims,
         explainCategory = ExplainCategory(labels),

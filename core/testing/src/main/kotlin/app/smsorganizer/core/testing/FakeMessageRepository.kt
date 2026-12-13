@@ -9,6 +9,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.MessageStamp
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.OutgoingSms
@@ -316,6 +317,7 @@ class FakeMessageRepository : MessageRepository {
     override suspend fun deleteConversation(threadId: Long) {
         deleteFailure?.let { throw it }
         deletedThreads += threadId
+        pageable.removeAll { it.threadId == threadId }
         conversations.value = conversations.value.filterNot { it.threadId == threadId }
     }
 
@@ -343,6 +345,7 @@ class FakeMessageRepository : MessageRepository {
     override suspend fun deleteMessages(refs: List<MessageRef>) {
         messageWriteFailure?.let { throw it }
         deletedMessages += refs
+        pageable.removeAll { MessageRef(it.id, it.kind) in refs }
     }
 
     val markedMessagesRead = mutableListOf<List<MessageRef>>()
@@ -386,6 +389,44 @@ class FakeMessageRepository : MessageRepository {
             .filter { it.kind == kind && it.id > afterId }
             .sortedBy { it.id }
             .take(limit)
+    }
+
+    /** Set to make [existingIds] throw, as a provider with no role or no permission does. */
+    var existenceFailure: Throwable? = null
+
+    /** Set to make [latestOf] throw. */
+    var latestFailure: Throwable? = null
+
+    /** Every id list [existingIds] was asked about, in order. */
+    val existenceQueries = mutableListOf<Pair<MessageKind, List<Long>>>()
+
+    /** Set to make [existingIds] throw from this call on (1 is the first): a provider that dies midway. */
+    var existenceFailureFromCall: Int? = null
+
+    /** Called inside every [existingIds], before it answers: a test lets a message arrive in the middle of a run. */
+    var onExistenceQuery: () -> Unit = {}
+
+    /** Set to make [existingIds] answer an empty set as a **lie**: a provider that cannot see its own rows. */
+    var existenceLies = false
+
+    override suspend fun existingIds(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Set<Long> {
+        existenceFailure?.let { throw it }
+        existenceQueries += kind to ids
+        existenceFailureFromCall?.let { if (existenceQueries.size >= it) error("the provider stopped answering") }
+        onExistenceQuery()
+        if (existenceLies) return emptySet()
+        return pageable.filter { it.kind == kind && it.id in ids }.map { it.id }.toSet()
+    }
+
+    override suspend fun latestOf(threadId: Long): MessageStamp? {
+        latestFailure?.let { throw it }
+        return pageable
+            .filter { it.threadId == threadId }
+            .maxByOrNull { it.timestamp }
+            ?.let { MessageStamp(MessageRef(it.id, it.kind), it.timestamp) }
     }
 
     private companion object {

@@ -78,5 +78,9 @@ class SmsOrganizerApp :
         // completed scan", and a database recreated on a later launch has none.
         // Off the main thread because it reads the database.
         container.applicationScope.launch(Dispatchers.IO) { container.scheduleInboxScan() }
+
+        // Nightly, and once now if the scan has finished (ADR-0019). Process start only,
+        // not every resume: it reads the whole label table.
+        container.applicationScope.launch(Dispatchers.IO) { container.scheduleReconcile() }
     }
 }
