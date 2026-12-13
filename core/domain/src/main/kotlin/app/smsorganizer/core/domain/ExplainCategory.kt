@@ -7,7 +7,7 @@ import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Reason
 
 /**
- * "Why this category?": reads back what the classifier recorded for the
+ * "Why this category?" (FR-S9, step 2.2d): reads back what the classifier recorded for the
  * conversation's **latest** message, which is the message the tab was decided by
  * (`docs/05` §7, ADR-0017). Read-only; it classifies nothing.
  *
@@ -15,6 +15,9 @@ import app.smsorganizer.core.model.Reason
  * - A conversation whose latest message has **no label yet** (a scan has not
  *   reached it) is shown under Personal and says so, rather than inventing a
  *   reason.
+ * - **FR-S9 asks for more than this**: it said each *message* can show why, and
+ *   this answers for the *conversation*, by the message that decided its tab. A
+ *   per-message answer is not built (docs/01 FR-S9 says so).
  * - The user's own move is a label like any other (`USER_OVERRIDE`), so "because
  *   you moved this sender" needs no second source.
  */

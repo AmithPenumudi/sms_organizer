@@ -1773,7 +1773,7 @@ new) were looked at; neither asserts anything the tests above do not.
 
 #### Step 2.2d, "Why this category?" (TC-WHY-01, TC-WHY-02, FR-S1)
 
-A read-only dialog from the conversation's overflow. It reads back what the
+A read-only dialog from the conversation's overflow (FR-S9, which asked for a *per-message* answer: this is the conversation's, and `docs/01` now says so and leaves the per-message half to the owner). It reads back what the
 classifier **recorded for the conversation's newest message** (the message the tab
 was decided by, ADR-0017) and names the one signal: your own move, a saved
 contact, the DLT header, what the message says, the model, a phone number, or
@@ -1792,6 +1792,7 @@ unused parameter) and rewritten.
 | A **group** is the group rule and reads nothing | `...a group is always Personal and reads nothing`, `ConversationViewModelTest.a group thread's answer...` | W1 reads first; W2 rule dropped; Y2 group never detected | killed |
 | An unreadable store is an error, not "not sorted yet": no dialog, no crash | `...an unreadable store is an error...`, `...a store that cannot be read shows no answer...` | W9 failure swallowed; Y5 not guarded | killed |
 | The label is looked up by kind **and** id, and its reason survives the mapping | `RoomLabelRepositoryUnencryptedTest.the classification of a stored message is read back...` (an SMS and an MMS with the same id) | X1 id only; X2 reason lost | killed |
+| **After a move the reason is the user's own** (FR-S9: not what the content rules said before it), and after an undo it is what the classifier said | `ExplainAfterMoveUnencryptedTest` (the real move, store and use case, on unencrypted Room) | 2.2d V8 re-label dropped; V16 old reason kept; V3 labels not restored on undo; V14 undo through the guarded insert | killed (these ids are 2.2c's V-mutants re-run against this test, and carry the step) |
 | The answer reaches the state, and dismissing clears it | `ConversationViewModelTest` (3 tests) | Y3 dismiss does nothing; Y4 show does nothing; Z7 not passed to the state | killed |
 | The item is in the overflow only with something to explain, and asks once | `ConversationWhyScreenTest` | Z1 offered with no messages; Z2 tap does nothing | killed |
 | The dialog names the category as the tab does, gives each basis its own words, and Close dismisses | `ConversationWhyScreenTest` | Z3 Close does nothing; Z4 two categories share a name; Z5 two bases share words; Z6 dialog always drawn | killed |

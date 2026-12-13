@@ -30,6 +30,8 @@ gantt
   Daily-use hardening (14 days)  :p2e, after p2d, 14d
 ```
 
+**Correcting this plan when a step finds it wrong.** If the plan used a loose word for something never decided ("sheet", in 2.2d), **rewrite** it, and let the new word carry its reason. If the plan asserted something about behaviour or structure that turned out false (the encryption half of 2.1, §1.8), **keep the plan's words and add a marker** saying what happened and where it is recorded.
+
 ---
 
 ## Phase 0: Foundation (~2 weeks)
