@@ -12,6 +12,7 @@ import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScanProgressSource
+import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.Dispatchers
@@ -154,7 +155,7 @@ class InboxUpstreamLifetimeTest {
                     FakeBlockedSenderRepository(),
                     labels,
                 ),
-            deleteConversation = DeleteConversation(messages, FakeNotifier()),
+            deleteConversation = DeleteConversation(messages, FakeNotifier(), forgetNothing(messages)),
             markConversationRead = MarkConversationRead(messages, FakeNotifier()),
             markAllRead = MarkAllRead(messages, FakeNotifier()),
             moveConversation = MoveConversation(labels) { 0L },

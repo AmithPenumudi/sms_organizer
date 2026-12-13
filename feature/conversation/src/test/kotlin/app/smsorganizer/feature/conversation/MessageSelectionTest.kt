@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -228,7 +229,7 @@ class MessageSelectionTest {
 
     private fun kotlinx.coroutines.test.TestScope.selection() =
         MessageSelection(
-            deleteMessages = DeleteMessages(messages),
+            deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
             markRead = MarkRead(messages),
             scope = this,
         )
