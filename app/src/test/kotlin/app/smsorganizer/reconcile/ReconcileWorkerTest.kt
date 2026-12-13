@@ -14,7 +14,7 @@ class ReconcileWorkerTest {
     private val failures = mutableListOf<String>()
     private val lines = mutableListOf<String>()
 
-    private suspend fun run(
+    private suspend fun attempt(
         attempt: Int = 0,
         reconcile: suspend () -> ReconcileLabels.Result,
     ) = runReconcile(attempt, reconcile, { stage, _ -> failures += stage }, { lines += it })
@@ -23,7 +23,14 @@ class ReconcileWorkerTest {
     fun `a run that finished is done, and says only counts`() =
         runTest {
             val outcome =
-                run { ReconcileLabels.Result(ReconcileLabels.Outcome.DONE, examined = 10, orphans = 2, deleted = 2) }
+                attempt {
+                    ReconcileLabels.Result(
+                        ReconcileLabels.Outcome.DONE,
+                        examined = 10,
+                        orphans = 2,
+                        deleted = 2,
+                    )
+                }
 
             assertThat(outcome).isEqualTo(ReconcileOutcome.DONE)
             assertThat(lines).containsExactly("reconcile DONE examined=10 orphans=2 deleted=2")
@@ -35,7 +42,7 @@ class ReconcileWorkerTest {
     fun `a refused mass delete is a failure in the log and not a success`() =
         runTest {
             val outcome =
-                run {
+                attempt {
                     ReconcileLabels.Result(
                         ReconcileLabels.Outcome.REFUSED,
                         examined = 1_000,
@@ -51,7 +58,7 @@ class ReconcileWorkerTest {
     @Test
     fun `a provider that refuses the read is not retried`() =
         runTest {
-            val outcome = run(reconcile = { throw SecurityException("not the default SMS app") })
+            val outcome = attempt(reconcile = { throw SecurityException("not the default SMS app") })
 
             assertThat(outcome).isEqualTo(ReconcileOutcome.GIVE_UP)
             assertThat(failures).containsExactly("reconcileDenied")
@@ -60,19 +67,24 @@ class ReconcileWorkerTest {
     @Test
     fun `another failure is retried, a few times`() =
         runTest {
-            assertThat(run(attempt = 0, reconcile = { error("locked") })).isEqualTo(ReconcileOutcome.TRY_AGAIN)
+            assertThat(attempt(attempt = 0, reconcile = { error("locked") })).isEqualTo(ReconcileOutcome.TRY_AGAIN)
             assertThat(
-                run(attempt = MAX_RECONCILE_ATTEMPTS - 2, reconcile = { error("locked") }),
+                attempt(attempt = MAX_RECONCILE_ATTEMPTS - 2, reconcile = { error("locked") }),
             ).isEqualTo(ReconcileOutcome.TRY_AGAIN)
             assertThat(
-                run(attempt = MAX_RECONCILE_ATTEMPTS - 1, reconcile = { error("locked") }),
+                attempt(attempt = MAX_RECONCILE_ATTEMPTS - 1, reconcile = { error("locked") }),
             ).isEqualTo(ReconcileOutcome.GIVE_UP)
         }
 
     @Test
     fun `cancellation is not a failure`() =
         runTest {
-            val thrown = runCatching { run(reconcile = { throw CancellationException("stopped") }) }.exceptionOrNull()
+            val thrown =
+                runCatching {
+                    attempt(
+                        reconcile = { throw CancellationException("stopped") },
+                    )
+                }.exceptionOrNull()
 
             assertThat(thrown).isInstanceOf(CancellationException::class.java)
             assertThat(failures).isEmpty()
@@ -87,7 +99,7 @@ class ReconcileWorkerTest {
         scheduleReconcileIfScanned(scanNeeded, { now++ }, { nightly++ }) { stage, _ -> failures += stage }
 
     @Test
-    fun `nightly is always queued, and once now when the scan has completed`() =
+    fun `once the scan has completed the nightly run and one now are queued`() =
         runTest {
             schedule { false }
 
@@ -97,20 +109,20 @@ class ReconcileWorkerTest {
 
     /** Before the scan has finished the label table is half built and an orphan count means nothing. */
     @Test
-    fun `no run now while the scan is still needed, but the nightly one is queued`() =
+    fun `nothing is queued while the scan is still needed`() =
         runTest {
             schedule { true }
 
-            assertThat(nightly).isEqualTo(1)
+            assertThat(nightly).isEqualTo(0)
             assertThat(now).isEqualTo(0)
         }
 
     @Test
-    fun `a scan check that cannot be answered queues nightly and not now, and says so`() =
+    fun `a scan check that cannot be answered queues nothing, and says so`() =
         runTest {
             schedule { error("database unavailable") }
 
-            assertThat(nightly).isEqualTo(1)
+            assertThat(nightly).isEqualTo(0)
             assertThat(now).isEqualTo(0)
             assertThat(failures).containsExactly("reconcileScanCheck")
         }
