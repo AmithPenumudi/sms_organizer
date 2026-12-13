@@ -13,6 +13,7 @@ import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.MessageStamp
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
@@ -68,6 +69,33 @@ class TelephonyMessageRepository(
                 MessageKind.SMS -> source.readPage(afterId, limit)
                 MessageKind.MMS -> mmsSource.readPage(afterId, limit)
             }
+        }
+
+    override suspend fun existingIds(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Set<Long> =
+        withContext(io) {
+            when (kind) {
+                MessageKind.SMS -> source.existingIds(ids)
+                MessageKind.MMS -> mmsSource.existingIds(ids)
+            }
+        }
+
+    /** Newest across both tables; on one date the SMS wins, which nothing depends on. */
+    override suspend fun latestOf(threadId: Long): MessageStamp? =
+        withContext(io) {
+            val sms =
+                source
+                    .latestStamp(
+                        threadId,
+                    )?.let { MessageStamp(MessageRef(it.first, MessageKind.SMS), it.second) }
+            val mms =
+                mmsSource
+                    .latestStamp(
+                        threadId,
+                    )?.let { MessageStamp(MessageRef(it.first, MessageKind.MMS), it.second) }
+            listOfNotNull(sms, mms).maxByOrNull { it.date }
         }
 
     override fun observeConversations(): Flow<List<Conversation>> =

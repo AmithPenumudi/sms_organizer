@@ -5,6 +5,7 @@ import android.util.Log
 import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.RoomBlockedSenderRepository
+import app.smsorganizer.core.data.RoomLabelMaintenance
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.RoomScanStateRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
@@ -18,6 +19,8 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
+import app.smsorganizer.core.domain.ForgetLabels
+import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
@@ -30,8 +33,10 @@ import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
+import app.smsorganizer.core.domain.ReconcileLabels
 import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
+import app.smsorganizer.core.domain.RefreshConversationCategories
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScanInbox
@@ -50,6 +55,8 @@ import app.smsorganizer.core.telephony.PlatformMmsFetcher
 import app.smsorganizer.core.telephony.PlatformSimRepository
 import app.smsorganizer.core.telephony.SmsSender
 import app.smsorganizer.core.telephony.SmsStatusReceiver
+import app.smsorganizer.reconcile.ReconcileWorker
+import app.smsorganizer.reconcile.scheduleReconcileIfScanned
 import app.smsorganizer.scan.InboxScanWorker
 import app.smsorganizer.scan.NoScanProgress
 import app.smsorganizer.scan.WorkManagerScanProgress
@@ -165,6 +172,28 @@ class AppContainer(
         )
     }
 
+    /**
+     * What deletes and reconcile do to the label store (ADR-0019). Through a
+     * function for the database, like [labelRepository], so that a database that
+     * cannot be opened fails the one call and not the construction.
+     */
+    private val labelMaintenance: LabelMaintenance by lazy {
+        overrides?.labelMaintenance ?: RoomLabelMaintenance({ database }, Dispatchers.IO)
+    }
+
+    private val refreshConversationCategories: RefreshConversationCategories by lazy {
+        RefreshConversationCategories(messageRepository, labelRepository, labelMaintenance, reportFailure)
+    }
+
+    private val forgetLabels: ForgetLabels by lazy {
+        ForgetLabels(labelMaintenance, refreshConversationCategories, reportFailure)
+    }
+
+    /** Reconcile (TC-DB-03, ADR-0019): run by `ReconcileWorker`. */
+    val reconcileLabels: ReconcileLabels by lazy {
+        ReconcileLabels(messageRepository, labelMaintenance, refreshConversationCategories)
+    }
+
     /** "Why this category?" (step 2.2d). */
     val explainCategory: ExplainCategory by lazy { ExplainCategory(labelRepository) }
 
@@ -182,6 +211,16 @@ class AppContainer(
      * the database. Nothing in the `benchmark` build: its messages are fabricated
      * and must not be labelled into a real database.
      */
+    suspend fun scheduleReconcile() {
+        if (overrides != null) return
+        scheduleReconcileIfScanned(
+            isScanNeeded = scanInbox::isNeeded,
+            enqueueNow = { ReconcileWorker.enqueueNow(application) },
+            enqueueNightly = { ReconcileWorker.enqueueNightly(application) },
+            reportFailure = reportFailure,
+        )
+    }
+
     suspend fun scheduleInboxScan() {
         if (overrides != null) return
         scheduleInboxScanIfNeeded(
@@ -284,7 +323,7 @@ class AppContainer(
      * inside one thread and cancelling would clear the badge for the ones still
      * unread.
      */
-    val deleteMessages: DeleteMessages by lazy { DeleteMessages(messageRepository) }
+    val deleteMessages: DeleteMessages by lazy { DeleteMessages(messageRepository, forgetLabels) }
 
     val markRead: MarkRead by lazy { MarkRead(messageRepository) }
 
@@ -296,7 +335,7 @@ class AppContainer(
      * conversation's notification has to come down with it (docs/02 §3.4).
      */
     val deleteConversation: DeleteConversation by lazy {
-        DeleteConversation(messageRepository, notifier)
+        DeleteConversation(messageRepository, notifier, forgetLabels)
     }
 
     /**

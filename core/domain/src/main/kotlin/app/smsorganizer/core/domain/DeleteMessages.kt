@@ -12,15 +12,18 @@ import app.smsorganizer.core.model.MessageRef
  *
  * Like [DeleteConversation] this is **not undoable and does not try to be**
  * (ADR-0009): the undo the requirement asks for is a delay in front of it, held
- * by the screen, so by the time this runs the decision is final.
+ * by the screen, so by the time this runs the decision is final. Their labels go
+ * once the provider has answered (`ForgetLabels`, ADR-0019).
  */
 class DeleteMessages(
     private val messages: MessageRepository,
+    private val forget: ForgetLabels,
 ) {
     suspend operator fun invoke(refs: List<MessageRef>) {
         // An empty selection is a question with no subject. Asking the provider
         // to delete nothing is a write that can fail for no reason at all.
         if (refs.isEmpty()) return
         messages.deleteMessages(refs)
+        forget.ofMessages(refs)
     }
 }

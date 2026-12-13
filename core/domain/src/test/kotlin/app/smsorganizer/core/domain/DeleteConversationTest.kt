@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
@@ -10,7 +11,7 @@ import org.junit.jupiter.api.Test
 class DeleteConversationTest {
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
-    private val delete = DeleteConversation(messages, notifier)
+    private val delete = DeleteConversation(messages, notifier, forgetNothing(messages))
 
     @Test
     fun `deleting a conversation takes its messages and its notification`() =
