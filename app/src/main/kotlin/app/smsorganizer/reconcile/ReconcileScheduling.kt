@@ -1,12 +1,13 @@
 package app.smsorganizer.reconcile
 
 /**
- * Queues reconcile (ADR-0019): nightly always, and once now **only if the first
- * scan has completed**. Before it has, the label table is half-built and an
- * orphan count means nothing.
+ * Queues reconcile (ADR-0019), **only once the first scan has completed**: before
+ * it has, the label table is half-built and an orphan count means nothing. Then
+ * the nightly run, and one run now.
  *
- * A check that cannot be answered (the database is unavailable) queues the
- * nightly run and not the immediate one: the nightly run asks again for itself.
+ * A check that cannot be answered (the database is unavailable) schedules nothing
+ * and is tried again at the next launch, as the scan's is (ADR-0016): reconciling
+ * against a database that cannot be read is how rows get deleted by mistake.
  *
  * @param isScanNeeded `ScanInbox.isNeeded`: true while no scan has completed.
  */
@@ -16,7 +17,6 @@ internal suspend fun scheduleReconcileIfScanned(
     enqueueNightly: () -> Unit,
     reportFailure: (String, Throwable) -> Unit,
 ) {
-    enqueueNightly()
     val needed =
         try {
             isScanNeeded()
@@ -26,5 +26,7 @@ internal suspend fun scheduleReconcileIfScanned(
             reportFailure("reconcileScanCheck", failure)
             return
         }
-    if (!needed) enqueueNow()
+    if (needed) return
+    enqueueNightly()
+    enqueueNow()
 }
