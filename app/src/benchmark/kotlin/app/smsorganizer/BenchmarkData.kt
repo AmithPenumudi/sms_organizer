@@ -19,6 +19,7 @@ import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.SenderBlockKey
+import app.smsorganizer.core.model.SenderMove
 import app.smsorganizer.core.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -62,6 +63,17 @@ internal fun repositoryOverrides(): RepositoryOverrides? =
  */
 private class BenchmarkLabelRepository : LabelRepository {
     override suspend fun saveAll(writes: List<LabelWrite>) = error("The benchmark does not receive messages")
+
+    override suspend fun moveSender(
+        sender: SenderBlockKey,
+        to: Category,
+        now: Long,
+    ): SenderMove = error("The benchmark does not move conversations")
+
+    override suspend fun undoMove(
+        move: SenderMove,
+        now: Long,
+    ) = error("The benchmark does not move conversations")
 
     // The inbox does read these (the tabs), and a benchmark with nothing
     // labelled draws all 10,000 rows in the Personal tab, which is the list the

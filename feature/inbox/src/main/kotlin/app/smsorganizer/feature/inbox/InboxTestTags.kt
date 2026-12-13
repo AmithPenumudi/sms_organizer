@@ -32,6 +32,13 @@ object InboxTestTags {
     const val SCAN_PROGRESS = "inbox:scanProgress"
     const val EMPTY_TAB = "inbox:emptyTab"
 
+    /** "Move to..." (step 2.2c): the selection bar's action, one entry per tab, and the undo bar. */
+    const val MOVE_SELECTED = "inbox:moveSelected"
+    const val MOVED_BAR = "inbox:movedBar"
+    const val UNDO_MOVE = "inbox:undoMove"
+
+    fun moveTarget(category: Category) = "inbox:moveTo:${category.name}"
+
     fun tab(category: Category) = "inbox:tab:${category.name}"
 
     fun tabBadge(category: Category) = "inbox:tabBadge:${category.name}"

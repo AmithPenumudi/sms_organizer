@@ -199,6 +199,78 @@ class InboxScreenTest {
         }
     }
 
+    // ---- Move to... (step 2.2c, FR-S5) ----
+
+    private fun selectingState(
+        canMove: Boolean = true,
+        tab: Category = Category.TRANSACTIONAL,
+        moved: MovedNotice? = null,
+    ) = InboxUiState(
+        conversations = listOf(conversation(threadId = 7)),
+        tab = tab,
+        selected = setOf(7L),
+        canMoveSelection = canMove,
+        moved = moved,
+        isLoading = false,
+    )
+
+    @Test
+    fun `a selection that can move offers Move to, with one entry per other tab`() {
+        showInbox(selectingState(tab = Category.TRANSACTIONAL))
+
+        compose.onNodeWithTag(InboxTestTags.MOVE_SELECTED).performClick()
+
+        compose.onNodeWithTag(InboxTestTags.moveTarget(Category.PERSONAL)).assertExists()
+        compose.onNodeWithTag(InboxTestTags.moveTarget(Category.PROMOTIONAL)).assertExists()
+        // Not to the tab it is already in: a move there would only rewrite its labels.
+        compose.onNodeWithTag(InboxTestTags.moveTarget(Category.TRANSACTIONAL)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `choosing a target asks to move the selection there`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(selectingState(), events::add)
+
+        compose.onNodeWithTag(InboxTestTags.MOVE_SELECTED).performClick()
+        compose.onNodeWithTag(InboxTestTags.moveTarget(Category.PROMOTIONAL)).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.MoveSelected(Category.PROMOTIONAL))
+    }
+
+    @Test
+    fun `a selection that cannot move does not offer Move to`() {
+        showInbox(selectingState(canMove = false))
+
+        compose.onNodeWithTag(InboxTestTags.MOVE_SELECTED).assertDoesNotExist()
+        compose.onNodeWithTag(InboxTestTags.DELETE_SELECTED).assertExists()
+    }
+
+    @Test
+    fun `after a move the screen says where it went and offers to undo it`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            InboxUiState(
+                conversations = listOf(conversation()),
+                moved = MovedNotice(Category.PROMOTIONAL),
+                isLoading = false,
+            ),
+            events::add,
+        )
+
+        compose.onNodeWithTag(InboxTestTags.MOVED_BAR).assertExists()
+        compose.onNodeWithText("Moved to Promotions").assertExists()
+        compose.onNodeWithTag(InboxTestTags.UNDO_MOVE).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.UndoMove)
+    }
+
+    @Test
+    fun `with no move there is no offer`() {
+        showInbox(InboxUiState(conversations = listOf(conversation()), moved = null, isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.MOVED_BAR).assertDoesNotExist()
+    }
+
     /**
      * The half of the owner's rule a picture cannot hold: **the row scrolls**. A
      * fixed `TabRow` has no scroll action and a scrollable one does, so this is

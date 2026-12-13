@@ -104,6 +104,76 @@ data class BlockedKeyRow(
     @ColumnInfo(name = "sender_key") val senderKey: String,
 )
 
+/**
+ * The queries behind "Move to..." and its undo (`SenderMoves.kt`): a sender's
+ * labels, the threads it is alone in, and those threads' cached categories.
+ */
+@Dao
+abstract class SenderMoveDao {
+    /** Every label of one sender, for a move's snapshot. */
+    @Query("SELECT * FROM message_label WHERE sender_kind = :senderKind AND sender_key = :senderKey")
+    abstract suspend fun labelsOfSender(
+        senderKind: String,
+        senderKey: String,
+    ): List<MessageLabelEntity>
+
+    /**
+     * The user's verdict for every label of one sender, at once: its category, reason
+     * `USER_OVERRIDE`, certainty 1. The OTP, the version and the thread stay.
+     */
+    @Query(
+        "UPDATE message_label SET category = :category, reason = 'USER_OVERRIDE', confidence = 1.0, " +
+            "classified_at = :now WHERE sender_kind = :senderKind AND sender_key = :senderKey",
+    )
+    abstract suspend fun relabelSender(
+        senderKind: String,
+        senderKey: String,
+        category: String,
+        now: Long,
+    )
+
+    /**
+     * The threads in which **every** label is this sender's -- the conversations a
+     * move can change the cached category of. A thread with another sender's label
+     * in it is a thread whose latest message may not be this sender's, and the
+     * cache is the latest message's category (ADR-0017).
+     */
+    @Query(
+        "SELECT DISTINCT thread_id FROM message_label WHERE sender_kind = :senderKind AND sender_key = :senderKey " +
+            "AND thread_id NOT IN (SELECT thread_id FROM message_label " +
+            "WHERE NOT (sender_kind = :senderKind AND sender_key = :senderKey))",
+    )
+    abstract suspend fun threadsOnlyFrom(
+        senderKind: String,
+        senderKey: String,
+    ): List<Long>
+
+    /** Puts labels back exactly as they were, **without** the user's-verdict guard: this is the undo. */
+    @Upsert
+    abstract suspend fun restore(labels: List<MessageLabelEntity>)
+
+    @Query("SELECT * FROM conversation_meta WHERE thread_id IN (:threadIds)")
+    abstract suspend fun conversationsOf(threadIds: List<Long>): List<ConversationMetaEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun createConversation(meta: ConversationMetaEntity)
+
+    /** Sets the cached category of these threads **without** touching the date it came from. */
+    @Query("UPDATE conversation_meta SET category = :category WHERE thread_id IN (:threadIds)")
+    abstract suspend fun setConversationCategory(
+        threadIds: List<Long>,
+        category: String,
+    )
+
+    /** Puts one conversation's cached category and its date back as they were. */
+    @Query("UPDATE conversation_meta SET category = :category, category_at = :categoryAt WHERE thread_id = :threadId")
+    abstract suspend fun restoreConversationCategory(
+        threadId: Long,
+        category: String?,
+        categoryAt: Long?,
+    )
+}
+
 @Dao
 abstract class SenderProfileDao {
     /**
@@ -122,6 +192,33 @@ abstract class SenderProfileDao {
     /** Every sender with an override; re-emitted on any write to the table. */
     @Query("SELECT sender_kind, sender_key, override_category FROM sender_profile WHERE override_category IS NOT NULL")
     abstract fun observeOverrides(): Flow<List<SenderOverrideRow>>
+
+    /**
+     * Sets, or with null clears, the sender's override, creating the row if there
+     * is none and **leaving `blocked` alone**: moving a sender to another tab must
+     * not unblock it.
+     */
+    @Transaction
+    open suspend fun setOverride(
+        senderKind: String,
+        senderKey: String,
+        category: String?,
+        now: Long,
+    ) {
+        insertIfAbsent(SenderProfileEntity(senderKind, senderKey, updatedAt = now))
+        updateOverride(senderKind, senderKey, category, now)
+    }
+
+    @Query(
+        "UPDATE sender_profile SET override_category = :category, updated_at = :now " +
+            "WHERE sender_kind = :senderKind AND sender_key = :senderKey",
+    )
+    protected abstract suspend fun updateOverride(
+        senderKind: String,
+        senderKey: String,
+        category: String?,
+        now: Long,
+    )
 
     /** Asked once per arriving message, so a `WHERE` and not a loaded table. */
     @Query(

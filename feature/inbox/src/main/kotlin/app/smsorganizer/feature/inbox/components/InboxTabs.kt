@@ -151,6 +151,8 @@ internal fun EmptyTab(
     }
 }
 
+internal fun Category.tabNameRes(): Int = titleRes()
+
 private fun Category.titleRes(): Int =
     when (this) {
         Category.PERSONAL -> R.string.inbox_tab_personal
