@@ -2,6 +2,7 @@ package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
@@ -68,6 +69,14 @@ class FakeLabelRepository : LabelRepository {
         askedAbout += sender
         lookupFailure?.let { throw it }
         return overrides[sender]
+    }
+
+    /** Set to make [classificationOf] throw, as a database that cannot be read does. */
+    var readFailure: Throwable? = null
+
+    override suspend fun classificationOf(message: MessageRef): Classification? {
+        readFailure?.let { throw it }
+        return byMessage[message]?.classification
     }
 
     /** The cached category of each conversation; a test sets what a scan would have written. */

@@ -75,7 +75,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | FR-S6 | First launch scans the whole existing inbox and categorises it, with progress; 10,000 SMS in under 60 s on a mid-range phone. |
 | FR-S7 | Promotional notifications are silent by default (own notification channel the user can change). |
 | FR-S8 | Optional auto-clean: delete OTPs older than N days and promotions older than N days (off by default). |
-| FR-S9 | Each message can show *why* it was categorised (e.g. "Sender header ends in -P"). |
+| FR-S9 | A conversation can show *why* it is in its category (e.g. "Sender header ends in -P"): the category the inbox put it in, and the one signal that decided it, read from the conversation's **newest** message, whose label is what the tab follows (`05` §7). **Built in 2.2 (step 2.2d): that conversation-level answer. Not built in 2.2: a per-message "why" (long-press a message and see why that one was called what it was), which this requirement originally asked for -- the owner decides whether it is wanted and in which step.** |
 | FR-S10 | While a call is in progress, every screen that can show an OTP shows a warning above it: no genuine bank, delivery service or company asks for an OTP on a call. The warning appears for any call the phone is in, cellular or app-based. |
 | FR-S11 | Optional (Settings, off by default): while a call is in progress, OTP codes are masked until tapped, and the Copy OTP notification action asks for confirmation. |
 

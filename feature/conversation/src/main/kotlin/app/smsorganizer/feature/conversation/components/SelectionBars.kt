@@ -132,6 +132,7 @@ internal fun ThreadBar(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onMarkSelectedRead: () -> Unit,
+    onWhyThisCategory: (() -> Unit)? = null,
 ) {
     if (state.isSelecting) {
         MessageSelectionBar(
@@ -151,6 +152,7 @@ internal fun ThreadBar(
             contactTarget = state.contactTarget,
             onBack = onBack,
             onBlockSender = onBlockSender,
+            onWhyThisCategory = onWhyThisCategory.takeIf { state.messages.isNotEmpty() },
         )
     }
 }

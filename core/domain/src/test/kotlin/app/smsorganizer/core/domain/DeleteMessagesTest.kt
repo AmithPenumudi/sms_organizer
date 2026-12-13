@@ -3,6 +3,7 @@ package app.smsorganizer.core.domain
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
@@ -19,7 +20,7 @@ import org.junit.jupiter.api.Test
 class DeleteMessagesTest {
     private val messages = FakeMessageRepository()
 
-    private val deleteMessages = DeleteMessages(messages)
+    private val deleteMessages = DeleteMessages(messages, forgetNothing(messages))
 
     @Test
     fun `it deletes exactly the messages it was given`() =

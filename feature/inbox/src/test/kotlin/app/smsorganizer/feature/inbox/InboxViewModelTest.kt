@@ -16,6 +16,7 @@ import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScanProgressSource
+import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -647,7 +648,7 @@ class InboxViewModelTest {
     private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
         InboxViewModel(
             observeInbox = ObserveInbox(messages, FakeContactRepository(saved), FakeBlockedSenderRepository(), labels),
-            deleteConversation = DeleteConversation(messages, notifier),
+            deleteConversation = DeleteConversation(messages, notifier, forgetNothing(messages)),
             markConversationRead = MarkConversationRead(messages, notifier),
             markAllRead = MarkAllRead(messages, notifier),
             moveConversation = MoveConversation(labels) { 0L },

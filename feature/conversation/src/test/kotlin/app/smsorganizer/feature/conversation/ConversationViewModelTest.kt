@@ -4,25 +4,36 @@ import app.cash.turbine.test
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
+import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.CategoryExplanation
+import app.smsorganizer.core.model.CategoryExplanation.Basis
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageLabel
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
+import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
+import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,6 +51,7 @@ class ConversationViewModelTest {
     private val gateway = FakeSmsGateway()
     private val sims = FakeSimRepository()
     private val blocked = FakeBlockedSenderRepository()
+    private val labels = FakeLabelRepository()
 
     /** Every waiting row the screen asked for, through the real use case. */
     private val asked = mutableListOf<MmsDownloadRequest>()
@@ -642,6 +654,90 @@ class ConversationViewModelTest {
             assertThat(blocked.blocked.value).isEmpty()
         }
 
+    // ---- "Why this category?" (step 2.2d) ----
+
+    @Test
+    fun `asking why reads the newest message's label and puts the answer in the state`() =
+        runTest {
+            messages.messages.value = listOf(message(id = 1), message(id = 2))
+            labels.save(label(1, Category.PROMOTIONAL, Reason.CONTENT), messageDate = 1)
+            labels.save(label(2, Category.TRANSACTIONAL, Reason.DLT_SUFFIX), messageDate = 2)
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onWhyThisCategory()
+
+                assertThat(expectMostRecentItem().explanation)
+                    .isEqualTo(CategoryExplanation(Category.TRANSACTIONAL, Basis.DLT_SUFFIX))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** A group is Personal by rule (docs/05 §7), whatever its newest message was labelled. */
+    @Test
+    fun `a group thread's answer is the group rule and not a label`() =
+        runTest {
+            messages.messages.value =
+                listOf(message(id = 1), message(id = 2).copy(address = "+919876500001"))
+            labels.save(label(2, Category.PROMOTIONAL, Reason.CONTENT), messageDate = 2)
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onWhyThisCategory()
+
+                assertThat(expectMostRecentItem().explanation)
+                    .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.GROUP))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `dismissing the answer clears it`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onWhyThisCategory()
+                viewModel.why.dismiss()
+
+                assertThat(expectMostRecentItem().explanation).isNull()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a store that cannot be read shows no answer and does not crash`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            labels.readFailure = IllegalStateException("not opened")
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onWhyThisCategory()
+
+                assertThat(viewModel.uiState.value.explanation).isNull()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    private fun label(
+        id: Long,
+        category: Category,
+        reason: Reason,
+    ) = MessageLabel(
+        message = MessageRef(id, MessageKind.SMS),
+        threadId = 7,
+        sender = SenderBlockKey(SenderBlockKind.NUMBER, "9876500000"),
+        classification = Classification(category, reason, 0.9f),
+        classifierVersion = 1,
+        classifiedAt = 1,
+    )
+
     private fun viewModel(
         threadId: Long = 7,
         saved: Map<String, Contact> = emptyMap(),
@@ -651,9 +747,10 @@ class ConversationViewModelTest {
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
         blockSender = BlockSender(blocked),
-        deleteMessages = DeleteMessages(messages),
+        deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
         markRead = MarkRead(messages),
         simRepository = sims,
+        explainCategory = ExplainCategory(labels),
         threadId = threadId,
     )
 

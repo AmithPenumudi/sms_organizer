@@ -116,6 +116,9 @@ class FakeTelephonyProvider : ContentProvider() {
     /** How many times an addr table has been read -- one per message, by design. */
     fun addressReads() = queriedUris.count { it.pathSegments.lastOrNull() == "addr" }
 
+    /** Set to make every query answer null, as a provider does that cannot serve it. */
+    var returnsNoCursor = false
+
     override fun onCreate(): Boolean = true
 
     /**
@@ -142,8 +145,10 @@ class FakeTelephonyProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<out String>?,
         sortOrder: String?,
-    ): Cursor {
+    ): Cursor? {
         queries += Query(uri = uri, selection = selection, sortOrder = sortOrder)
+        // A provider that cannot serve a query answers null; reconcile must not read it as "no rows" (ADR-0019).
+        if (returnsNoCursor) return null
         return when {
             uri.pathSegments.firstOrNull() == THREAD_ID_PATH -> {
                 threadIdCursor(uri)

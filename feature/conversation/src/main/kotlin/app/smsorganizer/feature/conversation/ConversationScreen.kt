@@ -47,6 +47,7 @@ import app.smsorganizer.feature.conversation.components.MessageBubble
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
 import app.smsorganizer.feature.conversation.components.MessageUndoBar
 import app.smsorganizer.feature.conversation.components.ThreadBar
+import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -82,6 +83,8 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  * @param openAt the message to open the thread at, when the user arrived from a
  *   search result rather than from the inbox (TC-SRCH-01). Null opens the
  *   thread at its newest message, which is how it is reached every other way.
+ * @param onWhyThisCategory opens "Why this category?" from the overflow (step
+ *   2.2d); null offers no item. @param onDismissWhy closes its dialog.
  * @param now the clock, passed in, so that "Today" means the same thing in a
  *   screenshot as it did when the baseline was recorded (docs/03 §4).
  * @param zone the time zone the day headings are worked out in. Which calendar
@@ -105,6 +108,8 @@ fun ConversationScreen(
     onMarkSelectedRead: () -> Unit,
     onUndoDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onWhyThisCategory: (() -> Unit)? = null,
+    onDismissWhy: () -> Unit = {},
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -113,6 +118,8 @@ fun ConversationScreen(
     // same decision the inbox made in 1.7d: a user who has just selected six
     // messages by accident should not have to find the X.
     BackHandler(enabled = state.isSelecting) { onClearSelection() }
+
+    state.explanation?.let { WhyCategoryDialog(it, onDismiss = onDismissWhy) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -124,6 +131,7 @@ fun ConversationScreen(
                 onClearSelection = onClearSelection,
                 onDeleteSelected = onDeleteSelected,
                 onMarkSelectedRead = onMarkSelectedRead,
+                onWhyThisCategory = onWhyThisCategory,
             )
         },
         snackbarHost = {

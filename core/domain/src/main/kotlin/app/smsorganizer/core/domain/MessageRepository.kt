@@ -7,6 +7,7 @@ import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.MessageStamp
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
@@ -27,9 +28,14 @@ import kotlinx.coroutines.flow.Flow
  * receive path two interfaces where it has one, because the pipeline needs
  * `markSeen` either way, and would change nothing about the single class that
  * implements both or the single fake that stands in for it. What the count is
- * really measuring is that one provider is one store (docs/03 §3.1). Worth
- * revisiting when 2.1 adds the label store, which is a *different* store and a
- * port of its own.
+ * really measuring is that one provider is one store (docs/03 §3.1).
+ *
+ * That was revisited when the label store arrived (2.1, 2.2) and the conclusion
+ * stands: the label store did become a port of its own (`LabelRepository`, and
+ * `LabelMaintenance` for what only reconcile and the delete path use), which
+ * left this one exactly what it was -- the provider, with a few reads (`page`,
+ * `existingIds`, `latestOf`) that exist for the scan and for reconcile and have
+ * nowhere else to live.
  */
 @Suppress("TooManyFunctions")
 interface MessageRepository {
@@ -318,4 +324,26 @@ interface MessageRepository {
         afterId: Long,
         limit: Int,
     ): List<Message>
+
+    /**
+     * Which of [ids] are still in the provider's [kind] table, for reconcile
+     * (ADR-0019). Asked about **named** rows and never "list everything", so a
+     * provider that answers nothing cannot be mistaken for one that was emptied.
+     *
+     * **Throws, and never answers an empty set it did not read**: a null cursor,
+     * a refused read (`SecurityException`, no role or no permission) and any other
+     * failure are exceptions. The caller deletes labels on the strength of what is
+     * missing from this answer, so an answer that could be a failure in disguise
+     * would delete them all.
+     */
+    suspend fun existingIds(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Set<Long>
+
+    /**
+     * The newest message of [threadId], or null when the thread has none left.
+     * Throws when the provider cannot answer, for the reason [existingIds] does.
+     */
+    suspend fun latestOf(threadId: Long): MessageStamp?
 }

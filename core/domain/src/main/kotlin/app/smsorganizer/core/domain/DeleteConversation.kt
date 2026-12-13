@@ -21,18 +21,19 @@ package app.smsorganizer.core.domain
  * the notification still points at something real and cancelling it would hide a
  * conversation the user can -- and now has to -- delete again.
  *
- * The label rows docs/04 §3 keeps beside each message are not deleted here,
- * because there is no app database until step 2.1. "Message deleted in our app →
- * label deleted in the same use case" is that table's rule and this is the use
- * case it means; until then the reconcile job docs/04 describes is the only
- * thing that would have to clear them, and it has nothing to clear.
+ * **The thread's labels go once the provider delete has answered** (ADR-0019,
+ * docs/04 §3): the delete does happen at a definite moment, after the undo window,
+ * and a failure to drop the labels is reported and never fails the delete. After
+ * the notification, so that a failing label store cannot leave it up.
  */
 class DeleteConversation(
     private val messages: MessageRepository,
     private val notifier: Notifier,
+    private val forget: ForgetLabels,
 ) {
     suspend operator fun invoke(threadId: Long) {
         messages.deleteConversation(threadId)
         notifier.cancel(threadId)
+        forget.ofThread(threadId)
     }
 }

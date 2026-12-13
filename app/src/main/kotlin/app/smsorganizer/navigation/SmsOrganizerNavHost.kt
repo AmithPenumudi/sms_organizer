@@ -273,6 +273,7 @@ private fun NavGraphBuilder.conversationDestination(
                             deleteMessages = container.deleteMessages,
                             markRead = container.markRead,
                             simRepository = container.simRepository,
+                            explainCategory = container.explainCategory,
                             threadId = threadId,
                         )
                     }

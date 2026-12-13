@@ -114,6 +114,7 @@ Supporting (not required by the role, but needed):
 | `MmsDownloadedReceiver` (not exported) | The other half of the download: the result `PendingIntent` `MmsWapPushReceiver` handed the platform. Reads the PDU back out of `MmsPduProvider`, parses it, maps it to an `IncomingMms` and hands that to `ProcessIncomingMms` -- then deletes the PDU, whether or not any of that worked. Which SIM fetched the message and which PDU it is travel on the intent's own uri, because a `PendingIntent`'s extras are the *sender's* and the platform fills in only its own. Step 1.5c-iii. |
 | `MmsPduProvider` (not exported) | A `ContentProvider` over a cache subdirectory whose whole job is to be somewhere Android's MmsService can write. `downloadMultimediaMessage` takes a uri, not a path, and the service runs in another process, so a file of ours is not reachable and a uri of ours is -- with `grantUriPermissions` and one uri per download. **This is also why the app needs no `INTERNET` permission (NFR-1): the HTTP fetch is the platform's, not ours.** The uri's last segment is treated as untrusted input and has to be a 32-character hex token, because the caller is another process. Step 1.5c-iii. |
 | `InboxScanWorker` (WorkManager) | First-launch and "re-classify all" scans, in batches of 500, resumable from `scan_state`. Ordinary work, not expedited (ADR-0018); queued on **every** launch when no scan has completed (ADR-0016). |
+| `ReconcileWorker` (WorkManager, nightly, and once at process start) | Removes the labels of messages the provider no longer has, for deletes made elsewhere, and brings the category cache of the threads they were in back in line (TC-DB-03). **Deletes only derived rows**, asks the provider about our label ids a page at a time, ends the run with no delete when the provider cannot answer, and refuses a run that would delete over half of all labels, or in which every label is an orphan (ADR-0019). Queued only once the first scan has completed. Ordinary work (ADR-0018). The app's own deletes drop their labels themselves (`ForgetLabels`), so this is the net for foreign deletes only. |
 | `AutoCleanWorker` (WorkManager, daily) | Optional deletion of old OTPs/promotions (FR-S8). |
 
 ### 3.2 Domain (`:core:domain`, `:core:classifier`, `:core:model`)
@@ -490,6 +491,8 @@ The order matters: Play policy says SMS permissions may only be requested **afte
 6. Undo snackbar puts all three back from a snapshot taken in that transaction: the override (or its absence), the labels exactly, and each cached category with its date.
 
 **The move is the sender's, not the thread's**, so it is retrospective: moving one conversation re-labels every message that sender has ever sent, in all of its threads, and the next one from it lands in the new tab (TC-MOVE-02). A user who moves one thread of a shared short-code family moves the family. Undo is offered for 10 seconds.
+
+**Why this category?** (step 2.2d) is the read-only half: the conversation's overflow asks `ExplainCategory` for what the classifier recorded for the **newest** message (`LabelRepository.classificationOf`), and the dialog names that one signal. A group answers "always Personal" without reading; a message with no label answers "not sorted yet"; a store that cannot be read shows nothing rather than either.
 
 ### 4.5 Losing the default role
 
