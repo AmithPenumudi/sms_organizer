@@ -1855,6 +1855,37 @@ builds a WorkManager, the same gap `InboxScanWorker` has. (5) The refusal means 
 real mass delete made in another app leaves its orphan labels in place, harmless
 and a few bytes each.
 
+#### Step 2.3a, the OTP actions: Copy OTP and the chip (TC-RX-07, TC-OTPUI-01; FR-S4)
+
+An incoming message whose label holds a one-time code offers **Copy OTP** on its
+notification, and shows a **chip with the code and a copy button** under its bubble
+in the conversation. Both copy exactly the code, marked sensitive where the platform
+has the flag, through the one function that sets it (`core:designsystem`, step 1.7a).
+The chip's data is `ObserveConversation`'s join of the label's `otp`
+(`docs/02`), so the notification and the chip cannot disagree about what a code is.
+The code travels in the notification action's intent (the notification already shows
+the message it is in) and is never logged. Mutants as before (ids belong to this
+table; a kill needs the test green on unmutated code in the same run; a mutant that
+did not compile was rejected and rewritten).
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| A message with a code offers Copy OTP, carrying that code, aimed at this conversation, explicit; a message without one does not | `SystemNotifierTest` (Copy OTP, 5 tests) | A1 offered with no code; A5 code not in the intent; A6 no thread | killed |
+| Two conversations copy their own codes; a second code replaces the first under the button | `...two conversations copy their own codes`, `...a second code in the same conversation replaces...` | A2 one PendingIntent for all; A3b flag lost | killed |
+| Copy OTP sits after Reply and before Mark read | `...still offers Copy OTP, after Reply and before Mark read` | A4 after Mark read | killed |
+| The receiver hands the host exactly the code, marks nothing read, copies nothing for a blank code or with no thread | `NotificationActionReceiverTest` (3 tests) | B1 blank copied; B2 no thread needed; B3 also marks read; B4 host never asked | killed |
+| The detail carries the thread's codes, re-emitted as labels arrive; another thread's are not in it | `ObserveConversationTest` (3 tests) | C1 dropped; C2 wrong thread; C3 never arrive | killed |
+| The codes are the labels that hold one, by message **and table**; a move does not take the code off; a store that cannot be read draws no chips and says so | `RoomLabelRepositoryUnencryptedTest` | D1 every thread; D2 labels without a code; D3 table ignored; D4 failure not failed-open | killed |
+| The codes reach the screen's state (a pass-through a mutant has dropped before) | `ConversationViewModelTest.the codes of a thread's messages reach the state` | V1 not passed | killed |
+| The chip shows the code, copies **exactly** the code marked sensitive, belongs to its own table's message, and two chips copy their own | `ConversationOtpChipTest` | U1 chip for every message; U2 not sensitive; U3 copies the whole body; U4 button does nothing; U5 tag ignores the table; U6 code hidden; U7 looked up by id only | killed |
+
+**Not claimed in 2.3a.** (1) The notification shade delivering the `PendingIntent`
+and the clipboard UI hiding the code: row 2.3-a. (2) `SmsOrganizerApp.copyOtp` (the
+toast below Android 13) and `ConversationRoute`'s wiring have no test, the gap
+earlier steps recorded for their one-line wiring. (3) **Masking the chip, and the
+call warning above it, are 2.3b**: this chip is shown plainly. (4) The chip's look is
+the baseline's (`conversation_otp_chip.png`, looked at), not an assertion.
+
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
 
@@ -2115,6 +2146,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `inbox_dark.png` | The same, dark |
 | `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
+| `conversation_otp_chip.png` | Step 2.3a: the OTP chip under a bank's code |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
 | `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
@@ -2669,7 +2701,7 @@ contact. What CI cannot show is the *round trip* -- a real contacts app writing
 a real contact, and the real provider notifying this process. That is §7.2's
 row 1.7c-a, and it is the only part of this step with no CI answer.
 
-**TC-OTPUI-01 above is not implemented and 1.7a did not implement it.** It is
+**TC-OTPUI-01 above was not implemented by 1.7a; step 2.3a implemented it (§3.11, "Step 2.3a").** It was
 2.3's row -- the OTP chip needs the label store 2.1 brings -- and the only part
 of it that exists today is the clipboard helper this step wrote, which was put
 in `core:designsystem` for that reason: when the chip arrives it copies through
@@ -3125,6 +3157,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.2-c | **Migration 1→2 under SQLCipher** (TC-DB-02, device half) | Install the build from step 2.1, make it the default SMS app, receive an SMS from a sender and **block** that sender. Install this build over it (`adb install -r`). Open the app: no crash, no `failed` line in `adb logcat -s SmsOrg/Rx SmsOrg/Db`, and the Blocked folder still lists the sender | `MigrationUnencryptedTest` proves the schema change under Android's own SQLite. Whether the same SQL migrates an **encrypted** file, and whether a block written before the upgrade is still there after, only a phone shows. The block is the observable: its row is in `sender_profile`, which the migration did not touch |
 | 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Then open it and choose **Why this category?** in the overflow: it says "You moved this sender here". Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
 | 2.2-e | **Reconcile on a phone** (TC-DB-03, device half; ADR-0019) | With the scan complete and mail in two conversations: in another SMS app, or `adb shell content delete --uri content://sms --where "_id=<newest id of one conversation>"`, delete that conversation's newest message. Force-stop and reopen the app (reconcile is queued at process start). `adb logcat -s SmsOrg/Db` shows `reconcile DONE ... orphans=1 deleted=1`, and the conversation is in the tab its previous message was; open it and **Why this category?** names that message's reason. Then `adb shell appops set app.smsorganizer.debug READ_SMS ignore`, force-stop and reopen: the log says `reconcileDenied`, not a deletion, and no tab changes; restore with `appops set ... READ_SMS allow` | The JVM tests prove the logic and the refusals on Android's SQLite against a fake provider. That the real `ContentResolver` answers `existingIds` and `latestOf` as assumed (a null cursor, a `SecurityException` with the permission revoked), and that SQLCipher deletes and updates as unencrypted Room does, only a phone shows. The second half is the lying provider, which no JVM test can produce honestly |
+| 2.3-a | **Copy OTP and the OTP chip on a phone** (TC-RX-07, TC-OTPUI-01, device half) | Receive an SMS whose body holds a code from a DLT sender (or `adb emu sms send VM-HDFCBK-T "482913 is your OTP"` on an emulator). The notification shows **Copy OTP**; tap it, then paste into any text field: exactly `482913`. On Android 13+ the system's clipboard preview shows the code hidden (sensitive); below 13 a "Code copied" toast appears. Open the conversation: the message has a **Copy 482913** chip; tap it and paste: the same | The JVM tests prove the action carries the code and aims at its conversation, that the receiver hands exactly the code to the host, that the chip copies exactly the code with the sensitive extra on API 33, and the wiring in between. Whether a real notification shade delivers the `PendingIntent`, what a real clipboard UI hides, and the toast below 13 only a phone shows |
 
 ### 7.3 Already cleared, for the record
 
