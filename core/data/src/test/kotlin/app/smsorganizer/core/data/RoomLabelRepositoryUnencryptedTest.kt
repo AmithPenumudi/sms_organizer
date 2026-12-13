@@ -307,6 +307,21 @@ class RoomLabelRepositoryUnencryptedTest {
             assertThat(failures).containsExactly("observeConversationCategories", "observeSenderOverrides").inOrder()
         }
 
+    /** FR-S4: a store that cannot be read draws no chips, and the conversation still draws (NFR-3). */
+    @Test
+    fun `a database that cannot be read draws no chips, and says so`() =
+        runBlocking<Unit> {
+            val failures = mutableListOf<String>()
+            val broken =
+                RoomLabelRepository({ error("keystore unavailable") }, Dispatchers.Unconfined) { stage, _ ->
+                    failures +=
+                        stage
+                }
+
+            assertThat(broken.observeOtps(7).first()).isEmpty()
+            assertThat(failures).containsExactly("observeOtps")
+        }
+
     private fun recordingDispatcher(dispatched: MutableList<String>) =
         object : CoroutineDispatcher() {
             override fun dispatch(
