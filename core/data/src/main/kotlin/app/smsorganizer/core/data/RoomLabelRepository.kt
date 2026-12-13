@@ -11,6 +11,7 @@ import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.LabelWrite
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
@@ -90,6 +91,22 @@ class RoomLabelRepository(
                 rows.mapNotNull { row -> categoryOrNull(row.category)?.let { row.threadId to it } }.toMap()
             }.catch { failure ->
                 reportFailure("observeConversationCategories", failure)
+                emit(emptyMap())
+            }.flowOn(io)
+
+    /** **Fails open to "no codes"**: no chips, the conversation still draws (NFR-3). The failure is reported. */
+    override fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>> =
+        flow { emitAll(database().messageLabels().observeOtps(threadId)) }
+            .map { rows ->
+                rows
+                    .mapNotNull { row ->
+                        MessageKind.entries.firstOrNull { it.name == row.kind }?.let {
+                            MessageRef(row.providerId, it) to
+                                row.otp
+                        }
+                    }.toMap()
+            }.catch { failure ->
+                reportFailure("observeOtps", failure)
                 emit(emptyMap())
             }.flowOn(io)
 

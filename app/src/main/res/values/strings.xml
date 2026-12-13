@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SMS Organizer</string>
+    <!-- Copy OTP from a notification (FR-S4), shown below Android 13 only: from 13 the system confirms a copy itself. -->
+    <string name="otp_copied">Code copied</string>
 </resources>

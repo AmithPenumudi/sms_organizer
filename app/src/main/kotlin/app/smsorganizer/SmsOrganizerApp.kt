@@ -1,6 +1,11 @@
 package app.smsorganizer
 
 import android.app.Application
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import app.smsorganizer.core.designsystem.copyToClipboard
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
@@ -55,6 +60,20 @@ class SmsOrganizerApp :
     override val replyToConversation: ReplyToConversation get() = container.replyToConversation
 
     override val retrySend: RetrySend get() = container.retrySend
+
+    /**
+     * Copy OTP (FR-S4): the clipboard is a `Context`, and the one function that
+     * marks a clip sensitive is `core:designsystem`'s. Below Android 13 the system
+     * says nothing when a clip is set, so the user is told; from 13 it does.
+     */
+    override fun copyOtp(code: String) {
+        copyToClipboard(this, code, isSensitive = true)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(this, R.string.otp_copied, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     override val sendMessage: SendMessage get() = container.sendMessage
 

@@ -230,6 +230,8 @@ class ConversationViewModel(
         // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
         // nothing here adds to it.
         contactTarget = detail.contactTarget,
+        // Straight through, like the contact target above: the chip is `ObserveConversation`'s answer.
+        otps = detail.otps,
     )
 
     /**

@@ -26,6 +26,14 @@ interface NotificationActionHost {
     /** Behind the Reply action on a conversation notification (step 1.4f). */
     val replyToConversation: ReplyToConversation
 
+    /**
+     * Behind the Copy OTP action (FR-S4, TC-RX-07): puts [code] on the clipboard,
+     * marked sensitive. A method here and not a use case, because the clipboard is
+     * a `Context` and `core:notifications` may not see `core:designsystem`, where
+     * the one function that sets the sensitive flag lives (docs/03 §1).
+     */
+    fun copyOtp(code: String)
+
     /** Behind the Retry action on a send-failure notification (step 1.4c). */
     val retrySend: RetrySend
 

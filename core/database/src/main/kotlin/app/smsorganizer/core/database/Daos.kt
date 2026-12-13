@@ -44,6 +44,10 @@ abstract class MessageLabelDao {
         }
     }
 
+    /** The code each message of a thread has, for the OTP chip (FR-S4); re-emitted on any label write. */
+    @Query("SELECT kind, provider_id, otp FROM message_label WHERE thread_id = :threadId AND otp IS NOT NULL")
+    abstract fun observeOtps(threadId: Long): Flow<List<OtpRow>>
+
     /** One message's label, for "Why this category?"; null when it has none. */
     @Query("SELECT * FROM message_label WHERE kind = :kind AND provider_id = :providerId")
     abstract suspend fun labelOf(
@@ -93,6 +97,12 @@ interface ScanStateDao {
 }
 
 /** A conversation's cached category, as `conversation_meta` stores it. */
+data class OtpRow(
+    val kind: String,
+    @ColumnInfo(name = "provider_id") val providerId: Long,
+    val otp: String,
+)
+
 data class ThreadCategoryRow(
     @ColumnInfo(name = "thread_id") val threadId: Long,
     @ColumnInfo(name = "category") val category: String,
