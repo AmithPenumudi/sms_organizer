@@ -40,6 +40,13 @@ message" exactly as a user who deleted everything would.
    another app leaves its orphan labels in place: harmless to read (nothing asks
    for the label of a message that is not there; a reused id is overwritten by the
    next `save`) and a few bytes each.
+   **And a run in which every label asked about is an orphan is refused whatever the
+   count**, because the floor exists so a three-label table can lose two genuine
+   labels, and "none of the messages you asked about exist" is the shape of every way
+   the provider can lie. It costs nothing when true (a provider that really is empty
+   leaves invisible stale labels, and once one message exists they are no longer
+   all-orphans and go) and it heals where deleting would not.
+
 4. **The app's own deletes drop their labels themselves, at the moment the
    provider delete runs** -- `DeleteConversation` and `DeleteMessages`, once the
    undo window has closed and the provider has answered. ADR-0009's "no single

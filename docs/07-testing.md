@@ -1821,7 +1821,8 @@ data; `sender_profile` is not, and nothing here can reach it.
 | **A provider that fails ends the run before anything is deleted**, even on a later page | `...a provider that fails...`, `...dies on the second page...` | E8 failure swallowed as "none exist" | killed |
 | **A provider that says nothing exists deletes nothing** above the floor | `...says nothing exists...` | E7 refusal removed | killed |
 | The refusal's two sides: over half *and* over 100 refuses; exactly half does not; at the floor a table that lost most of itself is cleaned; above it a minority is | `just over half...`, `exactly half...`, `at the floor...`, `a table above the floor that lost a minority...` | E3 `>=`; E4 reversed; E5 floor inclusive; E6 floor +1 | killed |
-| A message arriving mid-run keeps its label | `...a message that arrives while the run is in progress...` | (see below: structural) | not a mutation-checked claim (see below) |
+| **Every label an orphan is refused, whatever the count**; all-but-one is deleted; an empty table is a clean run | `...when every label is an orphan...`, `...when one label's message exists...`, `...a single label whose message is gone is kept...`, `...an empty table...` | E43 rule removed; E44 all-but-one refused too; E45 empty table refused; E46 refuses every delete | killed |
+| A message arriving mid-run keeps its label: **the label page is read before the provider is asked** | `...a message that arrives while the run is in progress...` | E47 labels re-read after the provider answered | killed |
 | Every affected thread's cache follows its new newest message and its date; a thread with nothing left is emptied, not deleted; an untouched thread is not touched; an unanswerable thread is left alone and reported | `ReconcileLabelsTest` (4), `DeleteForgetsLabelsTest.deleting the newest message sets the cache...`, `...a newest message with no label empties the cache` | E10 not refreshed; E14 stale date for an unlabelled newest; E15 date 0; E16 failure not reported; E13 only the first batch | killed (E13 and the two unlabelled-newest mutants **survived the first suite**: tests added for more orphans than a batch, and E14 was first rejected as not compiling and rewritten) |
 | The result says what it did | `...a label whose message is gone...` | E11, E12 | killed |
 | **The app's own deletes drop their labels once the provider has answered**, and not before; a failing label store never fails the delete | `DeleteForgetsLabelsTest` | E17-E24 | killed |
@@ -1829,6 +1830,12 @@ data; `sender_profile` is not, and nothing here can reach it.
 | **Reconcile cannot reach `sender_profile` or a conversation's user columns**, in the worst run (every label an orphan) | `...deleting every label leaves sender_profile and the conversation user columns as they were` | E31 reconcile path also clears overrides; E32 cache write deletes the conversation row | killed |
 | The provider reads: which ids exist (table asked), the newest of a thread with its date in ms, and **a null cursor is an error and not "no rows"** | `TelephonyMessageRepositoryReconcileReadsTest` | E33-E37 | killed (E33 and E36 were first rejected / badly anchored and rewritten) |
 | What an attempt means, and when it is queued: refusal is a logged failure, a denied read is not retried, nothing is queued while the scan is needed or the check fails | `ReconcileWorkerTest` | E38-E42 | killed |
+
+The floor (100 orphans) left a hole the coordinator named: a lying provider on a
+table of 100 labels or fewer would take every label. **A second refusal closes it: if
+every label asked about is an orphan, nothing is deleted, whatever the count.** It
+heals itself (a provider that is really empty leaves invisible stale labels, and the
+moment one message exists they go); E43-E46 pin both boundaries.
 
 **One survivor, recorded and not claimed.** E26 (the page query without its
 `ORDER BY provider_id ASC`) changes nothing observable: the query filters on
@@ -1838,10 +1845,9 @@ that order whatever the clause says. The clause stays as the contract the cursor
 until a delete larger than SQLite's variable limit and a run with more orphans than
 a batch were tested.
 
-**Not claimed in 2.2e.** (1) **A label written mid-run is not deleted** is
-guaranteed by the *order* (read our label page, then ask the provider about it)
-and tested as an outcome, but no single textual mutant reverses that order without
-rewriting the loop, so it carries no mutant id and is not a mutation-checked claim.
+**Not claimed in 2.2e.** (1) *(Withdrawn.)* The first version of this list said no
+single mutant could reverse the order of "read our labels, then ask the provider"; that was read, not tried. E47 (re-reading the labels after the provider has
+answered) is one textual change, compiles, and is killed.
 (2) **SQLCipher and the real provider**: row 2.2-e. (3) **A foreign backup
 restore is not recovered** (ADR-0019 §5; `docs/04`). (4) The nightly schedule
 itself, and `ReconcileWorker`'s `Context` wiring (`doWork`, `enqueue*`): no test
