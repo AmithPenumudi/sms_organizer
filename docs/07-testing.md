@@ -1815,20 +1815,28 @@ data; `sender_profile` is not, and nothing here can reach it.
 
 | Behaviour | Test | Mutant | Verdict |
 |---|---|---|---|
-| A label whose message is gone is deleted; one whose message is there is kept | `ReconcileLabelsTest.a label whose message is gone...` | E1 predicate inverted | |
-| A label is looked for in **its own table** | `...a label is looked for in its own table` | E2 kind ignored | |
-| Labels are read and asked about a page (500) at a time | `...labels are read a page at a time...` | E9 page of 1,000 | |
-| **A provider that fails ends the run before anything is deleted**, even on a later page | `...a provider that fails...`, `...dies on the second page...` | E8 failure swallowed as "none exist" | |
-| **A provider that says nothing exists deletes nothing** above the floor | `...says nothing exists...` | E7 refusal removed | |
-| The refusal's two sides: over half *and* over 100 refuses; exactly half does not; at the floor a table that lost most of itself is cleaned; above it a minority is | `just over half...`, `exactly half...`, `at the floor...`, `a table above the floor that lost a minority...` | E3 `>=`; E4 reversed; E5 floor inclusive; E6 floor +1 | |
-| A message arriving mid-run keeps its label | `...a message that arrives while the run is in progress...` | (see below: structural) | |
-| Every affected thread's cache follows its new newest message and its date; a thread with nothing left is emptied, not deleted; an untouched thread is not touched; an unanswerable thread is left alone and reported | `ReconcileLabelsTest` (4), `DeleteForgetsLabelsTest.deleting the newest message sets the cache...`, `...a newest message with no label empties the cache` | E10 not refreshed; E14 stale date for an unlabelled newest; E15 date 0; E16 failure not reported; E13 only the first batch | |
-| The result says what it did | `...a label whose message is gone...` | E11, E12 | |
-| **The app's own deletes drop their labels once the provider has answered**, and not before; a failing label store never fails the delete | `DeleteForgetsLabelsTest` | E17-E24 | |
-| The SQL: page boundary and order, kind and id, a thread's labels together, the cache of one thread only, batches under SQLite's variable limit | `RoomLabelMaintenanceUnencryptedTest` | E25-E30 | |
-| **Reconcile cannot reach `sender_profile` or a conversation's user columns**, in the worst run (every label an orphan) | `...deleting every label leaves sender_profile and the conversation user columns as they were` | E31 reconcile path also clears overrides; E32 cache write deletes the conversation row | |
-| The provider reads: which ids exist (table asked), the newest of a thread with its date in ms, and **a null cursor is an error and not "no rows"** | `TelephonyMessageRepositoryReconcileReadsTest` | E33-E37 | |
-| What an attempt means, and when it is queued: refusal is a logged failure, a denied read is not retried, nothing is queued while the scan is needed or the check fails | `ReconcileWorkerTest` | E38-E42 | |
+| A label whose message is gone is deleted; one whose message is there is kept | `ReconcileLabelsTest.a label whose message is gone...` | E1 predicate inverted | killed |
+| A label is looked for in **its own table** | `...a label is looked for in its own table` | E2 kind ignored | killed |
+| Labels are read and asked about a page (500) at a time | `...labels are read a page at a time...` | E9 page of 1,000 | killed |
+| **A provider that fails ends the run before anything is deleted**, even on a later page | `...a provider that fails...`, `...dies on the second page...` | E8 failure swallowed as "none exist" | killed |
+| **A provider that says nothing exists deletes nothing** above the floor | `...says nothing exists...` | E7 refusal removed | killed |
+| The refusal's two sides: over half *and* over 100 refuses; exactly half does not; at the floor a table that lost most of itself is cleaned; above it a minority is | `just over half...`, `exactly half...`, `at the floor...`, `a table above the floor that lost a minority...` | E3 `>=`; E4 reversed; E5 floor inclusive; E6 floor +1 | killed |
+| A message arriving mid-run keeps its label | `...a message that arrives while the run is in progress...` | (see below: structural) | not a mutation-checked claim (see below) |
+| Every affected thread's cache follows its new newest message and its date; a thread with nothing left is emptied, not deleted; an untouched thread is not touched; an unanswerable thread is left alone and reported | `ReconcileLabelsTest` (4), `DeleteForgetsLabelsTest.deleting the newest message sets the cache...`, `...a newest message with no label empties the cache` | E10 not refreshed; E14 stale date for an unlabelled newest; E15 date 0; E16 failure not reported; E13 only the first batch | killed (E13 and the two unlabelled-newest mutants **survived the first suite**: tests added for more orphans than a batch, and E14 was first rejected as not compiling and rewritten) |
+| The result says what it did | `...a label whose message is gone...` | E11, E12 | killed |
+| **The app's own deletes drop their labels once the provider has answered**, and not before; a failing label store never fails the delete | `DeleteForgetsLabelsTest` | E17-E24 | killed |
+| The SQL: page boundary and order, kind and id, a thread's labels together, the cache of one thread only, batches under SQLite's variable limit | `RoomLabelMaintenanceUnencryptedTest` | E25-E30 | killed, except **E26** (see below) |
+| **Reconcile cannot reach `sender_profile` or a conversation's user columns**, in the worst run (every label an orphan) | `...deleting every label leaves sender_profile and the conversation user columns as they were` | E31 reconcile path also clears overrides; E32 cache write deletes the conversation row | killed |
+| The provider reads: which ids exist (table asked), the newest of a thread with its date in ms, and **a null cursor is an error and not "no rows"** | `TelephonyMessageRepositoryReconcileReadsTest` | E33-E37 | killed (E33 and E36 were first rejected / badly anchored and rewritten) |
+| What an attempt means, and when it is queued: refusal is a logged failure, a denied read is not retried, nothing is queued while the scan is needed or the check fails | `ReconcileWorkerTest` | E38-E42 | killed |
+
+**One survivor, recorded and not claimed.** E26 (the page query without its
+`ORDER BY provider_id ASC`) changes nothing observable: the query filters on
+`kind` and `provider_id`, which are the table's primary key, so SQLite reads it in
+that order whatever the clause says. The clause stays as the contract the cursor
+(`after = page.last()`) relies on. **E30** (one batch of 50,000) and **E13** survived
+until a delete larger than SQLite's variable limit and a run with more orphans than
+a batch were tested.
 
 **Not claimed in 2.2e.** (1) **A label written mid-run is not deleted** is
 guaranteed by the *order* (read our label page, then ask the provider about it)
