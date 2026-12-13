@@ -95,6 +95,18 @@ class RoomLabelMaintenanceUnencryptedTest {
             assertThat(maintenance.labelCount()).isEqualTo(0)
         }
 
+    /** SQLite takes a bounded number of variables in one statement: a delete of tens of thousands must be split. */
+    @Test
+    fun `a delete of more refs than SQLite takes variables in one statement still goes through`() =
+        runBlocking<Unit> {
+            save(1, MessageKind.SMS, thread = 7)
+
+            val threads = maintenance.deleteLabels((1L..40_000L).map { MessageRef(it, MessageKind.SMS) })
+
+            assertThat(threads).containsExactly(7L)
+            assertThat(maintenance.labelCount()).isEqualTo(0)
+        }
+
     @Test
     fun `a thread's labels go together`() =
         runBlocking<Unit> {

@@ -175,6 +175,23 @@ class ReconcileLabelsTest {
             assertThat(maintenance.labels).hasSize(10)
         }
 
+    /** More orphans than one batch: every batch is deleted, not the first. */
+    @Test
+    fun `more orphans than a batch are all deleted`() =
+        runTest {
+            for (id in 1L..600L) label(id, thread = 7)
+            for (id in 601L..1_300L) {
+                messages.has(id, thread = 7)
+                label(id, thread = 7)
+            }
+
+            val result = reconcile()
+
+            assertThat(result.deleted).isEqualTo(600)
+            assertThat(maintenance.labels).hasSize(700)
+            assertThat(maintenance.deleteCalls.map { it.size }).containsExactly(500, 100).inOrder()
+        }
+
     @Test
     fun `a table above the floor that lost a minority is cleaned`() =
         runTest {
