@@ -205,6 +205,45 @@ class ReconcileLabelsTest {
             assertThat(maintenance.labels).hasSize(800)
         }
 
+    // ---- every label an orphan: the shape of a provider that lies ----
+
+    @Test
+    fun `when every label is an orphan nothing is deleted, however few there are`() =
+        runTest {
+            label(1, thread = 7)
+            label(2, thread = 7)
+            label(3, thread = 8)
+
+            val result = reconcile()
+
+            assertThat(result.outcome).isEqualTo(Outcome.REFUSED)
+            assertThat(maintenance.labels).hasSize(3)
+            assertThat(maintenance.deleteCalls).isEmpty()
+        }
+
+    @Test
+    fun `when one label's message exists the others are deleted`() =
+        runTest {
+            messages.has(3, thread = 8)
+            label(1, thread = 7)
+            label(2, thread = 7)
+            label(3, thread = 8)
+
+            val result = reconcile()
+
+            assertThat(result.outcome).isEqualTo(Outcome.DONE)
+            assertThat(maintenance.labels.map { it.ref.id }).containsExactly(3L)
+        }
+
+    @Test
+    fun `a single label whose message is gone is kept, until some message exists`() =
+        runTest {
+            label(1, thread = 7)
+
+            assertThat(reconcile().outcome).isEqualTo(Outcome.REFUSED)
+            assertThat(maintenance.labels).hasSize(1)
+        }
+
     // ---- the race ----
 
     /**
@@ -247,7 +286,9 @@ class ReconcileLabelsTest {
     @Test
     fun `a thread with nothing left has its cache emptied, not its row deleted`() =
         runTest {
+            messages.has(3, thread = 8)
             label(1, thread = 7)
+            label(3, thread = 8)
 
             reconcile()
 
@@ -271,13 +312,15 @@ class ReconcileLabelsTest {
     @Test
     fun `a thread the provider cannot answer for is left alone, reported, and the delete still stands`() =
         runTest {
+            messages.has(3, thread = 8)
             label(1, thread = 7)
+            label(3, thread = 8)
             messages.latestFailure = IllegalStateException("no cursor")
 
             val result = reconcile()
 
             assertThat(result.outcome).isEqualTo(Outcome.DONE)
-            assertThat(maintenance.labels).isEmpty()
+            assertThat(maintenance.labels.map { it.ref.id }).containsExactly(3L)
             assertThat(maintenance.cache).isEmpty()
             assertThat(reported).containsExactly("refreshCategory")
         }
