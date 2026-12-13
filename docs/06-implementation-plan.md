@@ -513,7 +513,7 @@ before writing any of it:
   from a sender the user has moved is notified on the category the rules give it,
   not the one the user chose. TC-UC-04 (blocked sender) needs the same table and
   waits with it.
-- **TC-RX-07 (Copy OTP) is already 2.3** in this plan, with the rest of the OTP
+- **TC-RX-07 (Copy OTP) is already 2.3** (done in 2.3a) in this plan, with the rest of the OTP
   actions. 1.3 routes an OTP message to the `otp` channel; the action on it is
   2.3's.
 
@@ -2761,7 +2761,7 @@ claim a user would make.
 - **The 60 s is not proven by this step's tests.** "first scan of 10,000 SMS < 60 s on a mid-range device" is a device measurement (docs/07 §7.2, row 2.2-a), and so is whether the scan starts promptly: it runs as ordinary work, with no bounded wait before it starts (ADR-0018). Until that row is cleared this step's exit criterion is open, whatever the unit tests say.
 
 ### 2.3 OTP actions, auto-clean, and the call warning
-- Copy OTP notification action + OTP chip; `AutoCleanWorker` + settings.
+- Copy OTP notification action + OTP chip (**2.3a**, `docs/07` §3.11); `AutoCleanWorker` + settings (2.3c; it deletes **through `ForgetLabels`**, ADR-0019: otherwise reconcile's mass-delete refusal would refuse to clean up after our own feature, every night).
 - FR-S10/FR-S11: a `CallStateRepository` in `core:telephony` exposing `Flow<Boolean>`, and the warning banner above the message list, the conversation and the OTP chip.
   - **`AudioManager.getMode()`, not `TelephonyManager`.** `MODE_IN_CALL` or `MODE_IN_COMMUNICATION` needs **no permission** and is true for app-based calls as well, which is where much of this fraud actually happens. `TelephonyCallback.CallStateListener` needs `READ_PHONE_STATE` and sees cellular calls only.
   - `addOnModeChangedListener` exists from API 31; below that the mode is re-read on resume and on each incoming message, which is enough for a banner.
