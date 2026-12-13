@@ -20,7 +20,13 @@ import app.smsorganizer.core.model.MessageKind
  * - **a run that would delete more than half of the labels, and more than
  *   [MASS_DELETE_FLOOR], deletes nothing** (hard, not soft: it would recur every
  *   night). The app's own deletes drop their own labels (`ForgetLabels`), so this
- *   is not in the way of auto-clean.
+ *   is not in the way of auto-clean;
+ * - **a run in which *every* label is an orphan deletes nothing, whatever the
+ *   count.** "None of the messages you asked about exist" is the shape of every way
+ *   the provider can lie, and it costs nothing when true: a provider that really is
+ *   empty leaves some invisible stale labels, and the moment one message exists the
+ *   set is no longer all-orphans and they go. It heals itself, where deleting on a
+ *   small table would lose the labels for good.
  *
  * It labels nothing (ADR-0019 §5) and reaches only [LabelMaintenance].
  */
@@ -61,7 +67,11 @@ class ReconcileLabels(
                 after = page.last().ref.id
             }
         }
-        if (orphans.size > MASS_DELETE_FLOOR && orphans.size * 2 > total) {
+        // Two refusals that fail in different directions: the floor lets a three-label table
+        // lose two genuine labels; "every label" is the shape of every way a provider can lie.
+        val everyLabelOrphaned = orphans.isNotEmpty() && orphans.size == examined
+        val massDelete = orphans.size > MASS_DELETE_FLOOR && orphans.size * 2 > total
+        if (everyLabelOrphaned || massDelete) {
             return Result(Outcome.REFUSED, examined, orphans.size, deleted = 0)
         }
         val threads = mutableSetOf<Long>()

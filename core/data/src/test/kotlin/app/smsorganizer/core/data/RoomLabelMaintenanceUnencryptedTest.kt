@@ -160,10 +160,11 @@ class RoomLabelMaintenanceUnencryptedTest {
      * user's columns on a conversation must be byte for byte what they were.
      */
     @Test
-    fun `deleting every label leaves sender_profile and the conversation user columns as they were`() =
+    fun `deleting labels leaves sender_profile and the conversation user columns as they were`() =
         runBlocking<Unit> {
             save(1, MessageKind.SMS, thread = 7)
             save(2, MessageKind.SMS, thread = 7)
+            save(3, MessageKind.SMS, thread = 8)
             exec("$PROFILE_INSERT ('BRAND', 'HDFCBK', 'PROMOTIONAL', 1, 42)")
             exec("$PROFILE_INSERT ('NUMBER', '9876543210', NULL, 1, 43)")
             exec(
@@ -176,12 +177,14 @@ class RoomLabelMaintenanceUnencryptedTest {
                     "conversation_meta",
                     "thread_id, pinned, pinned_at, archived, archived_at, muted, hidden, last_sub_id",
                 )
-            val provider = FakeMessageRepository() // has no message at all: every label is an orphan
+            // One message exists, so this is not the all-orphans shape that is refused: two labels go.
+            val provider = FakeMessageRepository()
+            provider.pageable += provider.message(3, thread = 8, timestamp = 100)
 
             val result = reconcile(provider)
 
             assertThat(result.deleted).isEqualTo(2)
-            assertThat(maintenance.labelCount()).isEqualTo(0)
+            assertThat(maintenance.labelCount()).isEqualTo(1)
             assertThat(dump("sender_profile")).isEqualTo(profilesBefore)
             assertThat(
                 dump(
