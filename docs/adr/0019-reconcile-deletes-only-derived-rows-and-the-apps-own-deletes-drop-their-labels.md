@@ -73,6 +73,24 @@ message" exactly as a user who deleted everything would.
   case (`RefreshConversationCategories`).
 - Reconcile runs nightly and once at start after the scan has completed. It is
   ordinary work (ADR-0018): no new permission, no foreground service.
+- **Not queued before the first scan has completed, nor when that cannot be
+  checked** (the scan's own rule, ADR-0016).
+
+## Alternatives considered
+- **Reconcile as the only cleanup, with the cap a raw percentage.** Collides
+  with FR-S8: auto-clean legitimately deletes most of the user's messages and the
+  cap would refuse to clean up after our own feature, every night and silently.
+- **A cap measured against something auto-clean cannot move.** Nothing in the
+  schema is one; a counter would be one more thing to keep true.
+- **Reconcile resets `scan_state` to rebuild after a mass delete.** The orphans
+  are still there afterwards and still over the cap, so it re-triggers for ever.
+- **List the provider's ids and compare.** A provider that answers an empty list
+  is indistinguishable from an emptied one; asking about our own ids, a page at a
+  time, makes "no answer" an error.
+- **A soft refusal** (skip and retry next run): operationally identical, since the
+  condition recurs; named as what it is instead.
+
+## Notes
 - **TC-DB-03** is ✓ with a device row (2.2-e): the logic, the cap and the lying
   provider are JVM tests on unencrypted Room; SQLCipher and the real provider are
   not.

@@ -70,6 +70,13 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    side of a rule, each timing, each type of failure -- is cheaper than finding
    them one survivor at a time, and the list is what the tests are written to
    kill.
+   **And ask what single change breaks the claim the user sees, end to end.** A
+   chain with two tested halves and an untested join passes every per-half
+   mutant: step 2.2d's "after a move, Why says it was your choice" had a test for
+   the re-label and a test for the explanation and nothing for the two together,
+   until `ExplainAfterMoveUnencryptedTest` was written by asking what one change
+   would make that sentence false. Listing mutants first would not have found it,
+   because each half had its own.
    **A mutant counts as killed only when the same test was green on unmutated
    code in the same run.** A test that is already failing fails under every
    mutant, so a harness that reads only the mutated run records kills it did not
