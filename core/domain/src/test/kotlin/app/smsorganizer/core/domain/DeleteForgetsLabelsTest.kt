@@ -150,6 +150,20 @@ class DeleteForgetsLabelsTest {
                 .isEqualTo(app.smsorganizer.core.model.Category.PROMOTIONAL to 1_000L)
         }
 
+    /** A newest message nothing has labelled yet is "no category", not the one before it and not a stale date. */
+    @Test
+    fun `a newest message with no label empties the cache`() =
+        runTest {
+            messages.pageable += message(2, thread = 7, timestamp = 2_000)
+            label(1, thread = 7)
+            label(2, thread = 7)
+            maintenance.labels.removeAll { it.ref.id == 2L }
+
+            deleteMessages(listOf(MessageRef(1, MessageKind.SMS)))
+
+            assertThat(maintenance.cache[7]).isEqualTo(null to null)
+        }
+
     private fun label(
         id: Long,
         thread: Long,

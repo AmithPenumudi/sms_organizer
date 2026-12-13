@@ -121,6 +121,18 @@ class RoomLabelMaintenanceUnencryptedTest {
         }
 
     @Test
+    fun `setting one thread's cache leaves the others as they were`() =
+        runBlocking<Unit> {
+            save(1, MessageKind.SMS, thread = 7, category = Category.PROMOTIONAL, date = 10)
+            save(2, MessageKind.SMS, thread = 8, category = Category.TRANSACTIONAL, date = 20)
+
+            maintenance.setConversationCache(7, null, null)
+
+            assertThat(cacheOf(7)).containsExactly(null, null).inOrder()
+            assertThat(cacheOf(8)).containsExactly("TRANSACTIONAL", "20").inOrder()
+        }
+
+    @Test
     fun `a thread with no row gets none made`() =
         runBlocking<Unit> {
             maintenance.setConversationCache(99, Category.PERSONAL, 1)
