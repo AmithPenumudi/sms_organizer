@@ -57,9 +57,8 @@ class DeleteForgetsLabelsTest {
 
             assertThat(maintenance.cache[7]).isEqualTo(null to null)
         }
-    /** The labels are derived; the messages are the user's. Nothing is dropped for a delete that did not happen. */
 
-    /** The labels are derived data; the messages are the user's. Nothing is dropped for a delete that did not happen. */
+    /** The labels are derived; the messages are the user's. Nothing is dropped for a delete that did not happen. */
     @Test
     fun `a delete the provider refused leaves the labels`() =
         runTest {
