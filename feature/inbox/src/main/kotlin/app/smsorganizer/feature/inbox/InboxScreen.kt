@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.CallWarningBanner
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.designsystem.openInContactsApp
@@ -83,7 +84,13 @@ fun InboxScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { InboxHeader(state = state, onEvent = onEvent) },
+        topBar = {
+            Column {
+                InboxHeader(state = state, onEvent = onEvent)
+                // FR-S10: a row's preview can be a one-time code.
+                CallWarningBanner()
+            }
+        },
         snackbarHost = {
             UndoDeleteBar(count = state.pendingCount, onEvent = onEvent)
             UndoMoveBar(moved = state.moved, onEvent = onEvent)
