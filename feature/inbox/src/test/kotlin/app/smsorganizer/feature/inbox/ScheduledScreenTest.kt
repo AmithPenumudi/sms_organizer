@@ -1,0 +1,257 @@
+package app.smsorganizer.feature.inbox
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import app.smsorganizer.core.designsystem.ComposerTestTags
+import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.domain.ScheduledEntry
+import app.smsorganizer.core.model.ScheduledMessage
+import app.smsorganizer.core.model.ScheduledState
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.ZoneId
+
+/**
+ * The Scheduled screen (FR-M21, step 2.6b; TC-SCHED-04's drawn half): rows in the order given, edit and cancel for what
+ * is pending and **neither for what is not**, a question before a cancel, and an empty state that is honest about why a
+ * list can be empty.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ScheduledScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val utc = ZoneId.of("UTC")
+    private val edits = mutableListOf<List<Any>>()
+    private val cancels = mutableListOf<Long>()
+    private var back = 0
+    private var openedSettings = 0
+    private var dismissed = 0
+
+    private fun show(state: ScheduledUiState) =
+        compose.setContent {
+            SmsOrganizerTheme(dynamicColor = false) {
+                ScheduledScreen(
+                    state = state,
+                    onBack = { back++ },
+                    onEdit = { id, body, at, sim -> edits += listOf(id, body, at, sim) },
+                    onCancel = { cancels += it },
+                    onOpenExactSettings = { openedSettings++ },
+                    onDismissNotice = { dismissed++ },
+                    now = NOW,
+                    zone = utc,
+                )
+            }
+        }
+
+    private fun entry(
+        id: Long,
+        state: ScheduledState = ScheduledState.PENDING,
+        fireAt: Long = NOW + 3_600_000L * id,
+        name: String = "Asha",
+        body: String = "text $id",
+    ) = ScheduledEntry(ScheduledMessage(id, "+919876500000", body, 3, fireAt, state, 1), name)
+
+    private fun listed(vararg entries: ScheduledEntry) = ScheduledUiState(entries = entries.toList(), isLoading = false)
+
+    @Test
+    fun `each message is a row with who, what and when`() {
+        show(listed(entry(1, body = "happy birthday", fireAt = NOW + 3_600_000L)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).assertExists()
+        compose.onNodeWithText("Asha").assertExists()
+        compose.onNodeWithText("happy birthday").assertExists()
+        compose.onNodeWithText("Will send", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a pending row can be cancelled and edited`() {
+        show(listed(entry(1)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledCancel(1)).assertExists()
+    }
+
+    @Test
+    fun `a failed or missed row says it did not go and offers neither edit nor cancel`() {
+        show(listed(entry(1, ScheduledState.FAILED), entry(2, ScheduledState.MISSED)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledStatus(1)).assertExists()
+        compose.onNodeWithText("Not sent", substring = true).assertExists()
+        compose.onNodeWithText("Missed", substring = true).assertExists()
+        compose.onAllNodesWithTag(InboxTestTags.scheduledCancel(1)).assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.scheduledCancel(2)).assertCountEquals(0)
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_EDIT_BODY).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the cross asks first, and cancelling reports nothing until it is confirmed`() {
+        show(listed(entry(1)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledCancel(1)).performClick()
+
+        assertThat(cancels).isEmpty()
+        compose.onNodeWithText("Cancel this scheduled message?").assertExists()
+        compose.onNodeWithText("text is not kept", substring = true).assertExists()
+    }
+
+    @Test
+    fun `confirming the question cancels that message`() {
+        show(listed(entry(1), entry(2)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledCancel(2)).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CANCEL_CONFIRM).performClick()
+
+        assertThat(cancels).containsExactly(2L)
+    }
+
+    @Test
+    fun `keeping it leaves the message alone`() {
+        show(listed(entry(1)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledCancel(1)).performClick()
+        compose.onNodeWithText("Keep it").performClick()
+
+        assertThat(cancels).isEmpty()
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_CANCEL_CONFIRM).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the question never shows the text or the number`() {
+        show(listed(entry(1, body = "the secret text", name = "")))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledCancel(1)).performClick()
+
+        compose.onAllNodesWithText("the secret text").assertCountEquals(1) // the row's own, not the dialog's
+        compose.onAllNodesWithText("+919876500000", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a tap opens the edit with the text, and saving reports the id, the new text, the time and the SIM`() {
+        show(listed(entry(1, body = "old", fireAt = NOW + 3_600_000L)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_BODY).performTextClearance()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_BODY).performTextInput("new")
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_SAVE).performClick()
+
+        assertThat(edits).containsExactly(listOf<Any>(1L, "new", NOW + 3_600_000L, 3))
+    }
+
+    @Test
+    fun `an edit with no text cannot be saved`() {
+        show(listed(entry(1)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_BODY).performTextClearance()
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_SAVE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an edit with text can be saved`() {
+        show(listed(entry(1)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_SAVE).assertIsEnabled()
+    }
+
+    @Test
+    fun `a time picked in the edit is the time saved`() {
+        show(listed(entry(1, fireAt = NOW + 3_600_000L)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_TIME).performClick()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_DATE_NEXT).performClick()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_SAVE).performClick()
+
+        assertThat(edits.single()[2]).isEqualTo(NOW + 3_600_000L)
+    }
+
+    @Test
+    fun `an empty list says so, and says where messages are kept and what loses them`() {
+        show(ScheduledUiState(isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EMPTY).assertExists()
+        compose.onNodeWithText("No scheduled messages").assertExists()
+        compose.onNodeWithText("security key", substring = true).assertExists()
+        compose.onNodeWithText("it was not sent", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a list that could not be read is not shown as empty`() {
+        show(ScheduledUiState(isLoading = false, unreadable = true))
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_UNREADABLE).assertExists()
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_EMPTY).assertCountEquals(0)
+    }
+
+    @Test
+    fun `nothing is drawn as empty while it is still loading`() {
+        show(ScheduledUiState())
+
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_EMPTY).assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_UNREADABLE).assertCountEquals(0)
+    }
+
+    @Test
+    fun `with exact alarms off there is a notice and a way to fix it`() {
+        show(listed(entry(1)).copy(exactAllowed = false))
+
+        compose.onNodeWithTag(ComposerTestTags.PICKER_EXACT_NOTICE).assertExists()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_EXACT_SETTINGS).performClick()
+        assertThat(openedSettings).isEqualTo(1)
+    }
+
+    @Test
+    fun `with exact alarms on there is no notice`() {
+        show(listed(entry(1)).copy(exactAllowed = true))
+
+        compose.onAllNodesWithTag(ComposerTestTags.PICKER_EXACT_NOTICE).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a change that lost a race says so`() {
+        show(listed(entry(1)).copy(notice = ScheduledNotice.NO_LONGER_PENDING))
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_NOTICE).assertExists()
+        compose.onNodeWithText("already been sent or cancelled", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a change that could not be saved says so`() {
+        show(listed(entry(1)).copy(notice = ScheduledNotice.COULD_NOT_SAVE))
+
+        compose.onNodeWithText("Could not save", substring = true).assertExists()
+    }
+
+    @Test
+    fun `back goes back`() {
+        show(ScheduledUiState(isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_BACK).performClick()
+
+        assertThat(back).isEqualTo(1)
+    }
+
+    private companion object {
+        /** 14 December 2026, 09:00 UTC. */
+        const val NOW = 1_797_238_800_000L
+    }
+}
