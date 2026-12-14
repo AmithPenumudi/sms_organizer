@@ -1959,7 +1959,7 @@ including muted and archived threads". Muting is FR-M19 and archiving is
 FR-M15; neither exists yet and §2.5 is where both arrive, so in phase 1 there
 is no muted thread and no archived thread for the claim to be about. 1.7d
 implements the half it can -- every thread the inbox holds goes read -- and
-docs/07 §7.2 row 1.7d-a carries the other half until 2.5 can close it. What 1.7d
+docs/07 §7.2 row 1.7d-a carried the other half until 2.5b closed it (it is now row 2.5-b). What 1.7d
 must **not** do is add a `muted` or `archived` column to make the test
 assertable: that is 2.5's design decision and FR-M19's own requirement, and a
 flag written by the step that marks threads read is a flag nothing reads.
