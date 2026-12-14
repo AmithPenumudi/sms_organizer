@@ -104,7 +104,8 @@ class ScheduleMessageTest {
 
             assertThat(schedule.edit(id, "late edit", NOW + 500_000, 1)).isFalse()
 
-            assertThat(repo.rows.getValue(id).body).isEqualTo("hello")
+            // Not edited: the text it had when it was sent is gone (a tombstone), and "late edit" never arrived.
+            assertThat(repo.rows.getValue(id).body).isEmpty()
             assertThat(alarms.armCalls).isEmpty()
         }
 
@@ -162,6 +163,27 @@ class ScheduleMessageTest {
             schedule.cancel(id)
 
             assertThat(repo.rows).containsKey(id)
+        }
+
+    @Test
+    fun `a cancelled message keeps its row and loses its text`() =
+        runTest {
+            val id = scheduled()
+
+            schedule.cancel(id)
+
+            assertThat(repo.rows.getValue(id).body).isEmpty()
+            assertThat(repo.rows.getValue(id).address).isEqualTo("+919876500000")
+        }
+
+    @Test
+    fun `a message that is only edited keeps its text`() =
+        runTest {
+            val id = scheduled()
+
+            schedule.edit(id, "new text", NOW + 300_000, 1)
+
+            assertThat(repo.rows.getValue(id).body).isEqualTo("new text")
         }
 
     @Test

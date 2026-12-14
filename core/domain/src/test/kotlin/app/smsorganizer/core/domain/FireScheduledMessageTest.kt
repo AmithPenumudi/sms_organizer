@@ -217,6 +217,37 @@ class FireScheduledMessageTest {
             assertThat(fire(early59)).isEqualTo(FireOutcome.SENT)
         }
 
+    // ---- a tombstone keeps its row and not its text (ADR-0024) ----
+
+    @Test
+    fun `a sent message loses its text, because the provider has it`() =
+        runTest {
+            val id = scheduled()
+
+            fire(id)
+
+            assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.SENT)
+            assertThat(repo.rows.getValue(id).body).isEmpty()
+            assertThat(messages.sent.single().body).isEqualTo("happy birthday")
+        }
+
+    @Test
+    fun `a message that failed or was missed keeps its text, because the user can still act on it`() =
+        runTest {
+            val failed = scheduled()
+            messages.insertOutgoingFailure = SecurityException("not the default SMS app")
+            fire(failed)
+            messages.insertOutgoingFailure = null
+            val missed = scheduled()
+            now = FIRE_AT + 2 * FireScheduledMessage.OVERDUE_LIMIT_MS
+            fire(missed)
+
+            assertThat(repo.rows.getValue(failed).state).isEqualTo(ScheduledState.FAILED)
+            assertThat(repo.rows.getValue(failed).body).isEqualTo("happy birthday")
+            assertThat(repo.rows.getValue(missed).state).isEqualTo(ScheduledState.MISSED)
+            assertThat(repo.rows.getValue(missed).body).isEqualTo("happy birthday")
+        }
+
     // ---- failure injection ----
 
     @Test

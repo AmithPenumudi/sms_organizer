@@ -46,7 +46,12 @@ interface ScheduledMessageRepository {
         now: Long,
     ): Boolean
 
-    /** Moves a row from [from] to [to] **only if it is in [from]**. True when it did. */
+    /**
+     * Moves a row from [from] to [to] **only if it is in [from]**. True when it did.
+     *
+     * **Moving to `CANCELLED` or `SENT` clears the body** (ADR-0024): the row is kept as a tombstone, so that an absent
+     * row never means "sent", and its text is not, because the user decided against it or the provider already has it.
+     */
     suspend fun transition(
         id: Long,
         from: ScheduledState,
