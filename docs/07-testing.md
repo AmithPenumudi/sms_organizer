@@ -2999,7 +2999,7 @@ file; `AlarmManagerSchedulerTest` and `ScheduledReceiversTest` in `core:telephon
 "survives a reboot" is made: a second database object over the same file is the process after boot, and a new
 `FakeAlarmScheduler` is an alarm clock that has forgotten everything.
 
-**Evidence (docs/10 §4.6): 50 mutants, ids belong to this table. 49 killed; one recorded (A4).** A mutant was counted only
+**Evidence (docs/10 §4.6): 58 mutants, ids belong to this table. 57 killed; one recorded (A4).** (50 for the engine; 8 more, B1 to B9, for the tombstone rule added in review.) A mutant was counted only
 if its test was green on unmutated code in the same run. **Every fail-open guard had its failure injected**: an alarm the
 platform refuses (the row stays `PENDING`, reported), a store unreadable at process start (reported, no throw: it runs in
 the application scope), one row that cannot be armed (the others still are), a provider that refuses the write, a radio that
@@ -3013,6 +3013,7 @@ does not; a claim 3 minutes old is abandoned *and* one 1 minute old is left alon
 | **A1 survived: Robolectric can say exact from inexact (`windowLengthMs`)**, and the test only looked at the time | the exact test asserts a zero window and the fallback test asserts a non-zero one | killed |
 | **A5 survived: the inexact fallback was never asserted to wake the phone or fire while idle**, so a fallback to plain `set` would have lost messages in Doze | `the inexact fallback also wakes the phone and fires while idle, and is not exact` | killed |
 | **A9 survived: the receiver test used the first id**, so a receiver that always fired message 1 passed | a decoy row first, and the test asserts the decoy is untouched | killed |
+| **A cancelled or sent message keeps its row and loses its text** (a privacy review of the first cut, which kept every body for 30 days: a cancelled message is content the user decided against, in a table they cannot see). **B7 survived** because nothing moves a row to `SENDING` through `transition`, so a rule applying to it was untested | the Room tests read the column **from the file**, not the model, for cancelled, sent, failed, missed and sending; the domain fake mirrors the rule and is mutated too (B8, B9) | killed |
 | T17, D2, D9 were first written as mutants that do not compile (a Room `@Query` with an unused parameter is a compile error, and a literal `Unit` call was not valid) | recast as tautologies that keep the parameter used | killed |
 | **Limits named in the constants** (`OVERDUE_LIMIT_MS`, `EARLY_TOLERANCE_MS`, `STALE_CLAIM_MS`) | tests that reference a constant cannot see a mutant that changes it, so there are literal-minute tests for each (T14, T15, T29 killed) | killed |
 
