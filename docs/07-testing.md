@@ -3029,7 +3029,7 @@ produced under Robolectric; the manifest wiring of the three re-arm actions is a
 
 #### Step 2.6b, the picker and the Scheduled screen (TC-SCHED-04's UI half; FR-M21, ADR-0024)
 
-**Tests:** `ScheduleTimeTest` (11), `SchedulePickerDialogTest` (12, including clicking the day cells) in `core:designsystem`;
+**Tests:** `ScheduleTimeTest` (11), `SchedulePickerDialogTest` (10, including clicking the day cells) in `core:designsystem`;
 the clock's tests in `ComposeScreenTest`, `ComposeViewModelTest` and `ConversationViewModelTest`; `ObserveScheduledTest` (6) in
 `core:domain`; three more in `RoomScheduledMessageUnencryptedTest` for the actionable query (states, order, and following a
 cancel and an edit); `ScheduledViewModelTest` (12), `ScheduledScreenTest` (24), `ScheduledRouteTest` (the real view model over fakes,
