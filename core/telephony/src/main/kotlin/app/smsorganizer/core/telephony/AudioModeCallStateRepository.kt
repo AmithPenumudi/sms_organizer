@@ -48,7 +48,12 @@ class AudioModeCallStateRepository(
                 }
 
             awaitClose {
-                listener?.let { audio?.removeOnModeChangedListener(it) }
+                // The listener exists only from API 31, and lint cannot see that from here.
+                if (Build.VERSION.SDK_INT >=
+                    Build.VERSION_CODES.S
+                ) {
+                    listener?.let { audio?.removeOnModeChangedListener(it) }
+                }
                 rereads.cancel()
             }
         }.distinctUntilChanged()
@@ -58,7 +63,7 @@ class AudioModeCallStateRepository(
     }
 
     /** `getMode()` can throw on a phone whose audio service is dying; that is "no call", not a crash. */
-    @Suppress("TooGenericExceptionCaught")
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
     private fun read(): Boolean =
         try {
             audio?.let { isCall(it.mode) } ?: false
