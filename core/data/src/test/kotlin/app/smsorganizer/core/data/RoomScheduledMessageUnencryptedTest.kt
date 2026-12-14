@@ -2,11 +2,13 @@ package app.smsorganizer.core.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.test
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.buildAppDatabase
 import app.smsorganizer.core.model.ScheduledState
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -193,6 +195,51 @@ class RoomScheduledMessageUnencryptedTest {
             repo.claim(id, 1)
 
             assertThat(repo.find(id)!!.body).isEqualTo("in flight")
+        }
+
+    @Test
+    fun `the actionable list is pending failed and missed, in firing order, and nothing else`() =
+        runBlocking<Unit> {
+            val late = add(fireAt = 3_000)
+            val missed = add(fireAt = 1_000)
+            val failed = add(fireAt = 2_000)
+            val cancelled = add(fireAt = 4_000)
+            val sent = add(fireAt = 5_000)
+            val sending = add(fireAt = 6_000)
+            repo.transition(missed, ScheduledState.PENDING, ScheduledState.MISSED)
+            repo.transition(failed, ScheduledState.PENDING, ScheduledState.FAILED)
+            repo.transition(cancelled, ScheduledState.PENDING, ScheduledState.CANCELLED)
+            repo.transition(sent, ScheduledState.PENDING, ScheduledState.SENT)
+            repo.claim(sending, now = 9)
+
+            assertThat(repo.observeActionable().first().map { it.id }).containsExactly(missed, failed, late).inOrder()
+        }
+
+    @Test
+    fun `the actionable list follows a cancel without being asked again`() =
+        runBlocking<Unit> {
+            val id = add()
+
+            repo.observeActionable().test {
+                assertThat(awaitItem().map { it.id }).containsExactly(id)
+                repo.transition(id, ScheduledState.PENDING, ScheduledState.CANCELLED)
+                assertThat(awaitItem()).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `the actionable list follows an edit of the time`() =
+        runBlocking<Unit> {
+            val first = add(fireAt = 1_000)
+            val second = add(fireAt = 2_000)
+
+            repo.observeActionable().test {
+                assertThat(awaitItem().map { it.id }).containsExactly(first, second).inOrder()
+                repo.edit(first, "hello", 9_000, 3)
+                assertThat(awaitItem().map { it.id }).containsExactly(second, first).inOrder()
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
