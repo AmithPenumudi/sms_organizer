@@ -1113,6 +1113,12 @@ internal class TelephonyMmsDataSource(
             arrayOf(UNREAD),
         )
 
+    /** The number of rows in the table; only `_id` is read. A null cursor throws: it is not "none". */
+    fun count(): Int =
+        checkNotNull(
+            contentResolver.query(Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms._ID), null, null, null),
+        ) { "the provider returned no cursor" }.use { it.count }
+
     /**
      * Which of [ids] are in the table (reconcile, ADR-0019). **A null cursor is a
      * failure and not an empty answer**: the provider returns null when it cannot

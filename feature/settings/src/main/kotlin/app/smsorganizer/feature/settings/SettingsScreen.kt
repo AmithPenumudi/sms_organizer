@@ -24,6 +24,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -98,9 +99,25 @@ fun SettingsScreen(
                 checkFailed = state.autoCleanCheckFailed,
                 onChange = { onEvent(SettingsEvent.ChooseAutoClean(it)) },
             )
+            BackupEntry(onOpen = { onEvent(SettingsEvent.OpenBackup) })
             PrivacySection(maskOtp = state.maskOtpDuringCall, onEvent = onEvent)
         }
     }
+}
+
+/** The way into the Backup screen (FR-B1, step 2.7a): a heading, one button and one plain sentence. */
+@Composable
+private fun ColumnScope.BackupEntry(onOpen: () -> Unit) {
+    SectionHeader(text = stringResource(R.string.settings_backup))
+    TextButton(onClick = onOpen, modifier = Modifier.padding(horizontal = 8.dp).testTag(SettingsTestTags.BACKUP)) {
+        Text(stringResource(R.string.settings_backup_open))
+    }
+    Text(
+        text = stringResource(R.string.settings_backup_explanation),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 /** The Privacy section: the mask switch and what it does, and where scheduled messages are kept. */
