@@ -48,9 +48,20 @@ class ProcessIncomingMms(
     notifier: Notifier,
     blockedSenders: BlockedSenderRepository,
     reportFailure: (String, Throwable) -> Unit,
+    offerCopyOtp: suspend () -> Boolean = { true },
 ) {
     private val classifyAndNotify =
-        ClassifyAndNotify(messages, contacts, classify, labels, now, notifier, blockedSenders, reportFailure)
+        ClassifyAndNotify(
+            messages,
+            contacts,
+            classify,
+            labels,
+            now,
+            notifier,
+            blockedSenders,
+            reportFailure,
+            offerCopyOtp,
+        )
 
     /**
      * @param replacing the waiting row this download was asked for, where there

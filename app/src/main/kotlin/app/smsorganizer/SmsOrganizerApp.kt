@@ -66,13 +66,19 @@ class SmsOrganizerApp :
      * marks a clip sensitive is `core:designsystem`'s. Below Android 13 the system
      * says nothing when a clip is set, so the user is told; from 13 it does.
      */
-    override fun copyOtp(code: String) {
-        copyToClipboard(this, code, isSensitive = true)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(this, R.string.otp_copied, Toast.LENGTH_SHORT).show()
-            }
+    override suspend fun copyOtp(code: String) {
+        // The notification may have been posted before the call began (FR-S11,
+        // ADR-0020): a tap during a call with masking on copies nothing.
+        if (container.otpMasking.isActive()) {
+            toast(R.string.otp_not_copied_during_call)
+            return
         }
+        copyToClipboard(this, code, isSensitive = true)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.otp_copied)
+    }
+
+    private fun toast(message: Int) {
+        Handler(Looper.getMainLooper()).post { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
     }
 
     override val sendMessage: SendMessage get() = container.sendMessage

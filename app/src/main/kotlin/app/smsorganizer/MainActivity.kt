@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
             // The user's Light/Dark/Follow-the-system choice, wrapped around
             // everything below it (FR-U1, step 1.8).
             SmsOrganizerAppTheme(container.settingsRepository) {
-                CallStateProvider(container.callState) {
+                CallStateProvider(container.callState, container.otpMasking) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         val viewModel: OnboardingViewModel =
                             viewModel(

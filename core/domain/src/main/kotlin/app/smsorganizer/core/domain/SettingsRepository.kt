@@ -49,4 +49,16 @@ interface SettingsRepository {
      * stored rewrites it and changes nothing anybody can see.
      */
     suspend fun setTheme(theme: ThemePreference)
+
+    /**
+     * FR-S11, off by default: while a call is in progress, one-time codes are
+     * masked until tapped, and the Copy OTP notification action is not offered.
+     *
+     * **Never fails**, like [theme]: a preferences file that cannot be read is the
+     * default -- off, which is the state of every phone that never touched it.
+     */
+    val maskOtpDuringCall: Flow<Boolean>
+
+    /** Remembers the choice; re-emitted from [maskOtpDuringCall]. */
+    suspend fun setMaskOtpDuringCall(enabled: Boolean)
 }

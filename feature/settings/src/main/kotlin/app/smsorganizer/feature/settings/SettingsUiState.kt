@@ -20,6 +20,8 @@ import app.smsorganizer.core.model.ThemePreference
  */
 data class SettingsUiState(
     val theme: ThemePreference = ThemePreference.FOLLOW_SYSTEM,
+    /** FR-S11: mask one-time codes while a call is in progress. Off by default. */
+    val maskOtpDuringCall: Boolean = false,
 )
 
 /** What the user can do in Settings; events go up (docs/03 §2). */
@@ -33,7 +35,13 @@ sealed interface SettingsEvent {
      * anybody can see, and a screen that decided which taps were worth passing
      * on would be holding state the store already holds.
      */
+
     data class ChooseTheme(
         val theme: ThemePreference,
+    ) : SettingsEvent
+
+    /** FR-S11: the switch for masking one-time codes during a call. */
+    data class ChooseMaskOtp(
+        val enabled: Boolean,
     ) : SettingsEvent
 }

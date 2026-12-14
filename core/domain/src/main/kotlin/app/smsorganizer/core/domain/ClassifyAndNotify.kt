@@ -80,6 +80,7 @@ internal class ClassifyAndNotify(
     private val notifier: Notifier,
     private val blockedSenders: BlockedSenderRepository,
     private val reportFailure: (String, Throwable) -> Unit,
+    private val offerCopyOtp: suspend () -> Boolean = { true },
 ) {
     /**
      * @param stored the row as the provider now holds it -- what the
@@ -136,6 +137,7 @@ internal class ClassifyAndNotify(
             // one sender.
             displayName = contact?.name ?: address,
             classification = classification,
+            offerCopyOtp = offerCopyOtp(),
         )
 
         markSeen(stored)

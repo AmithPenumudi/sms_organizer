@@ -10,6 +10,9 @@ import app.smsorganizer.core.model.ThemePreference
 object SettingsTestTags {
     const val BACK = "settings:back"
 
+    /** FR-S11's switch. */
+    const val MASK_OTP = "settings:maskOtp"
+
     /** The radio group itself, which is what carries the selection semantics. */
     const val THEME_GROUP = "settings:theme"
 

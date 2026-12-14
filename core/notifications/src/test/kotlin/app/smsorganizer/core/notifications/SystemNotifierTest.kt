@@ -195,6 +195,30 @@ class SystemNotifierTest {
         assertThat(intent.component?.packageName).isEqualTo(context.packageName)
     }
 
+    // ---- FR-S11, ADR-0020: no Copy OTP while codes are masked ----
+
+    /**
+     * The same message, the same code, and the only difference is the flag: a test that
+     * only ever built the notification with no call in progress would pass whether the
+     * guard existed or not.
+     */
+    @Test
+    fun `a message with a code offers no Copy OTP when told codes are masked`() {
+        notifier.notifyIncoming(message(), "VM-HDFCBK-T", otpVerdict("483921"), offerCopyOtp = false)
+
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_COPY_OTP)).isNull()
+        // Everything else about the notification is as it was: the code is still its message.
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_MARK_READ)).isNotNull()
+        assertThat(posted().channelId).isEqualTo("otp")
+    }
+
+    @Test
+    fun `the same message offers Copy OTP when masking is not on`() {
+        notifier.notifyIncoming(message(), "VM-HDFCBK-T", otpVerdict("483921"), offerCopyOtp = true)
+
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_COPY_OTP)).isNotNull()
+    }
+
     @Test
     fun `a message with no code offers no Copy OTP`() {
         notifier.notifyIncoming(message(), "VM-HDFCBK-T", verdict(Category.TRANSACTIONAL))

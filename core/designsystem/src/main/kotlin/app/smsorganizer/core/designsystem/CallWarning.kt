@@ -30,6 +30,14 @@ import androidx.compose.ui.unit.dp
  */
 val LocalCallInProgress: ProvidableCompositionLocal<Boolean> = compositionLocalOf { false }
 
+/**
+ * Whether one-time codes are to be masked right now (FR-S11): a call is in progress
+ * **and** the user has switched masking on (`OtpMasking`). Provided beside
+ * [LocalCallInProgress] and defaulting to false for the same reason; read by every
+ * place that draws a message's words.
+ */
+val LocalMaskOtp: ProvidableCompositionLocal<Boolean> = compositionLocalOf { false }
+
 /** Test tag of [CallWarningBanner]. */
 const val CALL_WARNING_TAG = "callWarning"
 

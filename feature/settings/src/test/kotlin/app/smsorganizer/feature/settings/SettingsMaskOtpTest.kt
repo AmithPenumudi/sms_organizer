@@ -1,0 +1,119 @@
+package app.smsorganizer.feature.settings
+
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import app.cash.turbine.test
+import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.model.ThemePreference
+import app.smsorganizer.core.testing.FakeSettingsRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * FR-S11's switch (step 2.3b): off by default, stored, shown, and **independent of
+ * the theme** that lives beside it in the same store and the same state.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class SettingsMaskOtpTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val settings = FakeSettingsRepository()
+
+    @Before
+    fun setMainDispatcher() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun resetMainDispatcher() = Dispatchers.resetMain()
+
+    @Test
+    fun `masking is off until chosen`() =
+        runTest {
+            assertThat(SettingsViewModel(settings).uiState.value.maskOtpDuringCall).isFalse()
+        }
+
+    @Test
+    fun `choosing it stores it and the screen is told`() =
+        runTest {
+            val viewModel = SettingsViewModel(settings)
+
+            viewModel.uiState.test {
+                assertThat(awaitItem().maskOtpDuringCall).isFalse()
+                viewModel.onChooseMaskOtp(true)
+                assertThat(awaitItem().maskOtpDuringCall).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertThat(settings.maskStored.value).isTrue()
+        }
+
+    @Test
+    fun `choosing the theme leaves masking as it was, and the reverse`() =
+        runTest {
+            val viewModel = SettingsViewModel(settings)
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onChooseMaskOtp(true)
+                viewModel.onChooseTheme(ThemePreference.DARK)
+
+                val state = expectMostRecentItem()
+                assertThat(state.maskOtpDuringCall).isTrue()
+                assertThat(state.theme).isEqualTo(ThemePreference.DARK)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `the switch shows the state it is given`() {
+        show(SettingsUiState(maskOtpDuringCall = false))
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).assertIsOff()
+    }
+
+    @Test
+    fun `the switch shows on when it is on`() {
+        show(SettingsUiState(maskOtpDuringCall = true))
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).assertIsOn()
+    }
+
+    @Test
+    fun `tapping the switch asks for the opposite`() {
+        val events = mutableListOf<SettingsEvent>()
+        show(SettingsUiState(maskOtpDuringCall = false), events)
+
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performClick()
+
+        assertThat(events).containsExactly(SettingsEvent.ChooseMaskOtp(true))
+    }
+
+    @Test
+    fun `tapping it when it is on asks to turn it off`() {
+        val events = mutableListOf<SettingsEvent>()
+        show(SettingsUiState(maskOtpDuringCall = true), events)
+
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performClick()
+
+        assertThat(events).containsExactly(SettingsEvent.ChooseMaskOtp(false))
+    }
+
+    private fun show(
+        state: SettingsUiState,
+        events: MutableList<SettingsEvent> = mutableListOf(),
+    ) = compose.setContent {
+        SmsOrganizerTheme { SettingsScreen(state = state, onEvent = { events += it }) }
+    }
+}

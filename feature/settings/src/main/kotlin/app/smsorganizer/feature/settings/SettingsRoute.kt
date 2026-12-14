@@ -23,6 +23,7 @@ fun SettingsRoute(
         onEvent = { event ->
             when (event) {
                 is SettingsEvent.ChooseTheme -> viewModel.onChooseTheme(event.theme)
+                is SettingsEvent.ChooseMaskOtp -> viewModel.onChooseMaskOtp(event.enabled)
                 SettingsEvent.Back -> onBack()
             }
         },

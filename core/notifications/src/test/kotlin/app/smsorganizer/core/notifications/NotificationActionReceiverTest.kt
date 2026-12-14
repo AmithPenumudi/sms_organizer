@@ -47,7 +47,7 @@ class NotificationActionReceiverTest {
         override lateinit var applicationScope: CoroutineScope
         val copied = mutableListOf<String>()
 
-        override fun copyOtp(code: String) {
+        override suspend fun copyOtp(code: String) {
             copied += code
         }
     }

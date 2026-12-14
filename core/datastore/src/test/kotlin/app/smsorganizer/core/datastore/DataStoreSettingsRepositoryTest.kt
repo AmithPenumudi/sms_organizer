@@ -205,6 +205,60 @@ class DataStoreSettingsRepositoryTest {
             after.close()
         }
 
+    // ---- FR-S11: mask one-time codes during a call (step 2.3b) ----
+
+    @Test
+    fun `masking is off until the user turns it on`() =
+        runTest {
+            val store = open(file())
+
+            assertThat(store.repository.maskOtpDuringCall.first()).isFalse()
+
+            store.close()
+        }
+
+    @Test
+    fun `the masking choice survives a restart, on and off`() =
+        runTest {
+            for (enabled in listOf(true, false)) {
+                val file = file(name = "settings_mask_$enabled")
+                val before = open(file)
+                before.repository.setMaskOtpDuringCall(enabled)
+                before.close()
+
+                val after = open(file)
+
+                assertThat(after.repository.maskOtpDuringCall.first()).isEqualTo(enabled)
+                after.close()
+            }
+        }
+
+    /** Two preferences in one file: choosing one must not undo the other. */
+    @Test
+    fun `masking and the theme do not disturb each other`() =
+        runTest {
+            val store = open(file())
+
+            store.repository.setTheme(ThemePreference.DARK)
+            store.repository.setMaskOtpDuringCall(true)
+
+            assertThat(store.repository.theme.first()).isEqualTo(ThemePreference.DARK)
+            assertThat(store.repository.maskOtpDuringCall.first()).isTrue()
+            store.close()
+        }
+
+    /** The unreadable file is the state of a phone that never turned it on: off, not a crash. */
+    @Test
+    fun `masking is off when the file cannot be read, and anything else still comes out`() =
+        runTest {
+            val unreadable = DataStoreSettingsRepository(FailingDataStore(IOException("disk")))
+            assertThat(unreadable.maskOtpDuringCall.first()).isFalse()
+
+            val broken = DataStoreSettingsRepository(FailingDataStore(IllegalStateException("bug")))
+            val failure = runCatching { broken.maskOtpDuringCall.first() }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(IllegalStateException::class.java)
+        }
+
     /** A store whose every read fails, which no file in a test can be made to do on demand. */
     private class FailingDataStore(
         private val failure: Throwable,

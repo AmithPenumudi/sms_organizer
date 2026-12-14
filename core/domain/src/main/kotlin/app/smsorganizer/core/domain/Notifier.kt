@@ -12,12 +12,17 @@ import app.smsorganizer.core.model.Message
  *   sender is saved, the address otherwise -- the same rule `ContactNaming`
  *   applies for the inbox and the conversation, so one sender is not called
  *   three different things in three places (FR-M14).
+ * @param offerCopyOtp whether a message holding a code gets the Copy OTP action
+ *   (FR-S4). False while one-time codes are being masked (FR-S11, `OtpMasking`):
+ *   the shade cannot ask "are you sure?", so the action is not there to tap
+ *   (ADR-0020).
  */
 interface Notifier {
     fun notifyIncoming(
         message: Message,
         displayName: String,
         classification: Classification,
+        offerCopyOtp: Boolean = true,
     )
 
     /**
