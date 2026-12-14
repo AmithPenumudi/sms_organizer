@@ -117,9 +117,20 @@
     <string name="scheduled_cancel_body">The message to %1$s will not be sent, and its text is not kept. This cannot be undone.</string>
     <string name="scheduled_cancel_yes">Cancel message</string>
     <string name="scheduled_cancel_no">Keep it</string>
+    <string name="scheduled_action_retry">Retry</string>
+    <string name="scheduled_action_send_now">Send now</string>
+    <string name="scheduled_action_send_again">Send again</string>
+    <string name="scheduled_action_discard">Discard</string>
+    <string name="scheduled_send_again_title">Send it again?</string>
+    <!-- Honest that it does not know: the app stopped while sending it (ADR-0024). -->
+    <string name="scheduled_send_again_body">It may already have been sent: the app stopped while sending it. Check the conversation first. If you send it again and it had gone, they will get it twice.</string>
+    <string name="scheduled_send_again_yes">Send again</string>
+    <string name="scheduled_discard_title">Discard this message?</string>
+    <string name="scheduled_discard_body">The message to %1$s will be deleted, with its text. This cannot be undone.</string>
+    <string name="scheduled_discard_yes">Discard</string>
     <string name="scheduled_save">Save</string>
     <string name="scheduled_dismiss">Close</string>
-    <string name="scheduled_notice_gone">That message has already been sent or cancelled.</string>
+    <string name="scheduled_notice_gone">That message has already been dealt with.</string>
     <string name="scheduled_notice_not_saved">Could not save that change.</string>
     <!-- Nothing more on the empty state: the key-loss limit lives in the footer and in Settings, Privacy (docs/06 §2.6b). -->
     <string name="scheduled_empty">No scheduled messages</string>

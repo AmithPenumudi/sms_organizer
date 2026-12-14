@@ -47,6 +47,8 @@ class ScheduledScreenshotTest {
                 onBack = {},
                 onEdit = { _, _, _, _ -> },
                 onCancel = {},
+                onSendNow = { _, _ -> },
+                onDiscard = { _, _ -> },
                 onOpenExactSettings = {},
                 onDismissNotice = {},
                 now = NOW,

@@ -30,6 +30,8 @@ fun ScheduledRoute(
         onBack = onBack,
         onEdit = viewModel::onEdit,
         onCancel = viewModel::onCancel,
+        onSendNow = viewModel::onSendNow,
+        onDiscard = viewModel::onDiscard,
         onOpenExactSettings = { openExactAlarmSettings(context) },
         onDismissNotice = viewModel::onNoticeDismissed,
         modifier = modifier,

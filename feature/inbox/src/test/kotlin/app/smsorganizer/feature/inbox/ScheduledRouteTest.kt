@@ -9,12 +9,22 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.domain.DiscardScheduled
+import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ObserveScheduled
 import app.smsorganizer.core.domain.ScheduleMessage
+import app.smsorganizer.core.domain.ScheduledProblems
+import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SendScheduledNow
+import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.testing.FakeAlarmScheduler
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
+import app.smsorganizer.core.testing.FakeScheduledNotifier
 import app.smsorganizer.core.testing.FakeSimRepository
+import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -31,6 +41,17 @@ class ScheduledRouteTest {
 
     private val repo = FakeScheduledMessageRepository()
     private val alarms = FakeAlarmScheduler()
+    private val messages = FakeMessageRepository()
+    private val problems =
+        ScheduledProblems(FakeScheduledNotifier(), FakeNotifier(), FakeContactRepository()) { _, _ -> }
+    private val fire =
+        FireScheduledMessage(
+            repo,
+            SendMessage(messages, FakeSmsGateway()) { NOW },
+            alarms,
+            problems,
+            { NOW },
+        ) { _, _ -> }
     private var back = 0
 
     private fun show() {
@@ -38,6 +59,8 @@ class ScheduledRouteTest {
             ScheduledViewModel(
                 ObserveScheduled(repo, FakeContactRepository()) { _, _ -> },
                 ScheduleMessage(repo, alarms, { NOW }) { _, _ -> },
+                SendScheduledNow(repo, fire, problems) { NOW },
+                DiscardScheduled(repo, alarms, problems) { _, _ -> },
                 FakeSimRepository(),
             )
         compose.setContent {
@@ -59,6 +82,41 @@ class ScheduledRouteTest {
         compose.onAllNodesWithTag(InboxTestTags.scheduledRow(id)).assertCountEquals(0)
         compose.onNodeWithTag(InboxTestTags.SCHEDULED_EMPTY).assertExists()
         assertThat(alarms.cancelled).contains(id)
+    }
+
+    @Test
+    fun `Send now on a missed message sends it through the real use cases and takes it off the list`() {
+        val id =
+            runBlocking {
+                repo.add("+919876500000", "hello", 3, NOW - 3 * 3_600_000L, createdAt = NOW).also {
+                    repo.transition(it, ScheduledState.PENDING, ScheduledState.MISSED)
+                }
+            }
+        show()
+
+        compose.onNodeWithTag(InboxTestTags.scheduledAction(id, "sendNow")).performClick()
+        compose.waitForIdle()
+
+        compose.onAllNodesWithTag(InboxTestTags.scheduledRow(id)).assertCountEquals(0)
+        assertThat(messages.sent.map { it.body }).containsExactly("hello")
+    }
+
+    @Test
+    fun `Discard, once confirmed, deletes the row with its text`() {
+        val id =
+            runBlocking {
+                repo.add("+919876500000", "hello", 3, NOW - 3_600_000L, createdAt = NOW).also {
+                    repo.transition(it, ScheduledState.PENDING, ScheduledState.FAILED)
+                }
+            }
+        show()
+
+        compose.onNodeWithTag(InboxTestTags.scheduledAction(id, "discard")).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
+        compose.waitForIdle()
+
+        assertThat(repo.rows).doesNotContainKey(id)
+        assertThat(messages.sent).isEmpty()
     }
 
     @Test

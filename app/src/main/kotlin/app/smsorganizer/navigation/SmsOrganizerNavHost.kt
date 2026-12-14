@@ -446,6 +446,8 @@ private fun NavGraphBuilder.scheduledDestination(
                         ScheduledViewModel(
                             container.observeScheduled,
                             container.scheduleMessage,
+                            container.sendScheduledNow,
+                            container.discardScheduled,
                             container.simRepository,
                         )
                     }
