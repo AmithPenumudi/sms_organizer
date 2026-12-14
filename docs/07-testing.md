@@ -3036,7 +3036,7 @@ cancel and an edit); `ScheduledViewModelTest` (12), `ScheduledScreenTest` (24), 
 and **resume re-reads the exact-alarm grant**) and `ScheduledScreenshotTest` (4 baselines) in `feature:inbox`; the overflow's
 Scheduled entry in `InboxOrganiseScreenTest` and `InboxRouteOrganiseTest`; the Privacy line in `SettingsScreenTest`.
 
-**Evidence (docs/10 §4.6): 67 mutants, ids belong to this table, all killed.** A mutant counted only if its test was green on
+**Evidence (docs/10 §4.6): 66 mutants, ids belong to this table, all killed.** (U52, "the empty state loses the key-loss line", was retired when the ruling removed that line; U65 is its reverse.) All were **re-run after the long composables were split for detekt**, since the refactor moved the code they sit in. A mutant counted only if its test was green on
 unmutated code in the same run. The first pass killed 55 of 63; the 8 survivors were uncovered behaviours, each given a test and
 re-run (U22 to U58 below), and four more mutants (U64 to U67) were added for the copy that a review ruling changed. **Both
 directions** of each two-sided rule: a past time is refused *and* a future one confirms, *and* so is exactly now; a past day cannot be picked *and*
