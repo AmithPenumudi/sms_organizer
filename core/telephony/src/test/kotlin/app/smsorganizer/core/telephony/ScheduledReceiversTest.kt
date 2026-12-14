@@ -61,16 +61,20 @@ class ScheduledReceiversTest {
     // ---- the alarm ----
 
     @Test
-    fun `an alarm for a pending message sends it`() =
+    fun `an alarm sends the message it names and not another`() =
         runTest {
             host()
+            // A decoy first, so the message under test is not the one with the first id.
+            val decoy = repo.add("+919876500009", "decoy", 1, NOW, NOW - 1_000)
             val id = pending()
+            assertThat(id).isNotEqualTo(decoy)
 
             ScheduledSendReceiver().onReceive(app, fireIntent(id))
             testScheduler.advanceUntilIdle()
 
             assertThat(messages.sent.single().body).isEqualTo("hello")
             assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.SENT)
+            assertThat(repo.rows.getValue(decoy).state).isEqualTo(ScheduledState.PENDING)
         }
 
     @Test
