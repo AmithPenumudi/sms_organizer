@@ -6,16 +6,23 @@ import android.os.Bundle
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.domain.DiscardScheduled
+import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SendScheduledNow
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.model.SendOutcome
+import app.smsorganizer.core.testing.FakeAlarmScheduler
+import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeScheduledMessageRepository
+import app.smsorganizer.core.testing.FakeScheduledNotifier
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +68,9 @@ class NotificationActionReceiverTest {
     private val notifier = FakeNotifier()
     private val gateway = FakeSmsGateway()
     private val receiver = NotificationActionReceiver()
+    private val scheduled = FakeScheduledMessageRepository()
+    private val alarms = FakeAlarmScheduler()
+    private val scheduledNotifier = FakeScheduledNotifier()
 
     private fun CoroutineScope.hostWith() {
         val markRead = MarkConversationRead(messages, notifier)
@@ -71,6 +81,17 @@ class NotificationActionReceiverTest {
                 markConversationRead = markRead,
             )
         app.retrySend = RetrySend(messages, gateway, notifier)
+        val problems = ScheduledProblems(scheduledNotifier, notifier, FakeContactRepository()) { _, _ -> }
+        val fire =
+            FireScheduledMessage(
+                scheduled,
+                SendMessage(messages, gateway) { SENT_AT },
+                alarms,
+                problems,
+                { SENT_AT },
+            ) { _, _ -> }
+        app.sendScheduledNow = SendScheduledNow(scheduled, fire, problems) { SENT_AT }
+        app.discardScheduled = DiscardScheduled(scheduled, alarms, problems) { _, _ -> }
         app.applicationScope = this
     }
 
@@ -88,6 +109,106 @@ class NotificationActionReceiverTest {
 
             assertThat(messages.markedRead).containsExactly(77L)
             assertThat(notifier.cancelled).containsExactly(77L)
+        }
+
+    // ---- scheduled messages that did not go (FR-M21, step 2.6c) ----
+
+    private fun scheduledRow(state: ScheduledState): Long {
+        val id =
+            kotlinx.coroutines.runBlocking {
+                scheduled.add(
+                    "+919876500000",
+                    "text",
+                    3,
+                    SENT_AT - 3_600_000L,
+                    SENT_AT - 4_000_000L,
+                )
+            }
+        scheduled.rows[id] = scheduled.rows.getValue(id).copy(state = state)
+        return id
+    }
+
+    private fun retryScheduled(id: Long?) =
+        Intent(NotificationActionReceiver.ACTION_SCHEDULED_RETRY).apply {
+            id?.let { putExtra(NotificationActionReceiver.EXTRA_SCHEDULED_ID, it) }
+        }
+
+    private fun discardScheduled(
+        id: Long,
+        state: String?,
+    ) = Intent(NotificationActionReceiver.ACTION_SCHEDULED_DISCARD)
+        .putExtra(NotificationActionReceiver.EXTRA_SCHEDULED_ID, id)
+        .apply { state?.let { putExtra(NotificationActionReceiver.EXTRA_SCHEDULED_STATE, it) } }
+
+    @Test
+    fun `Retry on a scheduled message that never reached the provider sends it once`() =
+        runTest {
+            hostWith()
+            val id = scheduledRow(ScheduledState.FAILED)
+
+            receiver.onReceive(app, retryScheduled(id))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(messages.sent.map { it.body }).containsExactly("text")
+            assertThat(scheduled.rows.getValue(id).state).isEqualTo(ScheduledState.SENT)
+            assertThat(scheduledNotifier.cleared).containsExactly(id)
+        }
+
+    @Test
+    fun `Retry never sends a message that was only missed, because Send now is not on a notification`() =
+        runTest {
+            hostWith()
+            val id = scheduledRow(ScheduledState.MISSED)
+
+            receiver.onReceive(app, retryScheduled(id))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(messages.sent).isEmpty()
+            assertThat(scheduled.rows.getValue(id).state).isEqualTo(ScheduledState.MISSED)
+        }
+
+    @Test
+    fun `Retry on a message that is gone or moved on does nothing`() =
+        runTest {
+            hostWith()
+            val sent = scheduledRow(ScheduledState.SENT)
+
+            receiver.onReceive(app, retryScheduled(sent))
+            receiver.onReceive(app, retryScheduled(null))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(messages.sent).isEmpty()
+        }
+
+    @Test
+    fun `Discard deletes the row it was shown for, and only from the state it was shown in`() =
+        runTest {
+            hostWith()
+            val missed = scheduledRow(ScheduledState.MISSED)
+            val interrupted = scheduledRow(ScheduledState.INTERRUPTED)
+
+            receiver.onReceive(app, discardScheduled(missed, "INTERRUPTED"))
+            testScheduler.advanceUntilIdle()
+            assertThat(scheduled.rows).containsKey(missed)
+
+            receiver.onReceive(app, discardScheduled(missed, "MISSED"))
+            receiver.onReceive(app, discardScheduled(interrupted, "INTERRUPTED"))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(scheduled.rows).isEmpty()
+        }
+
+    @Test
+    fun `Discard with no state, or one nobody knows, deletes nothing`() =
+        runTest {
+            hostWith()
+            val id = scheduledRow(ScheduledState.MISSED)
+
+            receiver.onReceive(app, discardScheduled(id, null))
+            receiver.onReceive(app, discardScheduled(id, "NO_SUCH_STATE"))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(scheduled.rows).containsKey(id)
         }
 
     // ---- Copy OTP (FR-S4, TC-RX-07) ----

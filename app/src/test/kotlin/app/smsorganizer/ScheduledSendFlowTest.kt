@@ -9,11 +9,14 @@ import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.data.RoomScheduledMessageRepository
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.buildAppDatabase
+import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.RearmScheduledMessages
 import app.smsorganizer.core.domain.ScheduleMessage
+import app.smsorganizer.core.domain.ScheduledProblem
 import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SendScheduledNow
 import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.telephony.ScheduledRearmReceiver
 import app.smsorganizer.core.telephony.ScheduledSendReceiver
@@ -47,6 +50,9 @@ class ScheduledSendFlowTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
     private var now = START
+    private val told = FakeScheduledNotifier()
+    private val expectedReports = mutableSetOf<String>()
+    private val appNotifier = FakeNotifier()
 
     @After
     fun close() = opened.forEach { it.close() }
@@ -58,13 +64,19 @@ class ScheduledSendFlowTest {
         val fire: FireScheduledMessage,
         val rearm: RearmScheduledMessages,
         val alarms: FakeAlarmScheduler,
+        val repo: RoomScheduledMessageRepository,
+        val sendNow: SendScheduledNow,
+        val discard: DiscardScheduled,
     )
 
     private fun stackOver(database: AppDatabase): Stack {
         val repo = RoomScheduledMessageRepository({ database }, Dispatchers.Unconfined)
         val alarms = FakeAlarmScheduler()
-        val report = { stage: String, failure: Throwable -> throw AssertionError("$stage failed", failure) }
-        val problems = ScheduledProblems(FakeScheduledNotifier(), FakeNotifier(), FakeContactRepository(), report)
+        val report = { stage: String, failure: Throwable ->
+            // Any failure is a bug, except the ones a test has said it is provoking.
+            if (stage !in expectedReports) throw AssertionError("$stage failed", failure)
+        }
+        val problems = ScheduledProblems(told, appNotifier, FakeContactRepository(), report)
         val fire =
             FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, problems, { now }, report)
         return Stack(
@@ -72,6 +84,9 @@ class ScheduledSendFlowTest {
             fire,
             RearmScheduledMessages(repo, alarms, fire, problems, { now }, report),
             alarms,
+            repo,
+            SendScheduledNow(repo, fire, problems) { now },
+            DiscardScheduled(repo, alarms, problems, report),
         )
     }
 
@@ -92,6 +107,89 @@ class ScheduledSendFlowTest {
             assertThat(messages.sent.single().subscriptionId).isEqualTo(4)
             stack.fire(id)
             assertThat(messages.sent).hasSize(1)
+        }
+
+    // ---- what the user is told, through the real store (step 2.6c) ----
+
+    @Test
+    fun `no service at the time is a failed message, told once, retried once, and never twice -- TC-SCHED-05`() =
+        runBlocking<Unit> {
+            val stack = stackOver(open())
+            val id = stack.schedule.schedule("+919876500000", "hello", 1, START + 60_000)!!
+            messages.insertOutgoingFailure = SecurityException("no SMS role")
+            expectedReports += "scheduledSend"
+
+            now = START + 60_000
+            stack.fire(id)
+
+            assertThat(stack.repo.find(id)!!.state).isEqualTo(ScheduledState.FAILED)
+            assertThat(stack.repo.find(id)!!.body).isEqualTo("hello")
+            assertThat(told.told.map { it.problem }).containsExactly(ScheduledProblem.FAILED)
+
+            messages.insertOutgoingFailure = null
+            assertThat(stack.sendNow(id, ScheduledState.FAILED)).isTrue()
+            assertThat(stack.sendNow(id, ScheduledState.FAILED)).isFalse()
+
+            assertThat(messages.sent.map { it.body }).containsExactly("hello")
+            assertThat(stack.repo.find(id)!!.state).isEqualTo(ScheduledState.SENT)
+            assertThat(stack.repo.find(id)!!.body).isEmpty()
+            assertThat(told.cleared).containsExactly(id)
+        }
+
+    @Test
+    fun `a message found two hours late at start is missed, told, and sent only when the user says so`() =
+        runBlocking<Unit> {
+            val first = stackOver(open())
+            val id = first.schedule.schedule("+919876500000", "hello", 1, START + 60_000)!!
+
+            now = START + 2 * 3_600_000
+            val afterBoot = stackOver(open())
+            afterBoot.rearm()
+            afterBoot.rearm()
+
+            assertThat(messages.sent).isEmpty()
+            assertThat(afterBoot.repo.find(id)!!.state).isEqualTo(ScheduledState.MISSED)
+            assertThat(told.told.map { it.problem }).containsExactly(ScheduledProblem.MISSED)
+
+            assertThat(afterBoot.sendNow(id, ScheduledState.MISSED)).isTrue()
+            assertThat(messages.sent.map { it.body }).containsExactly("hello")
+        }
+
+    @Test
+    fun `a radio that refuses after the hand-off leaves one failed bubble and a quiet scheduled row`() =
+        runBlocking<Unit> {
+            val stack = stackOver(open())
+            val id = stack.schedule.schedule("+919876500000", "hello", 1, START + 60_000)!!
+            gateway.failure = UnsupportedOperationException("no telephony")
+            expectedReports += "scheduledSendRefused"
+
+            now = START + 60_000
+            stack.fire(id)
+
+            assertThat(stack.repo.find(id)!!.state).isEqualTo(ScheduledState.SENT)
+            assertThat(messages.sent).hasSize(1)
+            assertThat(appNotifier.sendFailures).hasSize(1)
+            assertThat(told.told).isEmpty()
+            assertThat(stack.sendNow(id, ScheduledState.FAILED)).isFalse()
+            assertThat(messages.sent).hasSize(1)
+        }
+
+    @Test
+    fun `an interrupted send is told with its own words, and discarding it takes the text off the disk`() =
+        runBlocking<Unit> {
+            val stack = stackOver(open())
+            val id = stack.schedule.schedule("+919876500000", "hello", 1, START + 60_000)!!
+            stack.repo.claim(id, START + 60_000)
+
+            now = START + 60_000 + 3 * 60_000
+            stack.rearm()
+
+            assertThat(stack.repo.find(id)!!.state).isEqualTo(ScheduledState.INTERRUPTED)
+            assertThat(told.told.map { it.problem }).containsExactly(ScheduledProblem.INTERRUPTED)
+            assertThat(messages.sent).isEmpty()
+
+            assertThat(stack.discard(id, ScheduledState.INTERRUPTED)).isTrue()
+            assertThat(stack.repo.find(id)).isNull()
         }
 
     @Test
@@ -206,6 +304,7 @@ class ScheduledSendFlowTest {
             ScheduledState.CANCELLED,
             ScheduledState.FAILED,
             ScheduledState.MISSED,
+            ScheduledState.INTERRUPTED,
         )
     }
 

@@ -47,4 +47,17 @@ class ConversationIntentTest {
     fun `no intent at all asks for no conversation`() {
         assertThat(MainActivity.threadToOpen(null)).isNull()
     }
+
+    @Test
+    fun `a notification about a scheduled message asks for the Scheduled screen, and no other intent does`() {
+        assertThat(MainActivity.scheduledRequested(MainActivity.scheduledIntent(context))).isTrue()
+        assertThat(MainActivity.scheduledRequested(MainActivity.conversationIntent(context, 7))).isFalse()
+        assertThat(MainActivity.scheduledRequested(Intent(Intent.ACTION_MAIN))).isFalse()
+        assertThat(MainActivity.scheduledRequested(null)).isFalse()
+    }
+
+    @Test
+    fun `the Scheduled request is not a conversation request`() {
+        assertThat(MainActivity.threadToOpen(MainActivity.scheduledIntent(context))).isNull()
+    }
 }
