@@ -176,6 +176,16 @@ class RoomScheduledMessageUnencryptedTest {
         }
 
     @Test
+    fun `moving a message to sending by transition keeps its text too`() =
+        runBlocking<Unit> {
+            val id = add(body = "in flight")
+
+            repo.transition(id, ScheduledState.PENDING, ScheduledState.SENDING)
+
+            assertThat(repo.find(id)!!.body).isEqualTo("in flight")
+        }
+
+    @Test
     fun `a message that is sending keeps its text until it is sent`() =
         runBlocking<Unit> {
             val id = add(body = "in flight")
