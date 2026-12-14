@@ -5,10 +5,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SendScheduledNow
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.SendOutcome
@@ -44,6 +46,8 @@ class NotificationActionReceiverTest {
         override lateinit var markConversationRead: MarkConversationRead
         override lateinit var replyToConversation: ReplyToConversation
         override lateinit var retrySend: RetrySend
+        override lateinit var sendScheduledNow: SendScheduledNow
+        override lateinit var discardScheduled: DiscardScheduled
         override lateinit var applicationScope: CoroutineScope
         val copied = mutableListOf<String>()
 

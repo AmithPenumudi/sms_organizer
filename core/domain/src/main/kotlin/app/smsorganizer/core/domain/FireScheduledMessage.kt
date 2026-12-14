@@ -1,5 +1,6 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.ScheduledMessage
 import app.smsorganizer.core.model.ScheduledState
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -48,6 +49,7 @@ class FireScheduledMessage(
     private val messages: ScheduledMessageRepository,
     private val send: SendMessage,
     private val alarms: AlarmScheduler,
+    private val problems: ScheduledProblems,
     private val now: () -> Long,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
@@ -57,14 +59,15 @@ class FireScheduledMessage(
         return when {
             row.state != ScheduledState.PENDING -> FireOutcome.SKIPPED
             late < -EARLY_TOLERANCE_MS -> early(id, row.fireAt)
-            late > OVERDUE_LIMIT_MS -> missed(id)
-            else -> fire(id, row.address, row.body, row.subscriptionId)
+            late > OVERDUE_LIMIT_MS -> missed(row)
+            else -> fire(row)
         }
     }
 
     /** No row at all: never a cancel or a send (final rows are kept), so it is reported (ADR-0024 decision 5). */
     private fun gone(id: Long): FireOutcome {
         reportFailure("scheduledRowGone", IllegalStateException("alarm $id fired and there is no row"))
+        problems.vanished(id)
         return FireOutcome.GONE
     }
 
@@ -82,35 +85,51 @@ class FireScheduledMessage(
         return FireOutcome.EARLY
     }
 
-    private suspend fun missed(id: Long): FireOutcome =
-        if (messages.transition(id, ScheduledState.PENDING, ScheduledState.MISSED)) {
+    private suspend fun missed(row: ScheduledMessage): FireOutcome =
+        if (messages.transition(row.id, ScheduledState.PENDING, ScheduledState.MISSED)) {
+            problems.notSent(row, ScheduledProblem.MISSED)
             FireOutcome.MISSED
         } else {
             FireOutcome.SKIPPED
         }
 
-    private suspend fun fire(
-        id: Long,
-        address: String,
-        body: String,
-        subscriptionId: Int,
-    ): FireOutcome {
-        if (!messages.claim(id, now())) return FireOutcome.SKIPPED
+    private suspend fun fire(row: ScheduledMessage): FireOutcome {
+        if (!messages.claim(row.id, now())) return FireOutcome.SKIPPED
 
-        val stored =
+        val attempt =
             try {
-                send(address, body, subscriptionId)
+                send.attempt(row.address, row.body, row.subscriptionId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (
                 @Suppress("TooGenericExceptionCaught") failure: Exception,
             ) {
+                // The insert was refused: nothing exists, nothing was sent.
                 reportFailure("scheduledSend", failure)
                 null
             }
-        val to = if (stored == null) ScheduledState.FAILED else ScheduledState.SENT
-        messages.transition(id, ScheduledState.SENDING, to)
-        return if (stored == null) FireOutcome.FAILED else FireOutcome.SENT
+        return when (attempt) {
+            is SendAttempt.Handed -> {
+                messages.transition(row.id, ScheduledState.SENDING, ScheduledState.SENT)
+                FireOutcome.SENT
+            }
+
+            is SendAttempt.Refused -> {
+                // **Handed over**: the message is stored and its bubble says failed, with Retry. The scheduled row goes
+                // quiet (`SENT` means the provider owns it), so there is one Retry, not two (ADR-0024 decision 7).
+                reportFailure("scheduledSendRefused", attempt.cause)
+                messages.transition(row.id, ScheduledState.SENDING, ScheduledState.SENT)
+                problems.handedOffButRefused(attempt.stored)
+                FireOutcome.SENT
+            }
+
+            else -> {
+                if (messages.transition(row.id, ScheduledState.SENDING, ScheduledState.FAILED)) {
+                    problems.notSent(row, ScheduledProblem.FAILED)
+                }
+                FireOutcome.FAILED
+            }
+        }
     }
 
     companion object {

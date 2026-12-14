@@ -7,11 +7,15 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.RearmScheduledMessages
+import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.testing.FakeAlarmScheduler
+import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
+import app.smsorganizer.core.testing.FakeScheduledNotifier
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -46,10 +50,15 @@ class ScheduledReceiversTest {
 
     private fun TestScope.host() {
         val send = SendMessage(messages, FakeSmsGateway()) { NOW }
-        val fire = FireScheduledMessage(repo, send, alarms, { NOW }) { stage, _ -> failures += stage }
+        val problems =
+            ScheduledProblems(FakeScheduledNotifier(), FakeNotifier(), FakeContactRepository()) { stage, _ ->
+                failures +=
+                    stage
+            }
+        val fire = FireScheduledMessage(repo, send, alarms, problems, { NOW }) { stage, _ -> failures += stage }
         app.fireScheduledMessage = fire
         app.rearmScheduledMessages =
-            RearmScheduledMessages(repo, alarms, fire, { NOW }) { stage, _ -> failures += stage }
+            RearmScheduledMessages(repo, alarms, fire, problems, { NOW }) { stage, _ -> failures += stage }
         app.applicationScope = this
     }
 

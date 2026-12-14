@@ -1,10 +1,14 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.ScheduledMessage
 import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.testing.FakeAlarmScheduler
+import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
+import app.smsorganizer.core.testing.FakeScheduledNotifier
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -22,10 +26,13 @@ class FireScheduledMessageTest {
     private val gateway = FakeSmsGateway()
     private val failures = mutableListOf<String>()
     private var now = FIRE_AT
+    private val scheduledNotifier = FakeScheduledNotifier()
+    private val appNotifier = FakeNotifier()
+    private val contacts = FakeContactRepository()
+    private val problems = ScheduledProblems(scheduledNotifier, appNotifier, contacts) { stage, _ -> failures += stage }
     private val fire =
-        FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, { now }) { stage, _ ->
-            failures +=
-                stage
+        FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, problems, { now }) { stage, _ ->
+            failures += stage
         }
     private val schedule = ScheduleMessage(repo, alarms, { now - 120_000 }) { _, _ -> }
 
@@ -272,17 +279,140 @@ class FireScheduledMessageTest {
             assertThat(gateway.sent).isEmpty()
         }
 
+    /**
+     * **The double Retry, closed** (ADR-0024 decision 7). The message is stored and handed over; the radio then refuses.
+     * That is an ordinary outgoing message with a failed bubble and its own Retry, so the scheduled row goes quiet
+     * (`SENT` means the provider owns it) instead of offering a second Retry that would send it twice.
+     */
     @Test
-    fun `a radio that refuses the send fails the row too, and the failed bubble is the message's own`() =
+    fun `a radio that refuses after the hand-off leaves one failed bubble and a quiet scheduled row`() =
         runTest {
             val id = scheduled()
             gateway.failure = UnsupportedOperationException("no telephony")
 
+            assertThat(fire(id)).isEqualTo(FireOutcome.SENT)
+
+            assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.SENT)
+            assertThat(repo.rows.getValue(id).body).isEmpty()
+            // One bubble, marked failed, which is what shows Retry.
+            assertThat(messages.sent).hasSize(1)
+            assertThat(messages.outcomes).hasSize(1)
+            // Told once, by the ordinary failure notification with its own Retry, and not by a scheduled one.
+            assertThat(appNotifier.sendFailures).hasSize(1)
+            assertThat(scheduledNotifier.told).isEmpty()
+            assertThat(failures).containsExactly("scheduledSendRefused")
+        }
+
+    @Test
+    fun `a refusal before the message is stored is a failed row, no bubble, and one scheduled notice`() =
+        runTest {
+            val id = scheduled()
+            messages.insertOutgoingFailure = SecurityException("no SMS role")
+
             assertThat(fire(id)).isEqualTo(FireOutcome.FAILED)
 
             assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.FAILED)
-            // `SendMessage` left the row in the outbox marked failed, which is what shows Retry.
-            assertThat(messages.sent).hasSize(1)
+            assertThat(repo.rows.getValue(id).body).isEqualTo("happy birthday")
+            assertThat(messages.sent).isEmpty()
+            assertThat(appNotifier.sendFailures).isEmpty()
+            assertThat(scheduledNotifier.told.map { it.problem }).containsExactly(ScheduledProblem.FAILED)
+        }
+
+    // ---- what the user is told (step 2.6c, TC-SCHED-05) ----
+
+    @Test
+    fun `a message more than an hour late is told as missed, and one just under is told nothing`() =
+        runTest {
+            val late = scheduled()
+            val justUnder = scheduled()
+
+            now = FIRE_AT + 61 * 60_000
+            assertThat(fire(late)).isEqualTo(FireOutcome.MISSED)
+            now = FIRE_AT + 59 * 60_000
+            assertThat(fire(justUnder)).isEqualTo(FireOutcome.SENT)
+
+            assertThat(scheduledNotifier.told).containsExactly(
+                FakeScheduledNotifier.Told(late, ScheduledProblem.MISSED, null, FIRE_AT),
+            )
+            assertThat(appNotifier.sendFailures).isEmpty()
+        }
+
+    @Test
+    fun `a message the provider refused is told as failed with the time it was due`() =
+        runTest {
+            val id = scheduled()
+            messages.insertOutgoingFailure = SecurityException("no SMS role")
+
+            fire(id)
+
+            assertThat(scheduledNotifier.told)
+                .containsExactly(FakeScheduledNotifier.Told(id, ScheduledProblem.FAILED, null, FIRE_AT))
+        }
+
+    @Test
+    fun `a saved contact is named in the notice and an unsaved number never is`() =
+        runTest {
+            val saved = FakeContactRepository(mapOf("+919876500000" to Contact(name = "Asha")))
+            val named = ScheduledProblems(scheduledNotifier, appNotifier, saved) { _, _ -> }
+            val namedFire =
+                FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, named, { now }) { _, _ -> }
+            val withName = scheduled(address = "+919876500000")
+            val without = scheduled(address = "+919999999999")
+            messages.insertOutgoingFailure = SecurityException("no SMS role")
+
+            namedFire(withName)
+            namedFire(without)
+
+            assertThat(scheduledNotifier.told.map { it.savedName }).containsExactly("Asha", null).inOrder()
+        }
+
+    @Test
+    fun `a notice is never given the text or the number`() =
+        runTest {
+            val id = scheduled(address = "+919876543210", body = "the secret text")
+            messages.insertOutgoingFailure = SecurityException("no SMS role")
+
+            fire(id)
+
+            val told = scheduledNotifier.told.single().toString()
+            assertThat(told).doesNotContain("the secret text")
+            assertThat(told).doesNotContain("919876543210")
+        }
+
+    @Test
+    fun `a notification that cannot be posted is reported and changes nothing about the row`() =
+        runTest {
+            val id = scheduled()
+            messages.insertOutgoingFailure = SecurityException("no SMS role")
+            scheduledNotifier.failure = IllegalStateException("notifications gone")
+
+            assertThat(fire(id)).isEqualTo(FireOutcome.FAILED)
+
+            assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.FAILED)
+            assertThat(failures).contains("notifyScheduled")
+        }
+
+    @Test
+    fun `an alarm for a row that is not there is told as vanished, with no name and no time`() =
+        runTest {
+            fire(42)
+
+            assertThat(scheduledNotifier.told)
+                .containsExactly(FakeScheduledNotifier.Told(42, ScheduledProblem.VANISHED, null, null))
+        }
+
+    @Test
+    fun `nothing is told when a message simply goes, or was cancelled, or fires twice`() =
+        runTest {
+            val sent = scheduled()
+            val cancelled = scheduled()
+            schedule.cancel(cancelled)
+
+            fire(sent)
+            fire(sent)
+            fire(cancelled)
+
+            assertThat(scheduledNotifier.told).isEmpty()
         }
 
     @Test
