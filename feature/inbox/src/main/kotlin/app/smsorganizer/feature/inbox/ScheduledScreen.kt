@@ -57,8 +57,9 @@ import java.time.ZoneId
  * - A message that **failed or was missed** is listed so the user can see it did not go; what they can do about it is step
  *   2.6c's.
  * - Cancelled and sent messages are **not listed**: the only view of them is their disappearance from this list.
- * - **The empty state does not claim nothing was ever scheduled.** After a lost Keystore key the list is empty and cannot say
- *   why (docs/04 §4), so it says where scheduled messages are kept and what loses them.
+ * - **The empty state says "No scheduled messages" and nothing more.** The key-loss limit (docs/04 §4) is stated where it is
+ *   true of something the user can see -- a quiet line under a non-empty list -- and in Settings, Privacy; a warning on an
+ *   empty screen is alarm without a subject, and cannot say whether anything was lost (coordinator ruling, step 2.6b).
  * - When exact alarms are off, a notice at the top says messages may arrive a few minutes late, with the button that fixes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,11 +103,7 @@ fun ScheduledScreen(
                 }
 
                 state.isEmpty -> {
-                    Message(
-                        R.string.scheduled_empty,
-                        R.string.scheduled_empty_explanation,
-                        InboxTestTags.SCHEDULED_EMPTY,
-                    )
+                    Message(R.string.scheduled_empty, null, InboxTestTags.SCHEDULED_EMPTY)
                 }
 
                 else -> {
@@ -120,6 +117,14 @@ fun ScheduledScreen(
                                 onCancel = { cancelling = entry.message.id },
                             )
                             HorizontalDivider()
+                        }
+                        item {
+                            Text(
+                                text = stringResource(R.string.scheduled_footer),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp).testTag(InboxTestTags.SCHEDULED_FOOTER),
+                            )
                         }
                     }
                 }
