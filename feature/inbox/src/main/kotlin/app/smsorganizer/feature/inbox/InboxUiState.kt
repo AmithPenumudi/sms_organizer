@@ -110,8 +110,10 @@ internal fun stateFrom(
         moved = view.moved,
         archived = view.archived,
         selectionPinned =
-            chosen.isNotEmpty() &&
-                shown.filter { it.threadId in chosen }.let { sel -> sel.isNotEmpty() && sel.all { it.isPinned } },
+            shown.filter { it.threadId in chosen }.let { sel ->
+                sel.isNotEmpty() &&
+                    sel.all { it.isPinned }
+            },
     )
 }
 

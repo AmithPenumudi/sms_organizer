@@ -154,12 +154,12 @@ class RoomConversationMetaUnencryptedTest {
     @Test
     fun `thousands of threads are written in batches the database accepts`() =
         runBlocking<Unit> {
-            val threads = (1L..2_500L).toList()
+            val threads = (1L..40_000L).toList()
 
             meta.setPinned(threads, pinned = true, now = 10)
 
-            assertThat(meta.observeOrganised().first()).hasSize(2_500)
-            assertThat(meta.pinnedAmong(threads)).hasSize(2_500)
+            assertThat(meta.observeOrganised().first()).hasSize(40_000)
+            assertThat(meta.pinnedAmong(threads)).hasSize(40_000)
         }
 
     // ---- un-archiving on arrival (ADR-0022) ----
@@ -182,6 +182,21 @@ class RoomConversationMetaUnencryptedTest {
 
             // Once per received message: it must not leave a row behind for every thread there is.
             assertThat(dump("conversation_meta")).isEmpty()
+        }
+
+    @Test
+    fun `an arrival in a thread that is not archived writes nothing a watcher would see`() =
+        runBlocking<Unit> {
+            meta.setPinned(listOf(1), pinned = true, now = 10)
+
+            meta.observeOrganised().test {
+                awaitItem()
+                // Once per received message: a statement that changed a row would wake the inbox
+                // for every one of them.
+                meta.unarchiveOnArrival(1)
+                meta.unarchiveOnArrival(2)
+                expectNoEvents()
+            }
         }
 
     @Test

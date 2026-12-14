@@ -2,6 +2,7 @@ package app.smsorganizer.feature.inbox
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -168,7 +169,10 @@ class InboxOrganiseScreenTest {
         compose.onNodeWithTag(InboxTestTags.conversationRow(7)).performTouchInput { swipeLeft() }
         compose.waitForIdle()
 
+        // No event, and the row is still where it was: a swipe this screen does not answer must
+        // not leave a row dragged off to one side with nothing to bring it back.
         assertThat(events).isEmpty()
+        compose.onNodeWithTag(InboxTestTags.conversationRow(7)).assertIsDisplayed()
     }
 
     @Test
