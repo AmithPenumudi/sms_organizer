@@ -32,8 +32,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.CallWarningBanner
+import app.smsorganizer.core.designsystem.LocalMaskOtp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
+import app.smsorganizer.core.domain.maskOneTimeCode
 import app.smsorganizer.core.model.BlockedConversation
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.core.model.SenderBlockKey
@@ -62,7 +65,13 @@ fun BlockedScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { BlockedTopBar(onBack = { onEvent(BlockedEvent.Back) }) },
+        topBar = {
+            Column {
+                BlockedTopBar(onBack = { onEvent(BlockedEvent.Back) })
+                // FR-S10: a blocked sender's preview can be a one-time code.
+                CallWarningBanner()
+            }
+        },
     ) { insets ->
         when {
             state.isLoading -> {
@@ -170,7 +179,7 @@ private fun BlockedRow(
                 // An MMS with a picture and no caption leaves the provider's
                 // snippet empty (docs/04 §2); the row still has to say that
                 // something arrived.
-                text = conversation.snippet.ifBlank { stringResource(R.string.blocked_attachment) },
+                text = snippetShown(conversation.snippet).ifBlank { stringResource(R.string.blocked_attachment) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -265,3 +274,7 @@ private fun BlockedScreenPreview() {
 
 /** 4 December 2026, 17:00 UTC, so the preview reads the same at any hour. */
 private const val PREVIEW_NOW = 1_796_490_000_000L
+
+/** The preview, with its one-time code hidden while codes are being masked (FR-S11). */
+@Composable
+private fun snippetShown(snippet: String): String = if (LocalMaskOtp.current) maskOneTimeCode(snippet) else snippet

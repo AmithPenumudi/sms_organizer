@@ -4,7 +4,7 @@ import app.smsorganizer.core.model.ConversationDetail
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 /**
  * One open thread: its messages, oldest first, and who it is with
@@ -12,14 +12,21 @@ import kotlinx.coroutines.flow.map
  *
  * The title is built from the addresses the messages actually arrived from,
  * rather than the thread's recipient list, because that is the list the screen
- * is showing. Labels and OTP chips join here in phase 2.1, when they exist.
+ * is showing. The OTP chips join here (FR-S4, step 2.3a): the code each message's
+ * label recorded, and whether the thread is pinned (FR-M16, step 2.5a).
  */
 class ObserveConversation(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
+    private val labels: LabelRepository,
+    private val meta: ConversationMetaRepository,
 ) {
     operator fun invoke(threadId: Long): Flow<ConversationDetail> =
-        messages.observeMessages(threadId).map { messages ->
+        combine(
+            messages.observeMessages(threadId),
+            labels.observeOtps(threadId),
+            meta.observeOrganised(),
+        ) { messages, otps, organised ->
             val addresses = messages.map { it.address }
             // Every address the thread holds, each looked up once: both the
             // title and the names on the bubbles come out of this one map.
@@ -33,6 +40,8 @@ class ObserveConversation(
                 // The thread's own entry point into the contacts app (FR-M17),
                 // by the same rule as the inbox row's.
                 contactTarget = contacts.contactTargetFor(addresses),
+                otps = otps,
+                isPinned = organised[threadId]?.pinned == true,
             )
         }
 

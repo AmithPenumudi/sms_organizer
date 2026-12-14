@@ -26,6 +26,13 @@
     <string name="conversation_why_default">Nothing about it stood out, so it stays in Personal rather than being hidden.</string>
     <string name="conversation_why_group">Group conversations are always in Personal.</string>
     <string name="conversation_why_not_sorted">This conversation has not been sorted yet. It is shown in Personal until it is.</string>
+    <!-- FR-S4: the chip under a message that holds a one-time code. It shows the code,
+         because the user is about to type it; the description says what a tap does. -->
+    <string name="conversation_otp_chip">Copy %1$s</string>
+    <string name="conversation_otp_copy_description">Copy code %1$s</string>
+    <!-- FR-S11: while a call is in progress and masking is on, the chip does not show the code. -->
+    <string name="conversation_otp_reveal">Show code</string>
+    <string name="conversation_otp_reveal_description">Show the code. It is hidden while you are on a call.</string>
     <string name="conversation_today">Today</string>
     <string name="conversation_yesterday">Yesterday</string>
     <string name="conversation_unknown_sender">Unknown sender</string>
@@ -134,4 +141,11 @@
         <item quantity="one">Message deleted</item>
         <item quantity="other">%d messages deleted</item>
     </plurals>
+    <!-- Organising (step 2.5a). The two group headers say whose messages an entry acts on:
+         the conversation's (pin, archive) or the sender's (block, contact, category). -->
+    <string name="conversation_scope_conversation">This conversation</string>
+    <string name="conversation_scope_sender">All messages from this sender</string>
+    <string name="conversation_pin">Pin</string>
+    <string name="conversation_unpin">Unpin</string>
+    <string name="conversation_archive">Archive</string>
 </resources>

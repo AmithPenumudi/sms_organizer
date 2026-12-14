@@ -32,4 +32,13 @@ data class ConversationDetail(
      * to save is not a question this app can answer for the user.
      */
     val contactTarget: ContactTarget? = null,
+    /**
+     * The one-time code of each message that holds one, by message (FR-S4, step
+     * 2.3a). From the label the classifier recorded, so the chip and the
+     * notification's Copy OTP cannot disagree about what a code is (`05` §5). A
+     * message with no entry has no chip, which includes one nothing has labelled yet.
+     */
+    val otps: Map<MessageRef, String> = emptyMap(),
+    /** Pinned by the user (FR-M16, step 2.5a): the thread's overflow offers *Unpin* rather than *Pin*. */
+    val isPinned: Boolean = false,
 )

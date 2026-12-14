@@ -67,6 +67,20 @@ class MainActivity : ComponentActivity() {
         // queued, running, or done.
         val container = (application as SmsOrganizerApp).container
         container.applicationScope.launch(Dispatchers.IO) { container.scheduleInboxScan() }
+
+        // Below Android 12 nothing tells us when a call starts or ends (FR-S10):
+        // coming back to the app is when the warning has to be right.
+        container.callState.refresh()
+    }
+
+    /**
+     * Any touch or key on the screen, which is the other moment the call state is
+     * re-read (NFR-5: "user action" is a trigger, a timer is not). Hanging up and
+     * then scrolling clears the warning within a gesture, with no polling.
+     */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        (application as SmsOrganizerApp).container.callState.refresh()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,58 +99,60 @@ class MainActivity : ComponentActivity() {
             // The user's Light/Dark/Follow-the-system choice, wrapped around
             // everything below it (FR-U1, step 1.8).
             SmsOrganizerAppTheme(container.settingsRepository) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    val viewModel: OnboardingViewModel =
-                        viewModel(
-                            factory =
-                                viewModelFactory {
-                                    initializer { OnboardingViewModel(container.defaultSmsApp) }
+                CallStateProvider(container.callState, container.otpMasking) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        val viewModel: OnboardingViewModel =
+                            viewModel(
+                                factory =
+                                    viewModelFactory {
+                                        initializer { OnboardingViewModel(container.defaultSmsApp) }
+                                    },
+                            )
+
+                        // Coming back from the role dialog is itself a resume, and
+                        // OnboardingRoute re-reads the role on resume, so the result
+                        // carries nothing we need. The launcher exists only so the
+                        // dialog can be started from inside the app.
+                        val roleRequest =
+                            rememberLauncherForActivityResult(
+                                ActivityResultContracts.StartActivityForResult(),
+                            ) { }
+
+                        val onboarding by viewModel.uiState.collectAsStateWithLifecycle()
+
+                        // Losing the role revokes the SMS permissions and Android
+                        // kills the process (docs/07 §3.5), so this switches back to
+                        // onboarding on a fresh start rather than mid-screen. The
+                        // broadcast still covers the case where the role is granted
+                        // while this screen is open.
+                        // `showsInboxWithoutRole` is false in every build that
+                        // ships. It is true in the benchmark build, which must not
+                        // hold the SMS role (ADR-0006).
+                        if (onboarding.isDefaultSmsApp || container.showsInboxWithoutRole) {
+                            // Only once the role is held, which is the order docs/02
+                            // §4.3 sets out and a Play requirement for the SMS
+                            // permissions these sit beside. Each of the three costs
+                            // the user something real if it is missing, and the
+                            // notifications one costs it silently: Android 13+ drops
+                            // every notification with nothing in the log.
+                            RequestRuntimePermissions()
+                            SmsOrganizerNavHost(
+                                container = container,
+                                openConversation = pendingThread.value,
+                                onConversationOpened = ::conversationOpened,
+                                openCompose = pendingCompose.value,
+                                onComposeOpened = ::composeOpened,
+                            )
+                        } else {
+                            OnboardingRoute(
+                                viewModel = viewModel,
+                                onRequestDefaultSmsApp = {
+                                    container.defaultSmsApp
+                                        .createRequestRoleIntent()
+                                        ?.let(roleRequest::launch)
                                 },
-                        )
-
-                    // Coming back from the role dialog is itself a resume, and
-                    // OnboardingRoute re-reads the role on resume, so the result
-                    // carries nothing we need. The launcher exists only so the
-                    // dialog can be started from inside the app.
-                    val roleRequest =
-                        rememberLauncherForActivityResult(
-                            ActivityResultContracts.StartActivityForResult(),
-                        ) { }
-
-                    val onboarding by viewModel.uiState.collectAsStateWithLifecycle()
-
-                    // Losing the role revokes the SMS permissions and Android
-                    // kills the process (docs/07 §3.5), so this switches back to
-                    // onboarding on a fresh start rather than mid-screen. The
-                    // broadcast still covers the case where the role is granted
-                    // while this screen is open.
-                    // `showsInboxWithoutRole` is false in every build that
-                    // ships. It is true in the benchmark build, which must not
-                    // hold the SMS role (ADR-0006).
-                    if (onboarding.isDefaultSmsApp || container.showsInboxWithoutRole) {
-                        // Only once the role is held, which is the order docs/02
-                        // §4.3 sets out and a Play requirement for the SMS
-                        // permissions these sit beside. Each of the three costs
-                        // the user something real if it is missing, and the
-                        // notifications one costs it silently: Android 13+ drops
-                        // every notification with nothing in the log.
-                        RequestRuntimePermissions()
-                        SmsOrganizerNavHost(
-                            container = container,
-                            openConversation = pendingThread.value,
-                            onConversationOpened = ::conversationOpened,
-                            openCompose = pendingCompose.value,
-                            onComposeOpened = ::composeOpened,
-                        )
-                    } else {
-                        OnboardingRoute(
-                            viewModel = viewModel,
-                            onRequestDefaultSmsApp = {
-                                container.defaultSmsApp
-                                    .createRequestRoleIntent()
-                                    ?.let(roleRequest::launch)
-                            },
-                        )
+                            )
+                        }
                     }
                 }
             }

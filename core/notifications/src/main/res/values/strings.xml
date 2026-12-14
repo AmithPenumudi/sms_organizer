@@ -16,6 +16,8 @@
     <string name="channel_send_failed">Failed to send</string>
 
     <string name="notification_action_mark_read">Mark read</string>
+    <!-- FR-S4: shown only on a notification whose message holds a one-time code. -->
+    <string name="notification_action_copy_otp">Copy OTP</string>
     <!--
       Both the action's label and the hint inside the field it opens, which is
       what RemoteInput.setLabel sets. One string for the two, because they say

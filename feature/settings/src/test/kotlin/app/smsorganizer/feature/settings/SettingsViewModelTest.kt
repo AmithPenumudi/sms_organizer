@@ -46,7 +46,7 @@ class SettingsViewModelTest {
     @Test
     fun `before the store answers, the screen shows FR-U1's default`() =
         runTest {
-            assertThat(SettingsViewModel(settings).uiState.value.theme)
+            assertThat(SettingsViewModel(settings, ::noPreview).uiState.value.theme)
                 .isEqualTo(ThemePreference.FOLLOW_SYSTEM)
         }
 
@@ -55,7 +55,7 @@ class SettingsViewModelTest {
         runTest {
             settings.stored.value = ThemePreference.DARK
 
-            SettingsViewModel(settings).uiState.test {
+            SettingsViewModel(settings, ::noPreview).uiState.test {
                 assertThat(awaitItem().theme).isEqualTo(ThemePreference.DARK)
                 cancelAndIgnoreRemainingEvents()
             }
@@ -64,7 +64,7 @@ class SettingsViewModelTest {
     @Test
     fun `choosing a theme stores it and comes back as the new state`() =
         runTest {
-            val model = SettingsViewModel(settings)
+            val model = SettingsViewModel(settings, ::noPreview)
 
             model.uiState.test {
                 awaitItem()
@@ -84,7 +84,7 @@ class SettingsViewModelTest {
     @Test
     fun `every choice reaches the store as the one that was chosen`() =
         runTest {
-            val model = SettingsViewModel(settings)
+            val model = SettingsViewModel(settings, ::noPreview)
 
             ThemePreference.entries.forEach { theme ->
                 model.onChooseTheme(theme)
@@ -102,7 +102,7 @@ class SettingsViewModelTest {
     @Test
     fun `a choice made outside this screen still reaches it`() =
         runTest {
-            val model = SettingsViewModel(settings)
+            val model = SettingsViewModel(settings, ::noPreview)
 
             model.uiState.test {
                 awaitItem()

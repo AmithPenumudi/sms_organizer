@@ -2,6 +2,7 @@ package app.smsorganizer
 
 import app.smsorganizer.core.data.InMemoryBlockedSenderRepository
 import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.ConversationMetaRepository
 import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MessageRepository
@@ -9,6 +10,7 @@ import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ConversationOrganisation
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
@@ -55,10 +57,34 @@ internal fun repositoryOverrides(): RepositoryOverrides? =
         labels = BenchmarkLabelRepository(),
         labelMaintenance = BenchmarkLabelMaintenance(),
         blockedSenders = InMemoryBlockedSenderRepository(),
+        conversationMeta = BenchmarkConversationMeta(),
         // The whole point: the inbox has to render without the app being the
         // phone's real SMS app.
         showsInboxWithoutRole = true,
     )
+
+/** Nothing pinned or archived, and nothing written: the benchmark never opens the real database. */
+private class BenchmarkConversationMeta : ConversationMetaRepository {
+    override fun observeOrganised(): Flow<Map<Long, ConversationOrganisation>> = flowOf(emptyMap())
+
+    override suspend fun setPinned(
+        threadIds: List<Long>,
+        pinned: Boolean,
+        now: Long,
+    ) = error("The benchmark does not organise")
+
+    override suspend fun setArchived(
+        threadIds: List<Long>,
+        archived: Boolean,
+        now: Long,
+    ) = error("The benchmark does not organise")
+
+    override suspend fun unarchiveOnArrival(threadId: Long) = error("The benchmark does not receive messages")
+
+    override suspend fun pinnedAmong(threadIds: List<Long>): Set<Long> = error("The benchmark does not clean up")
+
+    override suspend fun forget(threadId: Long) = error("The benchmark does not delete")
+}
 
 /** Throws from everything, as the stores around it do: the benchmark build must never delete labels (ADR-0019). */
 private class BenchmarkLabelMaintenance : LabelMaintenance {
@@ -108,8 +134,13 @@ private class BenchmarkLabelRepository : LabelRepository {
 
     override fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>> = flowOf(emptyMap())
 
+    override fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>> = flowOf(emptyMap())
+
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =
         error("The benchmark does not receive messages")
+
+    override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> =
+        error("The benchmark does not clean up")
 
     override suspend fun classificationOf(message: MessageRef): Classification? =
         error("The benchmark does not explain categories")

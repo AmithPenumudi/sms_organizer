@@ -12,8 +12,8 @@ import kotlinx.coroutines.launch
  * The receiver behind the actions on a notification (`02-architecture.md` §3.4).
  *
  * Mark read came with 1.3c, Retry, on a send-failure notification, with 1.4c,
- * and Reply with 1.4f once there was a send path for it to use. Copy OTP arrives
- * with 2.3 (docs/06 §1.3).
+ * and Reply with 1.4f once there was a send path for it to use. Copy OTP is 2.3a
+ * (FR-S4, TC-RX-07).
  *
  * Not exported: only this app's own notifications hold `PendingIntent`s for it,
  * and the system delivers those without the receiver being reachable by anyone
@@ -57,11 +57,28 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     // `finally`, and `RetrySend` takes the failure notification
                     // down before it sends, so neither leaves one behind on a
                     // failure that this handler then has to undo.
-                    ACTION_MARK_READ -> host.markConversationRead(id)
+                    ACTION_MARK_READ -> {
+                        host.markConversationRead(id)
+                    }
 
-                    ACTION_RETRY_SEND -> host.retrySend(id)
+                    ACTION_RETRY_SEND -> {
+                        host.retrySend(id)
+                    }
 
-                    ACTION_REPLY -> reply(host, threadId = id, intent = intent)
+                    ACTION_REPLY -> {
+                        reply(host, threadId = id, intent = intent)
+                    }
+
+                    // Not a use case: the code is already in the intent and the
+                    // clipboard is the host's (`NotificationActionHost.copyOtp`). A
+                    // missing or blank code copies nothing rather than an empty clip.
+                    ACTION_COPY_OTP -> {
+                        intent
+                            .getStringExtra(
+                                EXTRA_OTP,
+                            )?.takeIf { it.isNotBlank() }
+                            ?.let { host.copyOtp(it) }
+                    }
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -125,6 +142,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_RETRY_SEND = "app.smsorganizer.action.RETRY_SEND"
         const val EXTRA_MESSAGE_ID = "app.smsorganizer.extra.MESSAGE_ID"
 
+        const val ACTION_COPY_OTP = "app.smsorganizer.action.COPY_OTP"
+
+        /**
+         * The code to copy. It travels in the intent because the notification
+         * already shows the message it is in; nothing here is logged (CLAUDE.md).
+         */
+        const val EXTRA_OTP = "app.smsorganizer.extra.OTP"
+
         const val ACTION_REPLY = "app.smsorganizer.action.REPLY"
 
         /**
@@ -148,6 +173,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 ACTION_MARK_READ to EXTRA_THREAD_ID,
                 ACTION_RETRY_SEND to EXTRA_MESSAGE_ID,
                 ACTION_REPLY to EXTRA_THREAD_ID,
+                ACTION_COPY_OTP to EXTRA_THREAD_ID,
             )
 
         /**

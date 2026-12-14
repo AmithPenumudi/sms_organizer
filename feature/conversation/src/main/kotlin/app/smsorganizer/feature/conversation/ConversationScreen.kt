@@ -33,10 +33,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.LocalMaskOtp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
 import app.smsorganizer.core.designsystem.copyToClipboard
 import app.smsorganizer.core.domain.holdsOneTimeCode
+import app.smsorganizer.core.domain.maskOneTimeCode
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
@@ -45,8 +47,10 @@ import app.smsorganizer.core.model.ref
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
+import app.smsorganizer.feature.conversation.components.MessageOtpChip
 import app.smsorganizer.feature.conversation.components.MessageUndoBar
 import app.smsorganizer.feature.conversation.components.ThreadBar
+import app.smsorganizer.feature.conversation.components.ThreadOrganise
 import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import java.time.Instant
 import java.time.LocalDate
@@ -110,6 +114,7 @@ fun ConversationScreen(
     modifier: Modifier = Modifier,
     onWhyThisCategory: (() -> Unit)? = null,
     onDismissWhy: () -> Unit = {},
+    organise: ThreadOrganise? = null,
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -132,11 +137,10 @@ fun ConversationScreen(
                 onDeleteSelected = onDeleteSelected,
                 onMarkSelectedRead = onMarkSelectedRead,
                 onWhyThisCategory = onWhyThisCategory,
+                organise = organise,
             )
         },
-        snackbarHost = {
-            MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete)
-        },
+        snackbarHost = { MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete) },
         bottomBar = {
             MessageComposer(
                 draft = state.draft,
@@ -163,6 +167,7 @@ fun ConversationScreen(
                     messages = state.messages,
                     sims = state.sims,
                     senderNames = state.senderNames,
+                    otps = state.otps,
                     openAt = openAt,
                     now = now,
                     zone = zone,
@@ -193,6 +198,7 @@ private fun Messages(
     selected: Set<MessageRef>,
     isSelecting: Boolean,
     onToggleSelection: (MessageRef) -> Unit,
+    otps: Map<MessageRef, String>,
     modifier: Modifier = Modifier,
 ) {
     val items = remember(messages, zone) { conversationItems(messages, zone) }
@@ -252,6 +258,7 @@ private fun Messages(
                         message = item.message,
                         sims = sims,
                         senderNames = senderNames,
+                        otp = otps[item.message.ref],
                         now = now,
                         zone = zone,
                         onRetry = onRetry,
@@ -286,6 +293,7 @@ private fun MessageRow(
     message: Message,
     sims: List<Sim>,
     senderNames: Map<String, String>,
+    otp: String?,
     now: Long,
     zone: ZoneId,
     onRetry: (Long) -> Unit,
@@ -297,6 +305,19 @@ private fun MessageRow(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
+
+    // FR-S11: while a call is in progress and masking is on, the message's code is
+    // hidden everywhere this row draws or hands on its words, until the chip is
+    // tapped. `shown` is what the bubble, its menu's Copy and its Forward all see,
+    // so none of them is a way round the mask. Reset when masking turns off or on.
+    val masking = LocalMaskOtp.current
+    var revealed by remember(message.ref, masking) { mutableStateOf(false) }
+    // By the label's code **or by the words themselves**: a message nothing has labelled
+    // yet (the scan has not reached it) can still hold a code, and masking only what
+    // is labelled would show it plainly during the call. Such a message has no chip,
+    // so it stays hidden for the call: the safe way to be wrong.
+    val hidden = masking && (otp != null || holdsOneTimeCode(message.body)) && !revealed
+    val shown = if (hidden) message.copy(body = maskOneTimeCode(message.body)) else message
 
     // The row carries the tint and the selected state, not the bubble: a
     // selection is of a message, and a half-width bubble tinted on one side of
@@ -314,37 +335,45 @@ private fun MessageRow(
                     },
                 ),
     ) {
-        MessageBubble(
-            message = message,
-            timeLabel = bubbleTime(message.timestamp, zone),
-            isOutgoing = message.isOutgoing,
-            onRetry = { onRetry(message.id) },
-            modifier = Modifier.testTag(ConversationTestTags.bubble(message.kind, message.id)),
-            simLabel = simLabel(message.subscriptionId, sims),
-            // Only on what arrived: our own messages are "You", whoever else is
-            // in the thread, and in a group they carry the address they were
-            // sent *to*, which would name the wrong person.
-            senderName = if (message.isOutgoing) null else senderNames[message.address],
-            // The clock the rest of the screen already takes, for the same
-            // reason: a message that expires has to look the same in a
-            // screenshot as it did when the baseline was recorded (step
-            // 1.5d-ii).
-            waitingState = message.waitingState(now),
-            onDownload = { onDownload(message.id) },
-            // Long press starts or extends a selection; a tap toggles one
-            // only once a selection is live, and otherwise opens the menu
-            // (TC-SEL-02). A long press cannot mean both "select" and "open
-            // the menu", so the menu keeps the tap -- the reverse of the
-            // inbox, where a row's tap already opens the thread.
-            onTap = {
-                if (isSelecting) onToggleSelection(message.ref) else menuOpen = true
-            },
-            onLongPress = { onToggleSelection(message.ref) },
-            isSelected = isSelected,
-        )
+        Column {
+            MessageBubble(
+                message = shown,
+                timeLabel = bubbleTime(message.timestamp, zone),
+                isOutgoing = message.isOutgoing,
+                onRetry = { onRetry(message.id) },
+                modifier = Modifier.testTag(ConversationTestTags.bubble(message.kind, message.id)),
+                simLabel = simLabel(message.subscriptionId, sims),
+                // Only on what arrived: our own messages are "You", whoever else is
+                // in the thread, and in a group they carry the address they were
+                // sent *to*, which would name the wrong person.
+                senderName = if (message.isOutgoing) null else senderNames[message.address],
+                // The clock the rest of the screen already takes, for the same
+                // reason: a message that expires has to look the same in a
+                // screenshot as it did when the baseline was recorded (step
+                // 1.5d-ii).
+                waitingState = message.waitingState(now),
+                onDownload = { onDownload(message.id) },
+                // Long press starts or extends a selection; a tap toggles one
+                // only once a selection is live, and otherwise opens the menu
+                // (TC-SEL-02). A long press cannot mean both "select" and "open
+                // the menu", so the menu keeps the tap -- the reverse of the
+                // inbox, where a row's tap already opens the thread.
+                onTap = {
+                    if (isSelecting) onToggleSelection(message.ref) else menuOpen = true
+                },
+                onLongPress = { onToggleSelection(message.ref) },
+                isSelected = isSelected,
+            )
+
+            // The code, with its own button (FR-S4, TC-OTPUI-01); hidden behind a tap
+            // while a call is in progress and masking is on (FR-S11, TC-CALL-05).
+            otp?.let { code ->
+                MessageOtpChip(message = message, code = code, hidden = hidden, onReveal = { revealed = true })
+            }
+        }
 
         MessageActions(
-            message = message,
+            message = shown,
             expanded = menuOpen,
             onDismiss = { menuOpen = false },
             onForward = onForward,

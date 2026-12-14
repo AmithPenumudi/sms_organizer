@@ -44,6 +44,9 @@ data class ConversationUiState(
     val pendingCount: Int = 0,
     val contactTarget: ContactTarget? = null,
     val explanation: CategoryExplanation? = null,
+    val otps: Map<MessageRef, String> = emptyMap(),
+    /** Pinned (FR-M16): the overflow says Unpin. */
+    val isPinned: Boolean = false,
 ) {
     /** Selection mode (step 1.7d, FR-M18). Derived, so it cannot be empty. */
     val isSelecting: Boolean get() = selected.isNotEmpty()

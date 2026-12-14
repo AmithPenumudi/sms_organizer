@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SMS Organizer</string>
+    <!-- Copy OTP from a notification (FR-S4), shown below Android 13 only: from 13 the system confirms a copy itself. -->
+    <string name="otp_copied">Code copied</string>
+    <!-- FR-S11, ADR-0020: the notification was posted before a call began and masking is on. -->
+    <string name="otp_not_copied_during_call">Not copied: you are on a call. Open the message to copy the code.</string>
 </resources>

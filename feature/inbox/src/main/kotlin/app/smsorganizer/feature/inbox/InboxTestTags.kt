@@ -37,6 +37,18 @@ object InboxTestTags {
     const val MOVED_BAR = "inbox:movedBar"
     const val UNDO_MOVE = "inbox:undoMove"
 
+    /** Organising (step 2.5a). */
+    const val SELECTION_MENU = "inbox:selectionMenu"
+    const val PIN_SELECTED = "inbox:pinSelected"
+    const val ARCHIVE_SELECTED = "inbox:archiveSelected"
+    const val ARCHIVED_BAR = "inbox:archivedBar"
+    const val UNDO_ARCHIVE = "inbox:undoArchive"
+    const val ARCHIVED = "inbox:archived"
+    const val PIN_ICON = "inbox:pinIcon"
+    const val ARCHIVED_LIST = "archived:list"
+    const val ARCHIVED_EMPTY = "archived:empty"
+    const val ARCHIVED_BACK = "archived:back"
+
     fun moveTarget(category: Category) = "inbox:moveTo:${category.name}"
 
     fun tab(category: Category) = "inbox:tab:${category.name}"

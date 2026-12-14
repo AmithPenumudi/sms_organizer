@@ -7,6 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import app.smsorganizer.core.designsystem.LocalMaskOtp
+import app.smsorganizer.core.domain.maskOneTimeCode
 import app.smsorganizer.core.model.SearchResult
 
 /**
@@ -33,7 +35,7 @@ internal fun SearchResultRow(
         modifier = modifier.clickable(onClick = onClick),
         supportingContent = {
             Text(
-                text = result.body,
+                text = if (LocalMaskOtp.current) maskOneTimeCode(result.body) else result.body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

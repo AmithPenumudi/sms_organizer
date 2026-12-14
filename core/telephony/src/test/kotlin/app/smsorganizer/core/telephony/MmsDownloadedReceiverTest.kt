@@ -19,6 +19,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -114,6 +115,7 @@ class MmsDownloadedReceiverTest {
                 notifier = notifier,
                 blockedSenders = FakeBlockedSenderRepository(),
                 reportFailure = { stage, failure -> failures += stage to failure },
+                organised = FakeConversationMetaRepository(),
             )
         app.storeMmsNotification = StoreMmsNotification(messages)
         app.recordMmsDownloadFailure = RecordMmsDownloadFailure(messages)

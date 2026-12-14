@@ -1,13 +1,14 @@
 package app.smsorganizer.feature.inbox.components
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.OrganiseIcons
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.inbox.R
@@ -35,10 +38,15 @@ import app.smsorganizer.feature.inbox.R
  * into one: `InboxScreen.kt` is at detekt's eleven-function limit, and a bar is
  * the part of a screen that is least about the screen.
  *
- * It offers **Delete and Mark read and nothing else**. Archive is FR-M15 and
- * arrives in phase 2.5, so there is nothing to archive into; forwarding is
- * deliberately absent, because FR-M18 asks to forward *a* message and a
- * selection of five has no single body (ADR-0011).
+ * It offers Archive and Delete as icons, and Pin, Mark read and *Move to...* in an overflow
+ * (step 2.5a): four icons left "1 selected" three lines tall at 320 dp (the baseline showed it). Forwarding is
+ * deliberately absent, because FR-M18 asks to forward *a* message and a selection of five has no
+ * single body (ADR-0011).
+ *
+ * **The overflow has two labelled groups, because the two have different scopes**: *This
+ * conversation* (Pin) is about the thread, and *All messages from this sender* (Move to...) is
+ * about everything its sender has ever sent, retrospectively (docs/02 §4.4). A menu that listed
+ * them together would let a user move a whole sender thinking they had moved one thread.
  *
  * @param count what the title says, and the reason this is a plural resource:
  *   "1 selected" and "3 selected" are different sentences in Hindi too.
@@ -50,6 +58,9 @@ internal fun SelectionTopBar(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onMarkSelectedRead: () -> Unit,
+    onArchiveSelected: () -> Unit,
+    pinned: Boolean,
+    onPinSelected: () -> Unit,
     moveTargets: List<Category>,
     onMoveSelected: (Category) -> Unit,
 ) {
@@ -82,16 +93,13 @@ internal fun SelectionTopBar(
             )
         },
         actions = {
-            // Absent, not disabled, when nothing selected can move (every row a
-            // group): a disabled control says "not yet", and for a group it is "never".
-            if (moveTargets.isNotEmpty()) MoveMenu(moveTargets, onMoveSelected)
             IconButton(
-                onClick = onMarkSelectedRead,
-                modifier = Modifier.testTag(InboxTestTags.MARK_SELECTED_READ),
+                onClick = onArchiveSelected,
+                modifier = Modifier.testTag(InboxTestTags.ARCHIVE_SELECTED),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Done,
-                    contentDescription = stringResource(R.string.inbox_mark_read),
+                    imageVector = OrganiseIcons.Archive,
+                    contentDescription = stringResource(R.string.inbox_archive),
                 )
             }
             IconButton(
@@ -103,36 +111,83 @@ internal fun SelectionTopBar(
                     contentDescription = stringResource(R.string.inbox_delete),
                 )
             }
+            SelectionMenu(pinned, onPinSelected, onMarkSelectedRead, moveTargets, onMoveSelected)
         },
     )
 }
 
-/** "Move to...": one entry per tab the selection is not already in (FR-S5). */
+/**
+ * Pin / Unpin and Mark read, then -- when some selected row has a sender that can be moved -- the sender's
+ * group: a header that says whose messages it moves, and one entry per tab the selection is not
+ * already in (FR-S5). The group is absent, not disabled, for a selection of groups: for a group
+ * it is "never", not "not yet".
+ */
 @Composable
-private fun MoveMenu(
-    targets: List<Category>,
+private fun SelectionMenu(
+    pinned: Boolean,
+    onPin: () -> Unit,
+    onMarkRead: () -> Unit,
+    moveTargets: List<Category>,
     onMove: (Category) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(
         onClick = { open = true },
-        modifier = Modifier.testTag(InboxTestTags.MOVE_SELECTED),
+        modifier = Modifier.testTag(InboxTestTags.SELECTION_MENU),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = stringResource(R.string.inbox_move_to),
+            imageVector = Icons.Filled.MoreVert,
+            contentDescription = stringResource(R.string.inbox_selection_menu),
         )
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        targets.forEach { category ->
-            DropdownMenuItem(
-                text = { Text(stringResource(category.tabNameRes())) },
-                onClick = {
-                    open = false
-                    onMove(category)
-                },
-                modifier = Modifier.testTag(InboxTestTags.moveTarget(category)),
-            )
+        ScopeHeader(R.string.inbox_scope_conversation)
+        DropdownMenuItem(
+            text = { Text(stringResource(if (pinned) R.string.inbox_unpin else R.string.inbox_pin)) },
+            onClick = {
+                open = false
+                onPin()
+            },
+            modifier = Modifier.testTag(InboxTestTags.PIN_SELECTED),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_mark_read)) },
+            onClick = {
+                open = false
+                onMarkRead()
+            },
+            modifier = Modifier.testTag(InboxTestTags.MARK_SELECTED_READ),
+        )
+        if (moveTargets.isNotEmpty()) {
+            HorizontalDivider()
+            ScopeHeader(R.string.inbox_scope_sender)
+            moveTargets.forEach { category ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(R.string.inbox_move_to_target, stringResource(category.tabNameRes())),
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onMove(category)
+                    },
+                    modifier = Modifier.testTag(InboxTestTags.moveTarget(category)),
+                )
+            }
         }
     }
+}
+
+/** The label above a group of entries: which thing they act on. */
+@Composable
+private fun ScopeHeader(
+    @androidx.annotation.StringRes text: Int,
+) {
+    Text(
+        text = stringResource(text),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }

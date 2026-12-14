@@ -102,6 +102,12 @@ object ConversationTestTags {
         messageId: Long,
     ) = "conversation:forward:$kind:$messageId"
 
+    /** The OTP chip under a message that holds a code (FR-S4, step 2.3a): the chip is its own button. */
+    fun otpChip(
+        kind: MessageKind,
+        messageId: Long,
+    ) = "conversation:otp:$kind:$messageId"
+
     /** "Why this category?" (step 2.2d): the menu item, and the dialog it opens. */
     const val WHY_CATEGORY = "conversation:whyCategory"
     const val WHY_DIALOG = "conversation:whyDialog"
@@ -115,4 +121,8 @@ object ConversationTestTags {
     const val MARK_SELECTED_READ = "conversation:markSelectedRead"
     const val UNDO_BAR = "conversation:undoBar"
     const val UNDO = "conversation:undo"
+
+    /** Organising (step 2.5a): per conversation, in the overflow's first group. */
+    const val PIN = "conversation:pin"
+    const val ARCHIVE = "conversation:archive"
 }

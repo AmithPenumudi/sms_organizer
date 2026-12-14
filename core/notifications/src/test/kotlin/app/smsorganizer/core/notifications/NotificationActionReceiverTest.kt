@@ -45,6 +45,11 @@ class NotificationActionReceiverTest {
         override lateinit var replyToConversation: ReplyToConversation
         override lateinit var retrySend: RetrySend
         override lateinit var applicationScope: CoroutineScope
+        val copied = mutableListOf<String>()
+
+        override suspend fun copyOtp(code: String) {
+            copied += code
+        }
     }
 
     private val app = ApplicationProvider.getApplicationContext<HostApplication>()
@@ -79,6 +84,54 @@ class NotificationActionReceiverTest {
 
             assertThat(messages.markedRead).containsExactly(77L)
             assertThat(notifier.cancelled).containsExactly(77L)
+        }
+
+    // ---- Copy OTP (FR-S4, TC-RX-07) ----
+
+    private fun copyIntent(
+        threadId: Long?,
+        code: String?,
+    ) = Intent(NotificationActionReceiver.ACTION_COPY_OTP).apply {
+        threadId?.let { putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, it) }
+        code?.let { putExtra(NotificationActionReceiver.EXTRA_OTP, it) }
+    }
+
+    @Test
+    fun `Copy OTP hands the code to the host, and only the code`() =
+        runTest {
+            hostWith()
+
+            receiver.onReceive(app, copyIntent(threadId = 77L, code = "483921"))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(app.copied).containsExactly("483921")
+            // Copying a code is not reading the conversation: nothing is marked and no
+            // notification is taken down.
+            assertThat(messages.markedRead).isEmpty()
+            assertThat(notifier.cancelled).isEmpty()
+        }
+
+    @Test
+    fun `Copy OTP with no code, or a blank one, copies nothing`() =
+        runTest {
+            hostWith()
+
+            receiver.onReceive(app, copyIntent(threadId = 77L, code = null))
+            receiver.onReceive(app, copyIntent(threadId = 77L, code = "   "))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(app.copied).isEmpty()
+        }
+
+    @Test
+    fun `Copy OTP with no thread id copies nothing`() =
+        runTest {
+            hostWith()
+
+            receiver.onReceive(app, copyIntent(threadId = null, code = "483921"))
+            testScheduler.advanceUntilIdle()
+
+            assertThat(app.copied).isEmpty()
         }
 
     @Test

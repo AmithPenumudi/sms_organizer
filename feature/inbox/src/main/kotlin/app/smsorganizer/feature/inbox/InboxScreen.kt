@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.CallWarningBanner
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.designsystem.openInContactsApp
@@ -55,6 +56,8 @@ import app.smsorganizer.feature.inbox.components.EmptyTab
 import app.smsorganizer.feature.inbox.components.InboxTabs
 import app.smsorganizer.feature.inbox.components.ScanProgressBar
 import app.smsorganizer.feature.inbox.components.SelectionTopBar
+import app.smsorganizer.feature.inbox.components.SwipeToArchive
+import app.smsorganizer.feature.inbox.components.UndoArchiveBar
 import app.smsorganizer.feature.inbox.components.UndoMoveBar
 
 /**
@@ -83,10 +86,17 @@ fun InboxScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { InboxHeader(state = state, onEvent = onEvent) },
+        topBar = {
+            Column {
+                InboxHeader(state = state, onEvent = onEvent)
+                // FR-S10: a row's preview can be a one-time code.
+                CallWarningBanner()
+            }
+        },
         snackbarHost = {
             UndoDeleteBar(count = state.pendingCount, onEvent = onEvent)
             UndoMoveBar(moved = state.moved, onEvent = onEvent)
+            UndoArchiveBar(archived = state.archived, onEvent = onEvent)
         },
         floatingActionButton = {
             // The only way into the new-message screen from inside the app; the
@@ -150,6 +160,9 @@ private fun InboxHeader(
                 onClearSelection = { onEvent(InboxEvent.ClearSelection) },
                 onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
                 onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
+                onArchiveSelected = { onEvent(InboxEvent.ArchiveSelected) },
+                pinned = state.selectionPinned,
+                onPinSelected = { onEvent(InboxEvent.PinSelected) },
                 moveTargets = if (state.canMoveSelection) Category.entries.filter { it != state.tab } else emptyList(),
                 onMoveSelected = { onEvent(InboxEvent.MoveSelected(it)) },
             )
@@ -159,6 +172,7 @@ private fun InboxHeader(
                 onOpenBlocked = { onEvent(InboxEvent.OpenBlocked) },
                 onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
                 onOpenSettings = { onEvent(InboxEvent.OpenSettings) },
+                onOpenArchived = { onEvent(InboxEvent.OpenArchived) },
             )
         }
         // Not in the loading state: three tabs over a spinner say there is
@@ -231,32 +245,37 @@ private fun ConversationListItem(
     onEvent: (InboxEvent) -> Unit,
     now: Long,
 ) {
-    ConversationRow(
-        conversation = conversation,
-        timeLabel = formatConversationTimestamp(conversation.timestamp, now),
-        onClick = {
-            if (isSelecting) {
-                onEvent(InboxEvent.ToggleSelection(conversation.threadId))
-            } else {
-                onEvent(InboxEvent.OpenConversation(conversation.threadId))
-            }
-        },
-        onLongClick = { onEvent(InboxEvent.ToggleSelection(conversation.threadId)) },
-        modifier =
-            Modifier
-                .testTag(InboxTestTags.conversationRow(conversation.threadId))
-                // `selected` and not only a colour: TalkBack says "selected"
-                // for it, and a tint alone is invisible to a screen reader and
-                // to anyone who cannot tell these two greys apart (TC-UI-03).
-                .semantics { selected = isSelected }
-                .then(
-                    if (isSelected) {
-                        Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
-                    } else {
-                        Modifier
-                    },
-                ),
-    )
+    SwipeToArchive(
+        enabled = !isSelecting,
+        onArchive = { onEvent(InboxEvent.ArchiveRow(conversation.threadId)) },
+    ) {
+        ConversationRow(
+            conversation = conversation,
+            timeLabel = formatConversationTimestamp(conversation.timestamp, now),
+            onClick = {
+                if (isSelecting) {
+                    onEvent(InboxEvent.ToggleSelection(conversation.threadId))
+                } else {
+                    onEvent(InboxEvent.OpenConversation(conversation.threadId))
+                }
+            },
+            onLongClick = { onEvent(InboxEvent.ToggleSelection(conversation.threadId)) },
+            modifier =
+                Modifier
+                    .testTag(InboxTestTags.conversationRow(conversation.threadId))
+                    // `selected` and not only a colour: TalkBack says "selected"
+                    // for it, and a tint alone is invisible to a screen reader and
+                    // to anyone who cannot tell these two greys apart (TC-UI-03).
+                    .semantics { selected = isSelected }
+                    .then(
+                        if (isSelected) {
+                            Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                        } else {
+                            Modifier
+                        },
+                    ),
+        )
+    }
 }
 
 /**
@@ -317,6 +336,7 @@ private fun InboxTopBar(
     onOpenBlocked: () -> Unit,
     onMarkEverythingRead: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(stringResource(R.string.inbox_title)) },
@@ -337,6 +357,7 @@ private fun InboxTopBar(
                 onOpenBlocked = onOpenBlocked,
                 onMarkEverythingRead = onMarkEverythingRead,
                 onOpenSettings = onOpenSettings,
+                onOpenArchived = onOpenArchived,
             )
         },
     )
@@ -357,6 +378,7 @@ private fun InboxMenu(
     onOpenBlocked: () -> Unit,
     onMarkEverythingRead: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -373,6 +395,14 @@ private fun InboxMenu(
     }
 
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_archived_folder)) },
+            onClick = {
+                expanded = false
+                onOpenArchived()
+            },
+            modifier = Modifier.testTag(InboxTestTags.ARCHIVED),
+        )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.inbox_blocked)) },
             onClick = {

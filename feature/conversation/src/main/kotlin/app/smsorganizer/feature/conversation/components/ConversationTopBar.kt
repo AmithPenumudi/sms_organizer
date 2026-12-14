@@ -1,13 +1,17 @@
 package app.smsorganizer.feature.conversation.components
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -20,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.openInContactsApp
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.feature.conversation.ConversationTestTags
@@ -64,6 +69,7 @@ internal fun ConversationTopBar(
     onBack: () -> Unit,
     onBlockSender: () -> Unit,
     onWhyThisCategory: (() -> Unit)? = null,
+    organise: ThreadOrganise? = null,
 ) {
     val unknownSender = stringResource(R.string.conversation_unknown_sender)
 
@@ -91,12 +97,14 @@ internal fun ConversationTopBar(
             }
         },
         actions = {
-            if (canBlockSender || contactTarget != null || onWhyThisCategory != null) {
+            val hasMenu = canBlockSender || contactTarget != null || onWhyThisCategory != null || organise != null
+            if (hasMenu) {
                 SenderMenu(
                     canBlockSender = canBlockSender,
                     contactTarget = contactTarget,
                     onBlockSender = onBlockSender,
                     onWhyThisCategory = onWhyThisCategory,
+                    organise = organise,
                 )
             }
         },
@@ -121,6 +129,7 @@ private fun SenderMenu(
     contactTarget: ContactTarget?,
     onBlockSender: () -> Unit,
     onWhyThisCategory: (() -> Unit)?,
+    organise: ThreadOrganise?,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -136,6 +145,10 @@ private fun SenderMenu(
     }
 
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        // Two scopes, labelled, so that nobody blocks a sender thinking they archived a thread
+        // (docs/02 §4.4): the first group is this conversation, the second is its sender.
+        organise?.let { ConversationGroup(it, onChosen = { expanded = false }) }
+        if (organise != null) ScopeHeader(R.string.conversation_scope_sender)
         onWhyThisCategory?.let { why ->
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.conversation_why_category)) },
@@ -204,5 +217,55 @@ private fun ContactMenuItem(
             openInContactsApp(context, target)
         },
         modifier = Modifier.testTag(tag),
+    )
+}
+
+/** What the thread's overflow can do to the **conversation** (FR-M16, FR-M15), as opposed to its sender. */
+data class ThreadOrganise(
+    val isPinned: Boolean,
+    val onPin: () -> Unit,
+    val onArchive: () -> Unit,
+)
+
+/** Pin or Unpin, and Archive: the group headed *This conversation*. The menu closes before the action. */
+@Composable
+private fun ConversationGroup(
+    organise: ThreadOrganise,
+    onChosen: () -> Unit,
+) {
+    ScopeHeader(R.string.conversation_scope_conversation)
+    DropdownMenuItem(
+        text = {
+            Text(
+                stringResource(if (organise.isPinned) R.string.conversation_unpin else R.string.conversation_pin),
+            )
+        },
+        onClick = {
+            onChosen()
+            organise.onPin()
+        },
+        modifier = Modifier.testTag(ConversationTestTags.PIN),
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.conversation_archive)) },
+        onClick = {
+            onChosen()
+            organise.onArchive()
+        },
+        modifier = Modifier.testTag(ConversationTestTags.ARCHIVE),
+    )
+    HorizontalDivider()
+}
+
+/** The label above a group of menu entries: which thing they act on. */
+@Composable
+private fun ScopeHeader(
+    @StringRes text: Int,
+) {
+    Text(
+        text = stringResource(text),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }

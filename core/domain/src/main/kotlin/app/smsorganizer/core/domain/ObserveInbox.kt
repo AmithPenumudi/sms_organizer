@@ -18,6 +18,10 @@ import kotlinx.coroutines.flow.combine
  * with `ObserveConversation` so a thread cannot be called one thing in the list
  * and another inside it.
  *
+ * **Archived conversations leave this list too** (FR-M15, step 2.5a) and are [ObserveArchived]'s;
+ * a pinned one comes first (FR-M16, [pinnedFirst]). A conversation that is both blocked and
+ * archived is in neither: blocking hides it, and hiding wins.
+ *
  * **Blocked senders leave this list** (FR-M12, step 1.6d). Both halves of that
  * requirement are one predicate, [blockedBy]: a conversation the Blocked folder
  * shows is a conversation this one does not, so neither list can drift into
@@ -28,6 +32,7 @@ class ObserveInbox(
     private val contacts: ContactRepository,
     private val blockedSenders: BlockedSenderRepository,
     private val labels: LabelRepository,
+    private val meta: ConversationMetaRepository,
 ) {
     operator fun invoke(): Flow<List<ConversationSummary>> =
         combine(
@@ -35,14 +40,16 @@ class ObserveInbox(
             blockedSenders.observeBlocked(),
             labels.observeConversationCategories(),
             labels.observeSenderOverrides(),
-        ) { conversations, blocked, cached, overrides ->
+            meta.observeOrganised(),
+        ) { conversations, blocked, cached, overrides, organised ->
             conversations
-                .filter { it.blockedBy(blocked).isEmpty() }
+                .filter { it.blockedBy(blocked).isEmpty() && organised[it.threadId]?.archived != true }
                 .map {
                     it.summarise(contacts).copy(
                         category = it.categoryIn(cached, overrides),
                         sender = it.soleSender(),
+                        isPinned = organised[it.threadId]?.pinned == true,
                     )
-                }
+                }.pinnedFirst(organised)
         }
 }

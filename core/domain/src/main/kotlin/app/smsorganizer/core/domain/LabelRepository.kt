@@ -66,6 +66,24 @@ interface LabelRepository {
      */
     suspend fun classificationOf(message: MessageRef): Classification?
 
+    /**
+     * The one-time code of each message of [threadId] that has one (FR-S4: the
+     * OTP chip), re-emitted when a label changes. A message with no code is absent.
+     *
+     * **Never fails**, like the flows above: a database that cannot be read is
+     * "no codes", which draws no chips rather than no conversation (NFR-3). The
+     * failure is reported.
+     */
+    fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>>
+
+    /**
+     * What the classifier recorded for each of [refs], for those that have a label
+     * (auto-clean, step 2.3c). Batched: one query per table and 500 ids, not one per
+     * message. **Fails** like [classificationOf]: an unreadable store is not "nothing is
+     * labelled", and a cleaner told that would delete nothing, or worse.
+     */
+    suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification>
+
     /** Every sender the user has moved, and where to. Never fails, like the above. */
     fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>>
 

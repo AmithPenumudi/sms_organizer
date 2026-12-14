@@ -18,6 +18,7 @@ import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Sim
+import app.smsorganizer.core.model.ref
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
 import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import coil3.ColorImage
@@ -257,6 +258,20 @@ class ConversationScreenshotTest {
     @Config(fontScale = 2f)
     fun whyThisCategoryAtDoubleFontScale() = captureDialog("why_category_font_scale_2") { Why() }
 
+    /**
+     * The OTP chip (FR-S4, step 2.3a) under a bank's code, in the thread a user
+     * would be reading with the code in hand.
+     */
+    @Test
+    fun conversationWithAnOtpChip() =
+        capture("conversation_otp_chip") {
+            Conversation(
+                darkTheme = false,
+                messages = listOf(SEEDED_DETAILS_MESSAGE),
+                otps = mapOf(SEEDED_DETAILS_MESSAGE.ref to "482913"),
+            )
+        }
+
     @Composable
     private fun Why() {
         SmsOrganizerTheme(darkTheme = false, dynamicColor = false) {
@@ -283,6 +298,7 @@ class ConversationScreenshotTest {
         darkTheme: Boolean,
         messages: List<Message> = SEEDED_MESSAGES,
         selected: Set<MessageRef> = emptySet(),
+        otps: Map<MessageRef, String> = emptyMap(),
     ) {
         SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             ConversationScreen(
@@ -297,6 +313,7 @@ class ConversationScreenshotTest {
                         sims = SEEDED_SIMS,
                         sendingSubscriptionId = AIRTEL_SUBSCRIPTION,
                         selected = selected,
+                        otps = otps,
                     ),
                 onBack = {},
                 onDraftChange = {},

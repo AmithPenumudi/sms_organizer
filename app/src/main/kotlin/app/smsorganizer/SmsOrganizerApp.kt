@@ -1,6 +1,11 @@
 package app.smsorganizer
 
 import android.app.Application
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import app.smsorganizer.core.designsystem.copyToClipboard
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
@@ -56,6 +61,26 @@ class SmsOrganizerApp :
 
     override val retrySend: RetrySend get() = container.retrySend
 
+    /**
+     * Copy OTP (FR-S4): the clipboard is a `Context`, and the one function that
+     * marks a clip sensitive is `core:designsystem`'s. Below Android 13 the system
+     * says nothing when a clip is set, so the user is told; from 13 it does.
+     */
+    override suspend fun copyOtp(code: String) {
+        // The notification may have been posted before the call began (FR-S11,
+        // ADR-0020): a tap during a call with masking on copies nothing.
+        if (container.otpMasking.isActive()) {
+            toast(R.string.otp_not_copied_during_call)
+            return
+        }
+        copyToClipboard(this, code, isSensitive = true)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.otp_copied)
+    }
+
+    private fun toast(message: Int) {
+        Handler(Looper.getMainLooper()).post { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
+    }
+
     override val sendMessage: SendMessage get() = container.sendMessage
 
     override val storeMmsNotification: StoreMmsNotification get() = container.storeMmsNotification
@@ -82,5 +107,8 @@ class SmsOrganizerApp :
         // Nightly, and once now if the scan has finished (ADR-0019). Process start only,
         // not every resume: it reads the whole label table.
         container.applicationScope.launch(Dispatchers.IO) { container.scheduleReconcile() }
+
+        // The daily clean-up exists only while a switch is on (FR-S8, ADR-0021).
+        container.scheduleAutoClean()
     }
 }

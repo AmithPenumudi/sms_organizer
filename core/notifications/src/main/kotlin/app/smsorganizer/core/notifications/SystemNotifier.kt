@@ -43,6 +43,7 @@ class SystemNotifier(
         message: Message,
         displayName: String,
         classification: Classification,
+        offerCopyOtp: Boolean,
     ) {
         // Inline in both posts rather than extracted, although it is the same
         // four lines twice: lint's MissingPermission check reads one function at
@@ -105,8 +106,12 @@ class SystemNotifier(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
         }
 
-        // Last, so Reply is the first thing offered on a conversation and Mark
-        // read is in the same place on every notification.
+        // After Reply and before Mark read: Copy OTP only where there is a code to
+        // copy (docs/02 §3.4), and Mark read stays last, in the same place on
+        // every notification.
+        // Not while codes are masked (FR-S11, ADR-0020): a notification action cannot ask
+        // "are you sure?", so during a call with masking on it is simply not there.
+        classification.otp?.takeIf { offerCopyOtp }?.let { builder.addAction(copyOtpAction(message.threadId, it)) }
         builder.addAction(markReadAction(message.threadId))
 
         manager.notify(notificationId(message.threadId), builder.build())
@@ -297,6 +302,37 @@ class SystemNotifier(
             conversationIntent(threadId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+
+    private fun copyOtpAction(
+        threadId: Long,
+        otp: String,
+    ): NotificationCompat.Action {
+        val intent =
+            Intent(context, NotificationActionReceiver::class.java)
+                .setAction(NotificationActionReceiver.ACTION_COPY_OTP)
+                .putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, threadId)
+                .putExtra(NotificationActionReceiver.EXTRA_OTP, otp)
+
+        return NotificationCompat.Action
+            .Builder(
+                R.drawable.ic_copy,
+                context.getString(R.string.notification_action_copy_otp),
+                PendingIntent.getBroadcast(
+                    context,
+                    // Per thread, as Mark read's is: `PendingIntent` compares
+                    // intents without their extras, and the request code is what
+                    // keeps one conversation's code from being copied by another's
+                    // button. The action differs from Mark read's, so the two do
+                    // not collide on the same code.
+                    notificationId(threadId),
+                    intent,
+                    // UPDATE_CURRENT, so a second code in the same conversation
+                    // replaces the first rather than leaving the old one under
+                    // the button.
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            ).build()
+    }
 
     private fun markReadAction(threadId: Long): NotificationCompat.Action {
         val intent =

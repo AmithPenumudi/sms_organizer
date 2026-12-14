@@ -1,17 +1,20 @@
 package app.smsorganizer.feature.inbox
 
 import app.cash.turbine.test
+import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ScanProgress
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -36,6 +39,7 @@ import org.junit.Test
 class InboxViewModelTest {
     private val messages = FakeMessageRepository()
     private val labels = FakeLabelRepository()
+    private val meta = FakeConversationMetaRepository()
     private val scanProgress = FakeScanProgressSource()
     private val notifier = FakeNotifier()
 
@@ -647,11 +651,20 @@ class InboxViewModelTest {
 
     private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
         InboxViewModel(
-            observeInbox = ObserveInbox(messages, FakeContactRepository(saved), FakeBlockedSenderRepository(), labels),
-            deleteConversation = DeleteConversation(messages, notifier, forgetNothing(messages)),
+            observeInbox =
+                ObserveInbox(
+                    messages,
+                    FakeContactRepository(saved),
+                    FakeBlockedSenderRepository(),
+                    labels,
+                    meta,
+                ),
+            deleteConversation = DeleteConversation(messages, notifier, forgetNothing(messages), meta) { _, _ -> },
             markConversationRead = MarkConversationRead(messages, notifier),
             markAllRead = MarkAllRead(messages, notifier),
             moveConversation = MoveConversation(labels) { 0L },
+            pinConversation = PinConversation(meta) { 0L },
+            archiveConversation = ArchiveConversation(meta) { 0L },
             scanProgress = scanProgress,
         )
 

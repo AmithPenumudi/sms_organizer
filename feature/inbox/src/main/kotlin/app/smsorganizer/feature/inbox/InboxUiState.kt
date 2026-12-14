@@ -4,11 +4,17 @@ import app.smsorganizer.core.domain.ScanProgress
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
 
-/** What the screen is showing rather than what it holds: the tab, the scan, the offer to undo a move. */
+/** What the screen is showing rather than what it holds: the tab, the scan, the offers to undo a move or an archive. */
 internal data class InboxView(
     val tab: Category = Category.PERSONAL,
     val scan: ScanProgress? = null,
     val moved: MovedNotice? = null,
+    val archived: ArchivedNotice? = null,
+)
+
+/** What the undo bar says after an archive: how many conversations went to the Archived folder. */
+data class ArchivedNotice(
+    val count: Int,
 )
 
 /** What the undo bar says after a move: where the conversations went. */
@@ -41,6 +47,10 @@ data class InboxUiState(
     val canMoveSelection: Boolean = false,
     /** A move waiting out its undo window, or null. The move is already made; this is the offer to take it back. */
     val moved: MovedNotice? = null,
+    /** An archive waiting out its offer to take it back, or null. Already done: archiving is not deferred. */
+    val archived: ArchivedNotice? = null,
+    /** Every selected conversation is pinned, so the selection's pin action is *Unpin*. */
+    val selectionPinned: Boolean = false,
 ) {
     /** The phone has no conversations at all. */
     val isEmpty: Boolean get() = !isLoading && !hasAnyConversation
@@ -83,13 +93,13 @@ internal fun stateFrom(
     chosen: Set<Long>,
     view: InboxView = InboxView(),
 ): InboxUiState {
-    val (tab, scan, moved) = view
+    val tab = view.tab
     val shown = rows.orEmpty().filterNot { it.threadId in hidden }
     return InboxUiState(
         conversations = shown.filter { it.category == tab },
         tab = tab,
         unreadByTab = shown.filterNot { it.isRead }.groupingBy { it.category }.eachCount(),
-        scan = scan,
+        scan = view.scan,
         isLoading = rows == null,
         pendingCount = hidden.size,
         // A conversation whose delete is pending is off the screen, so it cannot
@@ -97,7 +107,13 @@ internal fun stateFrom(
         selected = chosen - hidden,
         hasAnyConversation = shown.isNotEmpty(),
         canMoveSelection = shown.any { it.threadId in chosen && it.sender != null },
-        moved = moved,
+        moved = view.moved,
+        archived = view.archived,
+        selectionPinned =
+            shown.filter { it.threadId in chosen }.let { sel ->
+                sel.isNotEmpty() &&
+                    sel.all { it.isPinned }
+            },
     )
 }
 
@@ -152,6 +168,21 @@ sealed interface InboxEvent {
     ) : InboxEvent
 
     data object UndoMove : InboxEvent
+
+    /** Pin the selection, or unpin it when every selected conversation is already pinned (FR-M16). */
+    data object PinSelected : InboxEvent
+
+    /** Archive the selection (FR-M15). Made at once; [UndoArchive] takes it back. */
+    data object ArchiveSelected : InboxEvent
+
+    /** Swipe-to-archive on one row (TC-ARCH-03). */
+    data class ArchiveRow(
+        val threadId: Long,
+    ) : InboxEvent
+
+    data object UndoArchive : InboxEvent
+
+    data object OpenArchived : InboxEvent
 
     /** A tab was chosen (FR-S2). Leaves selection mode: a selection is of one tab's rows. */
     data class SelectTab(
