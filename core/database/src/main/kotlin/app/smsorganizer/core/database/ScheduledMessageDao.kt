@@ -3,6 +3,7 @@ package app.smsorganizer.core.database
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The statements behind a scheduled send (step 2.6). **Every state change is conditional on the state it
@@ -17,6 +18,10 @@ interface ScheduledMessageDao {
 
     @Query("SELECT * FROM scheduled_message WHERE id = :id")
     suspend fun find(id: Long): ScheduledMessageEntity?
+
+    /** What the Scheduled screen lists: the messages the user can still act on, in the order they will fire. */
+    @Query("SELECT * FROM scheduled_message WHERE state IN ('PENDING', 'FAILED', 'MISSED') ORDER BY fire_at, id")
+    fun observeActionable(): Flow<List<ScheduledMessageEntity>>
 
     @Query("SELECT * FROM scheduled_message WHERE state = :state ORDER BY fire_at, id")
     suspend fun inState(state: String): List<ScheduledMessageEntity>

@@ -3,6 +3,9 @@ package app.smsorganizer.core.testing
 import app.smsorganizer.core.domain.ScheduledMessageRepository
 import app.smsorganizer.core.model.ScheduledMessage
 import app.smsorganizer.core.model.ScheduledState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * [ScheduledMessageRepository] in memory, with the failures a use-case test needs, and the same conditional
@@ -36,6 +39,7 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
         check()
         val id = nextId++
         rows[id] = ScheduledMessage(id, address, body, subscriptionId, fireAt, ScheduledState.PENDING, createdAt)
+        changed()
         return id
     }
 
@@ -48,6 +52,7 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
         check()
         val row = rows[id]?.takeIf { it.state == ScheduledState.PENDING } ?: return false
         rows[id] = row.copy(body = body, fireAt = fireAt, subscriptionId = subscriptionId)
+        changed()
         return true
     }
 
@@ -58,6 +63,23 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
     }
 
     override suspend fun pending(): List<ScheduledMessage> = inState(ScheduledState.PENDING)
+
+    private val changes = MutableStateFlow(0)
+
+    /** Re-emits whatever a test changed in [rows] directly: assigning into the map is not observable. */
+    fun changed() {
+        changes.value++
+    }
+
+    override fun observeActionable(): Flow<List<ScheduledMessage>> =
+        changes.map {
+            check()
+            rows.values
+                .filter {
+                    it.state == ScheduledState.PENDING || it.state == ScheduledState.FAILED ||
+                        it.state == ScheduledState.MISSED
+                }.sortedWith(compareBy({ it.fireAt }, { it.id }))
+        }
 
     override suspend fun sending(): List<ScheduledMessage> = inState(ScheduledState.SENDING)
 
@@ -73,6 +95,7 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
         check()
         val row = rows[id]?.takeIf { it.state == ScheduledState.PENDING } ?: return false
         rows[id] = row.copy(state = ScheduledState.SENDING, claimedAt = now)
+        changed()
         return true
     }
 
@@ -86,6 +109,7 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
         val row = rows[id]?.takeIf { it.state == from } ?: return false
         // The same rule as the statement: a cancelled or sent message keeps its row and loses its text.
         rows[id] = row.copy(state = to, body = if (to.dropsText) "" else row.body)
+        changed()
         return true
     }
 
@@ -95,6 +119,7 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
         check()
         val gone = rows.values.filter { it.createdAt < before && it.state.isFinal }.map { it.id }
         gone.forEach(rows::remove)
+        changed()
         return gone.size
     }
 }

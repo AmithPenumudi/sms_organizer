@@ -17,6 +17,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.ComposerTestTags
+import app.smsorganizer.core.designsystem.OrganiseIcons
 import app.smsorganizer.core.designsystem.R
 import app.smsorganizer.core.model.Sim
 
@@ -61,6 +63,9 @@ import app.smsorganizer.core.model.Sim
  *   nothing (FR-M4).
  * @param selectedSim the SIM the next message goes out on, or null when the
  *   platform's default is being used and there is nothing to name.
+ * @param onSchedule when not null, a clock beside send opens the picker and reports the chosen time (FR-M21, step 2.6b).
+ *   It is enabled exactly when [canSend] is: a message that cannot be sent now cannot be sent later. Null on a screen that
+ *   cannot schedule (the app is not the default SMS app).
  * @param canSend false for an empty draft, or when there is nobody to send to.
  *   Android divides an empty body into zero parts, so a message sent from one
  *   would never be reported on and would sit on "Sending" for ever
@@ -76,7 +81,12 @@ fun MessageComposer(
     onSelectSim: (Int) -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    onSchedule: ((Long) -> Unit)? = null,
+    exactAllowed: () -> Boolean = { true },
+    onOpenExactSettings: () -> Unit = {},
+    now: () -> Long = System::currentTimeMillis,
 ) {
+    var picking by remember { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxWidth(),
         // A thread scrolls under the composer, so the bar needs a surface of its
@@ -117,6 +127,17 @@ fun MessageComposer(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.None),
             )
 
+            if (onSchedule != null) {
+                val schedule = stringResource(R.string.composer_schedule)
+                IconButton(
+                    onClick = { picking = true },
+                    enabled = canSend,
+                    modifier = Modifier.size(SEND_BUTTON).testTag(ComposerTestTags.SCHEDULE),
+                ) {
+                    Icon(imageVector = OrganiseIcons.Schedule, contentDescription = schedule)
+                }
+            }
+
             val send = stringResource(R.string.composer_send)
             FilledIconButton(
                 onClick = onSend,
@@ -132,6 +153,21 @@ fun MessageComposer(
                 )
             }
         }
+    }
+
+    if (picking && onSchedule != null) {
+        val start = now()
+        SchedulePickerDialog(
+            initialAt = start + DEFAULT_DELAY_MS,
+            now = start,
+            exactAllowed = exactAllowed(),
+            onOpenExactSettings = onOpenExactSettings,
+            onConfirm = {
+                picking = false
+                onSchedule(it)
+            },
+            onDismiss = { picking = false },
+        )
     }
 }
 
@@ -200,6 +236,8 @@ private fun SimDot(colour: Int?) {
     )
 }
 
+/** The picker starts an hour ahead, on the hour's own minutes, because "in a bit" is what most people mean. */
+private const val DEFAULT_DELAY_MS = 60L * 60 * 1_000
 private val BAR_ELEVATION = 3.dp
 private val FIELD_CORNER = 24.dp
 private val SEND_BUTTON = 48.dp

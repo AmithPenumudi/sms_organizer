@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.CallWarningBanner
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
+import app.smsorganizer.core.designsystem.components.ScheduleNoticeBar
 import app.smsorganizer.core.model.Sim
 
 /**
@@ -52,6 +53,11 @@ fun ComposeScreen(
     onSelectSim: (Int) -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    onSchedule: ((Long) -> Unit)? = null,
+    exactAllowed: () -> Boolean = { true },
+    onOpenExactSettings: () -> Unit = {},
+    onDismissScheduleNotice: () -> Unit = {},
+    now: () -> Long = System::currentTimeMillis,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -84,8 +90,13 @@ fun ComposeScreen(
                 onDraftChange = onDraftChange,
                 onSelectSim = onSelectSim,
                 onSend = onSend,
+                onSchedule = onSchedule,
+                exactAllowed = exactAllowed,
+                onOpenExactSettings = onOpenExactSettings,
+                now = now,
             )
         },
+        snackbarHost = { ScheduleNoticeBar(state.scheduleNotice, now(), onDismissScheduleNotice) },
     ) { insets ->
         Column(modifier = Modifier.padding(insets).fillMaxSize()) {
             // FR-S10: a forwarded message can be a one-time code, and forwarding one

@@ -21,6 +21,9 @@ class ScheduleMessage(
     private val now: () -> Long,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
+    /** Whether a message armed now would fire at its exact time: the picker says so when it would not (ADR-0024). */
+    fun canScheduleExact(): Boolean = alarms.canScheduleExact()
+
     /**
      * Returns the new id, or null when there is nothing to schedule: a blank recipient or body, or a time that is
      * not in the future. Null and not an exception, for the reason [SendMessage] gives: a blank body is an outcome.

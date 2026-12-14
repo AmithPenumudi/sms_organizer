@@ -13,12 +13,14 @@ import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.model.CategoryExplanation
 import app.smsorganizer.core.model.ConversationDetail
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +60,7 @@ class ConversationViewModel(
     simRepository: SimRepository,
     private val explainCategory: ExplainCategory,
     pinConversation: PinConversation,
+    scheduleMessage: ScheduleMessage,
     muteConversation: MuteConversation,
     archiveConversation: ArchiveConversation,
     threadId: Long,
@@ -89,6 +92,9 @@ class ConversationViewModel(
     internal val organise =
         ConversationOrganise(viewModelScope, pinConversation, muteConversation, archiveConversation, threadId)
 
+    /** Schedule the draft for later (FR-M21, step 2.6b). */
+    internal val scheduling = ScheduleFromDraft(viewModelScope, scheduleMessage)
+
     /** Selection mode inside the thread (step 1.7d). */
     internal val selection = MessageSelection(deleteMessages, markRead, viewModelScope)
 
@@ -101,7 +107,7 @@ class ConversationViewModel(
             // The selection and the explanation are the two that change what the
             // screen *shows* rather than what the thread holds; `combine` has
             // typed overloads up to five flows.
-            combine(selection.state, why.state, ::Pair),
+            combine(selection.state, why.state, scheduling.notice, ::Triple),
             ::stateFrom,
         ).stateIn(
             scope = viewModelScope,
@@ -150,6 +156,17 @@ class ConversationViewModel(
         draft.value = ""
 
         launchReporting("send") { sendMessage(recipient, body, subscriptionId) }
+    }
+
+    /**
+     * The clock beside send (FR-M21, step 2.6b): the draft is stored to be sent at [fireAt] and the box is cleared once it is
+     * stored. Refused, like a send, when there is nothing to send or nobody to send it to.
+     */
+    fun onSchedule(fireAt: Long) {
+        val state = uiState.value
+        if (!state.canSend) return
+
+        scheduling.schedule(state.recipient, state.draft, state.sendingSubscriptionId, fireAt) { draft.value = "" }
     }
 
     /** The Retry on a failed bubble, which is step 1.4c's `RetrySend`. */
@@ -222,7 +239,7 @@ class ConversationViewModel(
         draft: String,
         sims: List<Sim>,
         chosen: Int?,
-        shown: Pair<MessageSelection.State, CategoryExplanation?>,
+        shown: Triple<MessageSelection.State, CategoryExplanation?, ScheduleNotice?>,
     ) = ConversationUiState(
         title = detail.displayName,
         // A message waiting out its undo window is off the screen, exactly as a
@@ -236,6 +253,7 @@ class ConversationViewModel(
         selected = shown.first.chosen - shown.first.hidden,
         pendingCount = shown.first.hidden.size,
         explanation = shown.second,
+        scheduleNotice = shown.third,
         // Straight through: what the contacts app can be asked about this
         // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
         // nothing here adds to it.

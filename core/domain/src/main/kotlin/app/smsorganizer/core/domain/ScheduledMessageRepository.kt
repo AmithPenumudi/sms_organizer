@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.ScheduledMessage
 import app.smsorganizer.core.model.ScheduledState
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The pending sends of FR-M21 (step 2.6, ADR-0024): the app's own store, never the provider's. A scheduled message
@@ -33,6 +34,13 @@ interface ScheduledMessageRepository {
     suspend fun find(id: Long): ScheduledMessage?
 
     suspend fun pending(): List<ScheduledMessage>
+
+    /**
+     * The messages the user can still act on -- `PENDING`, `FAILED` and `MISSED` -- by the time they fire, re-emitted when
+     * any changes (step 2.6b). Cancelled and sent rows are tombstones and are not listed (ADR-0024). **Fails** when the
+     * database cannot be read, so the list can say so instead of looking empty.
+     */
+    fun observeActionable(): Flow<List<ScheduledMessage>>
 
     /** The messages a fire claimed and has not finished. */
     suspend fun sending(): List<ScheduledMessage>

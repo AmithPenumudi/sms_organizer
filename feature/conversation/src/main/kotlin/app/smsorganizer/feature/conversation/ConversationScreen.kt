@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.LocalMaskOtp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
+import app.smsorganizer.core.designsystem.components.ScheduleNoticeBar
 import app.smsorganizer.core.designsystem.copyToClipboard
 import app.smsorganizer.core.domain.holdsOneTimeCode
 import app.smsorganizer.core.domain.maskOneTimeCode
@@ -115,6 +116,10 @@ fun ConversationScreen(
     onWhyThisCategory: (() -> Unit)? = null,
     onDismissWhy: () -> Unit = {},
     organise: ThreadOrganise? = null,
+    onSchedule: ((Long) -> Unit)? = null,
+    exactAllowed: () -> Boolean = { true },
+    onOpenExactSettings: () -> Unit = {},
+    onDismissScheduleNotice: () -> Unit = {},
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -140,7 +145,10 @@ fun ConversationScreen(
                 organise = organise,
             )
         },
-        snackbarHost = { MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete) },
+        snackbarHost = {
+            MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete)
+            ScheduleNoticeBar(state.scheduleNotice, now, onDismissScheduleNotice, zone)
+        },
         bottomBar = {
             MessageComposer(
                 draft = state.draft,
@@ -150,6 +158,10 @@ fun ConversationScreen(
                 onDraftChange = onDraftChange,
                 onSelectSim = onSelectSim,
                 onSend = onSend,
+                onSchedule = onSchedule,
+                exactAllowed = exactAllowed,
+                onOpenExactSettings = onOpenExactSettings,
+                now = { now },
             )
         },
     ) { insets ->
