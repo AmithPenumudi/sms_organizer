@@ -48,8 +48,21 @@ class BackupViewModelTest {
         }
     }
 
+    private var writersOpened = 0
     private val viewModel =
-        BackupViewModel(ExportMessages(repo, BackupWriterFactory { _, _, _ -> CountingWriter() }, { 0L }) { _, _ -> })
+        BackupViewModel(
+            ExportMessages(
+                repo,
+                BackupWriterFactory {
+                    _,
+                    _,
+                    _,
+                    ->
+                    CountingWriter().also { writersOpened++ }
+                },
+                { 0L },
+            ) { _, _ -> },
+        )
 
     @Before
     fun setMain() = Dispatchers.setMain(dispatcher)
@@ -156,6 +169,8 @@ class BackupViewModelTest {
             viewModel.onFileChosen(second)
             advanceUntilIdle()
 
+            // One export, not two: a second file chosen while one is being written must not start a second writer.
+            assertThat(writersOpened).isEqualTo(1)
             assertThat(second.discarded).isEqualTo(0)
             assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Finished(ExportResult.Done(1, 0, 0, 0)))
         }
