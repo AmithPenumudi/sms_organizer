@@ -29,7 +29,7 @@ class ScheduledScreenshotTest {
     @Test
     fun scheduledListWithExactAlarmsOff() =
         capture("scheduled_exact_notice") {
-            Scheduled(ScheduledUiState(entries = ROWS.drop(2), isLoading = false, exactAllowed = false))
+            Scheduled(ScheduledUiState(entries = ROWS.drop(3), isLoading = false, exactAllowed = false))
         }
 
     @Test
@@ -81,6 +81,7 @@ class ScheduledScreenshotTest {
             listOf(
                 entry(1, "Sakura", "Missed the bus, there in 20", NOW - 3 * HOUR, ScheduledState.MISSED),
                 entry(2, "Asha", "Happy birthday! Dinner at 8?", NOW - HOUR / 2, ScheduledState.FAILED),
+                entry(6, "Ravi", "Ring me when you land", NOW - HOUR, ScheduledState.INTERRUPTED),
                 entry(3, "Sakura", "Landed. Call you in the morning.", NOW + 2 * HOUR, ScheduledState.PENDING),
                 entry(4, "Asha", "Rent is sent", NOW + 20 * HOUR, ScheduledState.PENDING),
                 entry(5, "Ravi", "Reminder: the meeting moved to Friday", NOW + 3 * 24 * HOUR, ScheduledState.PENDING),
