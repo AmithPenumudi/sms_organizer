@@ -464,7 +464,8 @@ class AppContainer(
         ScheduleMessage(scheduledMessages, alarmScheduler, System::currentTimeMillis, reportFailure)
     }
 
-    /** The Scheduled screen's list (step 2.6b): names resolved through contacts, an unreadable store said to be unreadable. */
+    /** The Scheduled screen's list (step 2.6b): names resolved through contacts, an unreadable store said to be
+     * unreadable. */
     val observeScheduled: ObserveScheduled by lazy {
         ObserveScheduled(
             scheduledMessages,

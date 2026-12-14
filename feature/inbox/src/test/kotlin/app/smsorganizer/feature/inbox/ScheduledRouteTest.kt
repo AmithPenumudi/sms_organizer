@@ -22,7 +22,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The Scheduled route (FR-M21, step 2.6b): the real view model over fakes, and the re-read when the screen is resumed. */
+/** The Scheduled route (FR-M21, step 2.6b): the real view model over fakes, and the re-read when the screen is
+ * resumed. */
 @RunWith(RobolectricTestRunner::class)
 class ScheduledRouteTest {
     @get:Rule

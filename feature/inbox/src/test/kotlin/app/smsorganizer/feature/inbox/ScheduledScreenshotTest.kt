@@ -15,7 +15,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
 
-/** TC-UI-01 for the Scheduled screen (step 2.6b): the list with a failed and a missed row, the empty state, exact alarms off. */
+/** TC-UI-01 for the Scheduled screen (step 2.6b): the list with a failed and a missed row, the empty state, exact
+ * alarms off. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScheduledScreenshotTest {

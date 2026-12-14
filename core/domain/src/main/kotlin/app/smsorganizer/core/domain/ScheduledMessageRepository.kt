@@ -36,7 +36,8 @@ interface ScheduledMessageRepository {
     suspend fun pending(): List<ScheduledMessage>
 
     /**
-     * The messages the user can still act on -- `PENDING`, `FAILED` and `MISSED` -- by the time they fire, re-emitted when
+     * The messages the user can still act on -- `PENDING`, `FAILED` and `MISSED` -- by the time they fire,
+     * re-emitted when
      * any changes (step 2.6b). Cancelled and sent rows are tombstones and are not listed (ADR-0024). **Fails** when the
      * database cannot be read, so the list can say so instead of looking empty.
      */

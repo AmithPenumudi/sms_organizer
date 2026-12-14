@@ -63,8 +63,10 @@ import app.smsorganizer.core.model.Sim
  *   nothing (FR-M4).
  * @param selectedSim the SIM the next message goes out on, or null when the
  *   platform's default is being used and there is nothing to name.
- * @param onSchedule when not null, a clock beside send opens the picker and reports the chosen time (FR-M21, step 2.6b).
- *   It is enabled exactly when [canSend] is: a message that cannot be sent now cannot be sent later. Null on a screen that
+ * @param onSchedule when not null, a clock beside send opens the picker and reports the chosen time (FR-M21, step
+ * 2.6b).
+ *   It is enabled exactly when [canSend] is: a message that cannot be sent now cannot be sent later. Null on a
+ *   screen that
  *   cannot schedule (the app is not the default SMS app).
  * @param canSend false for an empty draft, or when there is nobody to send to.
  *   Android divides an empty body into zero parts, so a message sent from one
@@ -127,18 +129,8 @@ fun MessageComposer(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.None),
             )
 
-            if (onSchedule != null) {
-                val schedule = stringResource(R.string.composer_schedule)
-                IconButton(
-                    onClick = { picking = true },
-                    enabled = canSend,
-                    modifier = Modifier.size(SEND_BUTTON).testTag(ComposerTestTags.SCHEDULE),
-                ) {
-                    Icon(imageVector = OrganiseIcons.Schedule, contentDescription = schedule)
-                }
-            }
+            if (onSchedule != null) ScheduleButton(enabled = canSend, onClick = { picking = true })
 
-            val send = stringResource(R.string.composer_send)
             FilledIconButton(
                 onClick = onSend,
                 enabled = canSend,
@@ -149,17 +141,15 @@ fun MessageComposer(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = send,
+                    contentDescription = stringResource(R.string.composer_send),
                 )
             }
         }
     }
 
     if (picking && onSchedule != null) {
-        val start = now()
-        SchedulePickerDialog(
-            initialAt = start + DEFAULT_DELAY_MS,
-            now = start,
+        SchedulePickerHost(
+            now = now(),
             exactAllowed = exactAllowed(),
             onOpenExactSettings = onOpenExactSettings,
             onConfirm = {
@@ -169,6 +159,41 @@ fun MessageComposer(
             onDismiss = { picking = false },
         )
     }
+}
+
+/** The clock beside send (FR-M21, step 2.6b): enabled exactly when send is. */
+@Composable
+private fun ScheduleButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val schedule = stringResource(R.string.composer_schedule)
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(SEND_BUTTON).testTag(ComposerTestTags.SCHEDULE),
+    ) {
+        Icon(imageVector = OrganiseIcons.Schedule, contentDescription = schedule)
+    }
+}
+
+/** Starts an hour from [now], which is what "later" most often means. */
+@Composable
+private fun SchedulePickerHost(
+    now: Long,
+    exactAllowed: Boolean,
+    onOpenExactSettings: () -> Unit,
+    onConfirm: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SchedulePickerDialog(
+        initialAt = now + DEFAULT_DELAY_MS,
+        now = now,
+        exactAllowed = exactAllowed,
+        onOpenExactSettings = onOpenExactSettings,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }
 
 /**

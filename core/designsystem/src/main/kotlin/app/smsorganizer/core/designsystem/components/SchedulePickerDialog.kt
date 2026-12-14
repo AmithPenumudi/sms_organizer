@@ -10,12 +10,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -41,13 +43,17 @@ import java.time.ZoneId
  * Material's own pickers are -- a calendar and a clock do not share a dialog on a phone.
  *
  * **Only a time that has not passed can be confirmed**: the day picker offers today onward, and a time earlier today
- * says so and leaves the button disabled, so nothing is scheduled for a moment that is already gone (the use case refuses
+ * says so and leaves the button disabled, so nothing is scheduled for a moment that is already gone (the use case
+ * refuses
  * it too, and this is the screen saying why).
  *
- * **When exact alarms are not allowed the dialog says so, here, before the user commits** ([exactAllowed], ADR-0024): the
- * message is still scheduled, within a few minutes of the time, and a button takes them to the system page that fixes it.
+ * **When exact alarms are not allowed the dialog says so, here, before the user commits** ([exactAllowed],
+ * ADR-0024): the
+ * message is still scheduled, within a few minutes of the time, and a button takes them to the system page that
+ * fixes it.
  *
- * @param initialAt where the pickers start, epoch milliseconds: the existing time when editing, a sensible default when not.
+ * @param initialAt where the pickers start, epoch milliseconds: the existing time when editing, a sensible default
+ * when not.
  * @param now epoch milliseconds, passed in so a test is not at the mercy of the clock (docs/03 §4).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,60 +86,91 @@ fun SchedulePickerDialog(
         )
 
     if (!choosingTime) {
-        DatePickerDialog(
-            onDismissRequest = onDismiss,
-            confirmButton = {
-                TextButton(
-                    onClick = { choosingTime = true },
-                    enabled = dateState.selectedDateMillis != null,
-                    modifier = Modifier.testTag(ComposerTestTags.PICKER_DATE_NEXT),
-                ) { Text(stringResource(R.string.schedule_next)) }
-            },
-            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.schedule_cancel)) } },
-        ) {
-            DatePicker(
-                state = dateState,
-                title = { Text(stringResource(R.string.schedule_pick_date), Modifier.padding(16.dp)) },
-            )
-        }
+        PickDayDialog(dateState, onNext = { choosingTime = true }, onDismiss = onDismiss)
     } else {
         val chosen = dateState.selectedDateMillis?.let { fireAtFrom(it, timeState.hour, timeState.minute, zone) }
-        val inThePast = chosen == null || chosen <= now
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.schedule_pick_time)) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    TimePicker(state = timeState)
-                    if (inThePast) {
-                        Text(
-                            text = stringResource(R.string.schedule_in_the_past),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth().testTag(ComposerTestTags.PICKER_PAST),
-                        )
-                    }
-                    if (!exactAllowed) ExactNotice(onOpenExactSettings)
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { chosen?.let(onConfirm) },
-                    enabled = !inThePast,
-                    modifier = Modifier.testTag(ComposerTestTags.PICKER_CONFIRM),
-                ) { Text(stringResource(R.string.schedule_confirm)) }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { choosingTime = false }) { Text(stringResource(R.string.schedule_back)) }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.schedule_cancel)) }
-                }
-            },
+        PickTimeDialog(
+            timeState = timeState,
+            inThePast = chosen == null || chosen <= now,
+            exactAllowed = exactAllowed,
+            onOpenExactSettings = onOpenExactSettings,
+            onConfirm = { chosen?.let(onConfirm) },
+            onBack = { choosingTime = false },
+            onDismiss = onDismiss,
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickDayDialog(
+    dateState: DatePickerState,
+    onNext: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = onNext,
+                enabled = dateState.selectedDateMillis != null,
+                modifier = Modifier.testTag(ComposerTestTags.PICKER_DATE_NEXT),
+            ) { Text(stringResource(R.string.schedule_next)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.schedule_cancel)) } },
+    ) {
+        DatePicker(
+            state = dateState,
+            title = { Text(stringResource(R.string.schedule_pick_date), Modifier.padding(16.dp)) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickTimeDialog(
+    timeState: TimePickerState,
+    inThePast: Boolean,
+    exactAllowed: Boolean,
+    onOpenExactSettings: () -> Unit,
+    onConfirm: () -> Unit,
+    onBack: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.schedule_pick_time)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                TimePicker(state = timeState)
+                if (inThePast) {
+                    Text(
+                        text = stringResource(R.string.schedule_in_the_past),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().testTag(ComposerTestTags.PICKER_PAST),
+                    )
+                }
+                if (!exactAllowed) ExactNotice(onOpenExactSettings)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !inThePast,
+                modifier = Modifier.testTag(ComposerTestTags.PICKER_CONFIRM),
+            ) { Text(stringResource(R.string.schedule_confirm)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onBack) { Text(stringResource(R.string.schedule_back)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.schedule_cancel)) }
+            }
+        },
+    )
 }
 
 /** Said before the user commits, with the way to fix it: the message is still scheduled either way (ADR-0024). */

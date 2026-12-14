@@ -10,7 +10,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.smsorganizer.core.designsystem.openExactAlarmSettings
 
 /**
- * Wires [ScheduledViewModel] to [ScheduledScreen]. **Resumed means read again**: the user grants exact alarms on a system
+ * Wires [ScheduledViewModel] to [ScheduledScreen]. **Resumed means read again**: the user grants exact alarms on a
+ * system
  * page and returns here, and nothing is delivered to a screen when they do.
  */
 @Composable

@@ -28,7 +28,8 @@ enum class ScheduledNotice {
 /**
  * The Scheduled screen (FR-M21, step 2.6b): what the user can still act on, and whether exact alarms are on.
  *
- * @property unreadable the list could not be read. **Not the same as empty**: after a lost Keystore key the list *is* empty
+ * @property unreadable the list could not be read. **Not the same as empty**: after a lost Keystore key the list
+ * *is* empty
  *   and cannot say why (docs/04 §4), and the screen says which it is.
  */
 data class ScheduledUiState(
@@ -72,7 +73,8 @@ class ScheduledViewModel(
         )
 
     /**
-     * Read again when the screen is resumed: the user grants exact alarms on a system page and comes back here, and nothing
+     * Read again when the screen is resumed: the user grants exact alarms on a system page and comes back here, and
+     * nothing
      * is broadcast to this process that a screen could hear (the broadcast is the re-arm's, `ScheduledRearmReceiver`).
      */
     fun refreshExact() {
