@@ -231,13 +231,33 @@ class AutoCleanTest {
     @Test
     fun `the OTP switch alone leaves promotions, and the promotions switch alone leaves codes`() =
         runTest {
-            code(1)
-            promo(2)
+            // Older than either N, so that only the switch can be what keeps one.
+            code(1, ageDays = 90.0)
+            promo(2, ageDays = 90.0)
 
             assertThat(selected(otpsOn).promotions).isEmpty()
             assertThat(selected(otpsOn).otps).containsExactly(ref(1))
             assertThat(selected(promosOn).otps).isEmpty()
             assertThat(selected(promosOn).promotions).containsExactly(ref(2))
+        }
+
+    /**
+     * The boundary of **each** switch's own N, with both on and the Ns different: the
+     * shared pre-filter uses the more recent cutoff, so only here does the per-switch
+     * comparison decide.
+     */
+    @Test
+    fun `a message exactly at its own switch's cutoff is kept, one millisecond older goes`() =
+        runTest {
+            code(1, ageMillis = DAY * 7)
+            code(2, ageMillis = DAY * 7 + 1)
+            promo(3, ageMillis = DAY * 30)
+            promo(4, ageMillis = DAY * 30 + 1)
+
+            val selection = selected(bothOn)
+
+            assertThat(selection.otps).containsExactly(ref(2))
+            assertThat(selection.promotions).containsExactly(ref(4))
         }
 
     @Test
@@ -374,11 +394,12 @@ class AutoCleanTest {
         category: Category = Category.PROMOTIONAL,
         kind: MessageKind = MessageKind.SMS,
         ageDays: Double = 60.0,
+        ageMillis: Long? = null,
         timestamp: Long? = null,
         isRead: Boolean = true,
         box: MessageBox = MessageBox.INBOX,
         address: String = "AX-SHOP-P",
-    ) = add(id, body, category, otp, reason, ageDays, null, timestamp, isRead, box, address, kind)
+    ) = add(id, body, category, otp, reason, ageDays, ageMillis, timestamp, isRead, box, address, kind)
 
     @Suppress("LongParameterList")
     private suspend fun add(

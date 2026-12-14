@@ -1603,7 +1603,10 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
 | TC-WHY-02 | A group says it is always Personal; a conversation no scan has reached says it is not sorted yet; neither reads the store as if it were an answer | ✓ |
 | TC-OTPUI-01 | OTP chip copy button copies code; Android 13+ clipboard marked sensitive | ✓ |
-| TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days | ✓ |
+| TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days **that are only a code** (ADR-0021: no amount, no account), read, received, from a sender that is not a saved contact | ✓ |
+| TC-CLEAN-02 | The promotions switch deletes only Promotional-labelled, read, received messages older than its own N, from unsaved senders, and **never one the user filed there themselves** | ✓ |
+| TC-CLEAN-03 | Turning a switch on, or making N smaller, shows how many messages would go and changes nothing until confirmed; **the count equals what the next run deletes** (up to the 1,000-per-kind cap); changes that can only delete less are applied at once | ✓ |
+| TC-CLEAN-04 | Personal and Transactional messages, unread messages, our own sent messages and messages with no date are never deleted, by either switch | ✓ |
 | TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
 | TC-SRCH-02 | A query containing `%`, `_` or `\` finds messages containing those characters, and not everything else | ✓ |
 | TC-SRCH-03 | A photo message is found by the words in it, and not by its SMIL layout part | ✓ |
@@ -1932,6 +1935,58 @@ is not masked, only warned above. (5) `ConversationRoute`'s and the nav graph's
 wiring of the settings switch are the one-line gap earlier steps recorded. (6) The
 banner's look is not baselined.
 
+#### Step 2.3c, auto-clean (TC-CLEAN-01..04; FR-S8, ADR-0021)
+
+Two independent switches in Settings, each with its own N, both off by default,
+deleting old one-time codes and old promotions from the provider with **no undo**
+(ADR-0009). So every predicate is tested **in both directions** (the message that
+should go goes; the same message with one thing changed stays), and the guard that is
+not a predicate -- the count the user confirms -- is tested as hard as any of them.
+Mutants as before (ids belong to this table; a kill needs the test green on unmutated
+code in the same run).
+
+**Why the OTP switch may match very few messages in an Indian inbox.** A message is
+cleaned as a code only if it is *only* a code: so many codes arrive with an amount
+("OTP 482913 for txn of Rs 1500") or an account ("a/c XX1234 debited") that most of a
+real inbox's codes are kept, and a low count is **the conservative direction working,
+not a bug to widen** (over-keeping costs bytes, under-keeping costs records). Only the
+owner's corpus can say the real fraction; it lives on his machine (CLAUDE.md).
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| "Only a code": a bare code is; an amount (every spelling), a masked account or any transaction word keeps it; no code is not a code | `StandaloneCodeTest` | C1 amount not a record; C2 account not a record; C3 transaction word not a record; C4 code not required; C5 records ignored | killed |
+| An old, read, received, bare code from a stranger is cleaned; **each guard is the same message with one thing changed**: too new, unread, sent, no date or a negative one, saved contact, unlabelled, a code with an amount, a label that is Personal or Promotional, a label with no code | `AutoCleanTest` (OTP, 10 tests) | A1 sent cleaned; A2 unread cleaned; A3 unknown date is old; A7 contact cleaned; A8 one lookup for every address; A9 non-transactional code; A10 label with no code; A11 code with an amount | killed |
+| Promotions: an old, read, received Promotional message is cleaned; **the user's own filing, a promotion with a code, an amount, an account or a transaction word, one too new / unread / sent / undated / from a contact stay** | `AutoCleanTest` (promotions, 5 tests) | A12 any label but Promotional; A13 with a code; **A14 the user's own filing cleaned**; A15 a record cleaned | killed |
+| **Personal and Transactional messages are never selected by either switch, however old** (the worst inversion) | `...personal and transactional messages are never selected...` | A12 | killed |
+| The switches are independent, each with its own N; both off selects nothing however much is eligible | `AutoCleanTest` (3 tests) | A16 OTP switch ignored; A17 promotions switch ignored | killed (**A16 survived the first suite**: the "switch alone" test used messages exactly at the cutoff, so the boundary kept them and the switch never decided; older messages were used) |
+| The cutoff of **each** switch: exactly at its N is kept, a millisecond older goes | `...a message exactly at its own switch's cutoff...` | A6 promotions inclusive; (A4, A5 below) | killed (**A6 survived the first suite**) |
+| An N below its minimum is lifted, in the one place settings become a cutoff | `...an N below its minimum is lifted to it`, `AutoCleanWorkerTest` | A20 not lifted; W3 not lifted at run time | killed (**the first version lifted it in `run` and `preview` and not in `select`**, which this test found) |
+| **The preview is the run**: the count equals what the run then deletes; a preview deletes nothing | `...the preview counts exactly what the run then deletes`, `...a preview deletes nothing` | **A21 the run selects differently**; A24 a preview deletes | killed |
+| At most 1,000 of each kind per run, deleted in batches of 500; the preview still says how many there are | `...a run deletes at most the cap...` | A18, A19 no cap; A22 one batch | killed |
+| MMS rows are read and carry their own table's id | `...an mms promotion is selected by its own table's id` | A23 MMS not read | killed |
+| An unreadable label store or a refused delete is an error and deletes nothing | `AutoCleanTest` (2 tests) | -- | passes |
+| Turning a switch on or making N smaller **confirms first and stores nothing until then**; cancel changes nothing; a larger N or a switch off is stored at once; the count is asked for the settings chosen; a count that cannot be worked out changes nothing and says so (codes and promotions alike) | `SettingsAutoCleanTest` (view model, 14 tests) | E1-E6 the enlargement rule; V1 stored before confirmed; V2 shrinking asks; V3 a failed count stores; V4 cancel does not clear; V5/V6 the wrong settings; V7 state hides them | killed (E4, E5, U1, U4 **survived the first suite**: promotions and the OTP switch's own tap were not tested) |
+| The screen: switches show what is stored and ask for the opposite; day choices only for a switch that is on and each changes its own N; the confirmation says how many (singular and plural) and its buttons confirm or cancel | `SettingsAutoCleanTest` (screen) | U1-U5 | killed |
+| Stored: off by default; every field survives a restart; each in its own key; an N below its minimum is **lifted on read and on write**; independent of the theme and masking; an unreadable file is off | `DataStoreSettingsRepositoryTest` | D1 keys swapped; D2 not lifted on read; D3 on by default; D4 not lifted on write; E7, E8 minimums | killed (D4 **survived** until the on-disk value was asserted) |
+| The batched label read, past SQLite's variable limit (40,000 refs), by table | `RoomLabelRepositoryUnencryptedTest` | R1 SMS only; R2 one batch | killed (R2 **survived** until 40,000 refs) |
+| What an attempt means: settings read **when the work runs**; nothing cleaned for a switch turned off since it was queued; a refused provider is not retried; the daily work exists exactly while a switch is on | `AutoCleanWorkerTest` | W1 cleans with nothing on; W2 refused retried; W4 retries without end; W5 queued when off; W6 requeued on every change | killed |
+
+**Two equivalent mutants, recorded and not claimed.** A4 and A5 (the cutoff
+comparison made inclusive in the shared pre-filter, or in the OTP rule) change
+nothing: each is guarded by the other layer's strict comparison at the same
+boundary (the pre-filter uses the more recent of the two cutoffs, which is the OTP
+switch's). The strict comparison in both places is the rule; the redundancy is cheap.
+
+**Not claimed in 2.3c.** (1) **A clock set years ahead** is bounded by the 1,000-per-kind
+cap and nothing else: no guard against it is built (ADR-0021 says why). A clock set
+behind, or a message dated after now, deletes nothing. (2) The promotions switch
+refuses any promotion with an amount, so it matches fewer messages than "promotions"
+suggests (most marketing mentions a price); widening it is an ADR, not a predicate
+tweak. (3) A real provider's dates and read flags, a real delete, WorkManager's queue
+and the dialog on a phone: row 2.3-c. (4) A pinned conversation (step 2.5) is not yet a
+guard because pins do not exist; ADR-0021 says to add it. (5) The settings route's
+wiring of the three events has no test of its own (the recurring one-line gap).
+
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
 
@@ -2193,6 +2248,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
 | `conversation_otp_chip.png` | Step 2.3a: the OTP chip under a bank's code |
+| `settings_auto_clean.png`, `settings_auto_clean_confirm.png` | Step 2.3c: the clean-up section with both switches on, and the count the user confirms |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
 | `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
@@ -3205,6 +3261,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.2-e | **Reconcile on a phone** (TC-DB-03, device half; ADR-0019) | With the scan complete and mail in two conversations: in another SMS app, or `adb shell content delete --uri content://sms --where "_id=<newest id of one conversation>"`, delete that conversation's newest message. Force-stop and reopen the app (reconcile is queued at process start). `adb logcat -s SmsOrg/Db` shows `reconcile DONE ... orphans=1 deleted=1`, and the conversation is in the tab its previous message was; open it and **Why this category?** names that message's reason. Then `adb shell appops set app.smsorganizer.debug READ_SMS ignore`, force-stop and reopen: the log says `reconcileDenied`, not a deletion, and no tab changes; restore with `appops set ... READ_SMS allow` | The JVM tests prove the logic and the refusals on Android's SQLite against a fake provider. That the real `ContentResolver` answers `existingIds` and `latestOf` as assumed (a null cursor, a `SecurityException` with the permission revoked), and that SQLCipher deletes and updates as unencrypted Room does, only a phone shows. The second half is the lying provider, which no JVM test can produce honestly |
 | 2.3-a | **Copy OTP and the OTP chip on a phone** (TC-RX-07, TC-OTPUI-01, device half) | Receive an SMS whose body holds a code from a DLT sender (or `adb emu sms send VM-HDFCBK-T "482913 is your OTP"` on an emulator). The notification shows **Copy OTP**; tap it, then paste into any text field: exactly `482913`. On Android 13+ the system's clipboard preview shows the code hidden (sensitive); below 13 a "Code copied" toast appears. Open the conversation: the message has a **Copy 482913** chip; tap it and paste: the same | The JVM tests prove the action carries the code and aims at its conversation, that the receiver hands exactly the code to the host, that the chip copies exactly the code with the sensitive extra on API 33, and the wiring in between. Whether a real notification shade delivers the `PendingIntent`, what a real clipboard UI hides, and the toast below 13 only a phone shows |
 | 2.3-b | **The call warning on a phone** (TC-CALL-01..05, device half; FR-S10, FR-S11) | Make a **cellular** call (or have someone ring you) and open the app mid-call: the banner is above the inbox, a conversation, search, the Blocked folder and a new message. Hang up and touch the screen: gone (Android 12+: gone without touching). Repeat with a **WhatsApp or Meet voice call** (app-based): same. In Settings turn on **Hide one-time codes during a call**, then receive a code SMS during a call: the notification has **no Copy OTP**, the conversation shows "Show code" and no digits (bubble, inbox row, search), one tap shows the code, a second copies it. Hang up: everything plain | Robolectric sets the audio mode itself. What a real call does to `AudioManager.getMode()` on this OEM (including a VoIP call that never sets `MODE_IN_COMMUNICATION`), when a real push arrives on API 31+, and that a heads-up notification's own text cannot be hidden, only a phone shows. **A VoIP app that does not set the mode is a call this app cannot see**: that is the known limit of the permission-free choice |
+| 2.3-c | **Auto-clean on a phone** (TC-CLEAN-01..04, device half; ADR-0021) | With a few old, **read** one-time-code messages, a bank debit alert and a promotion in the inbox (move their dates back with `adb shell content update --uri content://sms --bind date:l:<ms> --where "_id=<id>"`, or use an inbox that has them): in Settings turn on **Delete old one-time codes**: the dialog says a count and **Delete**; Cancel leaves it off. Confirm, then `adb shell cmd jobscheduler run -f app.smsorganizer.debug <the auto-clean job id>` (or wait a day): `adb logcat -s SmsOrg/Db` shows `auto-clean deleted otps=N promotions=0`; the code messages are gone from the inbox and the provider (`adb shell content query --uri content://sms`), **the debit alert, the unread and the sent messages are still there**. Lower N: the dialog appears again. Turn both off: `adb shell dumpsys jobscheduler | grep auto-clean` shows none queued | The JVM tests prove the predicates, the count, the cap and the settings against a fake provider. That a real provider's rows have the dates and `read` flags the predicates read, that a real delete reaches them, that WorkManager queues and cancels the daily work, and what the dialog looks like on a phone only a phone shows |
 
 ### 7.3 Already cleared, for the record
 

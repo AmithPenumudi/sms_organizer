@@ -171,6 +171,32 @@ class SettingsAutoCleanTest {
             assertThat(settings.autoCleanStored.value.otpDays).isEqualTo(7)
         }
 
+    /** The promotions half of the same rule: its switch going on, and its N going down. */
+    @Test
+    fun `promotions follow the same rule as codes`() =
+        runTest {
+            val promosOn = AutoCleanSettings(promoEnabled = true, promoDays = 30)
+
+            viewModel.uiState.test {
+                awaitItem()
+                // Going on: confirmed first.
+                viewModel.onChooseAutoClean(promosOn)
+                assertThat(expectMostRecentItem().confirming?.settings?.promoEnabled).isTrue()
+                assertThat(settings.autoCleanStored.value.promoEnabled).isFalse()
+                viewModel.onConfirmAutoClean()
+                assertThat(expectMostRecentItem().autoClean.promoEnabled).isTrue()
+
+                // N down: confirmed first. N up: at once.
+                viewModel.onChooseAutoClean(promosOn.copy(promoDays = 14))
+                assertThat(expectMostRecentItem().confirming?.settings?.promoDays).isEqualTo(14)
+                assertThat(settings.autoCleanStored.value.promoDays).isEqualTo(30)
+                viewModel.onCancelAutoClean()
+                viewModel.onChooseAutoClean(promosOn.copy(promoDays = 60))
+                assertThat(expectMostRecentItem().autoClean.promoDays).isEqualTo(60)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     fun `a smaller N on a switch that is off changes what is stored with no count, because nothing will run`() =
         runTest {
@@ -247,6 +273,26 @@ class SettingsAutoCleanTest {
         compose.onNodeWithTag(SettingsTestTags.CLEAN_OTP).performScrollTo().assertIsOn()
         compose.onNodeWithTag(SettingsTestTags.cleanOtpDays(7)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag(SettingsTestTags.cleanPromoDays(30)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `tapping the OTP switch asks for the opposite, leaving the rest`() {
+        val events = mutableListOf<SettingsEvent>()
+        show(SettingsUiState(autoClean = AutoCleanSettings(promoEnabled = true)), events)
+
+        compose.onNodeWithTag(SettingsTestTags.CLEAN_OTP).performScrollTo().performClick()
+
+        assertThat(
+            events,
+        ).containsExactly(SettingsEvent.ChooseAutoClean(AutoCleanSettings(otpEnabled = true, promoEnabled = true)))
+    }
+
+    @Test
+    fun `a switch that is off offers no day choices, and each one that is on offers its own`() {
+        show(SettingsUiState(autoClean = AutoCleanSettings(promoEnabled = true)))
+
+        compose.onNodeWithTag(SettingsTestTags.cleanOtpDays(7)).assertDoesNotExist()
+        compose.onNodeWithTag(SettingsTestTags.cleanPromoDays(30)).performScrollTo().assertIsDisplayed()
     }
 
     @Test

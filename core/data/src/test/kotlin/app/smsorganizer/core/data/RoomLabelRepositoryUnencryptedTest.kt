@@ -335,6 +335,17 @@ class RoomLabelRepositoryUnencryptedTest {
             assertThat(found).doesNotContainKey(MessageRef(9_999, MessageKind.SMS))
         }
 
+    /** The variable limit is per statement: this many refs must be split, not sent at once. */
+    @Test
+    fun `a read of more refs than SQLite takes variables in one statement still goes through`() =
+        runBlocking<Unit> {
+            saveWithCode(1, MessageKind.SMS, thread = 7, code = "483921")
+
+            val found = repository.classificationsOf((1L..40_000L).map { MessageRef(it, MessageKind.SMS) })
+
+            assertThat(found.keys).containsExactly(MessageRef(1, MessageKind.SMS))
+        }
+
     @Test
     fun `asking about no messages asks nothing`() =
         runBlocking<Unit> {
