@@ -12,14 +12,27 @@ import kotlinx.coroutines.flow.map
  * changes: a settings flow is pushed to, not polled (NFR-5).
  *
  * @param enqueue idempotent (`KEEP`), so a second `true` does not restart the clock.
+ * @param reportFailure where a scheduler that cannot be reached is reported (stage and exception).
  */
 internal suspend fun keepAutoCleanScheduled(
     settings: Flow<AutoCleanSettings>,
     enqueue: () -> Unit,
     cancel: () -> Unit,
+    reportFailure: (String, Throwable) -> Unit,
 ) {
     settings
         .map { it.anyEnabled }
         .distinctUntilChanged()
-        .collect { enabled -> if (enabled) enqueue() else cancel() }
+        .collect { enabled ->
+            // A scheduler that cannot be reached (WorkManager not initialised, as under a
+            // test) is reported and the watch goes on: it must not take the process down,
+            // and the next change tries again.
+            try {
+                if (enabled) enqueue() else cancel()
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Exception,
+            ) {
+                reportFailure("autoCleanSchedule", failure)
+            }
+        }
 }
