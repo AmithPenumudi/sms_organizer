@@ -311,7 +311,11 @@ private fun MessageRow(
     // so none of them is a way round the mask. Reset when masking turns off or on.
     val masking = LocalMaskOtp.current
     var revealed by remember(message.ref, masking) { mutableStateOf(false) }
-    val hidden = masking && otp != null && !revealed
+    // By the label's code **or by the words themselves**: a message nothing has labelled
+    // yet (the scan has not reached it) can still hold a code, and masking only what
+    // is labelled would show it plainly during the call. Such a message has no chip,
+    // so it stays hidden for the call: the safe way to be wrong.
+    val hidden = masking && (otp != null || holdsOneTimeCode(message.body)) && !revealed
     val shown = if (hidden) message.copy(body = maskOneTimeCode(message.body)) else message
 
     // The row carries the tint and the selected state, not the bubble: a

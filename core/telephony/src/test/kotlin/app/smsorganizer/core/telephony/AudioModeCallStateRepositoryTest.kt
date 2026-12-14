@@ -145,6 +145,19 @@ class AudioModeCallStateRepositoryTest {
             }
         }
 
+    /** An audio service that fails is "no call": a warning that cannot be drawn is better than a crash, and one that is wrong the other way over-warns. */
+    @Test
+    @Config(sdk = [28, 33])
+    fun `an audio service that throws is not a call`() =
+        runTest {
+            val failing = AudioModeCallStateRepository(audio) { throw IllegalStateException("audio service died") }
+
+            failing.inCall.test {
+                assertThat(awaitItem()).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     @Config(sdk = [28, 33])
     fun `a phone with no audio service is not in a call`() =

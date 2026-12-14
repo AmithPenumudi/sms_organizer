@@ -27,10 +27,15 @@ import kotlinx.coroutines.launch
  * over-warns, where one missing during a call would expose someone.
  *
  * @param audio the `AudioManager`, or null when the phone has none, which reads as "no call".
+ * @param modeOf how the mode is read; a seam for the one failure a test cannot otherwise produce
+ *   (`AudioManager` cannot be subclassed outside its package).
  */
-class AudioModeCallStateRepository(
+class AudioModeCallStateRepository internal constructor(
     private val audio: AudioManager?,
+    private val modeOf: (AudioManager) -> Int,
 ) : CallStateRepository {
+    constructor(audio: AudioManager?) : this(audio, AudioManager::getMode)
+
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override val inCall: Flow<Boolean> =
@@ -66,7 +71,7 @@ class AudioModeCallStateRepository(
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
     private fun read(): Boolean =
         try {
-            audio?.let { isCall(it.mode) } ?: false
+            audio?.let { isCall(modeOf(it)) } ?: false
         } catch (failure: RuntimeException) {
             false
         }
