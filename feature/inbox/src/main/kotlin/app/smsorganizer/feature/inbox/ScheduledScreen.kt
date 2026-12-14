@@ -244,6 +244,7 @@ private fun statusLine(
     when (state) {
         ScheduledState.FAILED -> stringResource(R.string.scheduled_status_failed, time)
         ScheduledState.MISSED -> stringResource(R.string.scheduled_status_missed, time)
+        ScheduledState.INTERRUPTED -> stringResource(R.string.scheduled_status_interrupted, time)
         else -> stringResource(R.string.scheduled_status_pending, time)
     }
 

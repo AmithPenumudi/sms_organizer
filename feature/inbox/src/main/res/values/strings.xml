@@ -110,6 +110,7 @@
     <string name="scheduled_status_pending">Will send %1$s</string>
     <string name="scheduled_status_failed">Not sent. It was due %1$s</string>
     <string name="scheduled_status_missed">Missed. It was due %1$s, and the phone was off or the app asleep</string>
+    <string name="scheduled_status_interrupted">May not have been sent. It was due %1$s, and the app stopped while sending it</string>
     <string name="scheduled_cancel_action">Cancel this scheduled message</string>
     <string name="scheduled_cancel_title">Cancel this scheduled message?</string>
     <!-- Said plainly because there is no undo: a cancelled message is not kept (ADR-0024). %1$s is who it was for. -->

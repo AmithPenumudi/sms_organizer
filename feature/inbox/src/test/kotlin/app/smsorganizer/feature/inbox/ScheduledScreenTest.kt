@@ -102,6 +102,17 @@ class ScheduledScreenTest {
     }
 
     @Test
+    fun `an interrupted row says it may not have been sent, and offers no edit or cancel`() {
+        show(listed(entry(1, ScheduledState.INTERRUPTED)))
+
+        compose.onNodeWithText("May not have been sent", substring = true).assertExists()
+        compose.onAllNodesWithText("Will send", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.scheduledCancel(1)).assertCountEquals(0)
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_EDIT_BODY).assertCountEquals(0)
+    }
+
+    @Test
     fun `the cross asks first, and cancelling reports nothing until it is confirmed`() {
         show(listed(entry(1)))
 
