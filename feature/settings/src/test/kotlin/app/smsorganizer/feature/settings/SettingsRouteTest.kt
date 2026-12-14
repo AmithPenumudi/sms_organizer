@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.ThemePreference
 import app.smsorganizer.core.testing.FakeSettingsRepository
@@ -76,12 +77,27 @@ class SettingsRouteTest {
         assertThat(settings.stored.value).isEqualTo(ThemePreference.FOLLOW_SYSTEM)
     }
 
-    private fun show(onBack: () -> Unit = {}) {
+    @Test
+    fun `the Backup entry opens the Backup screen and stores nothing`() {
+        var opened = 0
+        show(onOpenBackup = { opened++ })
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertThat(opened).isEqualTo(1)
+        assertThat(settings.stored.value).isEqualTo(ThemePreference.FOLLOW_SYSTEM)
+    }
+
+    private fun show(
+        onBack: () -> Unit = {},
+        onOpenBackup: () -> Unit = {},
+    ) {
         val viewModel = SettingsViewModel(settings, ::noPreview)
 
         compose.setContent {
             SmsOrganizerTheme(dynamicColor = false) {
-                SettingsRoute(viewModel = viewModel, onBack = onBack)
+                SettingsRoute(viewModel = viewModel, onBack = onBack, onOpenBackup = onOpenBackup)
             }
         }
     }

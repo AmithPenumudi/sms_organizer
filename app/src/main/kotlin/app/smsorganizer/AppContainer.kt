@@ -12,6 +12,7 @@ import app.smsorganizer.core.data.RoomConversationMetaRepository
 import app.smsorganizer.core.data.RoomLabelMaintenance
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.RoomScanStateRepository
+import app.smsorganizer.core.data.SmsBackupXmlWriterFactory
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
@@ -27,6 +28,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
+import app.smsorganizer.core.domain.ExportMessages
 import app.smsorganizer.core.domain.ForgetLabels
 import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
@@ -368,6 +370,12 @@ class AppContainer(
             // (docs/03 §3.2): `core:notifications` cannot name `MainActivity`.
             conversationIntent = { threadId -> MainActivity.conversationIntent(application, threadId) },
         )
+    }
+
+    /** The plain SMS export (step 2.7a, FR-B1): the provider's messages, a page at a time, into SMS Backup &
+     * Restore's XML. */
+    val exportMessages: ExportMessages by lazy {
+        ExportMessages(messageRepository, SmsBackupXmlWriterFactory(), System::currentTimeMillis, reportFailure)
     }
 
     val markConversationRead: MarkConversationRead by lazy {

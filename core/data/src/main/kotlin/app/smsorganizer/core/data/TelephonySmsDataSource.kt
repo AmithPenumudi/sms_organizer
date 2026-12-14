@@ -69,18 +69,17 @@ internal class TelephonySmsDataSource(
             )?.use { it.readMessages() }
             .orEmpty()
 
-    /**
-     * Up to [limit] messages with `_id` above [afterId], lowest id first, for
-     * `ScanInbox`. The cap is applied while reading the cursor, not as a `LIMIT`
-     * in the sort order (see [search]).
-     */
-
     /** The number of rows in the table; only `_id` is read, never a body. A null cursor throws: it is not "none". */
     fun count(): Int =
         checkNotNull(
             contentResolver.query(Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID), null, null, null),
         ) { "the provider returned no cursor" }.use { it.count }
 
+    /**
+     * Up to [limit] messages with `_id` above [afterId], lowest id first, for
+     * `ScanInbox`. The cap is applied while reading the cursor, not as a `LIMIT`
+     * in the sort order (see [search]).
+     */
     fun readPage(
         afterId: Long,
         limit: Int,

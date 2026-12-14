@@ -8,6 +8,10 @@ android {
 }
 
 dependencies {
+    // The file picker for an export (`ActivityResultContracts.CreateDocument`, step 2.7a): the Storage Access Framework,
+    // so no storage permission and no `INTERNET` (NFR-1, ADR-0005).
+    implementation(libs.androidx.activity.compose)
+
     testImplementation(projects.core.testing)
 
     // Compose tests on the JVM, as `:feature:inbox` does it: Robolectric runs
