@@ -9,6 +9,7 @@ import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.buildAppDatabase
 import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.MoveConversation
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ProcessIncomingSms
@@ -165,6 +166,40 @@ class OrganiseFlowTest {
             assertThat(row.threadId).isEqualTo(THREAD)
             assertThat(row.isPinned).isTrue()
             assertThat(notifier.shown).hasSize(2)
+        }
+
+    @Test
+    fun `a muted conversation is stored and silent, keeps its place, and survives a restart -- TC-MUTE-01`() =
+        runBlocking<Unit> {
+            val first = open()
+            var stores = storesOver(first)
+            receive(stores, "Rs 5 debited from a/c XX1234")
+            showThreads()
+            MuteConversation(stores.meta)(listOf(THREAD), muted = true)
+            val before = notifier.shown.size
+
+            first.close()
+            stores = storesOver(open())
+            receive(stores, "Rs 7 debited from a/c XX1234")
+
+            assertThat(notifier.shown.size).isEqualTo(before)
+            assertThat(messages.inserted).hasSize(2)
+            val row = inboxRows(stores).single { it.threadId == THREAD }
+            assertThat(row.isMuted).isTrue()
+        }
+
+    @Test
+    fun `muting one thread leaves another thread of the sender audible -- TC-MUTE-02`() =
+        runBlocking<Unit> {
+            val stores = storesOver(open())
+            receive(stores, "Rs 5 debited from a/c XX1234")
+            MuteConversation(stores.meta)(listOf(THREAD), muted = true)
+            messages.threadIdFor = { OTHER }
+            val before = notifier.shown.size
+
+            receive(stores, "Rs 7 debited from a/c XX1234")
+
+            assertThat(notifier.shown.size).isEqualTo(before + 1)
         }
 
     private companion object {

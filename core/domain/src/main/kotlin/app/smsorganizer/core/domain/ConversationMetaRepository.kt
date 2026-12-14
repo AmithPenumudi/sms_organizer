@@ -46,7 +46,10 @@ interface ConversationMetaRepository {
         now: Long,
     )
 
-    /** Mutes or unmutes [threadIds] in one write (FR-M19). Per conversation: another thread of the same sender is not muted. */
+    /**
+     * Mutes or unmutes [threadIds] in one write (FR-M19). Per conversation: another thread of the
+     * same sender is not muted.
+     */
     suspend fun setMuted(
         threadIds: List<Long>,
         muted: Boolean,

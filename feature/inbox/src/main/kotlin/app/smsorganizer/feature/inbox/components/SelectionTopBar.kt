@@ -119,8 +119,8 @@ internal fun SelectionTopBar(
 }
 
 /**
- * Pin / Unpin, Mute / Unmute and Mark read, then -- when some selected row has a sender that can be moved -- the sender's
- * group: a header that says whose messages it moves, and one entry per tab the selection is not
+ * Pin / Unpin, Mute / Unmute and Mark read, then -- when some selected row has a sender that can be
+ * moved -- the sender's group: a header that says whose messages it moves, and one entry per tab the selection is not
  * already in (FR-S5). The group is absent, not disabled, for a selection of groups: for a group
  * it is "never", not "not yet".
  */
