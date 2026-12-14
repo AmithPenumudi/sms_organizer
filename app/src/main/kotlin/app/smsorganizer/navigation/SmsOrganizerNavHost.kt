@@ -241,6 +241,7 @@ private fun NavGraphBuilder.inboxDestination(
                             container.markAllRead,
                             container.moveConversation,
                             container.pinConversation,
+                            container.muteConversation,
                             container.archiveConversation,
                             container.scanProgress,
                         )
@@ -285,6 +286,7 @@ private fun NavGraphBuilder.conversationDestination(
                             simRepository = container.simRepository,
                             explainCategory = container.explainCategory,
                             pinConversation = container.pinConversation,
+                            muteConversation = container.muteConversation,
                             archiveConversation = container.archiveConversation,
                             threadId = threadId,
                         )

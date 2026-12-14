@@ -27,7 +27,7 @@ class FakeConversationMetaRepository(
     var readFailure: Throwable? = null
 
     override fun observeOrganised(): Flow<Map<Long, ConversationOrganisation>> =
-        organised.map { all -> all.filterValues { it.pinned || it.archived } }
+        organised.map { all -> all.filterValues { it.pinned || it.archived || it.muted } }
 
     override suspend fun setPinned(
         threadIds: List<Long>,
@@ -57,6 +57,29 @@ class FakeConversationMetaRepository(
                 (organised.value[id] ?: ConversationOrganisation())
                     .copy(archived = archived, archivedAt = if (archived) now else null)
             }
+    }
+
+    override suspend fun setMuted(
+        threadIds: List<Long>,
+        muted: Boolean,
+    ) {
+        writeFailure?.let { throw it }
+        writes += (if (muted) "mute" else "unmute") to threadIds
+        organised.value =
+            organised.value +
+            threadIds.associateWith { id -> (organised.value[id] ?: ConversationOrganisation()).copy(muted = muted) }
+    }
+
+    /** Set to make [isMuted] throw, as an unreadable database does. */
+    var muteReadFailure: Throwable? = null
+
+    /** Every thread [isMuted] was asked about, in order. */
+    val muteAsked = mutableListOf<Long>()
+
+    override suspend fun isMuted(threadId: Long): Boolean {
+        muteAsked += threadId
+        muteReadFailure?.let { throw it }
+        return organised.value[threadId]?.muted == true
     }
 
     /** Every thread [unarchiveOnArrival] was asked about, archived or not. */

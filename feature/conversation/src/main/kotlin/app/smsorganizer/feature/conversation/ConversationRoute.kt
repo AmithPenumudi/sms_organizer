@@ -70,6 +70,8 @@ fun ConversationRoute(
             ThreadOrganise(
                 isPinned = state.isPinned,
                 onPin = { viewModel.organise.setPinned(!state.isPinned) },
+                isMuted = state.isMuted,
+                onMute = { viewModel.organise.setMuted(!state.isMuted) },
                 // The thread leaves the inbox, so the screen goes with it: the way back is the Archived folder.
                 onArchive = {
                     viewModel.organise.archive()

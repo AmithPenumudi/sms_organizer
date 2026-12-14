@@ -15,6 +15,7 @@ import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
@@ -78,6 +79,7 @@ class ConversationOrganiseTest {
             simRepository = FakeSimRepository(),
             explainCategory = ExplainCategory(labels),
             pinConversation = PinConversation(meta) { 5L },
+            muteConversation = MuteConversation(meta),
             archiveConversation = ArchiveConversation(meta) { 6L },
             threadId = 7,
         )
@@ -136,7 +138,7 @@ class ConversationOrganiseTest {
 
     @Test
     fun `the overflow has this conversation's group above the sender's`() {
-        show(state(), ThreadOrganise(isPinned = false, onPin = {}, onArchive = {}))
+        show(state(), ThreadOrganise(isPinned = false, onPin = {}, isMuted = false, onMute = {}, onArchive = {}))
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
 
@@ -149,7 +151,7 @@ class ConversationOrganiseTest {
 
     @Test
     fun `a pinned thread offers Unpin`() {
-        show(state(), ThreadOrganise(isPinned = true, onPin = {}, onArchive = {}))
+        show(state(), ThreadOrganise(isPinned = true, onPin = {}, isMuted = false, onMute = {}, onArchive = {}))
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
 
@@ -160,7 +162,13 @@ class ConversationOrganiseTest {
     @Test
     fun `Pin and Archive report once each`() {
         val log = mutableListOf<String>()
-        show(state(), ThreadOrganise(isPinned = false, onPin = { log += "pin" }, onArchive = { log += "archive" }))
+        show(
+            state(),
+            ThreadOrganise(isPinned = false, onPin = { log += "pin" }, isMuted = false, onMute = {
+                log +=
+                    "mute"
+            }, onArchive = { log += "archive" }),
+        )
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
         compose.onNodeWithTag(ConversationTestTags.PIN).performClick()
@@ -177,8 +185,7 @@ class ConversationOrganiseTest {
             group.copy(
                 senderNames = mapOf("+919876500000" to "Sakura", "+919876500001" to "Ravi"),
             ),
-            ThreadOrganise(false, {
-            }, {}),
+            ThreadOrganise(false, {}, false, {}, {}),
         )
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
@@ -199,7 +206,7 @@ class ConversationOrganiseTest {
 
     @Test
     fun `an empty thread with the callbacks still has a menu to pin from`() {
-        show(state(messages = emptyList()), ThreadOrganise(false, {}, {}))
+        show(state(messages = emptyList()), ThreadOrganise(false, {}, false, {}, {}))
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
 

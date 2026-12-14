@@ -8,6 +8,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ScanProgressSource
@@ -35,6 +36,7 @@ class InboxViewModel(
     private val markAllRead: MarkAllRead,
     moveConversation: MoveConversation,
     private val pinConversation: PinConversation,
+    private val muteConversation: MuteConversation,
     archiveConversation: ArchiveConversation,
     scanProgress: ScanProgressSource,
 ) : ViewModel() {
@@ -103,6 +105,14 @@ class InboxViewModel(
         val unpin = uiState.value.selectionPinned
         selected.value = emptySet()
         viewModelScope.launch { guarded { pinConversation(threadIds, pinned = !unpin) } }
+    }
+
+    /** FR-M19: mutes the selection, or unmutes it when every selected conversation is muted already. */
+    fun onMuteSelected() {
+        val threadIds = selected.value.toList()
+        val unmute = uiState.value.selectionMuted
+        selected.value = emptySet()
+        viewModelScope.launch { guarded { muteConversation(threadIds, muted = !unmute) } }
     }
 
     /** FR-M15: archives the selection, and offers to take it back (`ArchiveOffer`). */

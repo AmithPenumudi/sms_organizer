@@ -35,6 +35,7 @@ import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.MoveConversation
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveArchived
 import app.smsorganizer.core.domain.ObserveBlocked
@@ -396,6 +397,9 @@ class AppContainer(
 
     /** Pin and archive (FR-M16, FR-M15), per conversation. */
     val pinConversation: PinConversation by lazy { PinConversation(conversationMeta, System::currentTimeMillis) }
+
+    /** Mute (FR-M19), per conversation. */
+    val muteConversation: MuteConversation by lazy { MuteConversation(conversationMeta) }
 
     val archiveConversation: ArchiveConversation by lazy {
         ArchiveConversation(conversationMeta, System::currentTimeMillis)

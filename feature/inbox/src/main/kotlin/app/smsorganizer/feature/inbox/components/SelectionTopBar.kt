@@ -38,7 +38,7 @@ import app.smsorganizer.feature.inbox.R
  * into one: `InboxScreen.kt` is at detekt's eleven-function limit, and a bar is
  * the part of a screen that is least about the screen.
  *
- * It offers Archive and Delete as icons, and Pin, Mark read and *Move to...* in an overflow
+ * It offers Archive and Delete as icons, and Pin, Mute, Mark read and *Move to...* in an overflow
  * (step 2.5a): four icons left "1 selected" three lines tall at 320 dp (the baseline showed it). Forwarding is
  * deliberately absent, because FR-M18 asks to forward *a* message and a selection of five has no
  * single body (ADR-0011).
@@ -61,6 +61,8 @@ internal fun SelectionTopBar(
     onArchiveSelected: () -> Unit,
     pinned: Boolean,
     onPinSelected: () -> Unit,
+    muted: Boolean,
+    onMuteSelected: () -> Unit,
     moveTargets: List<Category>,
     onMoveSelected: (Category) -> Unit,
 ) {
@@ -111,13 +113,13 @@ internal fun SelectionTopBar(
                     contentDescription = stringResource(R.string.inbox_delete),
                 )
             }
-            SelectionMenu(pinned, onPinSelected, onMarkSelectedRead, moveTargets, onMoveSelected)
+            SelectionMenu(pinned, onPinSelected, muted, onMuteSelected, onMarkSelectedRead, moveTargets, onMoveSelected)
         },
     )
 }
 
 /**
- * Pin / Unpin and Mark read, then -- when some selected row has a sender that can be moved -- the sender's
+ * Pin / Unpin, Mute / Unmute and Mark read, then -- when some selected row has a sender that can be moved -- the sender's
  * group: a header that says whose messages it moves, and one entry per tab the selection is not
  * already in (FR-S5). The group is absent, not disabled, for a selection of groups: for a group
  * it is "never", not "not yet".
@@ -126,6 +128,8 @@ internal fun SelectionTopBar(
 private fun SelectionMenu(
     pinned: Boolean,
     onPin: () -> Unit,
+    muted: Boolean,
+    onMute: () -> Unit,
     onMarkRead: () -> Unit,
     moveTargets: List<Category>,
     onMove: (Category) -> Unit,
@@ -149,6 +153,14 @@ private fun SelectionMenu(
                 onPin()
             },
             modifier = Modifier.testTag(InboxTestTags.PIN_SELECTED),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(if (muted) R.string.inbox_unmute else R.string.inbox_mute)) },
+            onClick = {
+                open = false
+                onMute()
+            },
+            modifier = Modifier.testTag(InboxTestTags.MUTE_SELECTED),
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.inbox_mark_read)) },

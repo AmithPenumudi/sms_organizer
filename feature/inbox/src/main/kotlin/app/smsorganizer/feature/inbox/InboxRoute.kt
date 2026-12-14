@@ -75,6 +75,7 @@ private fun InboxViewModel.handle(event: InboxEvent) {
 private fun InboxViewModel.handleOrganise(event: InboxEvent) {
     when (event) {
         InboxEvent.PinSelected -> onPinSelected()
+        InboxEvent.MuteSelected -> onMuteSelected()
         InboxEvent.ArchiveSelected -> onArchiveSelected()
         is InboxEvent.ArchiveRow -> onArchiveRow(event.threadId)
         InboxEvent.UndoArchive -> onUndoArchive()

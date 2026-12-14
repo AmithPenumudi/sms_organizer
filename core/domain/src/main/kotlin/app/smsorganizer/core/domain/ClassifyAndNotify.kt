@@ -43,6 +43,10 @@ import app.smsorganizer.core.model.ref
  * a save that fails means "no label", each reported, and the user is still told
  * about their message. `ScanInbox` (2.2) labels what this missed.
  *
+ * **A muted thread is stored, classified, marked seen and un-archived, and not announced** (FR-M19,
+ * step 2.5b, ADR-0023). The mute is asked at the moment the message arrives, and **fails open**
+ * for the reason the block list does.
+ *
  * **The block list fails open, and that is a decision, not a consequence**
  * (ADR-0015): it is in the same database, but unlike a label it is a *user
  * preference*, so the two goals conflict -- "never announce a blocked sender"
@@ -129,17 +133,19 @@ internal class ClassifyAndNotify(
 
         verdict.onSuccess { saveLabel(stored, sender, it) }
 
-        notifier.notifyIncoming(
-            message = stored,
-            // The same rule `nameFor` applies -- name if saved, address if not
-            // -- using the lookup already done above rather than calling it and
-            // paying for a second IPC round trip per received message. Its
-            // group-joining half has nothing to do here: a notification is from
-            // one sender.
-            displayName = contact?.name ?: address,
-            classification = classification,
-            offerCopyOtp = offerCopyOtp(),
-        )
+        if (!isMuted(stored.threadId)) {
+            notifier.notifyIncoming(
+                message = stored,
+                // The same rule `nameFor` applies -- name if saved, address if not
+                // -- using the lookup already done above rather than calling it and
+                // paying for a second IPC round trip per received message. Its
+                // group-joining half has nothing to do here: a notification is from
+                // one sender.
+                displayName = contact?.name ?: address,
+                classification = classification,
+                offerCopyOtp = offerCopyOtp(),
+            )
+        }
 
         unarchive(stored.threadId)
         markSeen(stored)
@@ -175,6 +181,16 @@ internal class ClassifyAndNotify(
             )
         }.onFailure { failure -> reportFailure("saveLabel", failure) }
     }
+
+    /**
+     * Whether the thread is muted, **failing open** (FR-M19, ADR-0023, the direction ADR-0015 chose
+     * for blocks): a store that cannot be read means "not muted" and a notification the user did not
+     * want, never a message they were not told about. The failure is reported.
+     */
+    private suspend fun isMuted(threadId: Long): Boolean =
+        runCatching { organised.isMuted(threadId) }
+            .onFailure { failure -> reportFailure("isMuted", failure) }
+            .getOrDefault(false)
 
     /**
      * A message in an archived thread brings it back to the inbox (FR-M15, TC-ARCH-02,

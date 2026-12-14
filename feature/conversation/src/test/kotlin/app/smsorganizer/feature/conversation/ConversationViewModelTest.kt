@@ -7,6 +7,7 @@ import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
@@ -774,6 +775,7 @@ class ConversationViewModelTest {
         simRepository = sims,
         explainCategory = ExplainCategory(labels),
         pinConversation = PinConversation(meta) { NOW },
+        muteConversation = MuteConversation(meta),
         archiveConversation = ArchiveConversation(meta) { NOW },
         threadId = threadId,
     )

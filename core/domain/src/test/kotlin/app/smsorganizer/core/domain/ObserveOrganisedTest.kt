@@ -174,10 +174,57 @@ class ObserveOrganisedTest {
             assertThat(inboxIds()).isEmpty()
         }
 
+    // ---- mute and the unread count (FR-M19, step 2.5b) ----
+
+    @Test
+    fun `a muted conversation stays in the inbox, marked`() =
+        runTest {
+            threads(thread(1, 200), thread(2, 100))
+            meta.setMuted(listOf(1), muted = true)
+
+            inbox()().test {
+                val rows = awaitItem()
+                assertThat(rows.map { it.threadId }).containsExactly(1L, 2L).inOrder()
+                assertThat(rows.associate { it.threadId to it.isMuted }).containsExactly(1L, true, 2L, false)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a muted archived conversation is marked in the folder`() =
+        runTest {
+            threads(thread(1, 100))
+            meta.setMuted(listOf(1), muted = true)
+            meta.setArchived(listOf(1), archived = true, now = 1)
+
+            archive()().test {
+                assertThat(awaitItem().single().isMuted).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `every row carries its unread count, muted or not, in the inbox and in the folder`() =
+        runTest {
+            threads(thread(1, 300, unread = 3), thread(2, 200, unread = 12), thread(3, 100, unread = 0))
+            meta.setMuted(listOf(1), muted = true)
+            meta.setArchived(listOf(2), archived = true, now = 1)
+
+            inbox()().test {
+                assertThat(awaitItem().associate { it.threadId to it.unreadCount }).containsExactly(1L, 3, 3L, 0)
+                cancelAndIgnoreRemainingEvents()
+            }
+            archive()().test {
+                assertThat(awaitItem().single().unreadCount).isEqualTo(12)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun thread(
         id: Long,
         timestamp: Long,
         address: String = "+91987650000$id",
+        unread: Int = 0,
     ) = Conversation(
         threadId = id,
         timestamp = timestamp,
@@ -186,5 +233,6 @@ class ObserveOrganisedTest {
         isRead = true,
         recipientIds = listOf(id),
         addresses = listOf(address),
+        unreadCount = unread,
     )
 }
