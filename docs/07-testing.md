@@ -2254,6 +2254,8 @@ hypothesis. If the guard's own failure ("nothing was drawn ... single flat colou
 it is a different problem. The Gradle test logging now prints a failed test's full message in the log: the log had said only `AssertionError at
 File.kt:63` and the reason was in an artifact.
 
+**The guard's floor is a flat frame.** It catches *nothing drawn*; it does not catch *partly drawn*. A frame with the top bar painted and the text not yet is not flat, passes the check and is compared, and would look exactly like a UI regression. Not built for: if it is ever seen, recognise it from the diff image (a real screen, half of it missing) and not as a layout change.
+
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
 `:feature:inbox` unit tests:
 

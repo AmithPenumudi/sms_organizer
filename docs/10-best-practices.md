@@ -123,6 +123,11 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    gets skipped, so this is a rule with an edge. If a sweep is large enough that compiling it is slow, that is an argument for
    not doing it as a sweep.
 
+   **The compile must gate the commit, not merely precede it.** A fourth instance (`c032eb7`, 2.7a: the plural fix; `964d178` had to say "the previous commit did not compile") had both compiles run
+   and still reached a branch: the commit was chained to the build with `;`, so it ran whether or not the build passed. Chain with
+   `&&` (`./gradlew compileDebugKotlin compileDebugUnitTestKotlin && git commit ...`); a `;` between them is the specific way the
+   gate is lost.
+
 ## 5. UI and accessibility
 
 1. Material 3, dynamic colour on Android 12+, dark theme.
