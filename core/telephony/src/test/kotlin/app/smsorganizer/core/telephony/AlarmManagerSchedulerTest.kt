@@ -1,6 +1,3 @@
-// Robolectric's ScheduledAlarm exposes only deprecated fields; there is nothing else to read.
-@file:Suppress("DEPRECATION")
-
 package app.smsorganizer.core.telephony
 
 import android.app.AlarmManager
@@ -36,8 +33,23 @@ class AlarmManagerSchedulerTest {
 
         val alarm = alarms.single()
         assertThat(alarm.triggerAtMs).isEqualTo(FIRE_AT)
-        assertThat(alarm.type).isEqualTo(AlarmManager.RTC_WAKEUP)
-        assertThat(alarm.allowWhileIdle).isTrue()
+        assertThat(alarm.getType()).isEqualTo(AlarmManager.RTC_WAKEUP)
+        assertThat(alarm.isAllowWhileIdle).isTrue()
+        // Exact: a window of zero, which is what `setExactAndAllowWhileIdle` asks for.
+        assertThat(alarm.windowLengthMs).isEqualTo(0L)
+    }
+
+    @Test
+    fun `the inexact fallback also wakes the phone and fires while idle, and is not exact`() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+
+        scheduler.arm(7, FIRE_AT)
+
+        val alarm = alarms.single()
+        assertThat(alarm.triggerAtMs).isEqualTo(FIRE_AT)
+        assertThat(alarm.getType()).isEqualTo(AlarmManager.RTC_WAKEUP)
+        assertThat(alarm.isAllowWhileIdle).isTrue()
+        assertThat(alarm.windowLengthMs).isNotEqualTo(0L)
     }
 
     @Test
@@ -82,6 +94,8 @@ class AlarmManagerSchedulerTest {
         assertThat(alarms).isEmpty()
     }
 
+    // Robolectric exposes the alarm's PendingIntent only as a (deprecated) field; there is nothing else to read.
+    @Suppress("DEPRECATION")
     @Test
     fun `the alarm goes to this app's own receiver and names the message`() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)

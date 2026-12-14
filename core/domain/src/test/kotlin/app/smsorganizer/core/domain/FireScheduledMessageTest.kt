@@ -118,6 +118,20 @@ class FireScheduledMessageTest {
         }
 
     @Test
+    fun `an early alarm for a message that is not pending sets nothing and says nothing`() =
+        runTest {
+            val id = scheduled()
+            schedule.cancel(id)
+            alarms.armCalls.clear()
+            now = FIRE_AT - 10 * FireScheduledMessage.EARLY_TOLERANCE_MS
+
+            assertThat(fire(id)).isEqualTo(FireOutcome.SKIPPED)
+
+            assertThat(alarms.armCalls).isEmpty()
+            assertThat(failures).isEmpty()
+        }
+
+    @Test
     fun `an edited message sends its new text and SIM`() =
         runTest {
             val id = scheduled()
