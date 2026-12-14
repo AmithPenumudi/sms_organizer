@@ -40,11 +40,12 @@ internal fun SwipeToArchive(
 ) {
     val latest by rememberUpdatedState(onArchive)
     val state = rememberSwipeToDismissBoxState()
-    // Ask, then put the row back: it leaves the list when the archive has been written.
+    // Ask, then put the row back: it leaves the list when the archive has been written. `snapTo`, not
+    // `reset()`: the latter left the row dragged off screen (the S4 mutant, which removed it, survived).
     LaunchedEffect(state.currentValue) {
         if (state.currentValue == SwipeToDismissBoxValue.StartToEnd) {
             latest()
-            state.reset()
+            state.snapTo(SwipeToDismissBoxValue.Settled)
         }
     }
     SwipeToDismissBox(
