@@ -1,6 +1,7 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
@@ -324,6 +325,17 @@ interface MessageRepository {
         afterId: Long,
         limit: Int,
     ): List<Message>
+
+    /**
+     * Writes [batch] into the provider **as it is** (step 2.7b): each keeps its own date, box and read state, and
+     * gets the
+     * thread the provider assigns. Returns the stored rows, in order, with the ids the provider gave them. **No
+     * notification
+     * and no classification here**: these are history, and what labels them is the caller. Throws when the provider
+     * refuses,
+     * leaving whatever was written before the failure (the caller recovers by running the same import again).
+     */
+    suspend fun importSms(batch: List<ImportedSms>): List<Message>
 
     /**
      * How many rows the provider's [kind] table holds (step 2.7: an export's header carries the count, and the
