@@ -4,6 +4,7 @@ import app.smsorganizer.core.model.CategoryExplanation
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 
 /**
@@ -49,6 +50,8 @@ data class ConversationUiState(
     val isPinned: Boolean = false,
     /** Muted (FR-M19): the overflow says Unmute. */
     val isMuted: Boolean = false,
+    /** What Schedule just did, for a few seconds (FR-M21, step 2.6b), or null. */
+    val scheduleNotice: ScheduleNotice? = null,
 ) {
     /** Selection mode (step 1.7d, FR-M18). Derived, so it cannot be empty. */
     val isSelecting: Boolean get() = selected.isNotEmpty()

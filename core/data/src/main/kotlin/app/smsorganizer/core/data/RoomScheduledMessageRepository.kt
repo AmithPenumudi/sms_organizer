@@ -6,6 +6,11 @@ import app.smsorganizer.core.domain.ScheduledMessageRepository
 import app.smsorganizer.core.model.ScheduledMessage
 import app.smsorganizer.core.model.ScheduledState
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -50,6 +55,11 @@ class RoomScheduledMessageRepository(
         withContext(io) { database().scheduledMessages().find(id)?.toModel() }
 
     override suspend fun pending(): List<ScheduledMessage> = inState(ScheduledState.PENDING)
+
+    override fun observeActionable(): Flow<List<ScheduledMessage>> =
+        flow { emitAll(database().scheduledMessages().observeActionable()) }
+            .map { rows -> rows.map { it.toModel() } }
+            .flowOn(io)
 
     override suspend fun sending(): List<ScheduledMessage> = inState(ScheduledState.SENDING)
 

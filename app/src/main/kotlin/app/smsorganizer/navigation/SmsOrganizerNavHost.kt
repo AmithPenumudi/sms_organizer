@@ -287,6 +287,7 @@ private fun NavGraphBuilder.conversationDestination(
                             explainCategory = container.explainCategory,
                             pinConversation = container.pinConversation,
                             muteConversation = container.muteConversation,
+                            scheduleMessage = container.scheduleMessage,
                             archiveConversation = container.archiveConversation,
                             threadId = threadId,
                         )
@@ -329,6 +330,7 @@ private fun NavGraphBuilder.composeDestination(
                         ComposeViewModel(
                             sendMessage = container.sendMessage,
                             simRepository = container.simRepository,
+                            scheduleMessage = container.scheduleMessage,
                             address = route.address,
                             body = route.body,
                         )
