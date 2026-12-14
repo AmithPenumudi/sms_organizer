@@ -332,13 +332,19 @@ requirement wins). A message arriving in an archived thread clears `archived`
 
 **What step 2.6a added**: `scheduled_message` (Room migration 2→3), the pending sends of FR-M21, with a column the first
 diagram did not have, `claimed_at`, so that a re-arm at process start can tell a send in flight in this process from one a dead
-process abandoned. States: `PENDING`, `SENDING`, `SENT`, `CANCELLED`, `FAILED`, `MISSED` (ADR-0024). Every state change is one
+process abandoned. States: `PENDING`, `SENDING`, `SENT`, `CANCELLED`, `FAILED`, `MISSED`, `INTERRUPTED` (ADR-0024; the last added in step 2.6c, a text column, so no migration). Every state change is one
 conditional `UPDATE ... WHERE state = <expected>` returning how many rows it changed, so the caller that changed a row owns the
 transition: a double fire sends once and a cancel that races a fire has one winner. **Final rows are kept 30 days as tombstones**
 (so an absent row never means "sent" or "cancelled") **and a `CANCELLED` or `SENT` row loses its `body` in the same statement**:
-the row stays and the text does not. A `FAILED` or `MISSED` row keeps its body for Retry and *Send now* (step 2.6c). The provider
+the row stays and the text does not. A `FAILED`, `MISSED` or `INTERRUPTED` row keeps its body, for Retry, *Send now* and *Send again* on the Scheduled screen (step 2.6c); **discarding one deletes the row and its text together**. The provider
 row is not written until the message fires (TC-SCHED-02), so a restore from another app's backup has nothing of this table's to
 orphan: it holds addresses, not provider ids.
+
+**What `SENT` means, in the words the next step should read before it touches the state (step 2.6c): the provider owns the message now.**
+It is not a delivery receipt. A message that was stored and handed over and whose radio then refused is `SENT` here, because it is an
+ordinary outgoing message with its own failed bubble and Retry, and a second Retry on the scheduled row would send it twice.
+**`FAILED` therefore means exactly that the message never reached the provider** (nothing was sent, no bubble exists), which is what makes a
+Retry on it safe. `INTERRUPTED` is the state where nobody knows (a process died after the claim) and where a blind retry can duplicate.
 
 **A block is stored** (step 2.1): `sender_profile.blocked`, read through
 `RoomBlockedSenderRepository`, so it survives a restart. Step 1.6d's in-memory

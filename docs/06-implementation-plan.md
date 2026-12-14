@@ -2898,6 +2898,25 @@ does not undo it):
   and neither is schedule, so the clock behaves exactly like send. Losing the role between scheduling and firing is the fire
   path's case (`FAILED`, ADR-0024) and is made visible in 2.6c.
 
+What 2.6c-i settles (the design note was reviewed before the code, and the copy was reviewed as words before the notifier existed):
+
+- **The double Retry is closed at the source.** `SendMessage.attempt` says whether the row was stored before a refusal; a refusal
+  after that leaves the scheduled row `SENT` and quiet (ADR-0024 decision 7), so there is one failed bubble with one Retry and the
+  ordinary failure notification. `FAILED` now means "never reached the provider".
+- **`INTERRUPTED` is its own state** (a text column; no migration), kept apart from `FAILED` because the words differ and a blind retry
+  can duplicate. The 2.6a stale-claim rule writes it.
+- **One channel, `send_failed`**; docs/02's table says so and the count stays five.
+- **A notification can Retry a `FAILED` message and Discard a missed or interrupted one, and can never send a missed one.** It has no
+  body to re-read, so Send now (and Send again, which asks first) belong to the Scheduled screen: that is 2.6c-ii. The notification's
+  **Open** goes to the Scheduled screen.
+- **The copy** (exact words are in `strings.xml` and asserted in `SystemScheduledNotifierTest`): "Scheduled for 9:00 AM[ to Asha], not sent:
+  the phone was off or the app could not run. It was more than an hour late, so it was not sent on its own." / "... the phone refused it." /
+  "... may not have been sent: the app stopped while sending it. Check the conversation before sending it again." / "A message you
+  scheduled was due, but the app has no record of it. It was not sent." No body and no number can reach it: the notifier is not given either.
+- **Open question for the docs, not decided here:** the app sets no lock-screen visibility on any notification, so it follows the platform
+  default (private on a secure lock screen). A privacy-first SMS app has no stated lock-screen policy in docs/01 or docs/02; message
+  notifications are where that belongs, not scheduled ones.
+
 ### 2.7 Export and import (FR-B1..B4, ADR-0005)
 - Write and read the SMS Backup & Restore XML format through the Storage Access Framework, de-duplicating on (address, date, body) so importing the same file twice is harmless.
 - The warning before a plain export, and the passphrase-encrypted alternative (FR-B4).
