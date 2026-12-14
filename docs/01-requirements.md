@@ -115,7 +115,7 @@ requirements exist so this app never puts a user in that position.
 | ID | Area | Requirement |
 |---|---|---|
 | NFR-1 | Privacy | No message body, sender or extracted field leaves the device. No analytics SDK, no ads SDK. The app has no `INTERNET` permission in v1. |
-| NFR-2 | Security | App-owned data (categories, overrides, OTPs, later cards) is stored encrypted (SQLCipher, key wrapped by Android Keystore). `allowBackup=false`. **The app also keeps no more than its job needs** (proposed wording, step 2.6a: NFR-1 says what may *leave* the device and nothing said what may be *kept*): a message the user decided against, or one the provider already holds, leaves no text behind (a cancelled or sent scheduled message keeps its row and loses its body, ADR-0024); and what the app deletes it can show the user first (auto-clean, ADR-0021). |
+| NFR-2 | Security | App-owned data (categories, overrides, OTPs, later cards) is stored encrypted (SQLCipher, key wrapped by Android Keystore). `allowBackup=false`. The app also keeps no more than its job needs: content the user decided against, or that the provider already holds, leaves no text behind (ADR-0024). |
 | NFR-3 | Reliability | Zero lost or duplicated messages. Receiving works when the app process is dead, the phone is in Doze, or the app was just updated. |
 | NFR-4 | Performance | Cold start to inbox < 1 s for 10,000 messages (after first scan). Conversation opens < 300 ms. Classifying one message < 5 ms (rules) / < 50 ms (ML). |
 | NFR-5 | Battery | No polling. Work only on broadcasts, user action, or WorkManager jobs. |
