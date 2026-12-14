@@ -51,6 +51,7 @@ object InboxTestTags {
     const val SCHEDULED_BACK = "scheduled:back"
     const val SCHEDULED_LIST = "scheduled:list"
     const val SCHEDULED_EMPTY = "scheduled:empty"
+    const val SCHEDULED_FOOTER = "scheduled:footer"
     const val SCHEDULED_UNREADABLE = "scheduled:unreadable"
     const val SCHEDULED_NOTICE = "scheduled:notice"
     const val SCHEDULED_EDIT_BODY = "scheduled:editBody"

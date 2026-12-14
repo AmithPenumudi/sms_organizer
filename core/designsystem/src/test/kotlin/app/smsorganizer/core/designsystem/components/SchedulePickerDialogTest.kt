@@ -2,6 +2,7 @@ package app.smsorganizer.core.designsystem.components
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -93,6 +94,43 @@ class SchedulePickerDialogTest {
         compose.onNodeWithTag(ComposerTestTags.PICKER_PAST).assertDoesNotExist()
         compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).assertIsEnabled().performClick()
         assertThat(confirmed).containsExactly(earlierToday + 86_400_000L)
+    }
+
+    private fun pickDay(label: String) {
+        compose.onNode(hasText("December $label, 2026", substring = true)).performClick()
+    }
+
+    @Test
+    fun `a day that has gone cannot be chosen, the choice stays where it was`() {
+        show(oneHourOn + 86_400_000L)
+
+        pickDay("13")
+        next()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).assertIsEnabled().performClick()
+
+        assertThat(confirmed).containsExactly(oneHourOn + 86_400_000L)
+    }
+
+    @Test
+    fun `today can be chosen`() {
+        show(oneHourOn + 86_400_000L)
+
+        pickDay("14")
+        next()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).assertIsEnabled().performClick()
+
+        assertThat(confirmed).containsExactly(oneHourOn)
+    }
+
+    @Test
+    fun `a later day can be chosen and keeps the clock time`() {
+        show(oneHourOn)
+
+        pickDay("17")
+        next()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).performClick()
+
+        assertThat(confirmed).containsExactly(oneHourOn + 3 * 86_400_000L)
     }
 
     @Test

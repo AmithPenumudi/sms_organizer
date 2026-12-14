@@ -4,12 +4,14 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import app.smsorganizer.core.designsystem.ComposerTestTags
@@ -17,6 +19,7 @@ import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.domain.ScheduledEntry
 import app.smsorganizer.core.model.ScheduledMessage
 import app.smsorganizer.core.model.ScheduledState
+import app.smsorganizer.core.model.Sim
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -184,14 +187,74 @@ class ScheduledScreenTest {
         assertThat(edits.single()[2]).isEqualTo(NOW + 3_600_000L)
     }
 
+    /**
+     * Ruled in review: the empty screen is read mostly by people with nothing scheduled, and a line about losing messages
+     * is then a warning about data they do not have. It says what is true and nothing else.
+     */
     @Test
-    fun `an empty list says so, and says where messages are kept and what loses them`() {
+    fun `an empty list says so and says nothing more, least of all a warning`() {
         show(ScheduledUiState(isLoading = false))
 
         compose.onNodeWithTag(InboxTestTags.SCHEDULED_EMPTY).assertExists()
         compose.onNodeWithText("No scheduled messages").assertExists()
-        compose.onNodeWithText("security key", substring = true).assertExists()
-        compose.onNodeWithText("it was not sent", substring = true).assertExists()
+        compose.onAllNodesWithText("security key", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("lost", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_FOOTER).assertCountEquals(0)
+        compose.onAllNodesWithText("own database", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a list with messages ends with where they are kept, quietly`() {
+        show(listed(entry(1)))
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_FOOTER).performScrollTo().assertExists()
+        compose.onNodeWithText("own database", substring = true).assertExists()
+    }
+
+    @Test
+    fun `an unreadable list has no footer either`() {
+        show(ScheduledUiState(isLoading = false, unreadable = true))
+
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_FOOTER).assertCountEquals(0)
+    }
+
+    @Test
+    fun `an edit whose time has already passed cannot be saved`() {
+        show(listed(entry(1, fireAt = NOW - 3_600_000L)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_SAVE).assertIsNotEnabled()
+    }
+
+    private fun pickDay(label: String) {
+        compose.onNode(hasText("December $label, 2026", substring = true)).performClick()
+    }
+
+    @Test
+    fun `a day picked in the edit is the day saved, with the same clock time`() {
+        show(listed(entry(1, fireAt = NOW + 3_600_000L)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_TIME).performClick()
+        pickDay("16")
+        compose.onNodeWithTag(ComposerTestTags.PICKER_DATE_NEXT).performClick()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_SAVE).performClick()
+
+        assertThat(edits.single()[2]).isEqualTo(NOW + 3_600_000L + 2 * 86_400_000L)
+    }
+
+    @Test
+    fun `the SIM chosen in the edit is the SIM saved`() {
+        show(listed(entry(1)).copy(sims = listOf(JIO, AIRTEL)))
+
+        compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
+        compose.onNodeWithTag(ComposerTestTags.SIM_PICKER).performClick()
+        compose.onNodeWithTag(ComposerTestTags.simOption(AIRTEL.subscriptionId)).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_EDIT_SAVE).performClick()
+
+        assertThat(edits.single()[3]).isEqualTo(AIRTEL.subscriptionId)
     }
 
     @Test
@@ -253,5 +316,7 @@ class ScheduledScreenTest {
     private companion object {
         /** 14 December 2026, 09:00 UTC. */
         const val NOW = 1_797_238_800_000L
+        val JIO = Sim(subscriptionId = 3, displayName = "Jio", slotIndex = 0)
+        val AIRTEL = Sim(subscriptionId = 8, displayName = "Airtel", slotIndex = 1)
     }
 }

@@ -83,4 +83,13 @@ class ScheduleTimeTest {
         val text = formatScheduledTime(at(india, 2026, 12, 15, 8, 0), now, india, Locale.UK, tomorrow = "Kal")
         assertThat(text).isEqualTo("Kal, 08:00")
     }
+
+    @Test
+    fun `today is today where the user is, not where the clock of the world is`() {
+        // 23:00 UTC on the 14th is already 04:30 on the 15th in India: 10:00 on the 15th there is today, not tomorrow.
+        val lateEvening = at(ZoneId.of("UTC"), 2026, 12, 14, 23, 0)
+        val text =
+            formatScheduledTime(at(india, 2026, 12, 15, 10, 0), lateEvening, india, Locale.UK, tomorrow = "Tomorrow")
+        assertThat(text).isEqualTo("10:00")
+    }
 }

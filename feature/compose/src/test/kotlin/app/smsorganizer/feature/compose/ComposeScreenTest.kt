@@ -218,6 +218,38 @@ class ComposeScreenTest {
         assertThat(events.scheduled).isEmpty()
     }
 
+    private fun openPicker(exactAllowed: Boolean) {
+        compose.setContent {
+            SmsOrganizerTheme(dynamicColor = false) {
+                ComposeScreen(
+                    state = ComposeUiState(recipient = "123", draft = "hi"),
+                    onBack = {},
+                    onRecipientChange = {},
+                    onDraftChange = {},
+                    onSelectSim = {},
+                    onSend = {},
+                    onSchedule = {},
+                    exactAllowed = { exactAllowed },
+                    now = { NOW },
+                )
+            }
+        }
+        compose.onNodeWithTag(ComposerTestTags.SCHEDULE).performClick()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_DATE_NEXT).performClick()
+    }
+
+    @Test
+    fun `the picker says exact times are off when the screen's answer is no`() {
+        openPicker(exactAllowed = false)
+        compose.onNodeWithTag(ComposerTestTags.PICKER_EXACT_NOTICE).assertExists()
+    }
+
+    @Test
+    fun `the picker says nothing about exact times when the screen's answer is yes`() {
+        openPicker(exactAllowed = true)
+        compose.onAllNodesWithTag(ComposerTestTags.PICKER_EXACT_NOTICE).assertCountEquals(0)
+    }
+
     @Test
     fun `a stored schedule says when, and a failed one says nothing was scheduled`() {
         show(

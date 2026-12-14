@@ -120,8 +120,8 @@
     <string name="scheduled_dismiss">Close</string>
     <string name="scheduled_notice_gone">That message has already been sent or cancelled.</string>
     <string name="scheduled_notice_not_saved">Could not save that change.</string>
-    <!-- After a lost security key the list is empty and cannot say why (docs/04 §4), so it does not claim nothing was ever scheduled. -->
+    <!-- Nothing more on the empty state: the key-loss limit lives in the footer and in Settings, Privacy (docs/06 §2.6b). -->
     <string name="scheduled_empty">No scheduled messages</string>
-    <string name="scheduled_empty_explanation">Scheduled messages are kept in this app\u2019s own protected storage, and they are lost if the phone\u2019s security key for it is lost. If you expected one here and it is not, it was not sent.</string>
+    <string name="scheduled_footer">Scheduled messages are kept in this app\u2019s own database until they are sent.</string>
     <string name="scheduled_unreadable">Scheduled messages could not be read just now.</string>
 </resources>

@@ -108,6 +108,17 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
+            Text(
+                text = stringResource(R.string.settings_scheduled_storage),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .padding(
+                            horizontal = 16.dp,
+                            vertical = 8.dp,
+                        ).testTag(SettingsTestTags.SCHEDULED_STORAGE),
+            )
         }
     }
 }
