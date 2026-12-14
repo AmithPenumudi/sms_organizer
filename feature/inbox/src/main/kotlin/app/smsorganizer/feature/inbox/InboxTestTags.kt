@@ -45,6 +45,25 @@ object InboxTestTags {
     const val UNDO_ARCHIVE = "inbox:undoArchive"
     const val ARCHIVED = "inbox:archived"
     const val PIN_ICON = "inbox:pinIcon"
+
+    /** The Scheduled screen (step 2.6b). */
+    const val SCHEDULED = "inbox:scheduled"
+    const val SCHEDULED_BACK = "scheduled:back"
+    const val SCHEDULED_LIST = "scheduled:list"
+    const val SCHEDULED_EMPTY = "scheduled:empty"
+    const val SCHEDULED_UNREADABLE = "scheduled:unreadable"
+    const val SCHEDULED_NOTICE = "scheduled:notice"
+    const val SCHEDULED_EDIT_BODY = "scheduled:editBody"
+    const val SCHEDULED_EDIT_TIME = "scheduled:editTime"
+    const val SCHEDULED_EDIT_SAVE = "scheduled:editSave"
+    const val SCHEDULED_CANCEL_CONFIRM = "scheduled:cancelConfirm"
+
+    fun scheduledRow(id: Long) = "scheduled:row:$id"
+
+    fun scheduledStatus(id: Long) = "scheduled:status:$id"
+
+    fun scheduledCancel(id: Long) = "scheduled:cancel:$id"
+
     const val MUTE_ICON = "inbox:muteIcon"
     const val MUTE_SELECTED = "inbox:muteSelected"
     const val UNREAD_BADGE = "inbox:unreadBadge"

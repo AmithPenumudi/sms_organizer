@@ -102,4 +102,26 @@
     <string name="archived_empty">Nothing archived</string>
     <string name="archived_empty_explanation">A conversation you archive waits here, and comes back to the inbox when a new message arrives in it.</string>
     <string name="archived_unarchived">Moved back to the inbox</string>
+    <!-- Scheduled messages (FR-M21, step 2.6b). -->
+    <string name="inbox_scheduled_folder">Scheduled</string>
+    <string name="scheduled_title">Scheduled</string>
+    <string name="scheduled_tomorrow">Tomorrow</string>
+    <!-- %1$s is the time, already formatted. -->
+    <string name="scheduled_status_pending">Will send %1$s</string>
+    <string name="scheduled_status_failed">Not sent. It was due %1$s</string>
+    <string name="scheduled_status_missed">Missed. It was due %1$s, and the phone was off or the app asleep</string>
+    <string name="scheduled_cancel_action">Cancel this scheduled message</string>
+    <string name="scheduled_cancel_title">Cancel this scheduled message?</string>
+    <!-- Said plainly because there is no undo: a cancelled message is not kept (ADR-0024). %1$s is who it was for. -->
+    <string name="scheduled_cancel_body">The message to %1$s will not be sent, and its text is not kept. This cannot be undone.</string>
+    <string name="scheduled_cancel_yes">Cancel message</string>
+    <string name="scheduled_cancel_no">Keep it</string>
+    <string name="scheduled_save">Save</string>
+    <string name="scheduled_dismiss">Close</string>
+    <string name="scheduled_notice_gone">That message has already been sent or cancelled.</string>
+    <string name="scheduled_notice_not_saved">Could not save that change.</string>
+    <!-- After a lost security key the list is empty and cannot say why (docs/04 §4), so it does not claim nothing was ever scheduled. -->
+    <string name="scheduled_empty">No scheduled messages</string>
+    <string name="scheduled_empty_explanation">Scheduled messages are kept in this app\u2019s own protected storage, and they are lost if the phone\u2019s security key for it is lost. If you expected one here and it is not, it was not sent.</string>
+    <string name="scheduled_unreadable">Scheduled messages could not be read just now.</string>
 </resources>

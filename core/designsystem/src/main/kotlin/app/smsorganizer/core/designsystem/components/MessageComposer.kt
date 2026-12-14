@@ -180,7 +180,7 @@ fun MessageComposer(
  * would silently only ever reach the first two.
  */
 @Composable
-private fun SimChooser(
+fun SimChooser(
     sims: List<Sim>,
     selectedSim: Sim?,
     onSelectSim: (Int) -> Unit,

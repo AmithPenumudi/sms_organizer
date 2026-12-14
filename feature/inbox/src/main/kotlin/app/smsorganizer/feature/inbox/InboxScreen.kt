@@ -175,6 +175,7 @@ private fun InboxHeader(
                 onMarkEverythingRead = { onEvent(InboxEvent.MarkEverythingRead) },
                 onOpenSettings = { onEvent(InboxEvent.OpenSettings) },
                 onOpenArchived = { onEvent(InboxEvent.OpenArchived) },
+                onOpenScheduled = { onEvent(InboxEvent.OpenScheduled) },
             )
         }
         // Not in the loading state: three tabs over a spinner say there is
@@ -339,6 +340,7 @@ private fun InboxTopBar(
     onMarkEverythingRead: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
+    onOpenScheduled: () -> Unit,
 ) {
     TopAppBar(
         title = { Text(stringResource(R.string.inbox_title)) },
@@ -360,6 +362,7 @@ private fun InboxTopBar(
                 onMarkEverythingRead = onMarkEverythingRead,
                 onOpenSettings = onOpenSettings,
                 onOpenArchived = onOpenArchived,
+                onOpenScheduled = onOpenScheduled,
             )
         },
     )
@@ -381,6 +384,7 @@ private fun InboxMenu(
     onMarkEverythingRead: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
+    onOpenScheduled: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -404,6 +408,14 @@ private fun InboxMenu(
                 onOpenArchived()
             },
             modifier = Modifier.testTag(InboxTestTags.ARCHIVED),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_scheduled_folder)) },
+            onClick = {
+                expanded = false
+                onOpenScheduled()
+            },
+            modifier = Modifier.testTag(InboxTestTags.SCHEDULED),
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.inbox_blocked)) },

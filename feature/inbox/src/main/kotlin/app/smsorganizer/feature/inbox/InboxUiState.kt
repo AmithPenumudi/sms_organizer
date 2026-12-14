@@ -187,6 +187,9 @@ sealed interface InboxEvent {
 
     data object OpenArchived : InboxEvent
 
+    /** The Scheduled screen (FR-M21, step 2.6b). */
+    data object OpenScheduled : InboxEvent
+
     /** A tab was chosen (FR-S2). Leaves selection mode: a selection is of one tab's rows. */
     data class SelectTab(
         val category: Category,
