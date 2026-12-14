@@ -1,10 +1,12 @@
 package app.smsorganizer.feature.inbox
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -192,6 +194,15 @@ class ScheduledScreenTest {
         compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM_BODY).assertTextEquals(long)
         compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
         assertThat(sends).containsExactly(1L to ScheduledState.MISSED)
+    }
+
+    @Test
+    fun `the question scrolls, so a long text is never cut off in the dialog that exists to show it`() {
+        show(listed(entry(1, ScheduledState.MISSED, body = "word ".repeat(600))))
+
+        action(1, "sendNow").performClick()
+
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM_SCROLL).assert(hasScrollAction())
     }
 
     @Test

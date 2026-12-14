@@ -89,7 +89,11 @@ internal fun ConfirmRowActionDialog(
         title = { Text(stringResource(title)) },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .testTag(
+                            InboxTestTags.SCHEDULED_CONFIRM_SCROLL,
+                        ).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(lead)
