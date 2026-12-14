@@ -1,5 +1,6 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.flow.Flow
 
@@ -58,6 +59,16 @@ interface SettingsRepository {
      * default -- off, which is the state of every phone that never touched it.
      */
     val maskOtpDuringCall: Flow<Boolean>
+
+    /**
+     * FR-S8, step 2.3c (ADR-0021): the two auto-clean switches and their N. Off by
+     * default, and **never fails**: a file that cannot be read is "off", the state of a
+     * phone that never turned it on, and a stored N below its minimum is lifted to it.
+     */
+    val autoClean: Flow<AutoCleanSettings>
+
+    /** Remembers [settings], with each N lifted to its minimum. */
+    suspend fun setAutoClean(settings: AutoCleanSettings)
 
     /** Remembers the choice; re-emitted from [maskOtpDuringCall]. */
     suspend fun setMaskOtpDuringCall(enabled: Boolean)

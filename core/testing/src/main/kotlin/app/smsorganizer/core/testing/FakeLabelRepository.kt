@@ -78,6 +78,11 @@ class FakeLabelRepository : LabelRepository {
     override fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>> =
         otpsByThread.map { it[threadId].orEmpty() }
 
+    override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> {
+        readFailure?.let { throw it }
+        return refs.mapNotNull { ref -> byMessage[ref]?.classification?.let { ref to it } }.toMap()
+    }
+
     /** Set to make [classificationOf] throw, as a database that cannot be read does. */
     var readFailure: Throwable? = null
 

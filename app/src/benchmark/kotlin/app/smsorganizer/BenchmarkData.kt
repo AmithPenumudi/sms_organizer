@@ -113,6 +113,9 @@ private class BenchmarkLabelRepository : LabelRepository {
     override suspend fun senderOverride(sender: SenderBlockKey): Category? =
         error("The benchmark does not receive messages")
 
+    override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> =
+        error("The benchmark does not clean up")
+
     override suspend fun classificationOf(message: MessageRef): Classification? =
         error("The benchmark does not explain categories")
 }

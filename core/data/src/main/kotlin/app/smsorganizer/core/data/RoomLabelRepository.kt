@@ -68,6 +68,21 @@ class RoomLabelRepository(
                 ?.classification
         }
 
+    override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> =
+        withContext(io) {
+            val dao = database().messageLabels()
+            buildMap {
+                for (kind in MessageKind.entries) {
+                    for (ids in refs.filter { it.kind == kind }.map { it.id }.chunked(LABEL_BATCH)) {
+                        for (row in dao.labelsOf(kind.name, ids)) {
+                            val label = row.toModel()
+                            put(label.message, label.classification)
+                        }
+                    }
+                }
+            }
+        }
+
     override suspend fun moveSender(
         sender: SenderBlockKey,
         to: Category,
@@ -123,4 +138,9 @@ class RoomLabelRepository(
                 reportFailure("observeSenderOverrides", failure)
                 emit(emptyMap())
             }.flowOn(io)
+
+    private companion object {
+        /** SQLite caps the variables in one statement. */
+        const val LABEL_BATCH = 500
+    }
 }

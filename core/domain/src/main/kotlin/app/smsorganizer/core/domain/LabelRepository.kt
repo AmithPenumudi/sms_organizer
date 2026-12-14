@@ -76,6 +76,14 @@ interface LabelRepository {
      */
     fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>>
 
+    /**
+     * What the classifier recorded for each of [refs], for those that have a label
+     * (auto-clean, step 2.3c). Batched: one query per table and 500 ids, not one per
+     * message. **Fails** like [classificationOf]: an unreadable store is not "nothing is
+     * labelled", and a cleaner told that would delete nothing, or worse.
+     */
+    suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification>
+
     /** Every sender the user has moved, and where to. Never fails, like the above. */
     fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>>
 
