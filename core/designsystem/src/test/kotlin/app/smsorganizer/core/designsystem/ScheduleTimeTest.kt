@@ -17,7 +17,7 @@ class ScheduleTimeTest {
         local: LocalDateTime,
     ) = ZonedDateTime.of(local, zone).toInstant().toEpochMilli()
 
-    private val utcMidnight15th = at(ZoneId.of("UTC"), 2026, 12, 15, 0, 0)
+    private val utcMidnight15th = at(ZoneId.of("UTC"), LocalDateTime.of(2026, 12, 15, 0, 0))
 
     @Test
     fun `the picked day and clock are joined in the phone's zone`() {
@@ -95,7 +95,7 @@ class ScheduleTimeTest {
     @Test
     fun `today is today where the user is, not where the clock of the world is`() {
         // 23:00 UTC on the 14th is already 04:30 on the 15th in India: 10:00 on the 15th there is today, not tomorrow.
-        val lateEvening = at(ZoneId.of("UTC"), 2026, 12, 14, 23, 0)
+        val lateEvening = at(ZoneId.of("UTC"), LocalDateTime.of(2026, 12, 14, 23, 0))
         val text =
             formatScheduledTime(
                 at(india, LocalDateTime.of(2026, 12, 15, 10, 0)),
