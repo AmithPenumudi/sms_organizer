@@ -56,8 +56,11 @@ text is worse than a doubt the user can resolve in one look.
 
 **5. A fire that finds no row reports itself.** A cancel or an edit cancels the alarm, and a cancelled row is
 kept, so an alarm that fires for a row that is **absent** did not get there by cancellation: the database was
-recreated under it (docs/04 §4, a lost Keystore key) or could not be read. It posts the same body-free,
-number-free notification as a failure ("A scheduled message could not be sent") and does nothing else. The only
+recreated under it (docs/04 §4, a lost Keystore key) or could not be read. It posts a body-free,
+number-free notification ("A scheduled message was lost: a message you scheduled was due, but the app has no record of it. It was not
+sent.") and does nothing else. **Why "it was not sent" is a fact and not a hope:** a `SENT` row is kept 30 days (decision 3), so a row that is
+absent cannot be one that went, and a one-shot alarm that fires on an absent row never fired successfully before. **That is true because of
+the tombstone decision**: a change to the retention would make the sentence a lie, so it is stated here beside the copy. The only
 false positive is none of the normal paths; the cancel/fire race lands on a kept `CANCELLED` row and is silent.
 This is the only place the silence of a key loss is breakable **without storing anything in plaintext**, and it
 catches the window between the loss and the next reboot (a reboot clears the alarms, and boot re-arm reads an
@@ -73,10 +76,27 @@ hours later by itself, is content they can no longer vouch for, and an unsent on
 "say plainly when sending failed" did not name this case because nothing *failed*: it was never attempted, so
 FR-M21 now says it out loud.
 
+**7. `SENT` means the provider owns it; a refusal after hand-off is the bubble's.** `SendMessage` stores the outgoing row first and
+then hands it to the radio. If the radio then refuses, the message is an ordinary outgoing one with a failed bubble and its own Retry
+(and the ordinary failure notification). The scheduled row goes `SENT` and quiet: a `FAILED` row on top would be **two Retries for
+one message, and the second sends it twice**. `FAILED` therefore means exactly "never reached the provider" (the insert was refused: role
+lost, permission revoked), which is the one case where a blind Retry is safe. **The name `SENT` stops matching its everyday meaning
+here ("it went") and is written down in `ScheduledState`'s KDoc and docs/04 so a later step does not reintroduce the bug.** The
+code seam is `SendMessage.attempt`, which returns a `Refused(stored, cause)` instead of throwing when the row already exists.
+
+**8. What the user is told, and what they may do from the notification.** One channel, `send_failed` (the user's own outgoing message
+not going is what that switch is for; a second channel splits the control). The notifier is never given a body or an address, so the
+lock screen cannot show either. **`INTERRUPTED` is its own state**, because the list and the notification must be able to say "may not
+have been sent" and a blind retry there can duplicate. **There is no Send now on a notification**: it carries no body, so one tap would
+send text the user has not re-read, which is exactly what decision 6 exists to prevent. The notification offers **Open** and **Discard**
+for `MISSED` and `INTERRUPTED`, **Retry** for `FAILED` (never reached the provider, text unchanged), and nothing for a vanished
+message. *Send now* and *Send again* are on the Scheduled screen, where the words are visible, and *Send again* asks first. Discarding
+deletes the row with its text and cancels any stale alarm, so it can never come back as a "vanished" report.
+
 ## Consequences
 - Four ways a scheduled message can fail to go, each with words: **failed to hand off** (`FAILED`, role lost or
-  `SEND_SMS` revoked, provider insert threw), **interrupted** (`FAILED`, from `SENDING`), **missed** (`MISSED`) and
-  **vanished** (decision 5). A radio failure after hand-off is an ordinary failed message.
+  `SEND_SMS` revoked, provider insert threw), **interrupted** (`INTERRUPTED`, from `SENDING`), **missed** (`MISSED`) and
+  **vanished** (decision 5). A radio failure after hand-off is an ordinary failed message, and the scheduled row is `SENT` (decision 7).
 - No notification or log line carries a body or a full number (CLAUDE.md): "a scheduled message", a time, and the
   contact name only if saved.
 - No cancelled or sent message's text sits in the database: the retention keeps a tombstone (docs/01 NFR-2).

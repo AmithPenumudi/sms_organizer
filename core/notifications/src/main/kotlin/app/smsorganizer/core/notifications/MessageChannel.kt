@@ -18,7 +18,10 @@ import app.smsorganizer.core.model.Classification
  * channel rather than a quieter notification (FR-S7): someone who wants offers
  * to buzz can turn it up, and nothing in the app has to know.
  *
- * [SEND_FAILED] has no caller until 1.4, unlike the interface methods this
+ * [SEND_FAILED] also carries a scheduled message that did not go (step 2.6c): the user's own outgoing message not going is what
+ * that switch is for, so there is no sixth channel and the count stays five.
+ *
+ * [SEND_FAILED] had no caller until 1.4, unlike the interface methods this
  * project leaves undeclared until something calls them. A channel is different:
  * it is a row in the user's Settings, and the four that carry incoming messages
  * are created in one call. Creating the fifth later would mean a version where
