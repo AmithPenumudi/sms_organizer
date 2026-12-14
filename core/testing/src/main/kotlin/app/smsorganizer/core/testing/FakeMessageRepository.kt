@@ -2,6 +2,7 @@ package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
@@ -408,6 +409,29 @@ class FakeMessageRepository : MessageRepository {
 
     /** Set to make [existingIds] answer an empty set as a **lie**: a provider that cannot see its own rows. */
     var existenceLies = false
+
+    /** Set to make [importSms] throw after this many calls (0 = the first), as a provider that stops answering does. */
+    var importFailureAfterCalls: Int? = null
+    val importBatches = mutableListOf<List<ImportedSms>>()
+    private var nextImportedId = 1_000_000L
+
+    override suspend fun importSms(batch: List<ImportedSms>): List<Message> {
+        importFailureAfterCalls?.let { if (importBatches.size >= it) error("the provider stopped answering") }
+        importBatches += batch
+        return batch.map {
+            Message(
+                id = nextImportedId++,
+                threadId = it.address.hashCode().toLong() and 0xFFFF,
+                address = it.address,
+                body = it.body,
+                timestamp = it.date,
+                sentAt = it.dateSent,
+                box = it.box,
+                isRead = it.isRead,
+                subscriptionId = it.subscriptionId,
+            ).also { stored -> pageable += stored }
+        }
+    }
 
     /** Set to make [count] throw, as a provider that cannot answer does. */
     var countFailure: Throwable? = null

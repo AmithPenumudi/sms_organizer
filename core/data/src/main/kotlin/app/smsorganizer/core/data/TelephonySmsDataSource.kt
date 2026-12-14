@@ -1,5 +1,6 @@
 package app.smsorganizer.core.data
 
+import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
@@ -8,6 +9,7 @@ import android.net.Uri
 import android.provider.Telephony
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.DeliveryStatus
+import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -178,6 +180,43 @@ internal class TelephonySmsDataSource(
         contentResolver
             .insert(Telephony.Sms.Inbox.CONTENT_URI, sms.toContentValues())
             .id()
+
+    /**
+     * Writes [batch] as it is, in **one `applyBatch`**, and returns the `_id` of each row in order (step 2.7b). The
+     * provider assigns the thread. A refusal throws (`OperationApplicationException`, `SecurityException`): nothing
+     * is invented, and the rows written before it stay, which the import's de-duplication is built to recover from.
+     */
+    fun insertBatch(batch: List<ImportedSms>): List<Long> {
+        val operations =
+            ArrayList(
+                batch.map {
+                    ContentProviderOperation
+                        .newInsert(
+                            Telephony.Sms.CONTENT_URI,
+                        ).withValues(it.toContentValues())
+                        .build()
+                },
+            )
+        return contentResolver.applyBatch(SMS_AUTHORITY, operations).map {
+            checkNotNull(it.uri.id()) { "the provider returned no row for an inserted message" }
+        }
+    }
+
+    /** The rows with these ids, in id order. */
+    fun readMessages(ids: List<Long>): List<Message> =
+        if (ids.isEmpty()) {
+            emptyList()
+        } else {
+            contentResolver
+                .query(
+                    Telephony.Sms.CONTENT_URI,
+                    MESSAGE_COLUMNS,
+                    "${Telephony.Sms._ID} IN (${ids.placeholders()})",
+                    ids.asArguments(),
+                    "${Telephony.Sms._ID} ASC",
+                )?.use { it.readMessages() }
+                .orEmpty()
+        }
 
     /**
      * Writes the message the user composed into the outbox and returns its
@@ -489,6 +528,33 @@ internal class TelephonySmsDataSource(
                 put(Telephony.Sms.SEEN, 0)
                 put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
             }
+
+        /** History, as it was: its own date, box and read state, and seen, so a restore does not light up the
+         * badges. */
+        fun ImportedSms.toContentValues() =
+            ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, address)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, date)
+                dateSent?.let { put(Telephony.Sms.DATE_SENT, it) }
+                put(Telephony.Sms.TYPE, box.toProviderType())
+                put(Telephony.Sms.READ, if (isRead) 1 else 0)
+                put(Telephony.Sms.SEEN, 1)
+                if (subscriptionId != Message.UNKNOWN_SUBSCRIPTION) put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
+            }
+
+        fun MessageBox.toProviderType(): Int =
+            when (this) {
+                MessageBox.INBOX -> Telephony.Sms.MESSAGE_TYPE_INBOX
+                MessageBox.SENT -> Telephony.Sms.MESSAGE_TYPE_SENT
+                MessageBox.DRAFT -> Telephony.Sms.MESSAGE_TYPE_DRAFT
+                MessageBox.OUTBOX -> Telephony.Sms.MESSAGE_TYPE_OUTBOX
+                MessageBox.FAILED -> Telephony.Sms.MESSAGE_TYPE_FAILED
+                MessageBox.QUEUED -> Telephony.Sms.MESSAGE_TYPE_QUEUED
+                MessageBox.UNKNOWN -> error("a message of an unknown box cannot be written")
+            }
+
+        private const val SMS_AUTHORITY = "sms"
 
         fun OutgoingSms.toContentValues() =
             ContentValues().apply {
