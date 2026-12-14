@@ -216,6 +216,7 @@ class BackupScreenTest {
         compose.onAllNodesWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertCountEquals(0)
         compose.onAllNodesWithText("already on your phone", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Auto-clean", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("a kind this version does not know", substring = true).assertCountEquals(0)
     }
 
     @Test

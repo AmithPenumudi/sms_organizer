@@ -172,7 +172,8 @@ class ImportMessages(
         fileKeys: KeySet,
         labeller: MessageLabeller,
     ): Int {
-        val matched = page.filter { it.box == MessageBox.INBOX && BackupDedup.key(it) in fileKeys }
+        // `MessageLabeller` itself leaves anything but a received message alone, so no box test here.
+        val matched = page.filter { BackupDedup.key(it) in fileKeys }
         if (matched.isEmpty()) return 0
         val already = labels.classificationsOf(matched.map { it.ref }).keys
         val writes = matched.filter { it.ref !in already }.mapNotNull { labeller.labelOf(it) }

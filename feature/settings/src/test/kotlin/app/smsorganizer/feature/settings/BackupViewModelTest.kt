@@ -283,6 +283,17 @@ class BackupViewModelTest {
         }
 
     @Test
+    fun `the import picker opening clears only the phase that asked for it`() =
+        runTest(dispatcher) {
+            imports.isDefault = false
+            viewModel.onImportRequested()
+
+            viewModel.onImportPickerOpened()
+
+            assertThat(viewModel.uiState.value.phase).isInstanceOf(BackupPhase.ImportFinished::class.java)
+        }
+
+    @Test
     fun `dismissing an import result goes back to nothing`() =
         runTest(dispatcher) {
             imports.isDefault = false

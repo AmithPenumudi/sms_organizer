@@ -43,6 +43,16 @@ class BackupDedupTest {
         assertThat(BackupDedup.addressKey("0123456")).isNotEqualTo(BackupDedup.addressKey("123456"))
     }
 
+    /** Both sides of the line: six digits are compared as written, **separators included**; seven go through the
+     * number key. */
+    @Test
+    fun `the threshold is seven digits, tested on both sides with separators that only a number ignores`() {
+        assertThat(BackupDedup.addressKey("12 34 56")).isEqualTo("12 34 56")
+        assertThat(BackupDedup.addressKey("12 34 56")).isNotEqualTo(BackupDedup.addressKey("123456"))
+        assertThat(BackupDedup.addressKey("123 45 67")).isEqualTo(BackupDedup.addressKey("1234567"))
+        assertThat(BackupDedup.addressKey("123-45-67")).isEqualTo("1234567")
+    }
+
     // ---- anything else is the exact string ----
 
     @Test

@@ -30,9 +30,9 @@ import java.io.OutputStream
 import java.time.ZoneId
 
 /**
- * TC-BAK-01, 02, 05 and 06 (FR-B1, FR-B2, step 2.7b) through the **real** export, the **real** XML writer and reader and
- * the **real** use case: ten thousand synthetic messages exported from one phone arrive on an empty one, a second import
- * adds nothing, a refused role or a damaged file leaves the phone as it was.
+ * TC-BAK-01, 02, 05 and 06 (FR-B1, FR-B2, step 2.7b) through the **real** export, the **real** XML writer and
+ * reader and the **real** use case: ten thousand synthetic messages exported from one phone arrive on an empty
+ * one, a second import adds nothing, and a refused role or a damaged file leaves the phone as it was.
  */
 @RunWith(RobolectricTestRunner::class)
 class ImportFlowTest {

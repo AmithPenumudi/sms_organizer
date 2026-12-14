@@ -381,6 +381,29 @@ class ImportMessagesTest {
         }
 
     @Test
+    fun `a received message that is on the phone but not in the file is not labelled`() =
+        runTest {
+            existing(1, "+919876500000", "message number 1", 1_001)
+            val other = existing(2, "+919876500000", "not in the file", 1_002)
+
+            val result = run(FakeReader(listOf(sms(1)))) as ImportResult.Done
+
+            assertThat(result.labelled).isEqualTo(1)
+            assertThat(labels.saved.map { it.message }).doesNotContain(other.ref)
+        }
+
+    @Test
+    fun `a provider with more than one page of messages is read to its end`() =
+        runTest {
+            (1..1_200).forEach { existing(it.toLong(), "+919876500000", "message number $it", 1_000L + it) }
+
+            val result = run(FakeReader((1..1_200).map { sms(it) } + sms(1_201))) as ImportResult.Done
+
+            assertThat(result.imported).isEqualTo(1)
+            assertThat(result.duplicates).isEqualTo(1_200)
+        }
+
+    @Test
     fun `a message the classifier cannot read is still imported, without a label, and reported`() =
         runTest {
             classify = { error("classifier broke") }
