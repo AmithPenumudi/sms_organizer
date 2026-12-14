@@ -280,6 +280,9 @@ class DataStoreSettingsRepositoryTest {
                 AutoCleanSettings(otpEnabled = true, otpDays = 0, promoEnabled = true, promoDays = 2),
             )
 
+            // On disk too, not only as read: a later reader that forgot the lift would see it.
+            assertThat(store.rawAutoCleanDays()).isEqualTo(1 to 7)
+
             assertThat(
                 store.repository.autoClean
                     .first()
@@ -409,6 +412,19 @@ class DataStoreSettingsRepositoryTest {
     ) {
         /** The raw string on disk under the key the repository writes. */
         suspend fun dataStoreValue(): String? = dataStore.data.first()[THEME]
+
+        /** The N values as they are on disk, un-lifted. */
+        suspend fun rawAutoCleanDays(): Pair<Int?, Int?> {
+            val preferences = dataStore.data.first()
+            return preferences[
+                androidx.datastore.preferences.core
+                    .intPreferencesKey("auto_clean_otp_days"),
+            ] to
+                preferences[
+                    androidx.datastore.preferences.core
+                        .intPreferencesKey("auto_clean_promo_days"),
+                ]
+        }
 
         /** Writes raw N values, as a damaged file or a later version might. */
         suspend fun writeRawAutoClean(
