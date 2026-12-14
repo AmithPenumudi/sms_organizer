@@ -25,6 +25,8 @@ import app.smsorganizer.feature.inbox.ArchivedRoute
 import app.smsorganizer.feature.inbox.ArchivedViewModel
 import app.smsorganizer.feature.inbox.InboxRoute
 import app.smsorganizer.feature.inbox.InboxViewModel
+import app.smsorganizer.feature.inbox.ScheduledRoute
+import app.smsorganizer.feature.inbox.ScheduledViewModel
 import app.smsorganizer.feature.search.SearchRoute
 import app.smsorganizer.feature.search.SearchViewModel
 import app.smsorganizer.feature.settings.BlockedRoute
@@ -156,6 +158,10 @@ internal data object Blocked
 @Serializable
 internal data object Settings
 
+/** The Scheduled screen (FR-M21, step 2.6b): the messages waiting to go, and there is only ever one of it. */
+@Serializable
+internal data object Scheduled
+
 /** The Archived folder (FR-M15, step 2.5a): the whole archive, and there is only ever one of it. */
 @Serializable
 internal data object Archived
@@ -177,6 +183,8 @@ internal fun SmsOrganizerNavHost(
     container: AppContainer,
     openConversation: Long?,
     onConversationOpened: () -> Unit,
+    openScheduled: Boolean,
+    onScheduledOpened: () -> Unit,
     openCompose: ComposeRequest?,
     onComposeOpened: () -> Unit,
     modifier: Modifier = Modifier,
@@ -193,6 +201,17 @@ internal fun SmsOrganizerNavHost(
                 launchSingleTop = true
             }
             onComposeOpened()
+        }
+    }
+
+    LaunchedEffect(openScheduled) {
+        if (openScheduled) {
+            // A notification about a message that did not go: back leaves for the inbox, as the conversation does.
+            navController.navigate(Scheduled) {
+                popUpTo<Inbox>()
+                launchSingleTop = true
+            }
+            onScheduledOpened()
         }
     }
 
@@ -220,6 +239,7 @@ internal fun SmsOrganizerNavHost(
         searchDestination(container, navController)
         blockedDestination(container, navController)
         archivedDestination(container, navController)
+        scheduledDestination(container, navController)
         settingsDestination(container, navController)
     }
 }
@@ -241,6 +261,7 @@ private fun NavGraphBuilder.inboxDestination(
                             container.markAllRead,
                             container.moveConversation,
                             container.pinConversation,
+                            container.muteConversation,
                             container.archiveConversation,
                             container.scanProgress,
                         )
@@ -256,6 +277,7 @@ private fun NavGraphBuilder.inboxDestination(
         onOpenBlocked = { navController.navigate(Blocked) },
         onOpenSettings = { navController.navigate(Settings) },
         onOpenArchived = { navController.navigate(Archived) },
+        onOpenScheduled = { navController.navigate(Scheduled) },
     )
 }
 
@@ -285,6 +307,8 @@ private fun NavGraphBuilder.conversationDestination(
                             simRepository = container.simRepository,
                             explainCategory = container.explainCategory,
                             pinConversation = container.pinConversation,
+                            muteConversation = container.muteConversation,
+                            scheduleMessage = container.scheduleMessage,
                             archiveConversation = container.archiveConversation,
                             threadId = threadId,
                         )
@@ -327,6 +351,7 @@ private fun NavGraphBuilder.composeDestination(
                         ComposeViewModel(
                             sendMessage = container.sendMessage,
                             simRepository = container.simRepository,
+                            scheduleMessage = container.scheduleMessage,
                             address = route.address,
                             body = route.body,
                         )
@@ -402,6 +427,34 @@ private fun NavGraphBuilder.archivedDestination(
         onBack = { navController.popBackStack() },
         onOpenConversation = { threadId -> navController.navigate(Conversation(threadId)) },
     )
+}
+
+/**
+ * The Scheduled screen (FR-M21, step 2.6b): what is waiting to go, with edit and cancel. Not popped to from anywhere
+ * else:
+ * it is reached from the inbox's overflow and left with Back.
+ */
+private fun NavGraphBuilder.scheduledDestination(
+    container: AppContainer,
+    navController: NavHostController,
+) = composable<Scheduled> {
+    val viewModel: ScheduledViewModel =
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer {
+                        ScheduledViewModel(
+                            container.observeScheduled,
+                            container.scheduleMessage,
+                            container.sendScheduledNow,
+                            container.discardScheduled,
+                            container.simRepository,
+                        )
+                    }
+                },
+        )
+
+    ScheduledRoute(viewModel = viewModel, onBack = { navController.popBackStack() })
 }
 
 /**

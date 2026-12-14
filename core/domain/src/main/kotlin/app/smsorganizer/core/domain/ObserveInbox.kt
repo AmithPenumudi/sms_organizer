@@ -49,6 +49,7 @@ class ObserveInbox(
                         category = it.categoryIn(cached, overrides),
                         sender = it.soleSender(),
                         isPinned = organised[it.threadId]?.pinned == true,
+                        isMuted = organised[it.threadId]?.muted == true,
                     )
                 }.pinnedFirst(organised)
         }

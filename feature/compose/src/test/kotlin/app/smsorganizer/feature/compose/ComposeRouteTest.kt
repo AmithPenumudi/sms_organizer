@@ -5,8 +5,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.testing.FakeAlarmScheduler
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
@@ -62,6 +65,12 @@ class ComposeRouteTest {
             ComposeViewModel(
                 sendMessage = SendMessage(messages, gateway) { NOW },
                 simRepository = FakeSimRepository(),
+                scheduleMessage =
+                    ScheduleMessage(
+                        FakeScheduledMessageRepository(),
+                        FakeAlarmScheduler(),
+                        { NOW },
+                    ) { _, _ -> },
                 address = "+919876500000",
                 body = "on my way",
             )

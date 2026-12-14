@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.compose
 
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 
 /**
@@ -24,6 +25,8 @@ data class ComposeUiState(
     val draft: String = "",
     val sims: List<Sim> = emptyList(),
     val sendingSubscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
+    /** What Schedule just did, for a few seconds (FR-M21, step 2.6b), or null. */
+    val scheduleNotice: ScheduleNotice? = null,
 ) {
     /**
      * Nothing to send, or nobody to send it to, disables the button.

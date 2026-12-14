@@ -125,4 +125,5 @@ object ConversationTestTags {
     /** Organising (step 2.5a): per conversation, in the overflow's first group. */
     const val PIN = "conversation:pin"
     const val ARCHIVE = "conversation:archive"
+    const val MUTE = "conversation:mute"
 }

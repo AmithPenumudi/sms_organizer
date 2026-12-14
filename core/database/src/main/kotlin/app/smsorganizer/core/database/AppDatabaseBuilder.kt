@@ -14,7 +14,7 @@ const val DATABASE_NAME = "app.db"
  * (docs/04 §5); `ALL_MIGRATIONS` being a chain with no gaps
  * is what `AppDatabaseBuilderTest` checks.
  */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
 /**
  * The one place a Room database is built, in the app and in tests.

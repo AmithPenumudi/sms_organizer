@@ -15,18 +15,22 @@ import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.testing.FakeAlarmScheduler
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import app.smsorganizer.core.testing.forgetNothing
@@ -78,6 +82,13 @@ class ConversationOrganiseTest {
             simRepository = FakeSimRepository(),
             explainCategory = ExplainCategory(labels),
             pinConversation = PinConversation(meta) { 5L },
+            scheduleMessage =
+                ScheduleMessage(
+                    FakeScheduledMessageRepository(),
+                    FakeAlarmScheduler(),
+                    { 5L },
+                ) { _, _ -> },
+            muteConversation = MuteConversation(meta),
             archiveConversation = ArchiveConversation(meta) { 6L },
             threadId = 7,
         )
@@ -136,7 +147,7 @@ class ConversationOrganiseTest {
 
     @Test
     fun `the overflow has this conversation's group above the sender's`() {
-        show(state(), ThreadOrganise(isPinned = false, onPin = {}, onArchive = {}))
+        show(state(), ThreadOrganise(isPinned = false, onPin = {}, isMuted = false, onMute = {}, onArchive = {}))
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
 
@@ -149,7 +160,7 @@ class ConversationOrganiseTest {
 
     @Test
     fun `a pinned thread offers Unpin`() {
-        show(state(), ThreadOrganise(isPinned = true, onPin = {}, onArchive = {}))
+        show(state(), ThreadOrganise(isPinned = true, onPin = {}, isMuted = false, onMute = {}, onArchive = {}))
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
 
@@ -160,7 +171,13 @@ class ConversationOrganiseTest {
     @Test
     fun `Pin and Archive report once each`() {
         val log = mutableListOf<String>()
-        show(state(), ThreadOrganise(isPinned = false, onPin = { log += "pin" }, onArchive = { log += "archive" }))
+        show(
+            state(),
+            ThreadOrganise(isPinned = false, onPin = { log += "pin" }, isMuted = false, onMute = {
+                log +=
+                    "mute"
+            }, onArchive = { log += "archive" }),
+        )
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
         compose.onNodeWithTag(ConversationTestTags.PIN).performClick()
@@ -177,8 +194,7 @@ class ConversationOrganiseTest {
             group.copy(
                 senderNames = mapOf("+919876500000" to "Sakura", "+919876500001" to "Ravi"),
             ),
-            ThreadOrganise(false, {
-            }, {}),
+            ThreadOrganise(false, {}, false, {}, {}),
         )
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
@@ -199,11 +215,65 @@ class ConversationOrganiseTest {
 
     @Test
     fun `an empty thread with the callbacks still has a menu to pin from`() {
-        show(state(messages = emptyList()), ThreadOrganise(false, {}, {}))
+        show(state(messages = emptyList()), ThreadOrganise(false, {}, false, {}, {}))
 
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
 
         compose.onNodeWithTag(ConversationTestTags.PIN).assertExists()
+    }
+
+    // ---- mute (step 2.5b) ----
+
+    @Test
+    fun `a muted thread says it is muted`() =
+        runTest {
+            messages.messages.value = listOf(received())
+            meta.setMuted(listOf(7), muted = true)
+
+            viewModel().uiState.test {
+                assertThat(expectMostRecentItem().isMuted).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `mute and unmute write this thread and nothing else`() =
+        runTest {
+            val model = viewModel()
+
+            model.organise.setMuted(true)
+            model.organise.setMuted(false)
+
+            assertThat(meta.writes).containsExactly("mute" to listOf(7L), "unmute" to listOf(7L)).inOrder()
+        }
+
+    @Test
+    fun `a mute that fails is not a crash`() =
+        runTest {
+            meta.writeFailure = IllegalStateException("not opened")
+
+            viewModel().organise.setMuted(true)
+
+            assertThat(meta.organised.value).isEmpty()
+        }
+
+    @Test
+    fun `the overflow offers Mute, or Unmute for a muted thread, and reports once`() {
+        val log = mutableListOf<String>()
+        show(state(), ThreadOrganise(false, {}, false, { log += "mute" }, {}))
+        compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
+        compose.onNodeWithText("Mute").assertExists()
+        compose.onNodeWithTag(ConversationTestTags.MUTE).performClick()
+        assertThat(log).containsExactly("mute")
+    }
+
+    @Test
+    fun `a muted thread's overflow says Unmute`() {
+        show(state(), ThreadOrganise(false, {}, true, {}, {}))
+
+        compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
+
+        compose.onNodeWithText("Unmute").assertExists()
     }
 
     private fun show(

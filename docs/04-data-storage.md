@@ -258,7 +258,7 @@ erDiagram
     TEXT body
     INTEGER sub_id "SIM to send from"
     INTEGER fire_at "epoch ms"
-    TEXT state "PENDING | SENT | CANCELLED | FAILED"
+    TEXT state "PENDING | SENDING | SENT | CANCELLED | FAILED | MISSED (ADR-0024)"
     INTEGER created_at
   }
   SCAN_STATE {
@@ -328,7 +328,23 @@ share a date and a record of when; **FR-M16 orders pinned threads by their newes
 not by `pinned_at` (the older wording of this column's comment said otherwise, and the
 requirement wins). A message arriving in an archived thread clears `archived`
 (`unarchiveOnArrival`, ADR-0022), and deleting a conversation drops its row.
-**`muted`, `hidden` and `last_sub_id` still have no writer** (2.5b, 2.8, phase 5).
+**`muted` is written since 2.5b** (`setMuted`, read at arrival by `isMuted`, ADR-0023): per conversation, and distinct from `sender_profile.muted`, which still has no writer. **`hidden` and `last_sub_id` still have none** (2.8, phase 5).
+
+**What step 2.6a added**: `scheduled_message` (Room migration 2→3), the pending sends of FR-M21, with a column the first
+diagram did not have, `claimed_at`, so that a re-arm at process start can tell a send in flight in this process from one a dead
+process abandoned. States: `PENDING`, `SENDING`, `SENT`, `CANCELLED`, `FAILED`, `MISSED`, `INTERRUPTED` (ADR-0024; the last added in step 2.6c, a text column, so no migration). Every state change is one
+conditional `UPDATE ... WHERE state = <expected>` returning how many rows it changed, so the caller that changed a row owns the
+transition: a double fire sends once and a cancel that races a fire has one winner. **Final rows are kept 30 days as tombstones**
+(so an absent row never means "sent" or "cancelled") **and a `CANCELLED` or `SENT` row loses its `body` in the same statement**:
+the row stays and the text does not. A `FAILED`, `MISSED` or `INTERRUPTED` row keeps its body, for Retry, *Send now* and *Send again* on the Scheduled screen (step 2.6c); **discarding one deletes the row and its text together**. The provider
+row is not written until the message fires (TC-SCHED-02), so a restore from another app's backup has nothing of this table's to
+orphan: it holds addresses, not provider ids.
+
+**What `SENT` means, in the words the next step should read before it touches the state (step 2.6c): the provider owns the message now.**
+It is not a delivery receipt. A message that was stored and handed over and whose radio then refused is `SENT` here, because it is an
+ordinary outgoing message with its own failed bubble and Retry, and a second Retry on the scheduled row would send it twice.
+**`FAILED` therefore means exactly that the message never reached the provider** (nothing was sent, no bubble exists), which is what makes a
+Retry on it safe. `INTERRUPTED` is the state where nobody knows (a process died after the claim) and where a blind retry can duplicate.
 
 **A block is stored** (step 2.1): `sender_profile.blocked`, read through
 `RoomBlockedSenderRepository`, so it survives a restart. Step 1.6d's in-memory
@@ -392,7 +408,7 @@ flowchart LR
   there, checked on every launch (ADR-0016, which replaces the `wasRecreated`
   flag step 2.1 described here).
 - `android:allowBackup="false"` and `dataExtractionRules` exclude everything, because a restored DB without its Keystore key is unreadable anyway.
-- If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Sender overrides, **blocked senders** and pins are lost with it; we accept that for v1 and add an encrypted export in phase 5. Nothing tells the user a block has gone: there is no screen for it, so it is observable only as `files/db.key` and `databases/app.db` having new modification times. A block list that merely *cannot be read* is a different case and fails open: ADR-0015.
+- If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Sender overrides, **blocked senders**, pins and **scheduled messages** are lost with it; we accept that for v1 and add an encrypted export in phase 5. **A scheduled message is different from a block in the one way that matters: the user believes it will be sent and it will not be** -- and the reason above, "there is no screen for it", does not apply to it: the Scheduled screen (step 2.6b) exists and will simply be empty, unable to say why, because a recreated database is indistinguishable from one where nothing was ever scheduled. ADR-0016 removed `wasRecreated`, so there is no signal to hang a notice on. The one breakable silence is an alarm that fires for a row that is *absent* (a cancelled row is kept, so absence is never a cancel): it posts a failure notice (ADR-0024). Nothing tells the user a block has gone: there is no screen for it, so it is observable only as `files/db.key` and `databases/app.db` having new modification times. A block list that merely *cannot be read* is a different case and fails open: ADR-0015.
 
 Library: `net.zetetic:sqlcipher-android` (the current, maintained artifact; the old `android-database-sqlcipher` is deprecated) with `androidx.sqlite`. SQLCipher 4.18 (Aug 2026) added Room 3 support, so we can move to Room 3 without changing the encryption layer.
 

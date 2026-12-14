@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.ThemePreference
@@ -166,6 +168,15 @@ class SettingsScreenTest {
             .onNodeWithText(
                 "Follow the system uses your phone's own light or dark setting, including its schedule.",
             ).assertExists()
+    }
+
+    /** Where the app's storage limits are stated (ruling, step 2.6b): Privacy, not an empty screen. */
+    @Test
+    fun `privacy says where scheduled messages are kept and what loses them`() {
+        show(SettingsUiState())
+
+        compose.onNodeWithTag(SettingsTestTags.SCHEDULED_STORAGE).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("security key", substring = true).assertExists()
     }
 
     private fun show(

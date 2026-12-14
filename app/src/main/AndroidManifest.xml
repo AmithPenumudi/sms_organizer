@@ -64,8 +64,12 @@
          sleep halfway through a scan. Normal permission, nothing to ask. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- WorkManager re-queues unfinished work after a reboot; step 2.6's
-         scheduled sends re-arm on boot the same way (docs/06 §2.6). -->
+         scheduled sends re-arm on boot from the same broadcast (docs/06 §2.6). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- A scheduled message fires at the time the user chose (FR-M21, TC-SCHED-01), which only an exact alarm does. Granted
+         by the user in Settings, and not by default on Android 14+: without it the alarm is inexact and the picker says
+         so. Not USE_EXACT_ALARM, which Play restricts to alarm and calendar apps (ADR-0024). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Removed: only for a network constraint, and no work here has one (the
          app has no INTERNET permission, NFR-1). -->
     <uses-permission
@@ -266,6 +270,24 @@
         <receiver
             android:name="app.smsorganizer.core.telephony.SmsStatusReceiver"
             android:exported="false" />
+
+        <!--
+          The alarm of one scheduled message going off, and the broadcasts that make the app set them again (FR-M21,
+          step 2.6, ADR-0024). Neither is exported: the first is reached only by the PendingIntent this app armed, and the
+          second's three actions are protected broadcasts only the system sends. No polling anywhere (NFR-5).
+        -->
+        <receiver
+            android:name="app.smsorganizer.core.telephony.ScheduledSendReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="app.smsorganizer.core.telephony.ScheduledRearmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Removed with the permission above: expedited work is not used. -->
         <service

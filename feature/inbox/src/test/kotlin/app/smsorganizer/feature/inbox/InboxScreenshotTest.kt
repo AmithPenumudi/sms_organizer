@@ -157,6 +157,40 @@ class InboxScreenshotTest {
         }
 
     /**
+     * **TC-MUTE-01** (step 2.5b): the unread count on every row -- a count, a count over 99, a
+     * muted row (mark, and a quieter badge that still counts), and a thread unread by the
+     * provider's flag whose count could not be read (the dot).
+     */
+    @Test
+    fun inboxWithUnreadCounts() =
+        capture("inbox_unread_counts") {
+            Inbox(
+                darkTheme = false,
+                conversations =
+                    listOf(
+                        SEEDED_CONVERSATIONS[0].copy(unreadCount = 3),
+                        SEEDED_CONVERSATIONS[1].copy(isRead = false, unreadCount = 250),
+                        SEEDED_CONVERSATIONS[2].copy(isRead = false, unreadCount = 12, isMuted = true, isPinned = true),
+                        SEEDED_CONVERSATIONS[3],
+                    ),
+            )
+        }
+
+    /** A muted, pinned, unread row at font scale 2: the marks, the time and the badge in one column. */
+    @Test
+    fun mutedRowAtDoubleFontScale() =
+        capture("inbox_muted_font_scale_2") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density = density.density, fontScale = 2f)) {
+                Inbox(
+                    darkTheme = false,
+                    conversations =
+                        listOf(SEEDED_CONVERSATIONS[0].copy(isMuted = true, isPinned = true, unreadCount = 128)),
+                )
+            }
+        }
+
+    /**
      * **TC-ARCH-03** (step 2.5a): right after an archive. The conversation has left the list and
      * the offer to take it back is on the screen -- the whole visible surface of an archive.
      */

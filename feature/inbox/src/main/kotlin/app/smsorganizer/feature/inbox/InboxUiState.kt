@@ -51,6 +51,8 @@ data class InboxUiState(
     val archived: ArchivedNotice? = null,
     /** Every selected conversation is pinned, so the selection's pin action is *Unpin*. */
     val selectionPinned: Boolean = false,
+    /** Every selected conversation is muted, so the selection's mute action is *Unmute*. */
+    val selectionMuted: Boolean = false,
 ) {
     /** The phone has no conversations at all. */
     val isEmpty: Boolean get() = !isLoading && !hasAnyConversation
@@ -95,6 +97,7 @@ internal fun stateFrom(
 ): InboxUiState {
     val tab = view.tab
     val shown = rows.orEmpty().filterNot { it.threadId in hidden }
+    val selection = shown.filter { it.threadId in chosen }
     return InboxUiState(
         conversations = shown.filter { it.category == tab },
         tab = tab,
@@ -109,11 +112,8 @@ internal fun stateFrom(
         canMoveSelection = shown.any { it.threadId in chosen && it.sender != null },
         moved = view.moved,
         archived = view.archived,
-        selectionPinned =
-            shown.filter { it.threadId in chosen }.let { sel ->
-                sel.isNotEmpty() &&
-                    sel.all { it.isPinned }
-            },
+        selectionMuted = selection.isNotEmpty() && selection.all { it.isMuted },
+        selectionPinned = selection.isNotEmpty() && selection.all { it.isPinned },
     )
 }
 
@@ -172,6 +172,9 @@ sealed interface InboxEvent {
     /** Pin the selection, or unpin it when every selected conversation is already pinned (FR-M16). */
     data object PinSelected : InboxEvent
 
+    /** Mute the selection, or unmute it when every selected conversation is muted (FR-M19). */
+    data object MuteSelected : InboxEvent
+
     /** Archive the selection (FR-M15). Made at once; [UndoArchive] takes it back. */
     data object ArchiveSelected : InboxEvent
 
@@ -183,6 +186,9 @@ sealed interface InboxEvent {
     data object UndoArchive : InboxEvent
 
     data object OpenArchived : InboxEvent
+
+    /** The Scheduled screen (FR-M21, step 2.6b). */
+    data object OpenScheduled : InboxEvent
 
     /** A tab was chosen (FR-S2). Leaves selection mode: a selection is of one tab's rows. */
     data class SelectTab(
