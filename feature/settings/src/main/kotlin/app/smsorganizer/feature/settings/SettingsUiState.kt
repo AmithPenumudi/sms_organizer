@@ -54,6 +54,9 @@ sealed interface SettingsEvent {
         val theme: ThemePreference,
     ) : SettingsEvent
 
+    /** Out of Settings to the Backup screen (FR-B1, step 2.7a). */
+    data object OpenBackup : SettingsEvent
+
     /** FR-S11: the switch for masking one-time codes during a call. */
     data class ChooseMaskOtp(
         val enabled: Boolean,

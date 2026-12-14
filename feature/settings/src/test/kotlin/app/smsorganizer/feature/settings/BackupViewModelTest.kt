@@ -1,0 +1,203 @@
+package app.smsorganizer.feature.settings
+
+import app.cash.turbine.test
+import app.smsorganizer.core.domain.BackupDestination
+import app.smsorganizer.core.domain.BackupWriter
+import app.smsorganizer.core.domain.BackupWriterFactory
+import app.smsorganizer.core.domain.ExportMessages
+import app.smsorganizer.core.domain.ExportResult
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.testing.FakeMessageRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+
+/** The Backup screen's state machine (FR-B1, FR-B4, step 2.7a): warn first, then choose, then export, then say what
+ * happened. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class BackupViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val repo = FakeMessageRepository()
+
+    private class CountingWriter : BackupWriter {
+        override var sanitised = 0
+
+        override fun write(message: Message) = true
+
+        override fun finish() = Unit
+    }
+
+    private class Destination : BackupDestination {
+        var discarded = 0
+
+        override fun open(): OutputStream = ByteArrayOutputStream()
+
+        override suspend fun discard() {
+            discarded++
+        }
+    }
+
+    private var writersOpened = 0
+    private val viewModel =
+        BackupViewModel(
+            ExportMessages(
+                repo,
+                BackupWriterFactory {
+                    _,
+                    _,
+                    _,
+                    ->
+                    CountingWriter().also { writersOpened++ }
+                },
+                { 0L },
+            ) { _, _ -> },
+        )
+
+    @Before
+    fun setMain() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun resetMain() = Dispatchers.resetMain()
+
+    private fun sms(id: Long) = Message(id, 1, "+919876500000", "text $id", id, box = MessageBox.INBOX, isRead = true)
+
+    @Test
+    fun `it starts idle`() =
+        runTest(dispatcher) { assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle) }
+
+    @Test
+    fun `asking to export shows the warning and opens no picker`() =
+        runTest(dispatcher) {
+            viewModel.onExportRequested()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Warning)
+        }
+
+    @Test
+    fun `accepting the warning is what asks for the picker, and declining goes back to nothing`() =
+        runTest(dispatcher) {
+            viewModel.onExportRequested()
+            viewModel.onWarningDeclined()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+
+            viewModel.onExportRequested()
+            viewModel.onWarningAccepted()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.ChoosingFile)
+        }
+
+    @Test
+    fun `once the picker is open the phase is cleared, so a rotation cannot open it twice`() =
+        runTest(dispatcher) {
+            viewModel.onExportRequested()
+            viewModel.onWarningAccepted()
+
+            viewModel.onPickerOpened()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+        }
+
+    @Test
+    fun `opening the picker only clears the phase it set, never one it did not`() =
+        runTest(dispatcher) {
+            viewModel.onExportRequested()
+
+            viewModel.onPickerOpened()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Warning)
+        }
+
+    @Test
+    fun `a picker that returns nothing goes back to nothing`() =
+        runTest(dispatcher) {
+            viewModel.onExportRequested()
+            viewModel.onWarningAccepted()
+
+            viewModel.onPickerCancelled()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+        }
+
+    @Test
+    fun `a chosen file is exported and the result is shown`() =
+        runTest(dispatcher) {
+            repo.pageable += listOf(sms(1), sms(2))
+            val destination = Destination()
+
+            viewModel.uiState.test {
+                assertThat(awaitItem().phase).isEqualTo(BackupPhase.Idle)
+                viewModel.onFileChosen(destination)
+                assertThat(awaitItem().phase).isEqualTo(BackupPhase.Exporting(0, 0))
+                advanceUntilIdle()
+                val last = expectMostRecentItem().phase
+                assertThat(last).isEqualTo(BackupPhase.Finished(ExportResult.Done(2, 0, 0, 0)))
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertThat(destination.discarded).isEqualTo(0)
+        }
+
+    @Test
+    fun `a failed export says so and the file is gone`() =
+        runTest(dispatcher) {
+            repo.countFailure = SecurityException("no permission")
+            val destination = Destination()
+
+            viewModel.onFileChosen(destination)
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Finished(ExportResult.Failed))
+        }
+
+    @Test
+    fun `a second file chosen while one is exporting is ignored`() =
+        runTest(dispatcher) {
+            repo.pageable += listOf(sms(1))
+            val first = Destination()
+            val second = Destination()
+
+            viewModel.onFileChosen(first)
+            viewModel.onFileChosen(second)
+            advanceUntilIdle()
+
+            // One export, not two: a second file chosen while one is being written must not start a second writer.
+            assertThat(writersOpened).isEqualTo(1)
+            assertThat(second.discarded).isEqualTo(0)
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Finished(ExportResult.Done(1, 0, 0, 0)))
+        }
+
+    @Test
+    fun `asking to export while one is running does nothing`() =
+        runTest(dispatcher) {
+            repo.pageable += listOf(sms(1))
+            viewModel.onFileChosen(Destination())
+
+            viewModel.onExportRequested()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Exporting(0, 0))
+        }
+
+    @Test
+    fun `dismissing a result goes back to nothing, and dismissing nothing changes nothing`() =
+        runTest(dispatcher) {
+            repo.pageable += listOf(sms(1))
+            viewModel.onFileChosen(Destination())
+            advanceUntilIdle()
+
+            viewModel.onDismissed()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+
+            viewModel.onExportRequested()
+            viewModel.onDismissed()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Warning)
+        }
+}

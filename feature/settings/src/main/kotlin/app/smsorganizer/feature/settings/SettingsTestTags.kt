@@ -24,6 +24,18 @@ object SettingsTestTags {
 
     fun cleanPromoDays(days: Int) = "settings:cleanPromo:$days"
 
+    /** Backup (FR-B1, FR-B4, step 2.7a). */
+    const val BACKUP = "settings:backup"
+    const val BACKUP_BACK = "backup:back"
+    const val BACKUP_EXPORT = "backup:export"
+    const val BACKUP_WARNING = "backup:warning"
+    const val BACKUP_WARNING_ACCEPT = "backup:warningAccept"
+    const val BACKUP_WARNING_DECLINE = "backup:warningDecline"
+    const val BACKUP_PROGRESS = "backup:progress"
+    const val BACKUP_RESULT = "backup:result"
+    const val BACKUP_MMS_LEFT_OUT = "backup:mmsLeftOut"
+    const val BACKUP_FAILED = "backup:failed"
+
     /** FR-S11's switch. */
     const val MASK_OTP = "settings:maskOtp"
 

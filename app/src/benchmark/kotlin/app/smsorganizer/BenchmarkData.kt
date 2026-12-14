@@ -219,6 +219,8 @@ private class BenchmarkMessageRepository : MessageRepository {
 
     // Nor does it reconcile: it has no provider, and the database it never opens must
     // not be reached by deleting labels on the strength of a provider that is not there.
+    override suspend fun count(kind: MessageKind): Int = error("The benchmark does not export")
+
     override suspend fun existingIds(
         kind: MessageKind,
         ids: List<Long>,

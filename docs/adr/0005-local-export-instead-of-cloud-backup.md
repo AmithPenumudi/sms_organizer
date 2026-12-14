@@ -39,6 +39,18 @@ whole point.
 - De-duplication is on (`address`, `date`, `body`), because a user who imports
   the same file twice should not get two of everything.
 
+- **A plain export can leave the phone, by the user's choice.** The Storage Access Framework picker offers every
+  document provider on the phone, a cloud account included. The app never sends anything (NFR-1 stays literally
+  true) and still cannot see or control where a file goes after the picker, so the warning before a plain export
+  names that (step 2.7a, FR-B4) instead of the generic "not encrypted".
+- **An export is all or nothing** (step 2.7a): a failure at any point, or leaving the screen, deletes the file the
+  picker created, so a file that exists is a complete one.
+- **XML 1.0 cannot carry every character an SMS can** (controls other than tab, newline and carriage return, lone
+  surrogates). They are replaced with U+FFFD and the user is told how many messages were affected, instead of the
+  serializer abandoning the file half-written. The replacement is the one lossy step in a round trip.
+- **The file's `count` is the number of messages when the export started.** A message that arrives during the export
+  is not in it, and one the file cannot represent (an unknown box) is left out and counted in the result.
+
 ## Alternatives considered
 - **Our own format.** Cleaner to write and worthless to the user: nothing else
   reads it, which defeats the reason for having an export.

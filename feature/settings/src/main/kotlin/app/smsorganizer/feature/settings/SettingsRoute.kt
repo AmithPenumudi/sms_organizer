@@ -9,11 +9,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * Wires [SettingsViewModel] to [SettingsScreen] (docs/03 §2).
  *
  * @param onBack navigation, which is the composition root's job.
+ * @param onOpenBackup the same, for the Backup screen (step 2.7a).
  */
 @Composable
 fun SettingsRoute(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    onOpenBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -27,6 +29,7 @@ fun SettingsRoute(
                 is SettingsEvent.ChooseAutoClean -> viewModel.onChooseAutoClean(event.settings)
                 SettingsEvent.ConfirmAutoClean -> viewModel.onConfirmAutoClean()
                 SettingsEvent.CancelAutoClean -> viewModel.onCancelAutoClean()
+                SettingsEvent.OpenBackup -> onOpenBackup()
                 SettingsEvent.Back -> onBack()
             }
         },
