@@ -104,9 +104,15 @@ fun ConversationRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (conversation.isMuted) MuteMark()
-                if (conversation.isPinned) PinMark()
+            // Only when there is a mark: an empty row would still cost the column's gap in every row.
+            if (conversation.isMuted || conversation.isPinned) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (conversation.isMuted) MuteMark()
+                    if (conversation.isPinned) PinMark()
+                }
             }
             UnreadMark(conversation)
         }

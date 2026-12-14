@@ -150,6 +150,22 @@ class InboxRouteOrganiseTest {
     }
 
     @Test
+    fun `Mute in the selection menu mutes the selected conversation, and a second one unmutes it`() {
+        show()
+        select()
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.MUTE_SELECTED).performClick()
+        compose.waitForIdle()
+
+        select()
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.MUTE_SELECTED).performClick()
+        compose.waitForIdle()
+
+        assertThat(meta.writes).containsExactly("mute" to listOf(7L), "unmute" to listOf(7L)).inOrder()
+    }
+
+    @Test
     fun `a swipe archives that row`() {
         show()
 

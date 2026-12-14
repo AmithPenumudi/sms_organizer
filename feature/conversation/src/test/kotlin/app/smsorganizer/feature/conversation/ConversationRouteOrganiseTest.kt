@@ -125,6 +125,18 @@ class ConversationRouteOrganiseTest {
     }
 
     @Test
+    fun `Mute mutes the thread, and the next Mute unmutes it`() {
+        show()
+
+        choose(ConversationTestTags.MUTE)
+        assertThat(meta.writes).containsExactly("mute" to listOf(7L))
+
+        choose(ConversationTestTags.MUTE)
+        assertThat(meta.writes).containsExactly("mute" to listOf(7L), "unmute" to listOf(7L)).inOrder()
+        assertThat(left).isEqualTo(0)
+    }
+
+    @Test
     fun `Pin does not leave the thread`() {
         show()
 

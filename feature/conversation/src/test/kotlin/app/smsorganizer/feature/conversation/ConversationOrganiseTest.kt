@@ -213,6 +213,60 @@ class ConversationOrganiseTest {
         compose.onNodeWithTag(ConversationTestTags.PIN).assertExists()
     }
 
+    // ---- mute (step 2.5b) ----
+
+    @Test
+    fun `a muted thread says it is muted`() =
+        runTest {
+            messages.messages.value = listOf(received())
+            meta.setMuted(listOf(7), muted = true)
+
+            viewModel().uiState.test {
+                assertThat(expectMostRecentItem().isMuted).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `mute and unmute write this thread and nothing else`() =
+        runTest {
+            val model = viewModel()
+
+            model.organise.setMuted(true)
+            model.organise.setMuted(false)
+
+            assertThat(meta.writes).containsExactly("mute" to listOf(7L), "unmute" to listOf(7L)).inOrder()
+        }
+
+    @Test
+    fun `a mute that fails is not a crash`() =
+        runTest {
+            meta.writeFailure = IllegalStateException("not opened")
+
+            viewModel().organise.setMuted(true)
+
+            assertThat(meta.organised.value).isEmpty()
+        }
+
+    @Test
+    fun `the overflow offers Mute, or Unmute for a muted thread, and reports once`() {
+        val log = mutableListOf<String>()
+        show(state(), ThreadOrganise(false, {}, false, { log += "mute" }, {}))
+        compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
+        compose.onNodeWithText("Mute").assertExists()
+        compose.onNodeWithTag(ConversationTestTags.MUTE).performClick()
+        assertThat(log).containsExactly("mute")
+    }
+
+    @Test
+    fun `a muted thread's overflow says Unmute`() {
+        show(state(), ThreadOrganise(false, {}, true, {}, {}))
+
+        compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
+
+        compose.onNodeWithText("Unmute").assertExists()
+    }
+
     private fun show(
         state: ConversationUiState,
         organise: ThreadOrganise?,

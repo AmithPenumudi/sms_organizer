@@ -2815,6 +2815,28 @@ What 2.5a settles:
   and the existing baselines caught it (the bar's background now shows only while dragging, and the
   content has an opaque surface).
 
+What 2.5b settles:
+
+- **Mute is per conversation and read at arrival, failing open** (ADR-0023). `ClassifyAndNotify` asks
+  `isMuted(threadId)` after storing and classifying; a muted message is stored, labelled, marked
+  *seen* (so the platform does not announce it) and **not** marked read (so the thread keeps its count),
+  and un-archives its thread silently. A mute that cannot be read notifies, for ADR-0015's reason.
+  `sender_profile.muted` (the sender's) is not touched: muting one thread does not silence another
+  thread of the same sender.
+- **The unread count is a number on every row**, not a dot for some and a number for others (the
+  coordinator's reading of FR-S2, FR-M19 and TC-MUTE-01, which all say a number). It is read **with the
+  conversation list**: one provider query per table (`sms`, `mms`), unread **received** rows only,
+  `thread_id` as the one column, counted in memory and summed per thread -- no query per thread. Drafts
+  and failed sends are excluded so the number is one the user can explain; an MMS still waiting at the
+  carrier counts. A count of 0 on a thread the provider flags unread is drawn as the dot, never as nothing.
+- **The tab badge still counts unread conversations** (FR-S2), muted or not.
+- **TC-SEL-03's other half** is closed here: muted and archived are this app's flags, not provider
+  columns, so *Mark everything read* -- one statement per table with no thread named -- reaches every
+  thread; `TelephonyUnreadCountTest` proves every count is 0 afterwards. docs/07 row 1.7d-a became device
+  row 2.5-b.
+- **Mute joins the two-scopes menu** under *This conversation* (inbox selection overflow and the
+  thread's overflow). The row draws a mute mark beside the pin, and a muted row's badge is drawn quietly.
+
 ### 2.6 Scheduled send
 - Pick a time, store the message in `SCHEDULED_MESSAGE`, fire with `AlarmManager`, re-arm on boot (`BOOT_COMPLETED`), edit or cancel before it fires, say so plainly when it fails (FR-M21).
 - The row is **not** written to the provider until it is sent (docs/04 §3): a future-dated row in `content://sms` reads as already sent to every other app on the phone.

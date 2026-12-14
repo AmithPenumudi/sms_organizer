@@ -328,7 +328,7 @@ share a date and a record of when; **FR-M16 orders pinned threads by their newes
 not by `pinned_at` (the older wording of this column's comment said otherwise, and the
 requirement wins). A message arriving in an archived thread clears `archived`
 (`unarchiveOnArrival`, ADR-0022), and deleting a conversation drops its row.
-**`muted`, `hidden` and `last_sub_id` still have no writer** (2.5b, 2.8, phase 5).
+**`muted` is written since 2.5b** (`setMuted`, read at arrival by `isMuted`, ADR-0023): per conversation, and distinct from `sender_profile.muted`, which still has no writer. **`hidden` and `last_sub_id` still have none** (2.8, phase 5).
 
 **A block is stored** (step 2.1): `sender_profile.blocked`, read through
 `RoomBlockedSenderRepository`, so it survives a restart. Step 1.6d's in-memory
