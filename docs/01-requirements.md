@@ -90,7 +90,7 @@ requirements exist so this app never puts a user in that position.
 | FR-B1 | Export every message to a file the user picks, in the XML format SMS Backup & Restore uses, so other apps can read it. |
 | FR-B2 | Import that same format, writing messages into the system provider. An import never duplicates a message that is already there. |
 | FR-B3 | Export and import are local: a file on the device, no account, no network. The app still has no `INTERNET` permission (NFR-1). |
-| FR-B4 | A plain export is readable by anything that can open the file, so the app says so before writing one, and offers a passphrase-encrypted export instead. |
+| FR-B4 | A plain export is readable by anything that can open the file, so the app says so before writing one, and offers a passphrase-encrypted export instead. **An encrypted export is this app's own format: only this app can read it, not SMS Backup & Restore.** Only the plain export keeps FR-B1's promise that other apps can read what this one writes. |
 
 ### 4.4 Privacy and appearance (FR-P, FR-U)
 
@@ -114,7 +114,7 @@ requirements exist so this app never puts a user in that position.
 
 | ID | Area | Requirement |
 |---|---|---|
-| NFR-1 | Privacy | No message body, sender or extracted field leaves the device. No analytics SDK, no ads SDK. The app has no `INTERNET` permission in v1. |
+| NFR-1 | Privacy | No message body, sender or extracted field leaves the device. No analytics SDK, no ads SDK. The app has no `INTERNET` permission in v1. **The app never sends data off the phone; a file the user exports is theirs.** Where an exported file goes after the system picker, a cloud-backed location such as Drive or OneDrive included, is the user's choice and outside the app's reach, which is why a plain export says so before it is written (FR-B4). |
 | NFR-2 | Security | App-owned data (categories, overrides, OTPs, later cards) is stored encrypted (SQLCipher, key wrapped by Android Keystore). `allowBackup=false`. |
 | NFR-3 | Reliability | Zero lost or duplicated messages. Receiving works when the app process is dead, the phone is in Doze, or the app was just updated. |
 | NFR-4 | Performance | Cold start to inbox < 1 s for 10,000 messages (after first scan). Conversation opens < 300 ms. Classifying one message < 5 ms (rules) / < 50 ms (ML). |
