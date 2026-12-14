@@ -1,6 +1,7 @@
 package app.smsorganizer
 
 import android.app.Application
+import android.media.AudioManager
 import android.util.Log
 import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.PhoneLookupContactRepository
@@ -14,6 +15,7 @@ import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
+import app.smsorganizer.core.domain.CallStateRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
@@ -50,6 +52,7 @@ import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.domain.UnblockSenders
 import app.smsorganizer.core.notifications.SystemNotifier
+import app.smsorganizer.core.telephony.AudioModeCallStateRepository
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
 import app.smsorganizer.core.telephony.PlatformMmsFetcher
 import app.smsorganizer.core.telephony.PlatformSimRepository
@@ -187,6 +190,15 @@ class AppContainer(
 
     private val forgetLabels: ForgetLabels by lazy {
         ForgetLabels(labelMaintenance, refreshConversationCategories, reportFailure)
+    }
+
+    /**
+     * Whether the phone is in a call (FR-S10, step 2.3b). The audio mode: no
+     * permission, app-based calls included. Re-read on resume and on user
+     * interaction by `MainActivity` (NFR-5: no polling).
+     */
+    val callState: CallStateRepository by lazy {
+        AudioModeCallStateRepository(application.getSystemService(AudioManager::class.java))
     }
 
     /** Reconcile (TC-DB-03, ADR-0019): run by `ReconcileWorker`. */

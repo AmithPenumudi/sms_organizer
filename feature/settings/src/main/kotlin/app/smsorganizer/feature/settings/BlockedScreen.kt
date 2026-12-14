@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.CallWarningBanner
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.model.BlockedConversation
@@ -62,7 +63,13 @@ fun BlockedScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { BlockedTopBar(onBack = { onEvent(BlockedEvent.Back) }) },
+        topBar = {
+            Column {
+                BlockedTopBar(onBack = { onEvent(BlockedEvent.Back) })
+                // FR-S10: a blocked sender's preview can be a one-time code.
+                CallWarningBanner()
+            }
+        },
     ) { insets ->
         when {
             state.isLoading -> {
