@@ -5,9 +5,18 @@ plugins {
 
 android {
     namespace = "app.smsorganizer.core.designsystem"
+
+    // `captureWhenDrawn`, the one way a screenshot test captures (docs/07 §3.12): shared by every feature's tests
+    // through test fixtures, so that it is written and tested once.
+    testFixtures { enable = true }
 }
 
 dependencies {
+    testFixturesImplementation(platform(libs.androidx.compose.bom))
+    testFixturesImplementation(libs.androidx.compose.ui.test.junit4)
+    testFixturesImplementation(libs.roborazzi)
+    testFixturesImplementation(libs.roborazzi.compose)
+
     // The shared components draw model types: a SIM in the composer's picker, a
     // contact in the avatar. `core:model` is data classes with no dependencies
     // of its own (docs/03 §1), so this adds nothing to what a feature already

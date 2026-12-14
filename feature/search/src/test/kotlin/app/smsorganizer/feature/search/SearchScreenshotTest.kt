@@ -7,10 +7,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.designsystem.testing.captureWhenDrawn
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.SearchResult
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,7 +78,7 @@ class SearchScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         compose.setContent(content)
-        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+        compose.captureWhenDrawn(compose.onRoot(), "src/test/screenshots/$name.png")
     }
 
     private companion object {

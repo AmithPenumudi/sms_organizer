@@ -9,6 +9,7 @@ android {
 
 dependencies {
     testImplementation(projects.core.testing)
+    testImplementation(testFixtures(projects.core.designsystem))
 
     // Compose tests on the JVM, as `:feature:inbox` does it: Robolectric runs
     // the screen, so TC-UI-05 and TC-UI-03 (docs/07 §3.12) fail in CI on every

@@ -138,6 +138,6 @@
     <string name="scheduled_notice_not_saved">Could not save that change.</string>
     <!-- Nothing more on the empty state: the key-loss limit lives in the footer and in Settings, Privacy (docs/06 §2.6b). -->
     <string name="scheduled_empty">No scheduled messages</string>
-    <string name="scheduled_footer">Scheduled messages are kept in this app\u2019s own database until they are sent.</string>
+    <string name="scheduled_footer">Scheduled messages are kept in this app\u2019s own database while they wait, and stay here if one could not be sent.</string>
     <string name="scheduled_unreadable">Scheduled messages could not be read just now.</string>
 </resources>
