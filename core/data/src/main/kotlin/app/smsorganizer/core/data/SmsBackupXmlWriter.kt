@@ -91,8 +91,8 @@ class SmsBackupXmlWriter(
     override fun finish() {
         xml.text("\n")
         xml.endTag(null, "smses")
+        // `endDocument` closes what is open **and flushes** (the `XmlSerializer` contract), so no separate flush follows it.
         xml.endDocument()
-        xml.flush()
     }
 
     /** The provider's `type` column for a box: the same integers `MessageBox` was read from. */
