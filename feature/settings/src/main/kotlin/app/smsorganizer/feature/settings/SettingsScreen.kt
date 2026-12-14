@@ -100,17 +100,7 @@ fun SettingsScreen(
                 onChange = { onEvent(SettingsEvent.ChooseAutoClean(it)) },
             )
             BackupEntry(onOpen = { onEvent(SettingsEvent.OpenBackup) })
-            SectionHeader(text = stringResource(R.string.settings_privacy))
-            MaskOtpSwitch(
-                checked = state.maskOtpDuringCall,
-                onCheckedChange = { onEvent(SettingsEvent.ChooseMaskOtp(it)) },
-            )
-            Text(
-                text = stringResource(R.string.settings_mask_otp_explanation),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            PrivacySection(maskOtp = state.maskOtpDuringCall, onEvent = onEvent)
         }
     }
 }
@@ -127,6 +117,36 @@ private fun ColumnScope.BackupEntry(onOpen: () -> Unit) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+/** The Privacy section: the mask switch and what it does, and where scheduled messages are kept. */
+@Composable
+private fun ColumnScope.PrivacySection(
+    maskOtp: Boolean,
+    onEvent: (SettingsEvent) -> Unit,
+) {
+    SectionHeader(text = stringResource(R.string.settings_privacy))
+    MaskOtpSwitch(
+        checked = maskOtp,
+        onCheckedChange = { onEvent(SettingsEvent.ChooseMaskOtp(it)) },
+    )
+    Text(
+        text = stringResource(R.string.settings_mask_otp_explanation),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    Text(
+        text = stringResource(R.string.settings_scheduled_storage),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+            Modifier
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = 8.dp,
+                ).testTag(SettingsTestTags.SCHEDULED_STORAGE),
     )
 }
 

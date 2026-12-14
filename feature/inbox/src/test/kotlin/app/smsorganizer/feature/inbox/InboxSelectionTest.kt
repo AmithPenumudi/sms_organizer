@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.model.Conversation
@@ -368,6 +369,7 @@ class InboxSelectionTest {
             markAllRead = MarkAllRead(messages, notifier),
             moveConversation = MoveConversation(labels) { 0L },
             pinConversation = PinConversation(meta) { 0L },
+            muteConversation = MuteConversation(meta),
             archiveConversation = ArchiveConversation(meta) { 0L },
             scanProgress = scanProgress,
         )

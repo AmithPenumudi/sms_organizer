@@ -61,14 +61,14 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | FR-M18 | Select several conversations or messages for delete, mark read or archive; mark everything read; forward a message to another conversation; copy a message's text. |
 | FR-M19 | Mute a conversation: no notification and no sound, while it stays in the list and keeps its unread count. Distinct from blocking, which hides the messages. |
 | FR-M20 | Message details: exact sent and received time, which SIM carried it, delivery status, and the sender address as it arrived. |
-| FR-M21 | Schedule a message for a chosen time. Scheduled messages survive a reboot, can be edited or cancelled before they fire, and say plainly when sending failed. |
+| FR-M21 | Schedule a message for a chosen time, **exactly** when the user has allowed exact alarms and **otherwise within a few minutes, which the picker says**. A scheduled message survives a reboot and an app update, can be edited (text, time, SIM) or cancelled before it fires, and the app says plainly when it did not go, in four cases: it **failed to send** (the app could not hand it to the phone), it was **interrupted** (the app stopped mid-send, so it may or may not have gone), it was **missed** (the phone was off or the app asleep and the time was more than **one hour** ago: it is **not** sent on its own, and the user may send it now or discard it), or it **vanished** (the alarm fired and nothing was there). A message the phone's radio later fails to deliver is an ordinary failed message with Retry. **Guarantee and its limit:** a scheduled message lives in the encrypted database and is lost with it if the Keystore key is lost (docs/04 §4); the app reports the case it can see and cannot recover it. ADR-0024. |
 
 ### 4.2 Smart inbox
 
 | ID | Requirement |
 |---|---|
 | FR-S1 | Every message gets exactly one category: Personal, Transactional or Promotional. |
-| FR-S2 | Inbox has three tabs; a conversation appears in the tab of its category (see `05` for how a conversation's category is chosen). Each tab shows its own unread count. The count is of unread **conversations**, not of unread messages; the per-conversation count of unread messages that FR-M19 keeps for a muted conversation is a different number, which arrives with step 2.5. |
+| FR-S2 | Inbox has three tabs; a conversation appears in the tab of its category (see `05` for how a conversation's category is chosen). Each tab shows its own unread count. The count is of unread **conversations**, not of unread messages; the per-conversation count of unread messages (FR-M19) is a different number, shown on **every** row since step 2.5b (received SMS and MMS, ADR-0023). |
 | FR-S3 | Categorisation uses India DLT sender headers first (`-T`, `-S`, `-P`, `-G`), then content rules, then (phase 2b) an on-device ML model. |
 | FR-S4 | OTP detection: extract the code; notification has a **Copy OTP** action; OTP chip in the conversation. |
 | FR-S5 | "Move to…" on a conversation changes its category and remembers it for that sender (sender override). |
@@ -115,7 +115,7 @@ requirements exist so this app never puts a user in that position.
 | ID | Area | Requirement |
 |---|---|---|
 | NFR-1 | Privacy | No message body, sender or extracted field leaves the device. No analytics SDK, no ads SDK. The app has no `INTERNET` permission in v1. **The app never sends data off the phone; a file the user exports is theirs.** Where an exported file goes after the system picker, a cloud-backed location such as Drive or OneDrive included, is the user's choice and outside the app's reach, which is why a plain export says so before it is written (FR-B4). |
-| NFR-2 | Security | App-owned data (categories, overrides, OTPs, later cards) is stored encrypted (SQLCipher, key wrapped by Android Keystore). `allowBackup=false`. |
+| NFR-2 | Security | App-owned data (categories, overrides, OTPs, later cards) is stored encrypted (SQLCipher, key wrapped by Android Keystore). `allowBackup=false`. The app also keeps no more than its job needs: content the user decided against, or that the provider already holds, leaves no text behind (ADR-0024). |
 | NFR-3 | Reliability | Zero lost or duplicated messages. Receiving works when the app process is dead, the phone is in Doze, or the app was just updated. |
 | NFR-4 | Performance | Cold start to inbox < 1 s for 10,000 messages (after first scan). Conversation opens < 300 ms. Classifying one message < 5 ms (rules) / < 50 ms (ML). |
 | NFR-5 | Battery | No polling. Work only on broadcasts, user action, or WorkManager jobs. |

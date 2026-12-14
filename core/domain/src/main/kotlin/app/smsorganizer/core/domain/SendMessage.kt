@@ -50,8 +50,29 @@ class SendMessage(
         address: String,
         body: String,
         subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
-    ): Message? {
-        if (address.isBlank() || body.isBlank()) return null
+    ): Message? =
+        when (val attempt = attempt(address, body, subscriptionId)) {
+            is SendAttempt.NothingToSend -> null
+
+            is SendAttempt.Handed -> attempt.stored
+
+            // Still thrown: the caller is a receiver or a service that has to log it, the same bargain
+            // MarkConversationRead makes.
+            is SendAttempt.Refused -> throw attempt.cause
+        }
+
+    /**
+     * What [invoke] does, **without turning a refusal into an exception**, for the one caller that has to tell two
+     * failures apart: [FireScheduledMessage]. A refusal *before* the row is stored throws (nothing exists, nothing was
+     * sent); a refusal *after* it is [SendAttempt.Refused], because by then the message is an ordinary outgoing one
+     * with a failed bubble and Retry, and the caller must not give it a second (ADR-0024 decision 7).
+     */
+    suspend fun attempt(
+        address: String,
+        body: String,
+        subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
+    ): SendAttempt {
+        if (address.isBlank() || body.isBlank()) return SendAttempt.NothingToSend
 
         val stored =
             messages.insertOutgoing(
@@ -66,18 +87,30 @@ class SendMessage(
                 ),
             )
 
-        runCatching { gateway.send(stored) }
-            .onFailure { failure ->
-                // The row is already in the outbox. Left as it is, the bubble
-                // would sit on "sending" for ever with no way to try again --
-                // the conversation screen draws Retry from a failed row, so a
-                // refused send has to leave one behind.
-                messages.recordSendOutcome(stored.id, SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
-                // Still thrown: the caller is a receiver or a service that has
-                // to log it, the same bargain MarkConversationRead makes.
-                throw failure
-            }
-
-        return stored
+        val refusal = runCatching { gateway.send(stored) }.exceptionOrNull()
+        if (refusal != null) {
+            // The row is already in the outbox. Left as it is, the bubble would sit on "sending" for ever with no
+            // way to try again -- the conversation screen draws Retry from a failed row, so a refused send has to
+            // leave one behind.
+            messages.recordSendOutcome(stored.id, SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+        }
+        return if (refusal == null) SendAttempt.Handed(stored) else SendAttempt.Refused(stored, refusal)
     }
+}
+
+/** What [SendMessage.attempt] did. */
+sealed interface SendAttempt {
+    /** A blank address or body: nothing was stored and nothing sent. */
+    data object NothingToSend : SendAttempt
+
+    /** Stored and handed to the radio. */
+    data class Handed(
+        val stored: Message,
+    ) : SendAttempt
+
+    /** Stored, and the radio refused: the row is marked failed, so the bubble offers Retry. */
+    data class Refused(
+        val stored: Message,
+        val cause: Throwable,
+    ) : SendAttempt
 }

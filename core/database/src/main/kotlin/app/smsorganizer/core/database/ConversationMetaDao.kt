@@ -7,13 +7,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
-/** The part of a `conversation_meta` row that organising writes (step 2.5a). */
+/** The part of a `conversation_meta` row that organising writes (steps 2.5a and 2.5b). */
 data class OrganisationRow(
     @ColumnInfo(name = "thread_id") val threadId: Long,
     @ColumnInfo(name = "pinned") val pinned: Boolean,
     @ColumnInfo(name = "pinned_at") val pinnedAt: Long?,
     @ColumnInfo(name = "archived") val archived: Boolean,
     @ColumnInfo(name = "archived_at") val archivedAt: Long?,
+    @ColumnInfo(name = "muted") val muted: Boolean,
 )
 
 /**
@@ -28,10 +29,10 @@ data class OrganisationRow(
  */
 @Dao
 abstract class ConversationMetaDao {
-    /** Only the threads that are pinned or archived: the rest are the default and need no row. */
+    /** Only the threads that are pinned, archived or muted: the rest are the default and need no row. */
     @Query(
-        "SELECT thread_id, pinned, pinned_at, archived, archived_at FROM conversation_meta " +
-            "WHERE pinned = 1 OR archived = 1",
+        "SELECT thread_id, pinned, pinned_at, archived, archived_at, muted FROM conversation_meta " +
+            "WHERE pinned = 1 OR archived = 1 OR muted = 1",
     )
     abstract fun observeOrganised(): Flow<List<OrganisationRow>>
 
@@ -51,6 +52,15 @@ abstract class ConversationMetaDao {
         archived: Boolean,
         at: Long?,
     )
+
+    @Query("UPDATE conversation_meta SET muted = :muted WHERE thread_id IN (:threadIds)")
+    abstract suspend fun setMuted(
+        threadIds: List<Long>,
+        muted: Boolean,
+    )
+
+    @Query("SELECT muted FROM conversation_meta WHERE thread_id = :threadId")
+    abstract suspend fun isMuted(threadId: Long): Boolean?
 
     /** Only an archived row changes; a thread with no row, or one not archived, is untouched. */
     @Query("UPDATE conversation_meta SET archived = 0, archived_at = NULL WHERE thread_id = :threadId AND archived = 1")

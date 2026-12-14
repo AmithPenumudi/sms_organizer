@@ -42,6 +42,8 @@ class ManifestPermissionsTest {
                 "android.permission.READ_PHONE_STATE",
                 "android.permission.WAKE_LOCK",
                 "android.permission.RECEIVE_BOOT_COMPLETED",
+                // Exact alarms for a scheduled send (FR-M21, ADR-0024). Not USE_EXACT_ALARM.
+                "android.permission.SCHEDULE_EXACT_ALARM",
                 // The app's own, for receivers it registers at runtime.
                 "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
             )

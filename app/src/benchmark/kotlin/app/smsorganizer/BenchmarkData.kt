@@ -79,6 +79,13 @@ private class BenchmarkConversationMeta : ConversationMetaRepository {
         now: Long,
     ) = error("The benchmark does not organise")
 
+    override suspend fun setMuted(
+        threadIds: List<Long>,
+        muted: Boolean,
+    ) = error("The benchmark does not organise")
+
+    override suspend fun isMuted(threadId: Long): Boolean = error("The benchmark does not receive messages")
+
     override suspend fun unarchiveOnArrival(threadId: Long) = error("The benchmark does not receive messages")
 
     override suspend fun pinnedAmong(threadIds: List<Long>): Set<Long> = error("The benchmark does not clean up")

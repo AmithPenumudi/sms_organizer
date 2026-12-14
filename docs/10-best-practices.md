@@ -112,6 +112,17 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    camelCase and a backtick-only pattern misses it, and a claim that wraps
    across two lines is invisible to a single-line search (`07` §7.4).
 
+8. **A regex or `sed` sweep over Kotlin source is not committed until `compileDebugKotlin` *and* `compileDebugUnitTestKotlin`
+   have both run on the result.** Test sources specifically: a main-source compile passes while a test file that calls the
+   changed code does not. A commit whose test source did not compile has reached a branch three times, and each time the
+   build that was run was not the one that would have caught it: `4bbbf04` (1.7a's actions test calling a screen that had
+   gained a parameter; a merge compiled everything except the test source, and CI found it), `d85b241` (2.2b, a test commit
+   whose own title had to say "(compiles)") and `c38d63e` (2.6b: a regex rewrote the call sites of a helper whose signature
+   changed, matched `at(india, ...)` and missed `at(ZoneId.of("UTC"), ...)`, and the commit was pushed before the test
+   build ran; the gate ran only on the fix). "Compile before commit" as a habit failed because the sweep is the moment it
+   gets skipped, so this is a rule with an edge. If a sweep is large enough that compiling it is slow, that is an argument for
+   not doing it as a sweep.
+
 ## 5. UI and accessibility
 
 1. Material 3, dynamic colour on Android 12+, dark theme.

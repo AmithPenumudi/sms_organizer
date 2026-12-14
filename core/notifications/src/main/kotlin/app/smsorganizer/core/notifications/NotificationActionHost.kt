@@ -1,8 +1,10 @@
 package app.smsorganizer.core.notifications
 
+import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.SendScheduledNow
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -36,6 +38,12 @@ interface NotificationActionHost {
 
     /** Behind the Retry action on a send-failure notification (step 1.4c). */
     val retrySend: RetrySend
+
+    /** Behind Retry on a scheduled message that never reached the provider (step 2.6c). */
+    val sendScheduledNow: SendScheduledNow
+
+    /** Behind Discard on a scheduled message that did not go (step 2.6c). */
+    val discardScheduled: DiscardScheduled
 
     /**
      * A scope that outlives one broadcast. A receiver's own lifetime ends when

@@ -1959,7 +1959,7 @@ including muted and archived threads". Muting is FR-M19 and archiving is
 FR-M15; neither exists yet and §2.5 is where both arrive, so in phase 1 there
 is no muted thread and no archived thread for the claim to be about. 1.7d
 implements the half it can -- every thread the inbox holds goes read -- and
-docs/07 §7.2 row 1.7d-a carries the other half until 2.5 can close it. What 1.7d
+docs/07 §7.2 row 1.7d-a carried the other half until 2.5b closed it (it is now row 2.5-b). What 1.7d
 must **not** do is add a `muted` or `archived` column to make the test
 assertable: that is 2.5's design decision and FR-M19's own requirement, and a
 flag written by the step that marks threads read is a flag nothing reads.
@@ -2815,11 +2815,118 @@ What 2.5a settles:
   and the existing baselines caught it (the bar's background now shows only while dragging, and the
   content has an opaque surface).
 
+What 2.5b settles:
+
+- **Mute is per conversation and read at arrival, failing open** (ADR-0023). `ClassifyAndNotify` asks
+  `isMuted(threadId)` after storing and classifying; a muted message is stored, labelled, marked
+  *seen* (so the platform does not announce it) and **not** marked read (so the thread keeps its count),
+  and un-archives its thread silently. A mute that cannot be read notifies, for ADR-0015's reason.
+  `sender_profile.muted` (the sender's) is not touched: muting one thread does not silence another
+  thread of the same sender.
+- **The unread count is a number on every row**, not a dot for some and a number for others (the
+  coordinator's reading of FR-S2, FR-M19 and TC-MUTE-01, which all say a number). It is read **with the
+  conversation list**: one provider query per table (`sms`, `mms`), unread **received** rows only,
+  `thread_id` as the one column, counted in memory and summed per thread -- no query per thread. Drafts
+  and failed sends are excluded so the number is one the user can explain; an MMS still waiting at the
+  carrier counts. A count of 0 on a thread the provider flags unread is drawn as the dot, never as nothing.
+- **The tab badge still counts unread conversations** (FR-S2), muted or not.
+- **TC-SEL-03's other half** is closed here: muted and archived are this app's flags, not provider
+  columns, so *Mark everything read* -- one statement per table with no thread named -- reaches every
+  thread; `TelephonyUnreadCountTest` proves every count is 0 afterwards. docs/07 row 1.7d-a became device
+  row 2.5-b.
+- **Mute joins the two-scopes menu** under *This conversation* (inbox selection overflow and the
+  thread's overflow). The row draws a mute mark beside the pin, and a muted row's badge is drawn quietly.
+
 ### 2.6 Scheduled send
 - Pick a time, store the message in `SCHEDULED_MESSAGE`, fire with `AlarmManager`, re-arm on boot (`BOOT_COMPLETED`), edit or cancel before it fires, say so plainly when it fails (FR-M21).
 - The row is **not** written to the provider until it is sent (docs/04 §3): a future-dated row in `content://sms` reads as already sent to every other app on the phone.
 - Exact alarms need a justification on Android 12+; a scheduled message is one of the categories Google names, but check the policy before shipping.
 - **Done when:** TC-SCHED-* pass, including one that survives a reboot.
+
+**Split (agreed with the coordinator before any code; the ground rules are ADR-0024):** three PRs in a chain,
+because the fire path and the Scheduled list are shared.
+
+| Step | Contents | Tests |
+|---|---|---|
+| **2.6a** | The engine: `scheduled_message` (migration 2→3), `ScheduleMessage` / `FireScheduledMessage` / `RearmScheduledMessages`, the `AlarmManager` implementation, the alarm and re-arm receivers, the `SCHEDULE_EXACT_ALARM` line with its ADR. **No UI**: a message can be scheduled from a test and fires. | TC-SCHED-01, 02, 03, and 04's domain half |
+| **2.6b** | The picker in the composer, the **Scheduled** screen from the inbox overflow (edit, cancel), the inexact-alarm notice with its button to the system page (the "disabled without the SMS role" state is not separate: see below) | TC-SCHED-04's UI half |
+| **2.6c** | Failure and overdue made visible: the notifications for failed, interrupted, missed and vanished, *Send now* / *Discard* for a missed one, Retry from the list | TC-SCHED-05, the overdue boundary, role-lost, the vanished row |
+
+What 2.6a settles (the reasons are ADR-0024's):
+
+- **Exact when granted, inexact and said so when not.** The permission is `SCHEDULE_EXACT_ALARM`, not
+  `USE_EXACT_ALARM` and not `setAlarmClock`; Play's current wording on it is **a phase-3 check, not a claim**.
+- **A scheduled send is a broadcast**: one alarm per pending row, re-armed on `BOOT_COMPLETED`,
+  `MY_PACKAGE_REPLACED`, a change of the exact-alarm grant and process start. No polling (NFR-5).
+- **The row decides, never the alarm.** Fire is claimed with one conditional update (a double fire sends once), a
+  cancelled row is kept so an absent row is never a cancel, and an alarm for the old time of an edited message arms the
+  new time and sends nothing.
+- **Overdue is not auto-sent past an hour** (`MISSED`), and a send that died mid-way is `FAILED` with words that say
+  it may or may not have gone, never retried on its own.
+- **`claimed_at` is a column docs/04's first diagram did not have**: without it a re-arm at process start cannot tell a
+  send in flight in *this* process from one a dead process abandoned.
+- **2.6a records the states and reports; it does not yet tell the user.** `FAILED` and `MISSED` are in the table and in
+  the log, and the notification is 2.6c's: the split says so rather than letting a PR claim FR-M21's last clause.
+- **A radio failure after hand-off is the existing path**: the message is an ordinary outgoing message with a failed bubble
+  and Retry. A gateway failure leaves *both* a failed bubble and a `FAILED` row; retrying both would send twice, which
+  2.6c's Retry must not offer (recorded, not hidden).
+
+What 2.6b settles (each was a question the split left open, and each is a ruling or a decision recorded so a later reader
+does not undo it):
+
+- **The Scheduled screen lists `PENDING`, `FAILED` and `MISSED`; cancelled and sent are not listed.** They are tombstones with
+  no text (ADR-0024), so a row for them would be a row of nothing: **their only trace is that they disappear.** `FAILED` and
+  `MISSED` rows are shown, read-only, with a status line saying they did not go; what the user can do about them is 2.6c's.
+- **The empty state says "No scheduled messages" and nothing more. Do not "fix" it back to a warning.** After a lost Keystore key
+  the list is empty and cannot say why (docs/04 §4), and the honest-looking answer was a line about key loss on the empty
+  screen. It was **ruled out in review**: most people who see that screen have nothing scheduled, so the line is alarm with
+  no subject, and for the one person whose messages did vanish it still cannot say that anything was lost. The limit is
+  stated where it is true of something the user can see instead: **one quiet line under a non-empty list** ("kept in this
+  app's own database until they are sent") and **a line in Settings, Privacy** (kept in protected storage, lost with the
+  phone's security key for it). An unreadable store is a different state and says so ("could not be read just now"), because
+  a failure to read must never look like an empty list.
+- **A cancel is asked first and cannot be undone.** A cancelled message keeps its row and not its text, so there is nothing to put back
+  and no undo bar like the Archived folder's; the dialog says so, and names the person, never the number or the text.
+- **Edit changes text, time and SIM** of a `PENDING` message, saved only for non-blank text and a time that has not passed;
+  losing a race (the message sent or was cancelled while the dialog was open) says "already been sent or cancelled" and
+  changes nothing.
+- **The clock sits beside send**, enabled exactly when send is, and the picker is a day then a time (Material's two pickers). A
+  time that has passed (including this very minute) cannot be confirmed, and **the exact-alarm notice is in the picker, before the user commits**,
+  with the button to the system page; the Scheduled screen shows the same notice at the top and re-reads the grant every time
+  it is resumed, because nothing is delivered to a screen when the user grants it elsewhere.
+- **There is no separate "disabled without the SMS role" state.** The composer has no read-only mode: send is not gated on the role
+  and neither is schedule, so the clock behaves exactly like send. Losing the role between scheduling and firing is the fire
+  path's case (`FAILED`, ADR-0024) and is made visible in 2.6c.
+
+What 2.6c-i settles (the design note was reviewed before the code, and the copy was reviewed as words before the notifier existed):
+
+- **The double Retry is closed at the source.** `SendMessage.attempt` says whether the row was stored before a refusal; a refusal
+  after that leaves the scheduled row `SENT` and quiet (ADR-0024 decision 7), so there is one failed bubble with one Retry and the
+  ordinary failure notification. `FAILED` now means "never reached the provider".
+- **`INTERRUPTED` is its own state** (a text column; no migration), kept apart from `FAILED` because the words differ and a blind retry
+  can duplicate. The 2.6a stale-claim rule writes it.
+- **One channel, `send_failed`**; docs/02's table says so and the count stays five.
+- **A notification can Retry a `FAILED` message and Discard a missed or interrupted one, and can never send a missed one.** It has no
+  body to re-read, so Send now (and Send again, which asks first) belong to the Scheduled screen: that is 2.6c-ii. The notification's
+  **Open** goes to the Scheduled screen.
+- **The copy** (exact words are in `strings.xml` and asserted in `SystemScheduledNotifierTest`): "Scheduled for 9:00 AM[ to Asha], not sent:
+  the phone was off or the app could not run. It was more than an hour late, so it was not sent on its own." / "... the phone refused it." /
+  "... may not have been sent: the app stopped while sending it. Check the conversation before sending it again." / "A message you
+  scheduled was due, but the app has no record of it. It was not sent." No body and no number can reach it: the notifier is not given either.
+- **Open question for the docs, not decided here:** the app sets no lock-screen visibility on any notification, so it follows the platform
+  default (private on a secure lock screen). A privacy-first SMS app has no stated lock-screen policy in docs/01 or docs/02; message
+  notifications are where that belongs, not scheduled ones.
+
+What 2.6c-ii settles (the list's side of ADR-0024 decision 8):
+
+- **Which buttons a row has, by state.** `FAILED`: **Retry**, **Discard**. `MISSED`: **Send now**, **Discard**. `INTERRUPTED`: **Send again**,
+  **Discard**. A pending row has the cross and no button; a sent or cancelled row is not listed.
+- **Send now and Send again confirm with the whole text, and the confirmation scrolls.** The row shows two lines, so a tap on it would
+  send a long message partly unread. **This is where the overdue rule is actually honoured**: the user vouching for the exact words.
+  Do not fold it into the tap as a saved step. Retry needs no confirmation and no text: `FAILED` means it never reached the provider and the
+  content is what the user wrote. Discard asks first (it deletes the text, with no undo) and does not repeat the text.
+- A row that has since moved on (a notification's Discard got there first, or it already sent) says "already been dealt with" and
+  changes nothing, because every action names the state it was shown in.
 
 ### 2.7 Export and import (FR-B1..B4, ADR-0005)
 - Write and read the SMS Backup & Restore XML format through the Storage Access Framework, de-duplicating on (address, date, body) so importing the same file twice is harmless.

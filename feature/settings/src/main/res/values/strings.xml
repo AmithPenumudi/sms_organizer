@@ -54,6 +54,7 @@
     <string name="settings_privacy">Privacy</string>
     <string name="settings_mask_otp">Hide one-time codes during a call</string>
     <string name="settings_mask_otp_explanation">While a call is in progress, codes are hidden in your messages until you tap them, and notifications stop offering Copy OTP. A notification\'s own text still shows the message.</string>
+    <string name="settings_scheduled_storage">Scheduled messages are kept in this app\'s own protected storage until they are sent, and are lost if the phone\'s security key for it is lost.</string>
     <string name="settings_theme_explanation">Follow the system uses your phone\'s own light or dark setting, including its schedule.</string>
 
     <!-- Backup (FR-B1, FR-B4, step 2.7a). -->

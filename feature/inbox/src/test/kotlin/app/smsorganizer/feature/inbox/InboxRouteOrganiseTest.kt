@@ -13,6 +13,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.model.Conversation
@@ -84,6 +85,7 @@ class InboxRouteOrganiseTest {
                 markAllRead = MarkAllRead(messages, notifier),
                 moveConversation = MoveConversation(labels) { 0L },
                 pinConversation = PinConversation(meta) { 5L },
+                muteConversation = MuteConversation(meta),
                 archiveConversation = ArchiveConversation(meta) { 6L },
                 scanProgress = FakeScanProgressSource(),
             )
@@ -97,6 +99,7 @@ class InboxRouteOrganiseTest {
                     onOpenBlocked = {},
                     onOpenSettings = {},
                     onOpenArchived = { opened += "archived" },
+                    onOpenScheduled = { opened += "scheduled" },
                 )
             }
         }
@@ -148,6 +151,22 @@ class InboxRouteOrganiseTest {
     }
 
     @Test
+    fun `Mute in the selection menu mutes the selected conversation, and a second one unmutes it`() {
+        show()
+        select()
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.MUTE_SELECTED).performClick()
+        compose.waitForIdle()
+
+        select()
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.MUTE_SELECTED).performClick()
+        compose.waitForIdle()
+
+        assertThat(meta.writes).containsExactly("mute" to listOf(7L), "unmute" to listOf(7L)).inOrder()
+    }
+
+    @Test
     fun `a swipe archives that row`() {
         show()
 
@@ -177,5 +196,15 @@ class InboxRouteOrganiseTest {
         compose.onNodeWithTag(InboxTestTags.ARCHIVED).performClick()
 
         assertThat(opened).containsExactly("archived")
+    }
+
+    @Test
+    fun `the overflow's Scheduled entry leaves for the Scheduled screen`() {
+        show()
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED).performClick()
+
+        assertThat(opened).containsExactly("scheduled")
     }
 }

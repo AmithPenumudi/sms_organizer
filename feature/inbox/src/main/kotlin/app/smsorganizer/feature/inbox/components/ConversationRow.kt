@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -102,13 +104,74 @@ fun ConversationRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (conversation.isPinned) PinMark()
-            if (!conversation.isRead) {
-                UnreadDot()
+            // Only when there is a mark: an empty row would still cost the column's gap in every row.
+            if (conversation.isMuted || conversation.isPinned) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (conversation.isMuted) MuteMark()
+                    if (conversation.isPinned) PinMark()
+                }
             }
+            UnreadMark(conversation)
         }
     }
 }
+
+/** A muted row's mark (FR-M19): the thread still counts its unread messages, it just does not announce them. */
+@Composable
+private fun MuteMark(modifier: Modifier = Modifier) {
+    val muted = stringResource(R.string.inbox_muted)
+    Icon(
+        imageVector = OrganiseIcons.Muted,
+        contentDescription = muted,
+        modifier = modifier.size(16.dp).testTag(InboxTestTags.MUTE_ICON),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * How many messages are unread (FR-M19, step 2.5b): the **number** where the provider told us one,
+ * and the dot where it did not -- a thread whose own flag says unread but whose count could not be
+ * read (0) must still look unread. A muted thread's badge is drawn quietly: it is still counted, and
+ * it is not asking for attention.
+ */
+@Composable
+private fun UnreadMark(conversation: ConversationSummary) {
+    when {
+        conversation.unreadCount > 0 -> UnreadBadge(conversation.unreadCount, quiet = conversation.isMuted)
+        !conversation.isRead -> UnreadDot()
+    }
+}
+
+@Composable
+private fun UnreadBadge(
+    count: Int,
+    quiet: Boolean,
+) {
+    val description = pluralStringResource(R.plurals.inbox_unread_count, count, count)
+    Box(
+        modifier =
+            Modifier
+                .heightIn(min = 20.dp)
+                .widthIn(min = 20.dp)
+                .clip(CircleShape)
+                .background(if (quiet) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary)
+                .padding(horizontal = 6.dp)
+                .semantics { contentDescription = description }
+                .testTag(InboxTestTags.UNREAD_BADGE),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (count > MAX_SHOWN) "$MAX_SHOWN+" else count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimary,
+        )
+    }
+}
+
+private const val MAX_SHOWN = 99
 
 /** A pinned row's mark (FR-M16). The one thing in the row with no text, so it carries the description. */
 @Composable
