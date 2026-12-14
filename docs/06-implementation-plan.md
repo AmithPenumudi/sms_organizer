@@ -2827,6 +2827,28 @@ What 2.5a settles:
 - Import needs the role, because only the default SMS app may write to the provider.
 - **Done when:** TC-BAK-* pass, including a round trip of 10,000 messages and an import of a file written by SMS Backup & Restore itself.
 
+**Split (design note reviewed before any code):** four PRs, each a thing a user can do and a test can prove.
+
+| Step | Contents | Tests |
+|---|---|---|
+| **2.7a** | Plain **SMS export**: the streaming writer, `ExportMessages`, Settings → Backup, the warning before the picker, the all-or-nothing file | TC-BAK-01's export half, the warning half of TC-BAK-04 |
+| **2.7b** | **Import**: the two-pass reader (validate, then write), de-duplication, the role gate, labelling what it writes | TC-BAK-01's round trip, 02, 03, 05, 06 |
+| **2.7c** | The **passphrase-encrypted** variant, both directions, with its ADR | TC-BAK-04's second half |
+| **2.7d** | **MMS** in the file, both directions | TC-BAK-01..03 for pictures and group messages |
+
+What 2.7a settles:
+
+- **The warning names where the file can go, not only "unencrypted".** The picker offers cloud accounts the app cannot see, so a plain
+  export is the moment every message, one-time codes included, can leave the phone by the user's choice. NFR-1 stays literally true (the
+  app never sends); docs/01 now says a file the user exports is theirs. The warning is before the picker and cannot be skipped.
+- **2.7a does not claim FR-B4's second half and does not export MMS.** The warning has no "Export with a passphrase" button yet, and **the
+  result says how many picture and group messages were left out, every time there are any**: a backup that quietly leaves some messages
+  out is the failure a backup exists to prevent.
+- **All or nothing.** Any failure, and leaving the screen, deletes the file the picker created, so a file that exists is a complete one.
+- **Streaming**: a page of 500 at a time in, one element at a time out. The test proves it structurally (page sizes and the bytes that have
+  reached the stream half way), not with a heap figure.
+- **Not mine, still open:** recovery after a restore from another app (docs/04). 2.7b's import labels what it writes; it does not close that.
+
 ### 2.8 App lock (FR-P1)
 - `BiometricPrompt` with device-credential fallback, a grace period, and the setting in the screen 1.8 built. Off by default.
 - Hidden conversations (FR-P2) are deliberately **not** here: they are only worth building on a lock that has been lived with, so they sit in phase 5.
