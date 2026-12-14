@@ -78,6 +78,13 @@ class SchedulePickerDialogTest {
     }
 
     @Test
+    fun `a time of exactly now has already passed`() {
+        show(now)
+        next()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).assertIsNotEnabled()
+    }
+
+    @Test
     fun `tomorrow at the same clock time is allowed even though the clock reads earlier`() {
         show(earlierToday + 86_400_000L)
 
