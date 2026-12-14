@@ -58,6 +58,14 @@ fun SettingsScreen(
     onEvent: (SettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    state.confirming?.let { asked ->
+        AutoCleanConfirmDialog(
+            confirmation = asked,
+            onConfirm = { onEvent(SettingsEvent.ConfirmAutoClean) },
+            onCancel = { onEvent(SettingsEvent.CancelAutoClean) },
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { SettingsTopBar(onBack = { onEvent(SettingsEvent.Back) }) },
@@ -82,6 +90,12 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            SectionHeader(text = stringResource(R.string.settings_clean))
+            AutoCleanSection(
+                settings = state.autoClean,
+                checkFailed = state.autoCleanCheckFailed,
+                onChange = { onEvent(SettingsEvent.ChooseAutoClean(it)) },
             )
             SectionHeader(text = stringResource(R.string.settings_privacy))
             MaskOtpSwitch(

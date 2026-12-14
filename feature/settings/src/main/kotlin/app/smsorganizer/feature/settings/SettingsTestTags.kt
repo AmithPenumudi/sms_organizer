@@ -10,6 +10,19 @@ import app.smsorganizer.core.model.ThemePreference
 object SettingsTestTags {
     const val BACK = "settings:back"
 
+    /** FR-S8's switches, their day presets and the confirmation (step 2.3c, ADR-0021). */
+    const val CLEAN_OTP = "settings:cleanOtp"
+    const val CLEAN_PROMO = "settings:cleanPromo"
+    const val CLEAN_CONFIRM = "settings:cleanConfirm"
+    const val CLEAN_CONFIRM_BODY = "settings:cleanConfirmBody"
+    const val CLEAN_CONFIRM_YES = "settings:cleanConfirmYes"
+    const val CLEAN_CONFIRM_NO = "settings:cleanConfirmNo"
+    const val CLEAN_CHECK_FAILED = "settings:cleanCheckFailed"
+
+    fun cleanOtpDays(days: Int) = "settings:cleanOtp:$days"
+
+    fun cleanPromoDays(days: Int) = "settings:cleanPromo:$days"
+
     /** FR-S11's switch. */
     const val MASK_OTP = "settings:maskOtp"
 

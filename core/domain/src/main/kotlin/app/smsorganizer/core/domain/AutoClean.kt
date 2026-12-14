@@ -80,46 +80,32 @@ class AutoClean(
     suspend fun select(requested: AutoCleanSettings): Selection {
         // Here and not only in the callers: this is the one place the settings become a
         // cutoff, so no caller can ask for "older than zero days" (ADR-0021).
-        val settings = requested.coerced()
-        if (!settings.anyEnabled) return Selection(emptyList(), emptyList())
+        val rules = Rules(requested.coerced(), now())
+        if (!rules.settings.anyEnabled) return Selection(emptyList(), emptyList())
 
-        val clock = now()
-        val otpCutoff = clock - TimeUnit.DAYS.toMillis(settings.otpDays.toLong())
-        val promoCutoff = clock - TimeUnit.DAYS.toMillis(settings.promoDays.toLong())
-        val oldest =
-            maxOf(
-                otpCutoff.takeIf { settings.otpEnabled } ?: Long.MIN_VALUE,
-                promoCutoff.takeIf { settings.promoEnabled } ?: Long.MIN_VALUE,
-            )
-        val savedContacts = mutableMapOf<String, Boolean>()
         val otps = mutableListOf<MessageRef>()
         val promotions = mutableListOf<MessageRef>()
-
+        val savedContacts = mutableMapOf<String, Boolean>()
         for (kind in MessageKind.entries) {
-            var after = 0L
-            while (true) {
-                val page = messages.page(kind, after, PAGE)
-                if (page.isEmpty()) break
-                check(page.last().id > after) { "auto-clean's cursor did not advance" }
-                after = page.last().id
-
+            forEachPage(kind) { page ->
                 // Cheap, provider-side facts first, so the label query is asked about few.
-                val candidates = page.filter { it.isReceivedReadAndOlderThan(oldest) }
-                if (candidates.isEmpty()) continue
-                val verdicts = labels.classificationsOf(candidates.map { it.ref })
-                for (message in candidates) {
-                    val verdict = verdicts[message.ref] ?: continue
-                    if (savedContacts.getOrPut(message.address) { contacts.lookup(message.address) != null }) continue
-                    when {
-                        settings.otpEnabled && message.timestamp < otpCutoff && verdict.isExpendableOtp(message) -> {
-                            otps +=
-                                message.ref
-                        }
-
-                        settings.promoEnabled && message.timestamp < promoCutoff &&
-                            verdict.isExpendablePromotion(message) -> {
-                            promotions += message.ref
-                        }
+                val candidates = page.filter(rules::isReceivedReadAndOld)
+                val verdicts =
+                    if (candidates.isEmpty()) {
+                        emptyMap()
+                    } else {
+                        labels.classificationsOf(
+                            candidates.map { it.ref },
+                        )
+                    }
+                // Labelled, and not from a saved contact (looked up once per address).
+                val labelled = candidates.filter { it.ref in verdicts }
+                for (message in labelled.filterNot { savedContacts.getOrPut(it.address) { isSaved(it.address) } }) {
+                    val verdict = verdicts.getValue(message.ref)
+                    if (rules.isExpendableOtp(message, verdict)) {
+                        otps += message.ref
+                    } else if (rules.isExpendablePromotion(message, verdict)) {
+                        promotions += message.ref
                     }
                 }
             }
@@ -127,14 +113,62 @@ class AutoClean(
         return Selection(otps, promotions)
     }
 
-    private fun Message.isReceivedReadAndOlderThan(cutoff: Long) =
-        box == MessageBox.INBOX && isRead && timestamp > 0 && timestamp < cutoff
+    private suspend fun isSaved(address: String) = contacts.lookup(address) != null
 
-    private fun Classification.isExpendableOtp(message: Message) =
-        otp != null && category == Category.TRANSACTIONAL && isOnlyAOneTimeCode(message.body)
+    /** Walks one table by `_id`, a page at a time; the cursor must advance or the run fails. */
+    private suspend fun forEachPage(
+        kind: MessageKind,
+        action: suspend (List<Message>) -> Unit,
+    ) {
+        var after = 0L
+        do {
+            val page = messages.page(kind, after, PAGE)
+            if (page.isNotEmpty()) {
+                check(page.last().id > after) { "auto-clean's cursor did not advance" }
+                after = page.last().id
+                action(page)
+            }
+        } while (page.isNotEmpty())
+    }
 
-    private fun Classification.isExpendablePromotion(message: Message) =
-        category == Category.PROMOTIONAL && otp == null && reason != Reason.USER_OVERRIDE && !holdsARecord(message.body)
+    /** The cutoffs for [settings] at [clock], and the per-message rules that use them. */
+    private class Rules(
+        val settings: AutoCleanSettings,
+        clock: Long,
+    ) {
+        private val otpCutoff = clock - TimeUnit.DAYS.toMillis(settings.otpDays.toLong())
+        private val promoCutoff = clock - TimeUnit.DAYS.toMillis(settings.promoDays.toLong())
+
+        /** The more recent of the cutoffs in use: anything not older than that is nobody's. */
+        private val newestCutoff =
+            maxOf(
+                if (settings.otpEnabled) otpCutoff else Long.MIN_VALUE,
+                if (settings.promoEnabled) promoCutoff else Long.MIN_VALUE,
+            )
+
+        fun isReceivedReadAndOld(message: Message) =
+            message.box == MessageBox.INBOX && message.isRead && message.timestamp > 0 &&
+                message.timestamp < newestCutoff
+
+        fun isExpendableOtp(
+            message: Message,
+            verdict: Classification,
+        ) = settings.otpEnabled &&
+            message.timestamp < otpCutoff &&
+            verdict.otp != null &&
+            verdict.category == Category.TRANSACTIONAL &&
+            isOnlyAOneTimeCode(message.body)
+
+        fun isExpendablePromotion(
+            message: Message,
+            verdict: Classification,
+        ) = settings.promoEnabled &&
+            message.timestamp < promoCutoff &&
+            verdict.category == Category.PROMOTIONAL &&
+            verdict.otp == null &&
+            verdict.reason != Reason.USER_OVERRIDE &&
+            !holdsARecord(message.body)
+    }
 
     companion object {
         /** Per kind and per run (ADR-0021). */

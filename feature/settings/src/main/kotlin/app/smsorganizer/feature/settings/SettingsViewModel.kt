@@ -1,12 +1,18 @@
 package app.smsorganizer.feature.settings
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.SettingsRepository
+import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,10 +35,26 @@ import kotlinx.coroutines.launch
  */
 class SettingsViewModel(
     private val settings: SettingsRepository,
+    /** The count a change would delete now (`AutoClean.preview`), asked before one that enlarges the set is made. */
+    private val previewAutoClean: suspend (AutoCleanSettings) -> AutoClean.Count,
 ) : ViewModel() {
+    private val confirming = MutableStateFlow<AutoCleanConfirmation?>(null)
+    private val checkFailed = MutableStateFlow(false)
+
     val uiState: StateFlow<SettingsUiState> =
-        combine(settings.theme, settings.maskOtpDuringCall) { theme, mask ->
-            SettingsUiState(theme = theme, maskOtpDuringCall = mask)
+        combine(
+            settings.theme,
+            settings.maskOtpDuringCall,
+            settings.autoClean,
+            combine(confirming, checkFailed, ::Pair),
+        ) { theme, mask, clean, (asking, failed) ->
+            SettingsUiState(
+                theme = theme,
+                maskOtpDuringCall = mask,
+                autoClean = clean,
+                confirming = asking,
+                autoCleanCheckFailed = failed,
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
@@ -44,12 +66,53 @@ class SettingsViewModel(
         viewModelScope.launch { settings.setTheme(theme) }
     }
 
+    /**
+     * FR-S8 (ADR-0021). A change that can only shrink what is deleted (N up, a switch off)
+     * is stored at once. One that can enlarge it (a switch on, N down) first asks how many
+     * messages it would delete **now** and waits for the user to confirm; if that count
+     * cannot be worked out, nothing is changed and the screen says so, because a cleaner
+     * switched on without its number having been seen is the one thing this is not.
+     */
+    fun onChooseAutoClean(next: AutoCleanSettings) {
+        viewModelScope.launch {
+            val current = settings.autoClean.first()
+            checkFailed.value = false
+            if (!current.isEnlargedBy(next)) {
+                settings.setAutoClean(next)
+                return@launch
+            }
+            try {
+                confirming.value = AutoCleanConfirmation(next.coerced(), previewAutoClean(next))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Exception,
+            ) {
+                Log.w(TAG, "auto-clean preview failed", failure)
+                checkFailed.value = true
+            }
+        }
+    }
+
+    /** The user has seen the count: the change is stored. */
+    fun onConfirmAutoClean() {
+        val asked = confirming.value ?: return
+        confirming.value = null
+        viewModelScope.launch { settings.setAutoClean(asked.settings) }
+    }
+
+    /** The user has seen the count and declined: nothing was changed. */
+    fun onCancelAutoClean() {
+        confirming.value = null
+    }
+
     /** Remembers the FR-S11 switch. */
     fun onChooseMaskOtp(enabled: Boolean) {
         viewModelScope.launch { settings.setMaskOtpDuringCall(enabled) }
     }
 
     private companion object {
+        const val TAG = "SmsOrg/Ui"
         const val SUBSCRIPTION_GRACE_MS = 5_000L
     }
 }

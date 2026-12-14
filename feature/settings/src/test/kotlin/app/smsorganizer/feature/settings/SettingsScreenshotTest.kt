@@ -3,17 +3,21 @@ package app.smsorganizer.feature.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.isDarkTheme
+import app.smsorganizer.core.domain.AutoClean
+import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -62,6 +66,51 @@ class SettingsScreenshotTest {
         }
 
     /**
+     * The clean-up section with both switches on (FR-S8, ADR-0021), on a tall screen so
+     * that the whole of it is in the picture: the default screen shows only the top of
+     * Settings, and a section that is never drawn is never looked at.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h900dp")
+    fun settingsWithAutoCleanOn() =
+        capture("settings_auto_clean") {
+            SmsOrganizerTheme(dynamicColor = false) {
+                SettingsScreen(
+                    state =
+                        SettingsUiState(
+                            autoClean =
+                                AutoCleanSettings(
+                                    otpEnabled = true,
+                                    otpDays = 7,
+                                    promoEnabled = true,
+                                    promoDays = 30,
+                                ),
+                        ),
+                    onEvent = {},
+                )
+            }
+        }
+
+    /** The number, before the change (ADR-0021), in the dialog the user sees. */
+    @Test
+    fun autoCleanConfirmation() =
+        captureDialog("settings_auto_clean_confirm") {
+            SmsOrganizerTheme(dynamicColor = false) {
+                SettingsScreen(
+                    state =
+                        SettingsUiState(
+                            confirming =
+                                AutoCleanConfirmation(
+                                    AutoCleanSettings(otpEnabled = true),
+                                    AutoClean.Count(otps = 1_284, promotions = 9_710),
+                                ),
+                        ),
+                    onEvent = {},
+                )
+            }
+        }
+
+    /**
      * The screen as the user left it: the radio that is filled in is the theme
      * the screen is drawn in, because both come from the one stored choice.
      */
@@ -70,6 +119,14 @@ class SettingsScreenshotTest {
         SmsOrganizerTheme(darkTheme = isDarkTheme(theme), dynamicColor = false) {
             SettingsScreen(state = SettingsUiState(theme = theme), onEvent = {})
         }
+    }
+
+    private fun captureDialog(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        compose.setContent(content)
+        compose.onNode(isDialog()).captureRoboImage("src/test/screenshots/$name.png")
     }
 
     private fun capture(

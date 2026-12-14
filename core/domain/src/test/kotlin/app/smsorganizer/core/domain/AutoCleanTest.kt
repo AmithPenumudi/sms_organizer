@@ -351,6 +351,7 @@ class AutoCleanTest {
 
     private fun ref(id: Long) = MessageRef(id, MessageKind.SMS)
 
+    @Suppress("LongParameterList")
     private suspend fun code(
         id: Long,
         body: String = "482913 is your OTP for HDFC Bank. Do not share.",
@@ -364,6 +365,7 @@ class AutoCleanTest {
         address: String = "VM-HDFCBK-T",
     ) = add(id, body, category, otp, Reason.CONTENT, ageDays, ageMillis, timestamp, isRead, box, address)
 
+    @Suppress("LongParameterList")
     private suspend fun promo(
         id: Long,
         body: String = "Flat 60% off, shop now",

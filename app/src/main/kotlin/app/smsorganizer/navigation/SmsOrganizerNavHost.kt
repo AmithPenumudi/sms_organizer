@@ -385,7 +385,7 @@ private fun NavGraphBuilder.settingsDestination(
         viewModel(
             factory =
                 viewModelFactory {
-                    initializer { SettingsViewModel(container.settingsRepository) }
+                    initializer { SettingsViewModel(container.settingsRepository, container.autoClean::preview) }
                 },
         )
 
