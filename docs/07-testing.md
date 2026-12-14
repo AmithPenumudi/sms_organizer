@@ -2959,6 +2959,33 @@ pin *and* pin keeps the archive.
 | TC-BAK-05 | Import is refused with an explanation when the app is not the default SMS app | ✓ |
 | TC-BAK-06 | A truncated or corrupt file fails with a message, imports nothing, and leaves the provider as it was | ✓ |
 
+#### Step 2.7a, the plain SMS export (TC-BAK-01's export half and TC-BAK-04's warning; FR-B1, FR-B4, ADR-0005)
+
+**Tests:** `ExportMessagesTest` (core:domain: paging, header count, progress, MMS left out, an unknown box skipped, and every failure path removing
+the file); `SmsBackupXmlWriterTest` (core:data: the document read back with a real XML parser, every box, escaping, control characters,
+lone surrogates, a streaming check and ten thousand messages); `ExportFlowTest` (`:app`: the real use case and the real writer, 10,000
+synthetic messages and 25 MMS in, a parsed document out, and a provider that stops answering leaves no file); in `feature:settings`,
+`BackupViewModelTest`, `BackupScreenTest`, `BackupRouteTest` (a recording `ActivityResultRegistry`: the picker opens only after the warning is
+accepted, once, with a dated name) and `UriDestinationTest` (a fake document provider: a failed export deletes the document, and that clean-up
+never throws); and the Backup entry in `SettingsRouteTest`.
+
+**Evidence (docs/10 §4.6): 50 mutants, ids belong to this table.** 47 were killed on the first run and the three survivors were closed:
+**Y17** (the writer's own `flush`) was **redundant, not uncovered**: `XmlSerializer.endDocument` flushes by contract, the line was removed, and a
+comment says why; **Z4** (a second file exported while one runs) needed a test that counts writers opened; **Z11** (the picker opened while the
+warning is still up) was killed once the route test existed (the first run did not name that test in its filter, which is itself the lesson: a
+mutant's filter must include every test of the file it mutates). **Both directions:** the picker opens after Accept and **not** after Cancel or
+while the warning shows; a second export cannot start while one runs; MMS are counted as left out and **not** written; a bad character is replaced and
+**a valid emoji pair is not**; tab and newline are kept and the other controls are not.
+
+**Streaming is proved structurally, not by a heap figure** (heap size is flaky and proves little): the provider is asked for pages of 500 and
+never more, each page starting where the last ended; and the writer's output stream has received most of the document **before** the document is
+finished. A heap measurement would not be more honest, only less stable.
+
+**Not claimed:** that **SMS Backup & Restore itself** opens what this writes. The attributes are the ones that format documents and the writer's
+output is parsed by a real XML parser, but a file this app wrote has never been opened by that app. That is the owner's row 2.7-a. **Import and
+TC-BAK-01's round trip are step 2.7b.** FR-B4's second half (the passphrase) is step 2.7c, and picture and group messages are step 2.7d: the screen says
+so, with a count, every time any exist.
+
 ### 3.20 App lock (TC-LOCK) — step 2.8
 
 | ID | Case | v1 |
@@ -3310,6 +3337,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.3-b | **The call warning on a phone** (TC-CALL-01..05, device half; FR-S10, FR-S11) | Make a **cellular** call (or have someone ring you) and open the app mid-call: the banner is above the inbox, a conversation, search, the Blocked folder and a new message. Hang up and touch the screen: gone (Android 12+: gone without touching). Repeat with a **WhatsApp or Meet voice call** (app-based): same. In Settings turn on **Hide one-time codes during a call**, then receive a code SMS during a call: the notification has **no Copy OTP**, the conversation shows "Show code" and no digits (bubble, inbox row, search), one tap shows the code, a second copies it. Hang up: everything plain | Robolectric sets the audio mode itself. What a real call does to `AudioManager.getMode()` on this OEM (including a VoIP call that never sets `MODE_IN_COMMUNICATION`), when a real push arrives on API 31+, and that a heads-up notification's own text cannot be hidden, only a phone shows. **A VoIP app that does not set the mode is a call this app cannot see**: that is the known limit of the permission-free choice |
 | 2.3-c | **Auto-clean on a phone** (TC-CLEAN-01..04, device half; ADR-0021) | With a few old, **read** one-time-code messages, a bank debit alert and a promotion in the inbox (move their dates back with `adb shell content update --uri content://sms --bind date:l:<ms> --where "_id=<id>"`, or use an inbox that has them): in Settings turn on **Delete old one-time codes**: the dialog says a count and **Delete**; Cancel leaves it off. Confirm, then `adb shell cmd jobscheduler run -f app.smsorganizer.debug <the auto-clean job id>` (or wait a day): `adb logcat -s SmsOrg/Db` shows `auto-clean deleted otps=N promotions=0`; the code messages are gone from the inbox and the provider (`adb shell content query --uri content://sms`), **the debit alert, the unread and the sent messages are still there**. Lower N: the dialog appears again. Turn both off: `adb shell dumpsys jobscheduler | grep auto-clean` shows none queued | The JVM tests prove the predicates, the count, the cap and the settings against a fake provider. That a real provider's rows have the dates and `read` flags the predicates read, that a real delete reaches them, that WorkManager queues and cancels the daily work, and what the dialog looks like on a phone only a phone shows |
 | 2.5-a | **Pin and archive on a phone** (TC-ARCH-01..03, TC-PIN-01..02, device half; ADR-0022) | Pin two conversations in different tabs: each is first in its tab, newest first. Archive one from the inbox by swiping right and one from inside the thread: both leave; Undo on the swipe brings it back. Open **Archived** from the inbox overflow: both are there. From another phone, send a message into an archived thread: **it notifies, and the thread is back in the inbox** (and still pinned if it was). Kill the app and reopen: pins and the archive are as left. Let auto-clean run (row 2.3-c) with a pinned conversation holding an old read code: it stays. Drag a row slowly half way and look at it: the background should be the archive colour only while dragging | The JVM tests prove the ordering, the writes, the arrival rule and its failure direction against fake stores and unencrypted Room. What SQLCipher does with the `UPDATE ... WHERE archived = 1`, that a real SMS arrival reaches `ClassifyAndNotify` for the right `thread_id`, what a half-dragged row looks like, and the navigation to the folder only a phone shows |
+| 2.7-a | **The plain export on a phone** (TC-BAK-01's export half, TC-BAK-04's warning; ADR-0005) | Settings, Backup, Export. The warning appears **before** any file picker. Choose Downloads and look at the file with a text viewer: messages, in order, and a count at the top. Open it in **SMS Backup & Restore** (Restore) if you have it, and see that it reads it. Export once to a Drive folder and confirm the warning's words match what happened (the file is in your account). Start an export of a large inbox and press Back: **no file is left behind**. Revoke the SMS permission and export: it fails, and no file is left | The JVM tests prove the writer against a real XML parser, the streaming, the all-or-nothing file and the warning's order. Only a phone shows that SMS Backup & Restore reads the file this writes, what the real picker offers, that Back deletes the document the real picker created, and how long a real inbox takes |
 
 ### 7.3 Already cleared, for the record
 
