@@ -5,7 +5,8 @@ enum class ScheduledProblem {
     /** More than an hour late: never attempted, and never sent on its own (ADR-0024 decision 6). */
     MISSED,
 
-    /** It never reached the provider (role lost, permission revoked): nothing was sent, so a retry cannot duplicate it. */
+    /** It never reached the provider (role lost, permission revoked): nothing was sent, so a retry cannot duplicate
+     * it. */
     FAILED,
 
     /** The process died while sending: **it may or may not have gone**. */

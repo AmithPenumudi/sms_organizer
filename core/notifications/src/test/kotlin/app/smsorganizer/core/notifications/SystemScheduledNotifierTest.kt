@@ -19,7 +19,8 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * What the user is told when a scheduled message does not go (FR-M21, step 2.6c), read back out of the shade: the words
- * for each case, which actions each carries and **which it must not** (no Send now on a notification, which has no body to
+ * for each case, which actions each carries and **which it must not** (no Send now on a notification, which has no
+ * body to
  * re-read), and that it can name neither the text nor the number because it is never given them.
  */
 @RunWith(RobolectricTestRunner::class)

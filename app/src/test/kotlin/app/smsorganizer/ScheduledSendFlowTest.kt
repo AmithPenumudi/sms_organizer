@@ -59,6 +59,7 @@ class ScheduledSendFlowTest {
 
     private fun open(): AppDatabase = buildAppDatabase(context, "scheduled-flow.db", null).also { opened += it }
 
+    @Suppress("LongParameterList")
     private class Stack(
         val schedule: ScheduleMessage,
         val fire: FireScheduledMessage,

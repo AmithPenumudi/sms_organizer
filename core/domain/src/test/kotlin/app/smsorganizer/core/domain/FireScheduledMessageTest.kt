@@ -280,7 +280,8 @@ class FireScheduledMessageTest {
         }
 
     /**
-     * **The double Retry, closed** (ADR-0024 decision 7). The message is stored and handed over; the radio then refuses.
+     * **The double Retry, closed** (ADR-0024 decision 7). The message is stored and handed over; the radio then
+     * refuses.
      * That is an ordinary outgoing message with a failed bubble and its own Retry, so the scheduled row goes quiet
      * (`SENT` means the provider owns it) instead of offering a second Retry that would send it twice.
      */

@@ -16,20 +16,24 @@ import app.smsorganizer.core.model.ScheduledState
 
 /**
  * Tells the user that a scheduled message did not go (FR-M21, step 2.6c), on the `send_failed` channel: the user's own
- * outgoing message not going is the one thing that switch is for, and a second channel would split the control for no gain.
+ * outgoing message not going is the one thing that switch is for, and a second channel would split the control for
+ * no gain.
  *
  * **It can only say what it is given**: a saved name or none, and a time. There is no body and no address on
  * [ScheduledNotifier], so the lock screen cannot be shown either (CLAUDE.md). Which notifications carry which actions
  * is deliberate:
  *
- * - **Retry** only where the message **never reached the provider** (`FAILED`): nothing was sent and the text is what the
+ * - **Retry** only where the message **never reached the provider** (`FAILED`): nothing was sent and the text is
+ *   what the
  *   user wrote, so a blind retry cannot duplicate or surprise.
- * - **Open** and **Discard** for `MISSED` and `INTERRUPTED`. **There is no Send now on a notification**: it has no body,
+ * - **Open** and **Discard** for `MISSED` and `INTERRUPTED`. **There is no Send now on a notification**: it has no
+ *   body,
  *   so one tap would send text the user has not re-read, which is exactly what the overdue rule exists to prevent. The
  *   send happens on the Scheduled screen, where the words are visible.
  * - Nothing on a vanished message: there is no row to act on.
  *
- * @param scheduledIntent opens the Scheduled screen; built in `:app`, which is the only module that knows the nav graph.
+ * @param scheduledIntent opens the Scheduled screen; built in `:app`, which is the only module that knows the nav
+ * graph.
  */
 class SystemScheduledNotifier(
     private val context: Context,
@@ -186,7 +190,8 @@ class SystemScheduledNotifier(
                 context.getString(R.string.notification_action_discard),
                 PendingIntent.getBroadcast(
                     context,
-                    // A different request code from Retry's for the same message, or the two would be one `PendingIntent`.
+                    // A different request code from Retry's for the same message, or the two would be one
+                    // `PendingIntent`.
                     -notificationId(id) - 1,
                     intent,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

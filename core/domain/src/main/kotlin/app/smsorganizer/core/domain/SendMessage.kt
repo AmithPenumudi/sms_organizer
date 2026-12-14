@@ -87,17 +87,12 @@ class SendMessage(
                 ),
             )
 
-        runCatching { gateway.send(stored) }
-            .onFailure { failure ->
-                // The row is already in the outbox. Left as it is, the bubble
-                // would sit on "sending" for ever with no way to try again --
-                // the conversation screen draws Retry from a failed row, so a
-                // refused send has to leave one behind.
-                messages.recordSendOutcome(stored.id, SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
-                return SendAttempt.Refused(stored, failure)
-            }
+        val refusal = runCatching { gateway.send(stored) }.exceptionOrNull() ?: return SendAttempt.Handed(stored)
 
-        return SendAttempt.Handed(stored)
+        // The row is already in the outbox. Left as it is, the bubble would sit on "sending" for ever with no way to try
+        // again -- the conversation screen draws Retry from a failed row, so a refused send has to leave one behind.
+        messages.recordSendOutcome(stored.id, SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+        return SendAttempt.Refused(stored, refusal)
     }
 }
 

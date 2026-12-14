@@ -88,9 +88,11 @@ interface ScheduledMessageDao {
         fireAt: Long,
     ): Int
 
-    /** Deletes a message that did not go, **with its text**, only from the state the screen showed and only from those three. */
+    /** Deletes a message that did not go, **with its text**, only from the state the screen showed and only from
+     * those three. */
     @Query(
-        "DELETE FROM scheduled_message WHERE id = :id AND state = :from AND state IN ('FAILED', 'MISSED', 'INTERRUPTED')",
+        "DELETE FROM scheduled_message " +
+            "WHERE id = :id AND state = :from AND state IN ('FAILED', 'MISSED', 'INTERRUPTED')",
     )
     suspend fun discard(
         id: Long,
