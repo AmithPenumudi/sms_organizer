@@ -44,6 +44,7 @@ import app.smsorganizer.core.domain.ObserveArchived
 import app.smsorganizer.core.domain.ObserveBlocked
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.ObserveScheduled
 import app.smsorganizer.core.domain.OtpMasking
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ProcessIncomingMms
@@ -461,6 +462,15 @@ class AppContainer(
 
     val scheduleMessage: ScheduleMessage by lazy {
         ScheduleMessage(scheduledMessages, alarmScheduler, System::currentTimeMillis, reportFailure)
+    }
+
+    /** The Scheduled screen's list (step 2.6b): names resolved through contacts, an unreadable store said to be unreadable. */
+    val observeScheduled: ObserveScheduled by lazy {
+        ObserveScheduled(
+            scheduledMessages,
+            contactRepository,
+            reportFailure,
+        )
     }
 
     val fireScheduledMessage: FireScheduledMessage by lazy {

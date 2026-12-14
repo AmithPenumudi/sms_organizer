@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * @param onSearch the same again, for the search screen (step 1.6a).
  * @param onOpenBlocked the same again, for the Blocked folder (step 1.6d).
  * @param onOpenArchived the same again, for the Archived folder (step 2.5a).
+ * @param onOpenScheduled the same again, for the Scheduled screen (step 2.6b).
  * @param onOpenSettings the same again, for the Settings screen -- step 1.8
  *   built it and this step adds the way in (docs/06 §1.8).
  *
@@ -34,6 +35,7 @@ fun InboxRoute(
     onOpenBlocked: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
+    onOpenScheduled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -48,6 +50,7 @@ fun InboxRoute(
                 InboxEvent.OpenBlocked -> onOpenBlocked()
                 InboxEvent.OpenSettings -> onOpenSettings()
                 InboxEvent.OpenArchived -> onOpenArchived()
+                InboxEvent.OpenScheduled -> onOpenScheduled()
                 else -> viewModel.handle(event)
             }
         },
