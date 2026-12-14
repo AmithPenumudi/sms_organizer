@@ -33,7 +33,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import app.smsorganizer.core.designsystem.CallWarningBanner
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
 import app.smsorganizer.core.designsystem.copyToClipboard
@@ -126,19 +125,15 @@ fun ConversationScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            Column {
-                ThreadBar(
-                    state = state,
-                    onBack = onBack,
-                    onBlockSender = onBlockSender,
-                    onClearSelection = onClearSelection,
-                    onDeleteSelected = onDeleteSelected,
-                    onMarkSelectedRead = onMarkSelectedRead,
-                    onWhyThisCategory = onWhyThisCategory,
-                )
-                // FR-S10: any bubble can hold a one-time code.
-                CallWarningBanner()
-            }
+            ThreadBar(
+                state = state,
+                onBack = onBack,
+                onBlockSender = onBlockSender,
+                onClearSelection = onClearSelection,
+                onDeleteSelected = onDeleteSelected,
+                onMarkSelectedRead = onMarkSelectedRead,
+                onWhyThisCategory = onWhyThisCategory,
+            )
         },
         snackbarHost = {
             MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete)

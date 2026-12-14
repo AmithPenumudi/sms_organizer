@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.conversation.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import app.smsorganizer.core.designsystem.CallWarningBanner
 import app.smsorganizer.feature.conversation.ConversationTestTags
 import app.smsorganizer.feature.conversation.ConversationUiState
 import app.smsorganizer.feature.conversation.R
@@ -134,25 +136,29 @@ internal fun ThreadBar(
     onMarkSelectedRead: () -> Unit,
     onWhyThisCategory: (() -> Unit)? = null,
 ) {
-    if (state.isSelecting) {
-        MessageSelectionBar(
-            count = state.selected.size,
-            onClearSelection = onClearSelection,
-            onDeleteSelected = onDeleteSelected,
-            onMarkSelectedRead = onMarkSelectedRead,
-        )
-    } else {
-        ConversationTopBar(
-            title = state.title,
-            canBlockSender = state.canBlockSender,
-            // 1.7c's contacts item lives in this bar's sender overflow, so it
-            // is on screen exactly when the thread's own bar is -- which is
-            // the right answer: adding a sender to contacts is about one
-            // sender, and a selection is about some messages.
-            contactTarget = state.contactTarget,
-            onBack = onBack,
-            onBlockSender = onBlockSender,
-            onWhyThisCategory = onWhyThisCategory.takeIf { state.messages.isNotEmpty() },
-        )
+    Column {
+        if (state.isSelecting) {
+            MessageSelectionBar(
+                count = state.selected.size,
+                onClearSelection = onClearSelection,
+                onDeleteSelected = onDeleteSelected,
+                onMarkSelectedRead = onMarkSelectedRead,
+            )
+        } else {
+            ConversationTopBar(
+                title = state.title,
+                canBlockSender = state.canBlockSender,
+                // 1.7c's contacts item lives in this bar's sender overflow, so it
+                // is on screen exactly when the thread's own bar is -- which is
+                // the right answer: adding a sender to contacts is about one
+                // sender, and a selection is about some messages.
+                contactTarget = state.contactTarget,
+                onBack = onBack,
+                onBlockSender = onBlockSender,
+                onWhyThisCategory = onWhyThisCategory.takeIf { state.messages.isNotEmpty() },
+            )
+        }
+        // FR-S10: any bubble below can hold a one-time code, selecting or not.
+        CallWarningBanner()
     }
 }
