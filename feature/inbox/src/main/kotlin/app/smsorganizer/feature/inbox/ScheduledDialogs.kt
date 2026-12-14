@@ -97,6 +97,7 @@ internal fun ScheduledDialogs(
             ConfirmRowActionDialog(
                 action = asking,
                 name = entry.displayName,
+                body = entry.message.body,
                 onConfirm = {
                     onClose()
                     val id = entry.message.id

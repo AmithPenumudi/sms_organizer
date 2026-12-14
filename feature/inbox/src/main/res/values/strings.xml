@@ -121,9 +121,13 @@
     <string name="scheduled_action_send_now">Send now</string>
     <string name="scheduled_action_send_again">Send again</string>
     <string name="scheduled_action_discard">Discard</string>
+    <string name="scheduled_send_now_title">Send it now?</string>
+    <!-- Followed by the whole text. %1$s is who it is for. -->
+    <string name="scheduled_send_now_body">This was due earlier and was not sent. It will go to %1$s now, as written:</string>
+    <string name="scheduled_send_now_yes">Send now</string>
     <string name="scheduled_send_again_title">Send it again?</string>
     <!-- Honest that it does not know: the app stopped while sending it (ADR-0024). -->
-    <string name="scheduled_send_again_body">It may already have been sent: the app stopped while sending it. Check the conversation first. If you send it again and it had gone, they will get it twice.</string>
+    <string name="scheduled_send_again_body">It may already have been sent: the app stopped while sending it. Check the conversation first. If you send it again and it had gone, they will get it twice. The text:</string>
     <string name="scheduled_send_again_yes">Send again</string>
     <string name="scheduled_discard_title">Discard this message?</string>
     <string name="scheduled_discard_body">The message to %1$s will be deleted, with its text. This cannot be undone.</string>
