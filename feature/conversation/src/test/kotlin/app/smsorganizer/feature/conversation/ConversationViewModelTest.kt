@@ -11,6 +11,7 @@ import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.CategoryExplanation
@@ -25,16 +26,19 @@ import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.SendOutcome
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.model.Sim
+import app.smsorganizer.core.testing.FakeAlarmScheduler
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import app.smsorganizer.core.testing.forgetNothing
@@ -57,6 +61,8 @@ class ConversationViewModelTest {
     private val blocked = FakeBlockedSenderRepository()
     private val labels = FakeLabelRepository()
     private val meta = FakeConversationMetaRepository()
+    private val scheduled = FakeScheduledMessageRepository()
+    private val alarms = FakeAlarmScheduler()
 
     /** Every waiting row the screen asked for, through the real use case. */
     private val asked = mutableListOf<MmsDownloadRequest>()
@@ -264,6 +270,72 @@ class ConversationViewModelTest {
                 assertThat(awaitItem().canSend).isFalse()
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    @Test
+    fun `scheduling stores the draft for later, arms it, clears the box and says when`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("Happy birthday")
+                awaitItem()
+                model.onSchedule(LATER)
+                val state = expectMostRecentItem()
+
+                assertThat(state.draft).isEmpty()
+                assertThat(state.scheduleNotice).isEqualTo(ScheduleNotice.Scheduled(LATER))
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            val row = scheduled.rows.values.single()
+            assertThat(row.body).isEqualTo("Happy birthday")
+            assertThat(row.address).isEqualTo("+919876500000")
+            assertThat(alarms.armed.values).containsExactly(LATER)
+            assertThat(gateway.sent).isEmpty()
+        }
+
+    @Test
+    fun `a draft that could not be scheduled stays in the box and the user is told`() =
+        runTest {
+            scheduled.failure = IllegalStateException("disk")
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onDraftChange("Happy birthday")
+                awaitItem()
+                model.onSchedule(LATER)
+                val state = expectMostRecentItem()
+
+                assertThat(state.draft).isEqualTo("Happy birthday")
+                assertThat(state.scheduleNotice).isEqualTo(ScheduleNotice.Failed)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `scheduling an empty draft does nothing and dismissing clears the notice`() =
+        runTest {
+            messages.messages.value = listOf(message())
+            val model = viewModel()
+
+            model.uiState.test {
+                awaitItem()
+                model.onSchedule(LATER)
+                expectNoEvents()
+                model.onDraftChange("hi")
+                awaitItem()
+                model.onSchedule(LATER)
+                assertThat(expectMostRecentItem().scheduleNotice).isNotNull()
+                model.scheduling.dismiss()
+                assertThat(expectMostRecentItem().scheduleNotice).isNull()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertThat(scheduled.rows).hasSize(1)
         }
 
     @Test
@@ -775,6 +847,7 @@ class ConversationViewModelTest {
         simRepository = sims,
         explainCategory = ExplainCategory(labels),
         pinConversation = PinConversation(meta) { NOW },
+        scheduleMessage = ScheduleMessage(scheduled, alarms, { NOW }) { _, _ -> },
         muteConversation = MuteConversation(meta),
         archiveConversation = ArchiveConversation(meta) { NOW },
         threadId = threadId,
@@ -801,6 +874,8 @@ class ConversationViewModelTest {
         const val SENT = 1_796_463_660_000L
 
         /** The clock `SendMessage` is given, so a sent row's time is predictable. */
+        const val LATER = 1_796_490_000_000L + 3_600_000L
+
         const val NOW = 1_796_490_000_000L
 
         /** The `_id` of a row standing for a message not yet fetched. */

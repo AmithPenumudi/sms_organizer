@@ -99,6 +99,7 @@ class InboxRouteOrganiseTest {
                     onOpenBlocked = {},
                     onOpenSettings = {},
                     onOpenArchived = { opened += "archived" },
+                    onOpenScheduled = { opened += "scheduled" },
                 )
             }
         }
