@@ -47,6 +47,8 @@ data class ConversationUiState(
     val otps: Map<MessageRef, String> = emptyMap(),
     /** Pinned (FR-M16): the overflow says Unpin. */
     val isPinned: Boolean = false,
+    /** Muted (FR-M19): the overflow says Unmute. */
+    val isMuted: Boolean = false,
 ) {
     /** Selection mode (step 1.7d, FR-M18). Derived, so it cannot be empty. */
     val isSelecting: Boolean get() = selected.isNotEmpty()

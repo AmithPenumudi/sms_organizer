@@ -77,6 +77,14 @@
     <!-- Organising (step 2.5a): pin and archive are about the CONVERSATION; the move
          section's header names the other scope, which is the SENDER's, so that the two
          are not read as one thing (docs/02 §4.4). -->
+    <string name="inbox_mute">Mute</string>
+    <string name="inbox_unmute">Unmute</string>
+    <string name="inbox_muted">Muted</string>
+    <!-- The number of unread messages in a conversation (FR-M19): what TalkBack reads for the badge. -->
+    <plurals name="inbox_unread_count">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
     <string name="inbox_pin">Pin</string>
     <string name="inbox_unpin">Unpin</string>
     <string name="inbox_pinned">Pinned</string>

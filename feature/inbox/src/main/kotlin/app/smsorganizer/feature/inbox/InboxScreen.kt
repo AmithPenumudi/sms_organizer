@@ -163,6 +163,8 @@ private fun InboxHeader(
                 onArchiveSelected = { onEvent(InboxEvent.ArchiveSelected) },
                 pinned = state.selectionPinned,
                 onPinSelected = { onEvent(InboxEvent.PinSelected) },
+                muted = state.selectionMuted,
+                onMuteSelected = { onEvent(InboxEvent.MuteSelected) },
                 moveTargets = if (state.canMoveSelection) Category.entries.filter { it != state.tab } else emptyList(),
                 onMoveSelected = { onEvent(InboxEvent.MoveSelected(it)) },
             )

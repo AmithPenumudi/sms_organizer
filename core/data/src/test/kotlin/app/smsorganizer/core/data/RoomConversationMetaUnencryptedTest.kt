@@ -222,6 +222,74 @@ class RoomConversationMetaUnencryptedTest {
             assertThat(meta.observeOrganised().first().keys).containsExactly(2L)
         }
 
+    // ---- mute (FR-M19, step 2.5b) ----
+
+    @Test
+    fun `a muted thread is read back as muted, and one nobody organised is not`() =
+        runBlocking<Unit> {
+            meta.setMuted(listOf(1), muted = true)
+
+            assertThat(meta.isMuted(1)).isTrue()
+            assertThat(meta.isMuted(2)).isFalse()
+            assertThat(meta.observeOrganised().first()[1]).isEqualTo(ConversationOrganisation(muted = true))
+        }
+
+    @Test
+    fun `unmuting drops the thread from the list and reads as not muted`() =
+        runBlocking<Unit> {
+            meta.setMuted(listOf(1), muted = true)
+            meta.setMuted(listOf(1), muted = false)
+
+            assertThat(meta.isMuted(1)).isFalse()
+            assertThat(meta.observeOrganised().first()).isEmpty()
+        }
+
+    @Test
+    fun `muting keeps the category, the pin and the archive, and they keep the mute`() =
+        runBlocking<Unit> {
+            label(1, thread = 7, Category.PROMOTIONAL, date = 100)
+            meta.setPinned(listOf(7), pinned = true, now = 5)
+            meta.setArchived(listOf(7), archived = true, now = 6)
+
+            meta.setMuted(listOf(7), muted = true)
+            meta.unarchiveOnArrival(7)
+            meta.setPinned(listOf(7), pinned = false, now = 7)
+
+            assertThat(meta.isMuted(7)).isTrue()
+            assertThat(labels.observeConversationCategories().first()).containsExactly(7L, Category.PROMOTIONAL)
+            assertThat(cacheOf(7)).containsExactly("PROMOTIONAL", "100").inOrder()
+        }
+
+    @Test
+    fun `muting one thread leaves another thread of the same sender`() =
+        runBlocking<Unit> {
+            label(1, thread = 7, Category.PERSONAL, date = 100)
+            label(2, thread = 8, Category.PERSONAL, date = 100)
+
+            meta.setMuted(listOf(7), muted = true)
+
+            assertThat(meta.isMuted(8)).isFalse()
+        }
+
+    @Test
+    fun `a mute survives a restart`() =
+        runBlocking<Unit> {
+            meta.setMuted(listOf(1), muted = true)
+
+            val afterRestart = RoomConversationMetaRepository({ database }, Dispatchers.Unconfined) { _, _ -> }
+
+            assertThat(afterRestart.isMuted(1)).isTrue()
+        }
+
+    @Test
+    fun `a mute that cannot be read is an error, for the receive path to decide`() =
+        runBlocking<Unit> {
+            val broken = RoomConversationMetaRepository({ error("not opened") }, Dispatchers.Unconfined) { _, _ -> }
+
+            assertThat(runCatching { broken.isMuted(1) }.isFailure).isTrue()
+            assertThat(runCatching { broken.setMuted(listOf(1), true) }.isFailure).isTrue()
+        }
+
     // ---- reading, forgetting, restarting ----
 
     @Test

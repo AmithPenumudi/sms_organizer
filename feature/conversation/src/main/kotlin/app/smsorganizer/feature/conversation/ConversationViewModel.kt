@@ -9,6 +9,7 @@ import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
@@ -57,6 +58,7 @@ class ConversationViewModel(
     simRepository: SimRepository,
     private val explainCategory: ExplainCategory,
     pinConversation: PinConversation,
+    muteConversation: MuteConversation,
     archiveConversation: ArchiveConversation,
     threadId: Long,
 ) : ViewModel() {
@@ -84,7 +86,8 @@ class ConversationViewModel(
     internal val why = WhyCategory()
 
     /** Pin and archive this thread (step 2.5a): per conversation, unlike Block, which is the sender's. */
-    internal val organise = ConversationOrganise(viewModelScope, pinConversation, archiveConversation, threadId)
+    internal val organise =
+        ConversationOrganise(viewModelScope, pinConversation, muteConversation, archiveConversation, threadId)
 
     /** Selection mode inside the thread (step 1.7d). */
     internal val selection = MessageSelection(deleteMessages, markRead, viewModelScope)
@@ -240,6 +243,7 @@ class ConversationViewModel(
         // Straight through, like the contact target above: the chip is `ObserveConversation`'s answer.
         otps = detail.otps,
         isPinned = detail.isPinned,
+        isMuted = detail.isMuted,
     )
 
     /**

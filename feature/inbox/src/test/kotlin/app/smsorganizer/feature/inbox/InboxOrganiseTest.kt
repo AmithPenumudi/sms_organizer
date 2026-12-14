@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
+import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.model.Category
@@ -346,6 +347,107 @@ class InboxOrganiseTest {
             ).containsExactly(1L, 2L).inOrder()
         }
 
+    // ---- mute (step 2.5b) ----
+
+    @Test
+    fun `muting the selection mutes it, and the row stays where it is`() =
+        runTest {
+            val model = opened(1, 2, 3)
+            model.onToggleSelection(2)
+
+            model.onMuteSelected()
+            runCurrent()
+
+            val state = model.uiState.value
+            assertThat(state.conversations.map { it.threadId }).containsExactly(1L, 2L, 3L).inOrder()
+            assertThat(state.conversations.map { it.isMuted }).containsExactly(false, true, false).inOrder()
+            assertThat(state.selected).isEmpty()
+            assertThat(meta.writes).containsExactly("mute" to listOf(2L))
+        }
+
+    @Test
+    fun `when every selected conversation is muted the action is unmute`() =
+        runTest {
+            val model = opened(1, 2)
+            meta.setMuted(listOf(1, 2), muted = true)
+            runCurrent()
+            model.onToggleSelection(1)
+            model.onToggleSelection(2)
+            assertThat(model.uiState.value.selectionMuted).isTrue()
+
+            model.onMuteSelected()
+            runCurrent()
+
+            assertThat(
+                model.uiState.value.conversations
+                    .none { it.isMuted },
+            ).isTrue()
+            assertThat(meta.writes.last()).isEqualTo("unmute" to listOf(1L, 2L))
+        }
+
+    @Test
+    fun `a mixed selection mutes, and says Mute`() =
+        runTest {
+            val model = opened(1, 2)
+            meta.setMuted(listOf(1), muted = true)
+            runCurrent()
+            model.onToggleSelection(1)
+            model.onToggleSelection(2)
+
+            assertThat(model.uiState.value.selectionMuted).isFalse()
+            model.onMuteSelected()
+            runCurrent()
+
+            assertThat(
+                model.uiState.value.conversations
+                    .all { it.isMuted },
+            ).isTrue()
+        }
+
+    @Test
+    fun `no selection is not a muted selection`() =
+        runTest {
+            val model = opened(1)
+            meta.setMuted(listOf(1), muted = true)
+            runCurrent()
+
+            assertThat(model.uiState.value.selectionMuted).isFalse()
+        }
+
+    @Test
+    fun `a mute that fails changes nothing and does not crash`() =
+        runTest {
+            val model = opened(1)
+            meta.writeFailure = IllegalStateException("not opened")
+            model.onToggleSelection(1)
+
+            model.onMuteSelected()
+            runCurrent()
+
+            assertThat(
+                model.uiState.value.conversations
+                    .single()
+                    .isMuted,
+            ).isFalse()
+        }
+
+    @Test
+    fun `a muted conversation keeps its unread count and still counts in its tab's badge`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(1).copy(unreadCount = 4), conversation(2))
+            meta.setMuted(listOf(1), muted = true)
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+
+            val muted =
+                model.uiState.value.conversations
+                    .single { it.threadId == 1L }
+            assertThat(muted.unreadCount).isEqualTo(4)
+            // The badge counts unread CONVERSATIONS (FR-S2), muted or not.
+            assertThat(model.uiState.value.unread(Category.PERSONAL)).isEqualTo(2)
+        }
+
     private fun viewModel() =
         InboxViewModel(
             observeInbox = ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository(), labels, meta),
@@ -354,6 +456,7 @@ class InboxOrganiseTest {
             markAllRead = MarkAllRead(messages, notifier),
             moveConversation = MoveConversation(labels) { 0L },
             pinConversation = PinConversation(meta) { 0L },
+            muteConversation = MuteConversation(meta),
             archiveConversation = ArchiveConversation(meta) { 0L },
             scanProgress = FakeScanProgressSource(),
         )
