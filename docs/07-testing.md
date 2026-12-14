@@ -2249,6 +2249,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
 | `conversation_otp_chip.png` | Step 2.3a: the OTP chip under a bank's code |
 | `settings_auto_clean.png`, `settings_auto_clean_confirm.png` | Step 2.3c: the clean-up section with both switches on, and the count the user confirms |
+| `inbox_pinned.png`, `inbox_pinned_font_scale_2.png`, `inbox_archive_undo.png`, `inbox_selection.png` (re-recorded), `archived_list.png`, `archived_unarchive_undo.png`, `archived_empty.png` | Step 2.5a: a pinned row, pinned and unread at font scale 2, the archive's undo bar, the selection bar with Archive and the overflow, and the Archived folder in its three states |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
 | `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
@@ -2891,6 +2892,50 @@ is the one real hole this run found.
 | TC-MUTE-01 | A muted conversation produces no notification and no sound, and still counts its unread messages | ✓ |
 | TC-MUTE-02 | Muting a conversation does not mute the sender's other threads; blocking the sender is a different thing (FR-M12) | ✓ |
 
+#### Step 2.5a, pin and archive (TC-ARCH-01..03, TC-PIN-01..02; FR-M15, FR-M16, ADR-0022)
+
+**Tests:** `ObserveOrganisedTest` (what the inbox and the folder show, and in what order),
+`ArrivalUnarchivesTest` (both arrival paths, order, failure injection, blocked, redelivery),
+`PinArchiveUseCasesTest`, `AutoCleanTest` (pins), `DeleteConversationTest`,
+`ObserveConversationTest`, `RoomConversationMetaUnencryptedTest` (19, on **unencrypted** Room),
+`InboxOrganiseTest` / `ArchivedViewModelTest` (ViewModels), `InboxOrganiseScreenTest` /
+`ArchivedScreenTest` / `ConversationOrganiseTest` (screens), `InboxRouteOrganiseTest` /
+`ConversationRouteOrganiseTest` (a tap through the real route, ViewModel and use cases to a write),
+`OrganiseFlowTest` (real classifier, Room, `ProcessIncomingSms`, `ObserveInbox`).
+
+**Evidence (docs/10 §4.6): 78 mutants, ids belong to this table.** 74 killed. A mutant was
+counted only if its test was green on unmutated code in the same run. **Every fail-open guard had
+its failure injected**: an un-archive write that throws (the notification and `markSeen` still happen),
+an unreadable pin store (auto-clean deletes nothing; the inbox shows everything), a database that
+cannot be read (`observeOrganised` empty and reported), a meta store that cannot be written during
+a delete (reported, the delete stands). **Reverse directions of two-sided rules:** archived leaves the
+inbox *and* a non-archived thread is not in the folder; pinned first *and* the rest keep their order;
+an arrival un-archives *and* a blocked sender's does not *and* a redelivery does not; a pin is on its
+row *and* not on its neighbour; a pin for auto-clean keeps *and* an unpin releases; archive keeps the
+pin *and* pin keeps the archive.
+
+| Finding | Test that now covers it | Result |
+|---|---|---|
+| **A write for a pin must not replace the row**, which also holds the scan's category and its date | `pinning a conversation keeps its category...` (through the tabs, as the inbox reads it), `a label arriving after a pin does not undo it`, `OrganiseFlowTest`; R6 (no insert-before-update) killed, and the pin-without-category row 2.2's D1 anticipated is asserted to hide nobody | killed |
+| **S4 survived, and writing its test found a real defect.** The swipe's `state.reset()` never brought a swiped row back: a failed archive would have left it dragged off screen. Now `snapTo(Settled)` | `swiping a row from the start asks to archive it` asserts the row is displayed at x = 0 afterwards, with a state that never removes it | killed (after the fix) |
+| **S5 survived**: the pin test counted pins, and one pinned row beside one unpinned gives 1 either way | the test names the row each pin is in | killed |
+| **R7 (batch too large) survived at 2,500 threads**: SQLite's variable limit is higher than that | 40,000 threads | killed |
+| **The swipe background tinted every row at rest**: found by the *existing* baselines changing, before any test of mine could (all seven re-recorded files differed) | the background shows only while dragging; `inbox_light`/`dark`/... unchanged | fixed |
+| **The selection bar crushed "1 selected" to three lines at 320 dp** with four action icons: found by the `inbox_selection` baseline | Mark read moved to the overflow (`MARK_SELECTED_READ` in the menu) | fixed |
+| **R1 (un-archive touches every row)** is only visible as a re-emission to every watcher on every received message | `an arrival in a thread that is not archived writes nothing a watcher would see` | killed |
+
+**Recorded limits and equivalents (each after its mutant was attempted):**
+- **P24** `.distinct()` on the pinned lookup: only the number of ids asked, never the answer. Equivalent.
+- **R12** the pin/archive write not in one transaction: a crash between the insert-if-absent and the
+  UPDATE leaves rows with default flags, which are invisible, so the outcome is the same; the
+  transaction is there for speed (40,000 inserts), which no test asserts. Limit.
+- **S14 and S15** (the swipe background drawn at rest; the row losing its opaque surface) each survive
+  *alone* because each hides the other. The pair was verified by the regression itself, which tinted
+  every baseline. The opaque surface matters only mid-drag, which no baseline captures. Limit: row 2.5-a.
+- **Not tested, by construction:** `AppContainer` wiring is not exercised by any JVM test; a missing
+  `organised` argument does not compile (no default), which is the evidence, and the rest is row 2.5-a.
+  `SmsOrganizerNavHost`'s `Archived` destination and the overflow's way into it likewise.
+
 ### 3.18 Scheduled send (TC-SCHED) — step 2.6
 
 | ID | Case | v1 |
@@ -3262,6 +3307,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.3-a | **Copy OTP and the OTP chip on a phone** (TC-RX-07, TC-OTPUI-01, device half) | Receive an SMS whose body holds a code from a DLT sender (or `adb emu sms send VM-HDFCBK-T "482913 is your OTP"` on an emulator). The notification shows **Copy OTP**; tap it, then paste into any text field: exactly `482913`. On Android 13+ the system's clipboard preview shows the code hidden (sensitive); below 13 a "Code copied" toast appears. Open the conversation: the message has a **Copy 482913** chip; tap it and paste: the same | The JVM tests prove the action carries the code and aims at its conversation, that the receiver hands exactly the code to the host, that the chip copies exactly the code with the sensitive extra on API 33, and the wiring in between. Whether a real notification shade delivers the `PendingIntent`, what a real clipboard UI hides, and the toast below 13 only a phone shows |
 | 2.3-b | **The call warning on a phone** (TC-CALL-01..05, device half; FR-S10, FR-S11) | Make a **cellular** call (or have someone ring you) and open the app mid-call: the banner is above the inbox, a conversation, search, the Blocked folder and a new message. Hang up and touch the screen: gone (Android 12+: gone without touching). Repeat with a **WhatsApp or Meet voice call** (app-based): same. In Settings turn on **Hide one-time codes during a call**, then receive a code SMS during a call: the notification has **no Copy OTP**, the conversation shows "Show code" and no digits (bubble, inbox row, search), one tap shows the code, a second copies it. Hang up: everything plain | Robolectric sets the audio mode itself. What a real call does to `AudioManager.getMode()` on this OEM (including a VoIP call that never sets `MODE_IN_COMMUNICATION`), when a real push arrives on API 31+, and that a heads-up notification's own text cannot be hidden, only a phone shows. **A VoIP app that does not set the mode is a call this app cannot see**: that is the known limit of the permission-free choice |
 | 2.3-c | **Auto-clean on a phone** (TC-CLEAN-01..04, device half; ADR-0021) | With a few old, **read** one-time-code messages, a bank debit alert and a promotion in the inbox (move their dates back with `adb shell content update --uri content://sms --bind date:l:<ms> --where "_id=<id>"`, or use an inbox that has them): in Settings turn on **Delete old one-time codes**: the dialog says a count and **Delete**; Cancel leaves it off. Confirm, then `adb shell cmd jobscheduler run -f app.smsorganizer.debug <the auto-clean job id>` (or wait a day): `adb logcat -s SmsOrg/Db` shows `auto-clean deleted otps=N promotions=0`; the code messages are gone from the inbox and the provider (`adb shell content query --uri content://sms`), **the debit alert, the unread and the sent messages are still there**. Lower N: the dialog appears again. Turn both off: `adb shell dumpsys jobscheduler | grep auto-clean` shows none queued | The JVM tests prove the predicates, the count, the cap and the settings against a fake provider. That a real provider's rows have the dates and `read` flags the predicates read, that a real delete reaches them, that WorkManager queues and cancels the daily work, and what the dialog looks like on a phone only a phone shows |
+| 2.5-a | **Pin and archive on a phone** (TC-ARCH-01..03, TC-PIN-01..02, device half; ADR-0022) | Pin two conversations in different tabs: each is first in its tab, newest first. Archive one from the inbox by swiping right and one from inside the thread: both leave; Undo on the swipe brings it back. Open **Archived** from the inbox overflow: both are there. From another phone, send a message into an archived thread: **it notifies, and the thread is back in the inbox** (and still pinned if it was). Kill the app and reopen: pins and the archive are as left. Let auto-clean run (row 2.3-c) with a pinned conversation holding an old read code: it stays. Drag a row slowly half way and look at it: the background should be the archive colour only while dragging | The JVM tests prove the ordering, the writes, the arrival rule and its failure direction against fake stores and unencrypted Room. What SQLCipher does with the `UPDATE ... WHERE archived = 1`, that a real SMS arrival reaches `ClassifyAndNotify` for the right `thread_id`, what a half-dragged row looks like, and the navigation to the folder only a phone shows |
 
 ### 7.3 Already cleared, for the record
 
