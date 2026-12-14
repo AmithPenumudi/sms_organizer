@@ -197,4 +197,14 @@ class InboxRouteOrganiseTest {
 
         assertThat(opened).containsExactly("archived")
     }
+
+    @Test
+    fun `the overflow's Scheduled entry leaves for the Scheduled screen`() {
+        show()
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED).performClick()
+
+        assertThat(opened).containsExactly("scheduled")
+    }
 }
