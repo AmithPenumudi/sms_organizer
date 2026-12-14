@@ -2250,6 +2250,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `conversation_otp_chip.png` | Step 2.3a: the OTP chip under a bank's code |
 | `settings_auto_clean.png`, `settings_auto_clean_confirm.png` | Step 2.3c: the clean-up section with both switches on, and the count the user confirms |
 | `inbox_pinned.png`, `inbox_pinned_font_scale_2.png`, `inbox_archive_undo.png`, `inbox_selection.png` (re-recorded), `archived_list.png`, `archived_unarchive_undo.png`, `archived_empty.png` | Step 2.5a: a pinned row, pinned and unread at font scale 2, the archive's undo bar, the selection bar with Archive and the overflow, and the Archived folder in its three states |
+| `inbox_unread_counts.png`, `inbox_muted_font_scale_2.png` | Step 2.5b: a count, a count over 99, a muted-and-pinned row with a quiet badge, and the dot for a thread whose count could not be read; and a muted, pinned, unread row at font scale 2 |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
 | `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
@@ -2463,7 +2464,7 @@ Booleans (docs/03 §3.1), and a badge that counts is 2.1's label table at the
 earliest. So what 1.7d asserts is the write the test is really about -- that
 exactly the selected messages are marked read, in one call, and nothing else is
 -- and the wording stays here as a reminder that the count it names is still
-owed. The same honesty applies to TC-SEL-03: §7.2 row 1.7d-a carries its muted and
+owed. The same honesty applies to TC-SEL-03: §7.2 row 1.7d-a carried (until step 2.5b, when it became row 2.5-b) its muted and
 archived half until 2.5 brings those features.
 
 | Where | What it holds |
@@ -2938,6 +2939,39 @@ pin *and* pin keeps the archive.
   `organised` argument does not compile (no default), which is the evidence, and the rest is row 2.5-a.
   `SmsOrganizerNavHost`'s `Archived` destination and the overflow's way into it likewise.
 
+#### Step 2.5b, mute and the unread count (TC-MUTE-01..02, TC-SEL-03; FR-M19, FR-S2, ADR-0023)
+
+**Tests:** `ArrivalMuteTest` (both arrival paths, order, failure injection, blocked, redelivery, the
+sender's other thread), `MuteConversationTest`, `ObserveOrganisedTest` (mute marks and counts on every
+row, inbox and folder), `ObserveConversationTest`, `RoomConversationMetaUnencryptedTest` (mute added),
+**`TelephonyUnreadCountTest`** (8, through a real `ContentResolver`), `InboxOrganiseTest` /
+`InboxOrganiseScreenTest` / `InboxRouteOrganiseTest` (mute, the badge, the mark),
+`ConversationOrganiseTest` / `ConversationRouteOrganiseTest`, `OrganiseFlowTest` (real classifier and
+Room: silent across a restart; a second thread of the sender stays audible).
+
+**Evidence (docs/10 §4.6): 39 mutants, ids belong to this table, 39 killed** (one, Q13, survived its
+first run because `ObserveConversation` had no domain test of `isMuted`: the feature test covered it but
+was not in that mutant's filter; one was added). **Every fail-open guard had its failure injected**: a mute
+store that throws still notifies and reports `isMuted`, and reading it failing closed (Q3) or propagating
+(Q5) is killed. **Reverse directions:** muted is silent *and* unmuted is not (Q1/Q2); a muted thread
+is un-archived *and* still silent (Q6); a blocked sender never asks the mute; a mixed selection mutes
+*and* an all-muted one unmutes (Q27/Q28); 99 shows whole *and* 100 shows 99+ (Q31); a count of 0 on an unread
+thread draws the dot *and* a read thread draws nothing (Q30).
+
+| Finding | Test that covers it | Result |
+|---|---|---|
+| **The count must be summed across the tables, not overwritten**: a thread holding unread SMS *and* unread MMS | `a thread with unread SMS and unread MMS counts both`; Q20 (overwrite) and Q22 (MMS dropped) | killed |
+| **The count is one query per table, never per thread** | `it is one query per table, whatever the number of threads`: 40 threads, exactly two unread queries, neither naming a thread | covered |
+| **Drafts and failed sends are not unread messages** | `only received messages are counted`; Q14/Q18 (sent box) killed | killed |
+| **A muted message is marked seen but not read**: seen so the platform does not announce it, not read so it keeps its count | `a muted message is still classified and labelled, and marked seen but not read`; Q7 killed | killed |
+| **An empty marks row added a gap to every row**: found by *the existing baselines changing* before any test of mine could | the marks row is only emitted when there is a mark; Q34 killed by the screenshot suite | fixed |
+| **TC-SEL-03's other half** (muted and archived threads) | `marking everything read clears every count...`: muted and archived are this app's flags, not provider columns, so the one statement reaches every thread | covered; docs/07 row 1.7d-a became device row 2.5-b |
+
+**Recorded limits:** none new. The count query's cost on a *large* real inbox (the shape is cheap; the
+number is a phone's) and what a real `read` flag does on a message arriving mid-sweep are row 2.5-b.
+`AppContainer` and `SmsOrganizerNavHost` wiring for `MuteConversation` is compile-checked (no default
+argument) and otherwise a phone's.
+
 ### 3.18 Scheduled send (TC-SCHED) — step 2.6
 
 | ID | Case | v1 |
@@ -2947,6 +2981,132 @@ pin *and* pin keeps the archive.
 | TC-SCHED-03 | It survives a reboot: the alarm is re-armed from `BOOT_COMPLETED` | ✓ |
 | TC-SCHED-04 | Cancelling before it fires removes it; editing changes body, time or SIM | ✓ |
 | TC-SCHED-05 | A send that fails (no service) is shown as failed and can be retried, not silently dropped | ✓ |
+| TC-SCHED-06 | **Overdue, both sides of the hour** (ADR-0024): a message found 59 minutes late is sent, one found 61 minutes late is `MISSED` and **never sent on its own**; exactly an hour sends | ✓ |
+| TC-SCHED-07 | A fire that **finds no row** reports itself (a cancelled row is kept, so absence is never a cancel or a send); an alarm for a `CANCELLED` or already-sent row does nothing, quietly | ✓ |
+| TC-SCHED-08 | **A double fire sends once** (alarm and re-arm, two broadcasts): the claim is one conditional statement with one winner | ✓ |
+| TC-SCHED-09 | An alarm for the **old time of an edited message** arms the new time and sends nothing; the edited text and SIM are what goes | ✓ |
+| TC-SCHED-10 | **Exact when the user has allowed it, inexact and still armed when not**; both wake the phone and fire while idle | ✓ |
+| TC-SCHED-11 | A fire the provider refuses (role lost), a radio that refuses, and a store that fails *after* the send: each is `FAILED` or left `SENDING`, **never marked sent and never sent twice** | ✓ |
+
+Rows 06 to 10 and the engine half of 11 are step **2.6a**; what the user is *told* in each failure (the notifications, *Send now* / *Discard*) is **2.6c**, and the picker and list are **2.6b**.
+
+#### Step 2.6a, the scheduled-send engine (TC-SCHED-01..04, 06..11; FR-M21, ADR-0024)
+
+**Tests:** `ScheduleMessageTest` (15), `FireScheduledMessageTest` (19), `RearmScheduledMessagesTest` (13) in `core:domain`;
+`RoomScheduledMessageUnencryptedTest` (11, on **unencrypted** Room) and the migration test from a real **version 2**
+file; `AlarmManagerSchedulerTest` and `ScheduledReceiversTest` in `core:telephony`; `ScheduledSendFlowTest` in `:app`
+(real Room, real use cases and `SendMessage`; only the provider, the radio and the alarm clock are fakes), which is where
+"survives a reboot" is made: a second database object over the same file is the process after boot, and a new
+`FakeAlarmScheduler` is an alarm clock that has forgotten everything.
+
+**Evidence (docs/10 §4.6): 58 mutants, ids belong to this table. 57 killed; one recorded (A4).** (50 for the engine; 8 more, B1 to B9, for the tombstone rule added in review.) A mutant was counted only
+if its test was green on unmutated code in the same run. **Every fail-open guard had its failure injected**: an alarm the
+platform refuses (the row stays `PENDING`, reported), a store unreadable at process start (reported, no throw: it runs in
+the application scope), one row that cannot be armed (the others still are), a provider that refuses the write, a radio that
+refuses, a store that fails **after** the send. **Reverse directions:** cancel *and* a cancelled row does not send; edit
+moves the alarm *and* the old time does not fire; 59 minutes late sends *and* 61 does not; 59 seconds early sends *and* 61
+does not; a claim 3 minutes old is abandoned *and* one 1 minute old is left alone; boot arms `PENDING` *and* nothing else.
+
+| Finding | Test that now covers it | Result |
+|---|---|---|
+| **T11 survived: the state check in the fire path was a double guard whose second half hid a behaviour.** Without it a *cancelled* row reached the claim and was skipped, but an **early alarm for a cancelled row re-armed an alarm for it** | `an early alarm for a message that is not pending sets nothing and says nothing` | killed |
+| **A1 survived: Robolectric can say exact from inexact (`windowLengthMs`)**, and the test only looked at the time | the exact test asserts a zero window and the fallback test asserts a non-zero one | killed |
+| **A5 survived: the inexact fallback was never asserted to wake the phone or fire while idle**, so a fallback to plain `set` would have lost messages in Doze | `the inexact fallback also wakes the phone and fires while idle, and is not exact` | killed |
+| **A9 survived: the receiver test used the first id**, so a receiver that always fired message 1 passed | a decoy row first, and the test asserts the decoy is untouched | killed |
+| **A cancelled or sent message keeps its row and loses its text** (a privacy review of the first cut, which kept every body for 30 days: a cancelled message is content the user decided against, in a table they cannot see). **B7 survived** because nothing moves a row to `SENDING` through `transition`, so a rule applying to it was untested | the Room tests read the column **from the file**, not the model, for cancelled, sent, failed, missed and sending; the domain fake mirrors the rule and is mutated too (B8, B9) | killed |
+| T17, D2, D9 were first written as mutants that do not compile (a Room `@Query` with an unused parameter is a compile error, and a literal `Unit` call was not valid) | recast as tautologies that keep the parameter used | killed |
+| **Limits named in the constants** (`OVERDUE_LIMIT_MS`, `EARLY_TOLERANCE_MS`, `STALE_CLAIM_MS`) | tests that reference a constant cannot see a mutant that changes it, so there are literal-minute tests for each (T14, T15, T29 killed) | killed |
+
+**Recorded equivalent (after the experiment that separates it from an uncovered behaviour):**
+- **A4** the `PendingIntent` request code (`id.toInt()` replaced by 0) survives alone because the data uri
+  `sms-organizer-scheduled://<id>` already makes two alarms two `PendingIntent`s. **Both dropped together fail four tests**
+  (two messages become one alarm), so the behaviour is covered and only the mechanism is double: the A4/A5 shape of 2.3c.
+
+**Not claimed, and why:** the `SecurityException` fallback inside `arm` (a grant revoked between the check and the call) cannot be
+produced under Robolectric; the manifest wiring of the three re-arm actions is asserted from the merged manifest
+(`ScheduledSendFlowTest`) but that the platform *delivers* them is row 2.6-a; and **no notification exists yet**, so every `FAILED`,
+`MISSED` and "row gone" is a table state and a report, which is why FR-M21's last clause is **not** claimed by this PR.
+
+#### Step 2.6b, the picker and the Scheduled screen (TC-SCHED-04's UI half; FR-M21, ADR-0024)
+
+**Tests:** `ScheduleTimeTest` (11), `SchedulePickerDialogTest` (10, including clicking the day cells) in `core:designsystem`;
+the clock's tests in `ComposeScreenTest`, `ComposeViewModelTest` and `ConversationViewModelTest`; `ObserveScheduledTest` (6) in
+`core:domain`; three more in `RoomScheduledMessageUnencryptedTest` for the actionable query (states, order, and following a
+cancel and an edit); `ScheduledViewModelTest` (12), `ScheduledScreenTest` (24), `ScheduledRouteTest` (the real view model over fakes,
+and **resume re-reads the exact-alarm grant**) and `ScheduledScreenshotTest` (4 baselines) in `feature:inbox`; the overflow's
+Scheduled entry in `InboxOrganiseScreenTest` and `InboxRouteOrganiseTest`; the Privacy line in `SettingsScreenTest`.
+
+**Evidence (docs/10 §4.6): 66 mutants, ids belong to this table, all killed.** (U52, "the empty state loses the key-loss line", was retired when the ruling removed that line; U65 is its reverse.) All were **re-run after the long composables were split for detekt**, since the refactor moved the code they sit in. A mutant counted only if its test was green on
+unmutated code in the same run. The first pass killed 55 of 63; the 8 survivors were uncovered behaviours, each given a test and
+re-run (U22 to U58 below), and four more mutants (U64 to U67) were added for the copy that a review ruling changed. **Both
+directions** of each two-sided rule: a past time is refused *and* a future one confirms, *and* so is exactly now; a past day cannot be picked *and*
+today and a later day can; the exact notice shows when exact alarms are off *and* is absent when on; cancel is offered for
+pending *and* not for failed or missed; the footer is on a list *and* not on an empty or unreadable one.
+
+| Finding | Test that now covers it | Result |
+|---|---|---|
+| **U22 survived:** the composer read "exact allowed" once instead of when the picker opens | both answers through the screen's own lambda | killed |
+| **U29, U30 survived:** nothing clicked a day, so *which days are selectable* was untested (the initial selection is not validated by `selectableDates`) | the picker tests click the 13th (gone: the choice stays), the 14th (today: taken) and the 17th | killed |
+| **U35 survived:** "today" in the time formatter was read in UTC | 23:00 UTC is already the next morning in India, so 10:00 there is *today*, not *Tomorrow* | killed |
+| **U50 survived:** an edit whose time had passed could be saved | a pending row already due cannot be saved | killed |
+| **U56, U58 survived:** the edit tests never changed the time, so reporting the old one passed | the edit picks another day and the saved time is that day with the same clock time | killed |
+| **U57 survived:** the edit tests never changed the SIM | choose the other SIM, save, assert the id | killed |
+| **U66 survived:** the footer was asserted by tag only, and the unreadable state does not use the tag | the text is asserted absent on the empty and the unreadable states | killed |
+
+**Rulings that changed the copy (reviewed, not decided here):** the empty state says nothing beyond "No scheduled messages" (the
+key-loss line is under a non-empty list and in Settings, Privacy) and the NFR-2 sentence is the short one without auto-clean.
+`ScheduledScreenTest` asserts that an empty screen contains neither "security key" nor "lost", so the warning cannot drift back.
+
+**Not claimed:** that the system page for exact alarms opens (it is a no-op below API 31 and the platform's above), how the pickers look on a
+phone with a large font, and the notification half of FR-M21 (2.6c). Row 2.6-a is now runnable: the UI exists.
+
+#### Step 2.6c-i, what the user is told when a scheduled message does not go (TC-SCHED-05; FR-M21, ADR-0024 decisions 7 and 8)
+
+**Tests:** `FireScheduledMessageTest` (29) and `RearmScheduledMessagesTest` (17) for what is told and when; `SendScheduledNowTest` (8) and
+`DiscardScheduledTest` (6); `RoomScheduledMessageUnencryptedTest` for revive, discard, the listing of `INTERRUPTED` and its purge, on
+**unencrypted** Room; `SystemScheduledNotifierTest` (19, read back out of the shade) and the scheduled cases in
+`NotificationActionReceiverTest` (21); `ScheduledSendFlowTest` (11, real Room: TC-SCHED-05 end to end, a message found two hours late, the
+radio refusing after the hand-off, an interrupted send and its discard); `ConversationIntentTest` for the Scheduled intent.
+
+**Evidence (docs/10 §4.6): 54 mutants, ids belong to this table, all killed** (3 survived the first pass and were given tests; one anchor did not
+match after formatting and was re-run with the right text). **The invariant tested in both directions:** a refusal *before* the row is stored is a
+`FAILED` row, no bubble and one scheduled notice; a refusal *after* it is a `SENT` row, one failed bubble, the ordinary failure notification
+and **no** scheduled notice, and a second Retry is refused. A message 61 minutes late is told as missed and 59 is sent and told nothing, both at
+fire and at start. A saved name is in the words and an unsaved number never is. Retry works from `FAILED` and **not** from `MISSED`; Discard
+works from the state it was shown in and from no other; a double tap sends once. **Every fail-open guard had its failure injected**: a
+notifier that throws, an alarm that will not cancel, a notification that will not come down. **The privacy claim is tested at the type
+level and at the shade**: `ScheduledNotifier` has no body or address parameter, and a test that gives the fire path a body and a number
+asserts neither reaches the notice.
+
+| Finding | Test that now covers it | Result |
+|---|---|---|
+| **V32 survived:** the revive tests started from a row that was never claimed, so keeping the stale claim stamp passed | a row that was claimed, interrupted and revived has no claim | killed |
+| **V44 survived:** a vanished notice was only ever given no time, so a defensive branch had no test | a vanished notice handed a name and a time is still the lost one and names nobody | killed |
+| **A notification must not offer Send now** (the decision, not a finding) | no action on any notice contains "Send"; missed and interrupted carry Open and Discard only; Retry on a notice cannot send a missed message | killed (V37, V38, V48) |
+
+**Not claimed, and why:** that the **Open** action lands on the Scheduled screen from a cold start and from a running app
+(`MainActivity.onNewIntent` and the nav graph are wiring a JVM test does not drive; the intent's shape is tested, row 2.6-b is the phone), how
+the notices look and sound on a real lock screen, and that a notification posted from a **receiver with no activity** is delivered after a reboot.
+The list's *Retry*, *Send now* and *Send again* buttons are step 2.6c-ii.
+
+#### Step 2.6c-ii, the list's Retry, Send now, Send again and Discard (TC-SCHED-05's UI half; FR-M21, ADR-0024 decision 8)
+
+**Tests:** in `feature:inbox`, `ScheduledViewModelTest` (every action, its lost race and its store failure), `ScheduledScreenTest` (which buttons
+each state has and **does not** have, both questions, and the long-text scroll) and `ScheduledRouteTest` (the real view model over the real use
+cases: a confirmed Send now sends once and leaves the list; a confirmed Discard deletes the row and its text).
+
+**Evidence (docs/10 §4.6): 24 mutants, ids belong to this table, 23 killed, one recorded.** The first run was on the version before the review
+ruling that Send now confirms with the whole text, so **the set was re-run on the final code**. **Both directions:** Retry offered for `FAILED`
+and **not** for `MISSED` or `INTERRUPTED`; Send now for `MISSED` and not `FAILED`; a pending row offers none; the questions are asked for Send
+now, Send again and Discard and **not** for Retry; the text is shown for the two that send and **not** for Discard; Keep it sends and deletes
+nothing; a stale tap changes nothing. A mutant that makes the question show the wrong text (W25) and one that removes its scrolling (W24) are
+both killed: the second needed a test that the question *has* a scroll action, because the text assertion alone passes either way.
+
+**Recorded equivalent:** **W18** (a direct action reports the state `FAILED` instead of the state the row was shown in) survives because the
+only action that is sent directly is Retry, and Retry is only offered on a `FAILED` row, so the two are the same value today. It is a guard
+for a future direct action, not behaviour; the questions' states are asserted (W1, W15, W16).
+
+**Not claimed:** how the buttons and the scrolling question look at font scale 2 (NFR-7) on a phone.
 
 ### 3.19 Export and import (TC-BAK) — step 2.7, ADR-0005
 
@@ -3309,7 +3469,9 @@ places that could disagree about which step owns a row is one too many.
 | 1.6c-b | **A thread row that outlives its last message** | Delete a conversation, let the undo expire, then `adb shell content query --uri content://mms-sms/conversations?simple=true --projection _id:message_count:snippet` and look for the thread id. Also just look at the inbox: a surviving row draws as **"Attachment"**, because an empty snippet is how an image MMS looks (docs/04 §2). While there, check `message_count` is a real number on every live thread | Nothing in this app may write the `threads` table, so whether an empty one survives is the provider's own triggers' business and only a phone can answer it. The second half is what a fix would depend on: filtering the inbox on `message_count = 0` would hide every conversation on a build that does not keep that column, which is why the filter is not there yet |
 | 1.7a-a | **`date_sent`, against a real carrier** | On a phone with real messages: open the details of a few received SMS from different senders -- a bank, a person, a promotional header -- and see whether **Sent** reads as a time or as "Unknown". Then `adb shell content query --uri content://sms --projection _id:date:date_sent --where "date_sent=0"` and count how many rows have nothing in the column. Do the same for one MMS, where the column is in seconds | Whether Indian carriers populate `date_sent` at all is the whole question FR-M20's "exact sent time" rests on, and nothing off-device can answer it: every row in CI is one this repo wrote. If the answer is "almost never", then "Unknown" is the common reading of that line rather than the rare one, and 1.7b onwards should know that before anything else is built on the column -- it is also the de-duplication key the receive path matches on (docs/02 §4.1) |
 | 1.7a-b | **The sensitive clipboard, as the phone actually renders it** | On Android 13+: copy a message holding an OTP from the bubble's menu, then open the clipboard preview (long-press any text field, or the Gboard clipboard). The text should be hidden or dotted until it is pasted. Copy an ordinary message and confirm it is **not** hidden. Then repeat on an Android 12 phone, where there is no flag: the copy must still work | `ClipDescription.EXTRA_IS_SENSITIVE` is documented as a *hint* to the clipboard UI, not a guarantee, and whether a given OEM's preview honours it is an observation rather than something a test can decide. Robolectric can say the flag is on the clip and nothing more |
-| 1.7d-a | **TC-SEL-03's other half** | Once 2.5 has brought mute (FR-M19) and archive (FR-M15): mute one thread, archive another, leave a third unread, then use *Mark everything read* and confirm all three unread counts clear | The test as written names muted and archived threads, and in phase 1 neither exists -- so 1.7d can only satisfy the half about the threads the inbox holds. This row is the remainder, and it is **not** a device limitation but a sequencing one: it is waiting for a feature, not for a phone, and it should be struck out of this list and into §3.16 when 2.5 lands |
+| 2.5-b | **Mute and the unread count on a phone** (TC-MUTE-01..02, TC-SEL-03, device half; ADR-0023). *(This row was 1.7d-a, TC-SEL-03's other half, which waited for this feature and not for a phone: the muted and archived threads now exist, so the original steps are step 3 here.)* | Mute one thread from the selection overflow: its row gets the mute mark and a quiet count. From another phone send it a message: **no notification and no sound**, the count goes up, the row keeps its place. Send a message into an **unmuted** thread of the same sender: it notifies. Mute an **archived** thread and send into it: it comes back to the inbox, silently. **Mute one thread, archive another, leave a third unread, then *Mark everything read*: all three counts clear** (the old row 1.7d-a). Check a thread with both a text and a photo unread shows the sum, and a draft or a failed send does not add to it. Open the inbox on the biggest real inbox you have and watch for a stall | The JVM tests prove the rule, the failure direction and the count's shape against a fake provider and unencrypted Room. What a real provider's `type`, `msg_box` and `read` columns hold across years of traffic, the platform's own notification behaviour for a message we marked *seen* but not *read*, whether a heads-up from another app interferes, and what two more provider queries cost a large inbox only a phone shows |
+| 2.6-a | **The scheduled-send engine on a phone** (TC-SCHED-01..03, 06..10, device half; ADR-0024) | Install, make the app the default SMS app, grant **exact alarms** in Settings (Special app access), and schedule — **the UI is step 2.6b: schedule from the clock beside send in a conversation**. Then schedule a message two minutes ahead and lock the phone: it sends **at that minute** and appears once, with the right SIM. Reboot with one pending for later: it still sends. Revoke exact alarms and schedule again: it sends within a few minutes. Force-stop the app with one pending (Settings, Force stop): it does **not** send until the app next starts, then sends at once if under an hour late and not at all if over (the overdue rule) | The JVM tests prove the rule, the claim, the re-arm and the alarm calls against fakes, unencrypted Room and Robolectric's alarm shadow. What a real `AlarmManager` does in Doze and on each OEM's battery manager, whether `BOOT_COMPLETED` is delivered after a **force-stop** (it is not, by platform design: the next launch re-arms), what the exact-alarm grant screen looks like, and the SQLCipher migration only a phone shows |
+| 2.6-b | **A scheduled message that does not go, on a phone** (TC-SCHED-05, 2.6c-i; ADR-0024) | Schedule a message two minutes ahead and switch the phone **off** for an hour: when it is on, the notice says it was missed, tapping it opens the Scheduled screen, **Discard** removes it, and the text was never sent on its own. Schedule one, turn off SMS permission for the app, wait: the notice says the phone refused it and **Retry** works once it is granted. Force-stop the app mid-send if you can, and check the words say it *may* have gone. Look at the notices on a **locked** phone with a secure lock screen: they must show no text and no number | The JVM tests prove the rule, the words, the actions each notice carries and that none can send a missed message. What a real shade and lock screen show, the channel's sound and importance as the user has set them, and `MainActivity` landing on the right screen from a notification are only seen on a phone |
 | 1.6b-a | **What the contacts name filter actually matches** | On a phone with real contacts, search a contact's full name, then their first name alone, then three letters from the *middle* of it, then the same in the wrong case. Record which of the four find their messages | `Phone.CONTENT_FILTER_URI` is documented as filtering on display names and **never says whether that is a prefix, a substring or a token**, so this repo has no right to an opinion: `FakeContactsProvider` keys its rows on the exact filter term and the test asserts only the URI asked for (ADR-0010). What the provider does with that URI -- and whether two OEM builds do the same thing -- is the one part of 1.6b with no CI answer at all. If it turns out to be prefix-only, "middle of the name" never works and that is a UI expectation to set, not a bug to fix |
 | 1.6b-b | **The ten-digit join against real traffic** | Pick a contact who has texted from more than one format (or save their number with `+91` while the thread's messages arrived with a leading `0`), search their name, and check every message in the thread is found. Then check a contact saved with a landline or a short code | The suffix rule is the whole of ADR-0010 and CI only ever sees synthetic addresses this repo wrote. What a real Indian inbox holds in `address` across several years and two SIMs -- `+91`, `0`, bare, spaced, and the occasional eleven-digit oddity -- is the thing the rule is a bet about |
 | 1.6b-c | **Search with `READ_CONTACTS` revoked** | Revoke contacts in Settings, search a contact's name (expect: nothing by name, but their messages still found by any word in them), then grant it again and search once more without restarting the app | The degradation and the absence of caching are both asserted against a fake that throws `SecurityException` on command. That a real provider refuses the *filter* URI the same way it refuses `PhoneLookup` -- rather than returning an empty cursor, or throwing something else -- is a platform behaviour |

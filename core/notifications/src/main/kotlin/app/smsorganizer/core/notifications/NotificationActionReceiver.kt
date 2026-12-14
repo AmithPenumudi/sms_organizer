@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.ScheduledState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -69,6 +70,18 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         reply(host, threadId = id, intent = intent)
                     }
 
+                    // The two actions on a scheduled message that did not go (step 2.6c). Retry is only ever offered
+                    // for
+                    // `FAILED`, the one state where a blind retry cannot duplicate a send; Discard names the state the
+                    // notification showed, so a stale tap on a row that has since moved does nothing.
+                    ACTION_SCHEDULED_RETRY -> {
+                        host.sendScheduledNow(id, ScheduledState.FAILED)
+                    }
+
+                    ACTION_SCHEDULED_DISCARD -> {
+                        scheduledState(intent)?.let { host.discardScheduled(id, it) }
+                    }
+
                     // Not a use case: the code is already in the intent and the
                     // clipboard is the host's (`NotificationActionHost.copyOtp`). A
                     // missing or blank code copies nothing rather than an empty clip.
@@ -102,6 +115,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
      * address nor the text is logged (CLAUDE.md) -- which of the two went
      * missing is what is useful, and it is all that is written.
      */
+    private fun scheduledState(intent: Intent): ScheduledState? =
+        ScheduledState.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_SCHEDULED_STATE) }
+
     private suspend fun reply(
         host: NotificationActionHost,
         threadId: Long,
@@ -160,6 +176,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val EXTRA_SUBSCRIPTION_ID = "app.smsorganizer.extra.SUBSCRIPTION_ID"
 
         /** The `RemoteInput` result key the typed reply arrives under. */
+        const val ACTION_SCHEDULED_RETRY = "app.smsorganizer.action.SCHEDULED_RETRY"
+        const val ACTION_SCHEDULED_DISCARD = "app.smsorganizer.action.SCHEDULED_DISCARD"
+        const val EXTRA_SCHEDULED_ID = "app.smsorganizer.extra.SCHEDULED_ID"
+        const val EXTRA_SCHEDULED_STATE = "app.smsorganizer.extra.SCHEDULED_STATE"
+
         const val KEY_REPLY_TEXT = "app.smsorganizer.key.REPLY_TEXT"
 
         /**
@@ -174,6 +195,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 ACTION_RETRY_SEND to EXTRA_MESSAGE_ID,
                 ACTION_REPLY to EXTRA_THREAD_ID,
                 ACTION_COPY_OTP to EXTRA_THREAD_ID,
+                ACTION_SCHEDULED_RETRY to EXTRA_SCHEDULED_ID,
+                ACTION_SCHEDULED_DISCARD to EXTRA_SCHEDULED_ID,
             )
 
         /**

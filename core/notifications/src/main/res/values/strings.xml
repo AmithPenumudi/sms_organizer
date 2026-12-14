@@ -25,6 +25,23 @@
     -->
     <string name="notification_action_reply">Reply</string>
     <string name="notification_action_retry">Retry</string>
+    <string name="notification_action_open">Open</string>
+    <string name="notification_action_discard">Discard</string>
+
+    <!--
+      Scheduled messages that did not go (FR-M21, step 2.6c). None of these can name the text or the number: the
+      notifier is never given either. %1$s is the time it was due, already formatted; %2$s a saved contact's name.
+    -->
+    <string name="notification_scheduled_title">Scheduled message not sent</string>
+    <string name="notification_scheduled_title_maybe">Scheduled message may not have been sent</string>
+    <string name="notification_scheduled_title_lost">A scheduled message was lost</string>
+    <string name="notification_scheduled_missed">Scheduled for %1$s, not sent: the phone was off or the app could not run. It was more than an hour late, so it was not sent on its own.</string>
+    <string name="notification_scheduled_missed_named">Scheduled for %1$s to %2$s, not sent: the phone was off or the app could not run. It was more than an hour late, so it was not sent on its own.</string>
+    <string name="notification_scheduled_failed">Scheduled for %1$s, not sent: the phone refused it.</string>
+    <string name="notification_scheduled_failed_named">Scheduled for %1$s to %2$s, not sent: the phone refused it.</string>
+    <string name="notification_scheduled_interrupted">Scheduled for %1$s, may not have been sent: the app stopped while sending it. Check the conversation before sending it again.</string>
+    <string name="notification_scheduled_interrupted_named">Scheduled for %1$s to %2$s, may not have been sent: the app stopped while sending it. Check the conversation before sending it again.</string>
+    <string name="notification_scheduled_lost">A message you scheduled was due, but the app has no record of it. It was not sent.</string>
 
     <!--
       The send-failure notification's title. It names the recipient, because the

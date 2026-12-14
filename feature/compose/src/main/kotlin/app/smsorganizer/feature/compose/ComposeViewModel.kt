@@ -3,9 +3,11 @@ package app.smsorganizer.feature.compose
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +32,7 @@ import kotlinx.coroutines.launch
 class ComposeViewModel(
     private val sendMessage: SendMessage,
     private val simRepository: SimRepository,
+    private val scheduleMessage: ScheduleMessage,
     address: String?,
     body: String?,
 ) : ViewModel() {
@@ -115,6 +118,42 @@ class ComposeViewModel(
                 Log.w(TAG, "send failed", failure)
             }
         }
+    }
+
+    /**
+     * The clock beside send (FR-M21, step 2.6b): stores the message to go at [fireAt] and clears the box **once it is
+     * stored**. A write that fails keeps the words and says so. Nothing is opened afterwards: there is no thread until
+     * the message fires, and the Scheduled screen holds it until then.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    fun onSchedule(fireAt: Long) {
+        val current = state.value
+        if (!current.canSend) return
+
+        viewModelScope.launch {
+            val id =
+                try {
+                    scheduleMessage.schedule(current.recipient, current.draft, current.sendingSubscriptionId, fireAt)
+                } catch (failure: Exception) {
+                    // Stage and exception only: never the recipient, the words or the SIM (CLAUDE.md).
+                    Log.w(TAG, "schedule failed", failure)
+                    null
+                }
+            state.update {
+                if (id == null) {
+                    it.copy(scheduleNotice = ScheduleNotice.Failed)
+                } else {
+                    it.copy(draft = "", scheduleNotice = ScheduleNotice.Scheduled(fireAt))
+                }
+            }
+        }
+    }
+
+    /** Whether a message armed now would fire at its exact time (FR-M21, ADR-0024). */
+    fun canScheduleExact(): Boolean = scheduleMessage.canScheduleExact()
+
+    fun onScheduleNoticeDismissed() {
+        state.update { it.copy(scheduleNotice = null) }
     }
 
     /** Called once the screen has opened the thread, so it is not opened twice. */

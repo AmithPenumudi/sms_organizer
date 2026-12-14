@@ -29,3 +29,24 @@ val MIGRATION_1_2: Migration =
             )
         }
     }
+
+/**
+ * Version 2 to 3 (step 2.6): `scheduled_message`, the pending sends of FR-M21 (ADR-0024). The statements are
+ * the ones Room wrote into `schemas/3.json`. Nothing existing is touched: no scheduled message could
+ * have existed before this step.
+ */
+val MIGRATION_2_3: Migration =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `scheduled_message` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`address` TEXT NOT NULL, `body` TEXT NOT NULL, `sub_id` INTEGER NOT NULL, " +
+                    "`fire_at` INTEGER NOT NULL, `state` TEXT NOT NULL, `created_at` INTEGER NOT NULL, " +
+                    "`claimed_at` INTEGER)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_scheduled_message_state_fire_at` " +
+                    "ON `scheduled_message` (`state`, `fire_at`)",
+            )
+        }
+    }

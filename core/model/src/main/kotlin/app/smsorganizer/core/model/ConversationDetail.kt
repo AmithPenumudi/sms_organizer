@@ -41,4 +41,6 @@ data class ConversationDetail(
     val otps: Map<MessageRef, String> = emptyMap(),
     /** Pinned by the user (FR-M16, step 2.5a): the thread's overflow offers *Unpin* rather than *Pin*. */
     val isPinned: Boolean = false,
+    /** Muted (FR-M19, step 2.5b): the overflow offers *Unmute* rather than *Mute*. */
+    val isMuted: Boolean = false,
 )

@@ -63,6 +63,26 @@ internal class TelephonyMmsDataSource(
     private val contentResolver: ContentResolver = context.contentResolver
 
     /**
+     * How many received, unread MMS each thread holds: the other half of
+     * [TelephonySmsDataSource.unreadByThread], by the same one-query-counted-here shape. A message
+     * still waiting at the carrier counts: it is an unread item the user can see and act on.
+     */
+    fun unreadByThread(): Map<Long, Int> =
+        contentResolver
+            .query(
+                Telephony.Mms.CONTENT_URI,
+                arrayOf(Telephony.Mms.THREAD_ID),
+                "${Telephony.Mms.READ} = ? AND ${Telephony.Mms.MESSAGE_BOX} = ?",
+                arrayOf(UNREAD, Telephony.Mms.MESSAGE_BOX_INBOX.toString()),
+                null,
+            )?.use { cursor ->
+                val thread = cursor.getColumnIndexOrThrow(Telephony.Mms.THREAD_ID)
+                buildMap<Long, Int> {
+                    while (cursor.moveToNext()) merge(cursor.getLong(thread), 1, Int::plus)
+                }
+            }.orEmpty()
+
+    /**
      * One thread's MMS, in no particular order -- the repository merges them with
      * the SMS and sorts the result, because neither half can order the other.
      *

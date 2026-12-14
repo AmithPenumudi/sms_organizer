@@ -77,6 +77,14 @@
     <!-- Organising (step 2.5a): pin and archive are about the CONVERSATION; the move
          section's header names the other scope, which is the SENDER's, so that the two
          are not read as one thing (docs/02 §4.4). -->
+    <string name="inbox_mute">Mute</string>
+    <string name="inbox_unmute">Unmute</string>
+    <string name="inbox_muted">Muted</string>
+    <!-- The number of unread messages in a conversation (FR-M19): what TalkBack reads for the badge. -->
+    <plurals name="inbox_unread_count">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
     <string name="inbox_pin">Pin</string>
     <string name="inbox_unpin">Unpin</string>
     <string name="inbox_pinned">Pinned</string>
@@ -94,4 +102,42 @@
     <string name="archived_empty">Nothing archived</string>
     <string name="archived_empty_explanation">A conversation you archive waits here, and comes back to the inbox when a new message arrives in it.</string>
     <string name="archived_unarchived">Moved back to the inbox</string>
+    <!-- Scheduled messages (FR-M21, step 2.6b). -->
+    <string name="inbox_scheduled_folder">Scheduled</string>
+    <string name="scheduled_title">Scheduled</string>
+    <string name="scheduled_tomorrow">Tomorrow</string>
+    <!-- %1$s is the time, already formatted. -->
+    <string name="scheduled_status_pending">Will send %1$s</string>
+    <string name="scheduled_status_failed">Not sent. It was due %1$s</string>
+    <string name="scheduled_status_missed">Missed. It was due %1$s, and the phone was off or the app asleep</string>
+    <string name="scheduled_status_interrupted">May not have been sent. It was due %1$s, and the app stopped while sending it</string>
+    <string name="scheduled_cancel_action">Cancel this scheduled message</string>
+    <string name="scheduled_cancel_title">Cancel this scheduled message?</string>
+    <!-- Said plainly because there is no undo: a cancelled message is not kept (ADR-0024). %1$s is who it was for. -->
+    <string name="scheduled_cancel_body">The message to %1$s will not be sent, and its text is not kept. This cannot be undone.</string>
+    <string name="scheduled_cancel_yes">Cancel message</string>
+    <string name="scheduled_cancel_no">Keep it</string>
+    <string name="scheduled_action_retry">Retry</string>
+    <string name="scheduled_action_send_now">Send now</string>
+    <string name="scheduled_action_send_again">Send again</string>
+    <string name="scheduled_action_discard">Discard</string>
+    <string name="scheduled_send_now_title">Send it now?</string>
+    <!-- Followed by the whole text. %1$s is who it is for. -->
+    <string name="scheduled_send_now_body">This was due earlier and was not sent. It will go to %1$s now, as written:</string>
+    <string name="scheduled_send_now_yes">Send now</string>
+    <string name="scheduled_send_again_title">Send it again?</string>
+    <!-- Honest that it does not know: the app stopped while sending it (ADR-0024). -->
+    <string name="scheduled_send_again_body">It may already have been sent: the app stopped while sending it. Check the conversation first. If you send it again and it had gone, they will get it twice. The text:</string>
+    <string name="scheduled_send_again_yes">Send again</string>
+    <string name="scheduled_discard_title">Discard this message?</string>
+    <string name="scheduled_discard_body">The message to %1$s will be deleted, with its text. This cannot be undone.</string>
+    <string name="scheduled_discard_yes">Discard</string>
+    <string name="scheduled_save">Save</string>
+    <string name="scheduled_dismiss">Close</string>
+    <string name="scheduled_notice_gone">That message has already been dealt with.</string>
+    <string name="scheduled_notice_not_saved">Could not save that change.</string>
+    <!-- Nothing more on the empty state: the key-loss limit lives in the footer and in Settings, Privacy (docs/06 §2.6b). -->
+    <string name="scheduled_empty">No scheduled messages</string>
+    <string name="scheduled_footer">Scheduled messages are kept in this app\u2019s own database until they are sent.</string>
+    <string name="scheduled_unreadable">Scheduled messages could not be read just now.</string>
 </resources>

@@ -148,4 +148,6 @@
     <string name="conversation_pin">Pin</string>
     <string name="conversation_unpin">Unpin</string>
     <string name="conversation_archive">Archive</string>
+    <string name="conversation_mute">Mute</string>
+    <string name="conversation_unmute">Unmute</string>
 </resources>
