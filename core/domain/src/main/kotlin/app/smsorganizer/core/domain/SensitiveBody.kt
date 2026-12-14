@@ -1,6 +1,7 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.classifier.OtpExtractor
+import app.smsorganizer.core.classifier.StandaloneCode
 
 /**
  * Whether a message body holds a one-time code, and so must not be left on the
@@ -26,3 +27,9 @@ import app.smsorganizer.core.classifier.OtpExtractor
  * the same question asked about the same body.
  */
 fun holdsOneTimeCode(body: String): Boolean = OtpExtractor.extract(body) != null
+
+/** Whether [body] is **only** a code: no amount, masked account or transaction word (ADR-0021). */
+fun isOnlyAOneTimeCode(body: String): Boolean = StandaloneCode.isOnlyACode(body)
+
+/** Whether [body] is also a record of something: an amount, a masked account or a transaction word. */
+fun holdsARecord(body: String): Boolean = StandaloneCode.holdsARecord(body)

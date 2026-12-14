@@ -1,6 +1,7 @@
 package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.SettingsRepository
+import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,14 @@ class FakeSettingsRepository(
 
     override suspend fun setTheme(theme: ThemePreference) {
         stored.value = theme
+    }
+
+    val autoCleanStored = MutableStateFlow(AutoCleanSettings())
+
+    override val autoClean: Flow<AutoCleanSettings> get() = autoCleanStored
+
+    override suspend fun setAutoClean(settings: AutoCleanSettings) {
+        autoCleanStored.value = settings.coerced()
     }
 
     val maskStored = MutableStateFlow(false)

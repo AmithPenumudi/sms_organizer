@@ -8,9 +8,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import app.smsorganizer.core.domain.SettingsRepository
+import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +66,31 @@ internal class DataStoreSettingsRepository(
             .catch { failure -> if (failure is IOException) emit(emptyPreferences()) else throw failure }
             .map { preferences -> preferences[MASK_OTP_DURING_CALL] ?: false }
 
+    // Off with nothing stored or an unreadable file, and each N lifted to its minimum:
+    // this is read by a worker that deletes messages, so a stored 0 must not mean "older than now".
+    override val autoClean: Flow<AutoCleanSettings> =
+        dataStore
+            .data
+            .catch { failure -> if (failure is IOException) emit(emptyPreferences()) else throw failure }
+            .map { preferences ->
+                AutoCleanSettings(
+                    otpEnabled = preferences[CLEAN_OTP] ?: false,
+                    otpDays = preferences[CLEAN_OTP_DAYS] ?: AutoCleanSettings.DEFAULT_OTP_DAYS,
+                    promoEnabled = preferences[CLEAN_PROMO] ?: false,
+                    promoDays = preferences[CLEAN_PROMO_DAYS] ?: AutoCleanSettings.DEFAULT_PROMO_DAYS,
+                ).coerced()
+            }
+
+    override suspend fun setAutoClean(settings: AutoCleanSettings) {
+        val clean = settings.coerced()
+        dataStore.edit { preferences ->
+            preferences[CLEAN_OTP] = clean.otpEnabled
+            preferences[CLEAN_OTP_DAYS] = clean.otpDays
+            preferences[CLEAN_PROMO] = clean.promoEnabled
+            preferences[CLEAN_PROMO_DAYS] = clean.promoDays
+        }
+    }
+
     override suspend fun setMaskOtpDuringCall(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[MASK_OTP_DURING_CALL] = enabled }
     }
@@ -75,6 +102,12 @@ internal class DataStoreSettingsRepository(
          * turn one user's choice into another.
          */
         val THEME = stringPreferencesKey("theme")
+
+        /** FR-S8 (ADR-0021). Absent is off, and the default N. */
+        val CLEAN_OTP = booleanPreferencesKey("auto_clean_otp")
+        val CLEAN_OTP_DAYS = intPreferencesKey("auto_clean_otp_days")
+        val CLEAN_PROMO = booleanPreferencesKey("auto_clean_promo")
+        val CLEAN_PROMO_DAYS = intPreferencesKey("auto_clean_promo_days")
 
         /** FR-S11. Absent is off. */
         val MASK_OTP_DURING_CALL = booleanPreferencesKey("mask_otp_during_call")

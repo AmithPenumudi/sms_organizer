@@ -44,6 +44,13 @@ abstract class MessageLabelDao {
         }
     }
 
+    /** The labels of these messages of one table, for auto-clean; at most a batch of ids at a time. */
+    @Query("SELECT * FROM message_label WHERE kind = :kind AND provider_id IN (:providerIds)")
+    abstract suspend fun labelsOf(
+        kind: String,
+        providerIds: List<Long>,
+    ): List<MessageLabelEntity>
+
     /** The code each message of a thread has, for the OTP chip (FR-S4); re-emitted on any label write. */
     @Query("SELECT kind, provider_id, otp FROM message_label WHERE thread_id = :threadId AND otp IS NOT NULL")
     abstract fun observeOtps(threadId: Long): Flow<List<OtpRow>>
