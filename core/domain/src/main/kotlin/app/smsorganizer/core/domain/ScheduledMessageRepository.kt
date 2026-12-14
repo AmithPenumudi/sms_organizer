@@ -36,7 +36,7 @@ interface ScheduledMessageRepository {
     suspend fun pending(): List<ScheduledMessage>
 
     /**
-     * The messages the user can still act on -- `PENDING`, `FAILED` and `MISSED` -- by the time they fire,
+     * The messages the user can still act on -- `PENDING`, `FAILED`, `MISSED` and `INTERRUPTED` -- by the time they fire,
      * re-emitted when
      * any changes (step 2.6b). Cancelled and sent rows are tombstones and are not listed (ADR-0024). **Fails** when the
      * database cannot be read, so the list can say so instead of looking empty.
@@ -65,6 +65,25 @@ interface ScheduledMessageRepository {
         id: Long,
         from: ScheduledState,
         to: ScheduledState,
+    ): Boolean
+
+    /**
+     * The user's go-ahead for a message that did not go (step 2.6c): [from] (one of `FAILED`, `MISSED`, `INTERRUPTED`)
+     * back to `PENDING` at [fireAt], **only if it is still in [from]**. True when it did. Any other [from] is false.
+     */
+    suspend fun revive(
+        id: Long,
+        from: ScheduledState,
+        fireAt: Long,
+    ): Boolean
+
+    /**
+     * Deletes a message that did not go **with its text**, only if it is still in [from] (one of `FAILED`, `MISSED`,
+     * `INTERRUPTED`). The user decided against it; a row left would keep text they threw away (ADR-0024).
+     */
+    suspend fun discard(
+        id: Long,
+        from: ScheduledState,
     ): Boolean
 
     /** Drops final rows created before [before] (they are kept [ScheduledState.RETENTION_DAYS] days). */

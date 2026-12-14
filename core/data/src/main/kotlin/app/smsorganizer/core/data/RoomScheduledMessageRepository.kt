@@ -78,6 +78,17 @@ class RoomScheduledMessageRepository(
         to: ScheduledState,
     ): Boolean = withContext(io) { database().scheduledMessages().transition(id, from.name, to.name) > 0 }
 
+    override suspend fun revive(
+        id: Long,
+        from: ScheduledState,
+        fireAt: Long,
+    ): Boolean = withContext(io) { database().scheduledMessages().revive(id, from.name, fireAt) > 0 }
+
+    override suspend fun discard(
+        id: Long,
+        from: ScheduledState,
+    ): Boolean = withContext(io) { database().scheduledMessages().discard(id, from.name) > 0 }
+
     override suspend fun purgeFinalBefore(before: Long): Int =
         withContext(io) { database().scheduledMessages().purgeFinalBefore(before) }
 

@@ -242,6 +242,103 @@ class RoomScheduledMessageUnencryptedTest {
             }
         }
 
+    private suspend fun inState(
+        state: ScheduledState,
+        fireAt: Long = 1_000,
+    ): Long {
+        val id = add(fireAt = fireAt)
+        if (state != ScheduledState.PENDING) repo.transition(id, ScheduledState.PENDING, state)
+        return id
+    }
+
+    @Test
+    fun `an interrupted message is listed to be acted on, with its text`() =
+        runBlocking<Unit> {
+            val id = inState(ScheduledState.INTERRUPTED)
+
+            assertThat(repo.observeActionable().first().map { it.id }).containsExactly(id)
+            assertThat(repo.find(id)!!.body).isEqualTo("hello")
+        }
+
+    @Test
+    fun `reviving puts a message that did not go back to pending at the new time, from the state named`() =
+        runBlocking<Unit> {
+            for (from in listOf(ScheduledState.FAILED, ScheduledState.MISSED, ScheduledState.INTERRUPTED)) {
+                val id = inState(from, fireAt = 1_000)
+
+                assertThat(repo.revive(id, from, fireAt = 9_000)).isTrue()
+
+                val row = repo.find(id)!!
+                assertThat(row.state).isEqualTo(ScheduledState.PENDING)
+                assertThat(row.fireAt).isEqualTo(9_000)
+                assertThat(row.body).isEqualTo("hello")
+                assertThat(row.claimedAt).isNull()
+            }
+        }
+
+    @Test
+    fun `reviving from the wrong state changes nothing, so a stale tap does nothing`() =
+        runBlocking<Unit> {
+            val id = inState(ScheduledState.MISSED)
+
+            assertThat(repo.revive(id, ScheduledState.FAILED, fireAt = 9_000)).isFalse()
+
+            assertThat(repo.find(id)!!.state).isEqualTo(ScheduledState.MISSED)
+            assertThat(repo.find(id)!!.fireAt).isEqualTo(1_000)
+        }
+
+    @Test
+    fun `a message that went, or was cancelled, or is in flight, cannot be revived`() =
+        runBlocking<Unit> {
+            for (state in listOf(ScheduledState.SENT, ScheduledState.CANCELLED, ScheduledState.SENDING)) {
+                val id = inState(state)
+                assertThat(repo.revive(id, state, fireAt = 9_000)).isFalse()
+                assertThat(repo.find(id)!!.state).isEqualTo(state)
+            }
+            val pending = inState(ScheduledState.PENDING)
+            assertThat(repo.revive(pending, ScheduledState.PENDING, fireAt = 9_000)).isFalse()
+            assertThat(repo.find(pending)!!.fireAt).isEqualTo(1_000)
+        }
+
+    @Test
+    fun `a double revive revives once`() =
+        runBlocking<Unit> {
+            val id = inState(ScheduledState.FAILED)
+
+            assertThat(repo.revive(id, ScheduledState.FAILED, 9_000)).isTrue()
+            assertThat(repo.revive(id, ScheduledState.FAILED, 9_500)).isFalse()
+            assertThat(repo.find(id)!!.fireAt).isEqualTo(9_000)
+        }
+
+    @Test
+    fun `discarding deletes the row and its text, only from the state named`() =
+        runBlocking<Unit> {
+            for (from in listOf(ScheduledState.FAILED, ScheduledState.MISSED, ScheduledState.INTERRUPTED)) {
+                val id = inState(from)
+
+                assertThat(repo.discard(id, ScheduledState.PENDING)).isFalse()
+                assertThat(repo.find(id)).isNotNull()
+                assertThat(repo.discard(id, from)).isTrue()
+                assertThat(repo.find(id)).isNull()
+                assertThat(repo.discard(id, from)).isFalse()
+            }
+        }
+
+    @Test
+    fun `discarding never deletes a message that is pending, in flight, or already a tombstone`() =
+        runBlocking<Unit> {
+            for (state in listOf(
+                ScheduledState.PENDING,
+                ScheduledState.SENDING,
+                ScheduledState.SENT,
+                ScheduledState.CANCELLED,
+            )) {
+                val id = inState(state)
+                assertThat(repo.discard(id, state)).isFalse()
+                assertThat(repo.find(id)).isNotNull()
+            }
+        }
+
     @Test
     fun `purging drops final rows older than the cutoff and nothing else`() =
         runBlocking<Unit> {
@@ -263,13 +360,17 @@ class RoomScheduledMessageUnencryptedTest {
                 add(
                     createdAt = 100,
                 ).also { repo.transition(it, ScheduledState.PENDING, ScheduledState.SENT) }
+            val oldInterrupted =
+                add(createdAt = 10).also { repo.transition(it, ScheduledState.PENDING, ScheduledState.INTERRUPTED) }
             val oldPending = add(createdAt = 10)
             val oldSending = add(createdAt = 10).also { repo.claim(it, 1) }
 
             val dropped = repo.purgeFinalBefore(100)
 
-            assertThat(dropped).isEqualTo(4)
-            for (gone in listOf(oldSent, oldCancelled, oldFailed, oldMissed)) assertThat(repo.find(gone)).isNull()
+            assertThat(dropped).isEqualTo(5)
+            for (gone in listOf(oldSent, oldCancelled, oldFailed, oldMissed, oldInterrupted)) {
+                assertThat(repo.find(gone)).isNull()
+            }
             for (kept in listOf(atCutoff, oldPending, oldSending)) assertThat(repo.find(kept)).isNotNull()
         }
 

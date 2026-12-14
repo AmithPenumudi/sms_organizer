@@ -77,8 +77,7 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
             check()
             rows.values
                 .filter {
-                    it.state == ScheduledState.PENDING || it.state == ScheduledState.FAILED ||
-                        it.state == ScheduledState.MISSED
+                    it.state == ScheduledState.PENDING || it.state in DID_NOT_GO
                 }.sortedWith(compareBy({ it.fireAt }, { it.id }))
         }
 
@@ -116,11 +115,38 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
 
     private val ScheduledState.dropsText get() = this == ScheduledState.CANCELLED || this == ScheduledState.SENT
 
+    override suspend fun revive(
+        id: Long,
+        from: ScheduledState,
+        fireAt: Long,
+    ): Boolean {
+        check()
+        val row = rows[id]?.takeIf { it.state == from && from in DID_NOT_GO } ?: return false
+        rows[id] = row.copy(state = ScheduledState.PENDING, fireAt = fireAt, claimedAt = null)
+        changed()
+        return true
+    }
+
+    override suspend fun discard(
+        id: Long,
+        from: ScheduledState,
+    ): Boolean {
+        check()
+        rows[id]?.takeIf { it.state == from && from in DID_NOT_GO } ?: return false
+        rows.remove(id)
+        changed()
+        return true
+    }
+
     override suspend fun purgeFinalBefore(before: Long): Int {
         check()
         val gone = rows.values.filter { it.createdAt < before && it.state.isFinal }.map { it.id }
         gone.forEach(rows::remove)
         changed()
         return gone.size
+    }
+
+    private companion object {
+        val DID_NOT_GO = setOf(ScheduledState.FAILED, ScheduledState.MISSED, ScheduledState.INTERRUPTED)
     }
 }
