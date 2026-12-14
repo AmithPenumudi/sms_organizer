@@ -216,6 +216,7 @@ class ScheduledScreenTest {
         show(ScheduledUiState(isLoading = false, unreadable = true))
 
         compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_FOOTER).assertCountEquals(0)
+        compose.onAllNodesWithText("own database", substring = true).assertCountEquals(0)
     }
 
     @Test
