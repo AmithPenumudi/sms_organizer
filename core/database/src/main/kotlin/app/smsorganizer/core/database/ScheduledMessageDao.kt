@@ -21,7 +21,8 @@ interface ScheduledMessageDao {
 
     /** What the Scheduled screen lists: the messages the user can still act on, in the order they will fire. */
     @Query(
-        "SELECT * FROM scheduled_message WHERE state IN ('PENDING', 'FAILED', 'MISSED', 'INTERRUPTED') ORDER BY fire_at, id",
+        "SELECT * FROM scheduled_message " +
+            "WHERE state IN ('PENDING', 'FAILED', 'MISSED', 'INTERRUPTED') ORDER BY fire_at, id",
     )
     fun observeActionable(): Flow<List<ScheduledMessageEntity>>
 
