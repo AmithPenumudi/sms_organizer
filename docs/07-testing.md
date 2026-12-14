@@ -2903,7 +2903,7 @@ is the one real hole this run found.
 `ConversationRouteOrganiseTest` (a tap through the real route, ViewModel and use cases to a write),
 `OrganiseFlowTest` (real classifier, Room, `ProcessIncomingSms`, `ObserveInbox`).
 
-**Evidence (docs/10 §4.6): 75 mutants (three re-anchored after a compile rejection, a formatter move and a fix), ids belong to this table.** 71 killed, 4 recorded below. A mutant was
+**Evidence (docs/10 §4.6): 75 mutants (three re-anchored after a compile rejection, a formatter move and a fix), ids belong to this table.** 71 killed, 4 recorded below (S14+S15 also run together: killed). A mutant was
 counted only if its test was green on unmutated code in the same run. **Every fail-open guard had
 its failure injected**: an un-archive write that throws (the notification and `markSeen` still happen),
 an unreadable pin store (auto-clean deletes nothing; the inbox shows everything), a database that
@@ -2930,8 +2930,10 @@ pin *and* pin keeps the archive.
   UPDATE leaves rows with default flags, which are invisible, so the outcome is the same; the
   transaction is there for speed (40,000 inserts), which no test asserts. Limit.
 - **S14 and S15** (the swipe background drawn at rest; the row losing its opaque surface) each survive
-  *alone* because each hides the other. The pair was verified by the regression itself, which tinted
-  every baseline. The opaque surface matters only mid-drag, which no baseline captures. Limit: row 2.5-a.
+  alone because each hides the other: redundant guards of one behaviour, the A4/A5 shape of 2.3c. **The
+  experiment that separates "redundant" from "uncovered": both applied at once fail 12 of the baselines**
+  (every inbox and archived-folder one), so the behaviour is covered and only the mechanism is double.
+  What no baseline sees is the opaque surface *mid-drag*; that is row 2.5-a.
 - **Not tested, by construction:** `AppContainer` wiring is not exercised by any JVM test; a missing
   `organised` argument does not compile (no default), which is the evidence, and the rest is row 2.5-a.
   `SmsOrganizerNavHost`'s `Archived` destination and the overflow's way into it likewise.
