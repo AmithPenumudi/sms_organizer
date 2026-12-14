@@ -91,7 +91,7 @@ class SmsBackupXmlWriter(
     override fun finish() {
         xml.text("\n")
         xml.endTag(null, "smses")
-        // `endDocument` closes what is open **and flushes** (the `XmlSerializer` contract), so no separate flush follows it.
+        // `endDocument` closes what is open **and flushes** (the `XmlSerializer` contract), so no flush follows it.
         xml.endDocument()
     }
 
