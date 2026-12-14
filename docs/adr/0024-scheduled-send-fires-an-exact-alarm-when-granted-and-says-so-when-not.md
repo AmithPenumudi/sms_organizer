@@ -1,0 +1,83 @@
+# 0024. A scheduled send fires an exact alarm when the user has granted it and says so when not; a vanished row, a missed time and an interrupted send are reported, never silent
+Date: 2026-12-14 · Status: Accepted
+
+## Context
+FR-M21: schedule a message for a chosen time; it survives a reboot, can be edited or cancelled
+before it fires, and says plainly when sending failed. **This is not a new direction**: docs/06
+§2.6 already says "Exact alarms need a justification on Android 12+; a scheduled message is one of
+the categories Google names, but check the policy before shipping". This ADR records *how*, and what
+the plan did not say.
+
+TC-SCHED-01 says a message scheduled for +2 minutes sends **at that time**. A window of tens of minutes
+fails the test as written, and a text meant for midnight arriving at 00:40 is the wrong text. WorkManager
+cannot honour that (Doze defers non-expedited work by minutes to hours) and NFR-5 allows it only as a job,
+never as a clock.
+
+## Decision
+**1. The permission and its fork.** `SCHEDULE_EXACT_ALARM` joins the closed set in
+`ManifestPermissionsTest`, with its sentence in the manifest. At arm time:
+- `AlarmManager.canScheduleExactAlarms()` true: `setExactAndAllowWhileIdle`.
+- false (the default for a new install on Android 14+): `setAndAllowWhileIdle`, which is **inexact**, and the
+  picker says so in words ("may arrive a few minutes late") with a button to the system's exact-alarm page
+  (2.6b). The message is not refused and the user is not blocked.
+
+Rejected: **`USE_EXACT_ALARM`**, auto-granted but restricted by Play to alarm-clock and calendar apps;
+**`setAlarmClock`**, exact and permission-free but it puts an alarm icon in the status bar and is for alarm
+clocks; **WorkManager**, above. **I cannot verify Play's current wording on `SCHEDULE_EXACT_ALARM` from here
+and do not claim it**: it is a phase-3 check (docs/06 §Phase 3), and the app is distributed personally today.
+NFR-1 stands: no `INTERNET`. `RECEIVE_BOOT_COMPLETED` is already in the set.
+
+**2. NFR-5: a scheduled send is a broadcast.** One alarm per `PENDING` row (request code = row id), delivered to
+a non-exported manifest receiver that works in `goAsync()` as the SMS receiver does. **Re-arming** is by broadcast
+and by process start, all idempotent, none a poll: `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` (an update clears
+alarms), `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` (a grant turns the fallback into exact), and
+`SmsOrganizerApp.onCreate`. Alarms are absolute epoch times, so a clock or timezone change needs no handling.
+
+**3. Where the message lives.** `scheduled_message` as docs/04 draws it (Room migration 2→3, same encrypted
+database). States: `PENDING`, `SENDING`, `SENT`, `CANCELLED`, `FAILED`, `MISSED`. **The provider row is not
+written until it fires** (TC-SCHED-02); at fire it goes through the existing `SendMessage`, so it becomes an
+ordinary outgoing message and a *radio* failure afterwards is that message's (failed bubble, Retry, the existing
+notification), not this row's. Terminal rows are kept 30 days and purged at process start: **a row that is absent
+is therefore never the result of a cancel or a send**, which is what makes decision 5 possible.
+
+**4. Fire is claimed, not assumed.** `PENDING` → `SENDING` is one conditional `UPDATE ... WHERE state = 'PENDING'`;
+only the caller that changed a row proceeds, so a double fire (alarm and a re-arm, two broadcasts) sends once
+(NFR-3: no duplicate). A process that dies between the claim and the hand-off leaves `SENDING`. **That is the
+one state where the message may or may not have gone**, so at next start it becomes `FAILED` with words that say
+so ("may or may not have been sent; check the conversation") and is **not** retried automatically: a duplicate
+text is worse than a doubt the user can resolve in one look.
+
+**5. A fire that finds no row reports itself.** A cancel or an edit cancels the alarm, and a cancelled row is
+kept, so an alarm that fires for a row that is **absent** did not get there by cancellation: the database was
+recreated under it (docs/04 §4, a lost Keystore key) or could not be read. It posts the same body-free,
+number-free notification as a failure ("A scheduled message could not be sent") and does nothing else. The only
+false positive is none of the normal paths; the cancel/fire race lands on a kept `CANCELLED` row and is silent.
+This is the only place the silence of a key loss is breakable **without storing anything in plaintext**, and it
+catches the window between the loss and the next reboot (a reboot clears the alarms, and boot re-arm reads an
+empty table). Outside that window nothing can tell a recreated database from one where nothing was ever
+scheduled, and the Scheduled screen cannot say why it is empty; **docs/04 §4's reason for accepting the loss of
+blocks ("there is no screen for it") does not transfer, and this does not use it**.
+
+**6. Overdue is a third thing.** A row found `PENDING` with `fire_at` in the past (at boot, at an update, at a
+late wake) is: **sent at once if it is less than one hour overdue; otherwise `MISSED`**, never attempted, with a
+notification ("scheduled for 09:00, not sent: the phone was off") offering *Send now* and *Discard*. **One hour is
+a choice, not a derivation.** It sits on the cautious side on purpose: a text the user wrote for a moment, sent
+hours later by itself, is content they can no longer vouch for, and an unsent one costs one tap. FR-M21's
+"say plainly when sending failed" did not name this case because nothing *failed*: it was never attempted, so
+FR-M21 now says it out loud.
+
+## Consequences
+- Four ways a scheduled message can fail to go, each with words: **failed to hand off** (`FAILED`, role lost or
+  `SEND_SMS` revoked, provider insert threw), **interrupted** (`FAILED`, from `SENDING`), **missed** (`MISSED`) and
+  **vanished** (decision 5). A radio failure after hand-off is an ordinary failed message.
+- No notification or log line carries a body or a full number (CLAUDE.md): "a scheduled message", a time, and the
+  contact name only if saved.
+- A scheduled message is lost with the database on a Keystore loss, which docs/04 §4 and FR-M21 now state. It
+  can be **reported** (decision 5) but not **recovered**.
+
+## Alternatives considered
+- **An inexact window for everyone** -- fails TC-SCHED-01 as written.
+- **Exact only, refusing to schedule without the grant** -- blocks a feature on a switch most users never find; the
+  fallback with an honest notice is better than a refusal.
+- **Send anything overdue** -- sends stale content unasked. **Drop anything overdue** -- silently loses it.
+- **Delete rows when they finish** -- then an absent row could mean "sent" and decision 5 would cry wolf.

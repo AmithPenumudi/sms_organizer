@@ -258,7 +258,7 @@ erDiagram
     TEXT body
     INTEGER sub_id "SIM to send from"
     INTEGER fire_at "epoch ms"
-    TEXT state "PENDING | SENT | CANCELLED | FAILED"
+    TEXT state "PENDING | SENDING | SENT | CANCELLED | FAILED | MISSED (ADR-0024)"
     INTEGER created_at
   }
   SCAN_STATE {
@@ -392,7 +392,7 @@ flowchart LR
   there, checked on every launch (ADR-0016, which replaces the `wasRecreated`
   flag step 2.1 described here).
 - `android:allowBackup="false"` and `dataExtractionRules` exclude everything, because a restored DB without its Keystore key is unreadable anyway.
-- If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Sender overrides, **blocked senders** and pins are lost with it; we accept that for v1 and add an encrypted export in phase 5. Nothing tells the user a block has gone: there is no screen for it, so it is observable only as `files/db.key` and `databases/app.db` having new modification times. A block list that merely *cannot be read* is a different case and fails open: ADR-0015.
+- If the Keystore key is lost (factory reset, some OEM bugs), the DB is deleted and rebuilt from the provider by `ScanInbox`. Sender overrides, **blocked senders**, pins and **scheduled messages** are lost with it; we accept that for v1 and add an encrypted export in phase 5. **A scheduled message is different from a block in the one way that matters: the user believes it will be sent and it will not be** -- and the reason above, "there is no screen for it", does not apply to it: the Scheduled screen (step 2.6b) exists and will simply be empty, unable to say why, because a recreated database is indistinguishable from one where nothing was ever scheduled. ADR-0016 removed `wasRecreated`, so there is no signal to hang a notice on. The one breakable silence is an alarm that fires for a row that is *absent* (a cancelled row is kept, so absence is never a cancel): it posts a failure notice (ADR-0024). Nothing tells the user a block has gone: there is no screen for it, so it is observable only as `files/db.key` and `databases/app.db` having new modification times. A block list that merely *cannot be read* is a different case and fails open: ADR-0015.
 
 Library: `net.zetetic:sqlcipher-android` (the current, maintained artifact; the old `android-database-sqlcipher` is deprecated) with `androidx.sqlite`. SQLCipher 4.18 (Aug 2026) added Room 3 support, so we can move to Room 3 without changing the encryption layer.
 

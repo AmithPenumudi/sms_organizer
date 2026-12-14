@@ -27,6 +27,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0021](0021-auto-clean-deletes-only-what-is-provably-expendable.md) | Auto-clean deletes only what is provably expendable (only-a-code OTPs, unread/unsaved/known-date guards, no hand-filed promotions) and shows the count before it starts | Accepted |
 | [0022](0022-an-archived-thread-comes-back-by-a-write-on-arrival-and-fails-open.md) | An archived thread comes back by a write on arrival, which fails open; archive is not derived from dates and its undo is not deferred | Accepted |
 | [0023](0023-a-mute-is-asked-at-arrival-and-fails-open-and-the-unread-count-is-two-queries.md) | A mute is asked at arrival and fails open (a mute that cannot be read still notifies); the per-conversation unread count is one query per provider table, counted in memory, on every row | Accepted |
+| [0024](0024-scheduled-send-fires-an-exact-alarm-when-granted-and-says-so-when-not.md) | A scheduled send fires an exact alarm when granted (inexact, and says so, when not); one hour overdue is not auto-sent; a vanished row, a missed time and an interrupted send are reported, never silent | Accepted |
 
 Template:
 
