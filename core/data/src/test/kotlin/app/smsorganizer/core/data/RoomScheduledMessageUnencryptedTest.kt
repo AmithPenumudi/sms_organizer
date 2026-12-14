@@ -1,0 +1,196 @@
+package app.smsorganizer.core.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.database.AppDatabase
+import app.smsorganizer.core.database.buildAppDatabase
+import app.smsorganizer.core.model.ScheduledState
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * [RoomScheduledMessageRepository] on **UNENCRYPTED** Room (docs/07 §3.18, step 2.6a): the statements behind a
+ * scheduled send. **Every transition is conditional**, so the one that changed a row owns it -- the whole of why a
+ * double fire sends once. Green here is "the SQL is right", never "SQLCipher works" (row 2.6-a).
+ */
+@RunWith(RobolectricTestRunner::class)
+class RoomScheduledMessageUnencryptedTest {
+    private lateinit var database: AppDatabase
+    private lateinit var repo: RoomScheduledMessageRepository
+
+    @Before
+    fun open() {
+        database =
+            buildAppDatabase(
+                ApplicationProvider.getApplicationContext<Context>(),
+                name = "scheduled.db",
+                openHelperFactory = null,
+            )
+        repo = RoomScheduledMessageRepository({ database }, Dispatchers.Unconfined)
+    }
+
+    @After
+    fun close() = database.close()
+
+    private suspend fun add(
+        fireAt: Long = 1_000,
+        createdAt: Long = 10,
+        body: String = "hello",
+    ) = repo.add("+919876500000", body, 3, fireAt, createdAt)
+
+    @Test
+    fun `a message is stored pending and read back whole`() =
+        runBlocking<Unit> {
+            val id = add(fireAt = 5_000, createdAt = 77)
+
+            val row = repo.find(id)!!
+            assertThat(row.address).isEqualTo("+919876500000")
+            assertThat(row.body).isEqualTo("hello")
+            assertThat(row.subscriptionId).isEqualTo(3)
+            assertThat(row.fireAt).isEqualTo(5_000)
+            assertThat(row.createdAt).isEqualTo(77)
+            assertThat(row.state).isEqualTo(ScheduledState.PENDING)
+            assertThat(row.claimedAt).isNull()
+        }
+
+    @Test
+    fun `ids are distinct and a message that is not there is null`() =
+        runBlocking<Unit> {
+            assertThat(add()).isNotEqualTo(add())
+            assertThat(repo.find(999)).isNull()
+        }
+
+    @Test
+    fun `pending messages come back in the order they will fire`() =
+        runBlocking<Unit> {
+            val late = add(fireAt = 3_000)
+            val soon = add(fireAt = 1_000)
+            val sameTime = add(fireAt = 1_000)
+
+            assertThat(repo.pending().map { it.id }).containsExactly(soon, sameTime, late).inOrder()
+        }
+
+    @Test
+    fun `edit changes text, time and SIM of a pending message and of nothing else`() =
+        runBlocking<Unit> {
+            val id = add()
+
+            assertThat(repo.edit(id, "new", 9_000, 5)).isTrue()
+            val row = repo.find(id)!!
+            assertThat(row.body).isEqualTo("new")
+            assertThat(row.fireAt).isEqualTo(9_000)
+            assertThat(row.subscriptionId).isEqualTo(5)
+            assertThat(row.address).isEqualTo("+919876500000")
+
+            repo.transition(id, ScheduledState.PENDING, ScheduledState.SENT)
+            assertThat(repo.edit(id, "too late", 1, 1)).isFalse()
+            assertThat(repo.find(id)!!.body).isEqualTo("new")
+        }
+
+    @Test
+    fun `only one caller can claim a message`() =
+        runBlocking<Unit> {
+            val id = add()
+
+            assertThat(repo.claim(id, now = 123)).isTrue()
+            assertThat(repo.claim(id, now = 456)).isFalse()
+
+            val row = repo.find(id)!!
+            assertThat(row.state).isEqualTo(ScheduledState.SENDING)
+            assertThat(row.claimedAt).isEqualTo(123)
+            assertThat(repo.sending().map { it.id }).containsExactly(id)
+            assertThat(repo.pending()).isEmpty()
+        }
+
+    @Test
+    fun `a message that is not pending cannot be claimed`() =
+        runBlocking<Unit> {
+            val id = add()
+            repo.transition(id, ScheduledState.PENDING, ScheduledState.CANCELLED)
+
+            assertThat(repo.claim(id, 1)).isFalse()
+            assertThat(repo.find(id)!!.state).isEqualTo(ScheduledState.CANCELLED)
+        }
+
+    @Test
+    fun `a transition happens only from the state it names`() =
+        runBlocking<Unit> {
+            val id = add()
+
+            assertThat(repo.transition(id, ScheduledState.SENDING, ScheduledState.SENT)).isFalse()
+            assertThat(repo.find(id)!!.state).isEqualTo(ScheduledState.PENDING)
+
+            assertThat(repo.transition(id, ScheduledState.PENDING, ScheduledState.CANCELLED)).isTrue()
+            assertThat(repo.transition(id, ScheduledState.PENDING, ScheduledState.CANCELLED)).isFalse()
+            assertThat(repo.transition(404, ScheduledState.PENDING, ScheduledState.CANCELLED)).isFalse()
+        }
+
+    @Test
+    fun `purging drops final rows older than the cutoff and nothing else`() =
+        runBlocking<Unit> {
+            val oldSent = add(createdAt = 10).also { repo.transition(it, ScheduledState.PENDING, ScheduledState.SENT) }
+            val oldCancelled =
+                add(
+                    createdAt = 10,
+                ).also { repo.transition(it, ScheduledState.PENDING, ScheduledState.CANCELLED) }
+            val oldFailed =
+                add(createdAt = 10).also {
+                    repo.claim(it, 1)
+                    repo.transition(it, ScheduledState.SENDING, ScheduledState.FAILED)
+                }
+            val oldMissed =
+                add(
+                    createdAt = 10,
+                ).also { repo.transition(it, ScheduledState.PENDING, ScheduledState.MISSED) }
+            val atCutoff =
+                add(
+                    createdAt = 100,
+                ).also { repo.transition(it, ScheduledState.PENDING, ScheduledState.SENT) }
+            val oldPending = add(createdAt = 10)
+            val oldSending = add(createdAt = 10).also { repo.claim(it, 1) }
+
+            val dropped = repo.purgeFinalBefore(100)
+
+            assertThat(dropped).isEqualTo(4)
+            for (gone in listOf(oldSent, oldCancelled, oldFailed, oldMissed)) assertThat(repo.find(gone)).isNull()
+            for (kept in listOf(atCutoff, oldPending, oldSending)) assertThat(repo.find(kept)).isNotNull()
+        }
+
+    @Test
+    fun `a state this build does not know is read as failed and is never fired`() =
+        runBlocking<Unit> {
+            database.openHelper.writableDatabase.execSQL(
+                "INSERT INTO scheduled_message (address, body, sub_id, fire_at, state, created_at) " +
+                    "VALUES ('+919876500000', 'x', 1, 5, 'SNOOZED', 1)",
+            )
+
+            assertThat(repo.find(1)!!.state).isEqualTo(ScheduledState.FAILED)
+            assertThat(repo.pending()).isEmpty()
+        }
+
+    @Test
+    fun `a new repository over the same database sees the message -- the table survives a restart`() =
+        runBlocking<Unit> {
+            val id = add(fireAt = 8_000)
+
+            val afterRestart = RoomScheduledMessageRepository({ database }, Dispatchers.Unconfined)
+
+            assertThat(afterRestart.pending().map { it.id }).containsExactly(id)
+        }
+
+    @Test
+    fun `a database that cannot be read is an error, for the caller to decide`() =
+        runBlocking<Unit> {
+            val broken = RoomScheduledMessageRepository({ error("not opened") }, Dispatchers.Unconfined)
+
+            assertThat(runCatching { broken.find(1) }.isFailure).isTrue()
+            assertThat(runCatching { broken.pending() }.isFailure).isTrue()
+            assertThat(runCatching { broken.claim(1, 1) }.isFailure).isTrue()
+        }
+}
