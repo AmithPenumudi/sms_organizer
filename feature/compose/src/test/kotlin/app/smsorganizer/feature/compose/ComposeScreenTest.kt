@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -158,6 +159,83 @@ class ComposeScreenTest {
         compose.onNodeWithText("SIM 1").assertExists()
     }
 
+    @Test
+    fun `the clock beside send is there to be used only when there is something to send`() {
+        show(ComposeUiState(recipient = "123", draft = "hi"))
+        compose.onNodeWithTag(ComposerTestTags.SCHEDULE).assertIsEnabled()
+    }
+
+    @Test
+    fun `nothing written means nothing to schedule`() {
+        show(ComposeUiState(recipient = "123"))
+        compose.onNodeWithTag(ComposerTestTags.SCHEDULE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `nobody to send to means nothing to schedule`() {
+        show(ComposeUiState(draft = "hi"))
+        compose.onNodeWithTag(ComposerTestTags.SCHEDULE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a screen that cannot schedule draws no clock`() {
+        compose.setContent {
+            SmsOrganizerTheme(dynamicColor = false) {
+                ComposeScreen(
+                    state = ComposeUiState(recipient = "123", draft = "hi"),
+                    onBack = {},
+                    onRecipientChange = {},
+                    onDraftChange = {},
+                    onSelectSim = {},
+                    onSend = {},
+                )
+            }
+        }
+        compose.onAllNodesWithTag(ComposerTestTags.SCHEDULE).assertCountEquals(0)
+    }
+
+    @Test
+    fun `choosing a time from the clock reports that time and sends nothing`() {
+        val events = Events()
+        show(ComposeUiState(recipient = "123", draft = "hi"), events)
+
+        compose.onNodeWithTag(ComposerTestTags.SCHEDULE).performClick()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_DATE_NEXT).performClick()
+        compose.onNodeWithTag(ComposerTestTags.PICKER_CONFIRM).performClick()
+
+        assertThat(events.scheduled).containsExactly(NOW + 3_600_000L)
+        assertThat(events.sends).isEqualTo(0)
+    }
+
+    @Test
+    fun `cancelling the picker schedules nothing`() {
+        val events = Events()
+        show(ComposeUiState(recipient = "123", draft = "hi"), events)
+
+        compose.onNodeWithTag(ComposerTestTags.SCHEDULE).performClick()
+        compose.onNodeWithText("Cancel").performClick()
+
+        assertThat(events.scheduled).isEmpty()
+    }
+
+    @Test
+    fun `a stored schedule says when, and a failed one says nothing was scheduled`() {
+        show(
+            ComposeUiState(
+                recipient = "123",
+                draft = "hi",
+                scheduleNotice = ScheduleNotice.Scheduled(NOW + 3_600_000L),
+            ),
+        )
+        compose.onNodeWithTag(ComposerTestTags.SCHEDULE_NOTICE).assertExists()
+    }
+
+    @Test
+    fun `a pressed schedule that failed is said too`() {
+        show(ComposeUiState(recipient = "123", draft = "hi", scheduleNotice = ScheduleNotice.Failed))
+        compose.onNodeWithText("Could not schedule", substring = true).assertExists()
+    }
+
     /**
      * Five callbacks would be five defaulted parameters on [show], which detekt
      * counts as a long parameter list, so they travel together.
@@ -166,6 +244,7 @@ class ComposeScreenTest {
         val recipients = mutableListOf<String>()
         val drafts = mutableListOf<String>()
         val selectedSims = mutableListOf<Int>()
+        val scheduled = mutableListOf<Long>()
         var sends = 0
         var backs = 0
     }
@@ -183,12 +262,17 @@ class ComposeScreenTest {
                     onDraftChange = { events.drafts += it },
                     onSelectSim = { events.selectedSims += it },
                     onSend = { events.sends++ },
+                    onSchedule = { events.scheduled += it },
+                    now = { NOW },
                 )
             }
         }
     }
 
     private companion object {
+        /** 14 December 2026, 09:00 UTC: whole minutes, so the picker's round trip is exact. */
+        const val NOW = 1_797_238_800_000L
+
         val JIO = Sim(subscriptionId = 3, displayName = "Jio", slotIndex = 0)
         val AIRTEL = Sim(subscriptionId = 8, displayName = "Airtel", slotIndex = 1)
     }
