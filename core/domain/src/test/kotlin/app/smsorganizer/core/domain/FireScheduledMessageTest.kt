@@ -185,6 +185,24 @@ class FireScheduledMessageTest {
             assertThat(messages.sent).isEmpty()
         }
 
+    @Test
+    fun `in plain minutes, 61 minutes late is missed, 59 is sent, 61 seconds early is early, 59 is on time`() =
+        runTest {
+            val late61 = scheduled()
+            val late59 = scheduled()
+            val early61 = scheduled()
+            val early59 = scheduled()
+
+            now = FIRE_AT + 61 * 60_000
+            assertThat(fire(late61)).isEqualTo(FireOutcome.MISSED)
+            now = FIRE_AT + 59 * 60_000
+            assertThat(fire(late59)).isEqualTo(FireOutcome.SENT)
+            now = FIRE_AT - 61_000
+            assertThat(fire(early61)).isEqualTo(FireOutcome.EARLY)
+            now = FIRE_AT - 59_000
+            assertThat(fire(early59)).isEqualTo(FireOutcome.SENT)
+        }
+
     // ---- failure injection ----
 
     @Test

@@ -147,6 +147,18 @@ class RearmScheduledMessagesTest {
             assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.FAILED)
         }
 
+    @Test
+    fun `in plain minutes, claimed three minutes ago is abandoned and claimed one minute ago is in flight`() =
+        runTest {
+            row(1, ScheduledState.SENDING, claimedAt = NOW - 3 * 60_000)
+            row(2, ScheduledState.SENDING, claimedAt = NOW - 60_000)
+
+            rearm()
+
+            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.FAILED)
+            assertThat(repo.rows.getValue(2).state).isEqualTo(ScheduledState.SENDING)
+        }
+
     // ---- retention ----
 
     @Test
