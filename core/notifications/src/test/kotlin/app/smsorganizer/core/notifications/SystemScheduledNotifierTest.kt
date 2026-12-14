@@ -95,6 +95,14 @@ class SystemScheduledNotifierTest {
     }
 
     @Test
+    fun `a vanished message is the lost one even if it is handed a time and a name`() {
+        tell(ScheduledProblem.VANISHED, name = "Asha", fireAt = DUE)
+
+        assertThat(text(posted())).doesNotContain("Asha")
+        assertThat(text(posted())).contains("no record of it")
+    }
+
+    @Test
     fun `a saved name is in the words and an unsaved one leaves them as they are`() {
         tell(ScheduledProblem.FAILED, id = 1, name = "Asha")
         tell(ScheduledProblem.FAILED, id = 2, name = null)

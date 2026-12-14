@@ -277,6 +277,19 @@ class RoomScheduledMessageUnencryptedTest {
         }
 
     @Test
+    fun `reviving a message that was claimed clears the claim, so it is not mistaken for a send in flight`() =
+        runBlocking<Unit> {
+            val id = add(fireAt = 1_000)
+            repo.claim(id, now = 500)
+            repo.transition(id, ScheduledState.SENDING, ScheduledState.INTERRUPTED)
+            assertThat(repo.find(id)!!.claimedAt).isEqualTo(500)
+
+            assertThat(repo.revive(id, ScheduledState.INTERRUPTED, fireAt = 9_000)).isTrue()
+
+            assertThat(repo.find(id)!!.claimedAt).isNull()
+        }
+
+    @Test
     fun `reviving from the wrong state changes nothing, so a stale tap does nothing`() =
         runBlocking<Unit> {
             val id = inState(ScheduledState.MISSED)
