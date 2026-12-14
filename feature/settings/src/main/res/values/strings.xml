@@ -69,7 +69,10 @@
     <string name="backup_warning_body">This file will hold every message you export, including one-time codes, as plain text. Anything that can open it can read it. You choose where it is saved. If that is a cloud account such as Google Drive or OneDrive, that app uploads it, not this one, and your messages will then be in that account.</string>
     <string name="backup_warning_accept">Export without one</string>
     <string name="backup_warning_decline">Cancel</string>
-    <string name="backup_progress">%1$d of %2$d messages</string>
+    <plurals name="backup_progress">
+        <item quantity="one">%1$d of %2$d message</item>
+        <item quantity="other">%1$d of %2$d messages</item>
+    </plurals>
     <plurals name="backup_done">
         <item quantity="one">Exported %d message.</item>
         <item quantity="other">Exported %d messages.</item>
