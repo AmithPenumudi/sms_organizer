@@ -145,23 +145,17 @@ fun ConversationScreen(
                 organise = organise,
             )
         },
-        snackbarHost = {
-            MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete)
-            ScheduleNoticeBar(state.scheduleNotice, now, onDismissScheduleNotice, zone)
-        },
+        snackbarHost = { ThreadNotices(state, now, zone, onUndoDelete, onDismissScheduleNotice) },
         bottomBar = {
-            MessageComposer(
-                draft = state.draft,
-                canSend = state.canSend,
-                sims = state.sims,
-                selectedSim = state.sendingSim,
+            ThreadComposer(
+                state = state,
                 onDraftChange = onDraftChange,
                 onSelectSim = onSelectSim,
                 onSend = onSend,
                 onSchedule = onSchedule,
                 exactAllowed = exactAllowed,
                 onOpenExactSettings = onOpenExactSettings,
-                now = { now },
+                now = now,
             )
         },
     ) { insets ->

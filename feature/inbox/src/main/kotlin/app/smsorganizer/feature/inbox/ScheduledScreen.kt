@@ -52,15 +52,20 @@ import java.time.ZoneId
 /**
  * The messages waiting to go (FR-M21, step 2.6b), in the order they will fire.
  *
- * - A **pending** message can be edited (a tap) and cancelled (the cross, after a question: there is **no undo**, because a
+ * - A **pending** message can be edited (a tap) and cancelled (the cross, after a question: there is **no undo**,
+ *   because a
  *   cancelled message keeps its row and not its text, ADR-0024).
- * - A message that **failed or was missed** is listed so the user can see it did not go; what they can do about it is step
+ * - A message that **failed or was missed** is listed so the user can see it did not go; what they can do about it
+ *   is step
  *   2.6c's.
  * - Cancelled and sent messages are **not listed**: the only view of them is their disappearance from this list.
- * - **The empty state says "No scheduled messages" and nothing more.** The key-loss limit (docs/04 §4) is stated where it is
- *   true of something the user can see -- a quiet line under a non-empty list -- and in Settings, Privacy; a warning on an
+ * - **The empty state says "No scheduled messages" and nothing more.** The key-loss limit (docs/04 §4) is stated
+ *   where it is
+ *   true of something the user can see -- a quiet line under a non-empty list -- and in Settings, Privacy; a warning
+ *   on an
  *   empty screen is alarm without a subject, and cannot say whether anything was lost (coordinator ruling, step 2.6b).
- * - When exact alarms are off, a notice at the top says messages may arrive a few minutes late, with the button that fixes it.
+ * - When exact alarms are off, a notice at the top says messages may arrive a few minutes late, with the button that
+ *   fixes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,16 +85,7 @@ fun ScheduledScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.scheduled_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag(InboxTestTags.SCHEDULED_BACK)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.archived_back))
-                    }
-                },
-            )
-        },
+        topBar = { ScheduledTopBar(onBack) },
         snackbarHost = { NoticeBar(state.notice, onDismissNotice) },
     ) { insets ->
         Column(modifier = Modifier.padding(insets).fillMaxSize()) {
@@ -107,26 +103,13 @@ fun ScheduledScreen(
                 }
 
                 else -> {
-                    LazyColumn(modifier = Modifier.fillMaxSize().testTag(InboxTestTags.SCHEDULED_LIST)) {
-                        items(items = state.entries, key = { it.message.id }) { entry ->
-                            ScheduledRow(
-                                entry = entry,
-                                now = now,
-                                zone = zone,
-                                onEdit = { editing = entry.message.id },
-                                onCancel = { cancelling = entry.message.id },
-                            )
-                            HorizontalDivider()
-                        }
-                        item {
-                            Text(
-                                text = stringResource(R.string.scheduled_footer),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp).testTag(InboxTestTags.SCHEDULED_FOOTER),
-                            )
-                        }
-                    }
+                    ScheduledList(
+                        entries = state.entries,
+                        now = now,
+                        zone = zone,
+                        onEdit = { editing = it },
+                        onCancel = { cancelling = it },
+                    )
                 }
             }
         }
@@ -156,6 +139,49 @@ fun ScheduledScreen(
             },
             onDismiss = { cancelling = NONE },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduledTopBar(onBack: () -> Unit) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.scheduled_title)) },
+        navigationIcon = {
+            IconButton(onClick = onBack, modifier = Modifier.testTag(InboxTestTags.SCHEDULED_BACK)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.archived_back))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ScheduledList(
+    entries: List<ScheduledEntry>,
+    now: Long,
+    zone: ZoneId,
+    onEdit: (Long) -> Unit,
+    onCancel: (Long) -> Unit,
+) {
+    LazyColumn(modifier = Modifier.fillMaxSize().testTag(InboxTestTags.SCHEDULED_LIST)) {
+        items(items = entries, key = { it.message.id }) { entry ->
+            ScheduledRow(
+                entry = entry,
+                now = now,
+                zone = zone,
+                onEdit = { onEdit(entry.message.id) },
+                onCancel = { onCancel(entry.message.id) },
+            )
+            HorizontalDivider()
+        }
+        item {
+            Text(
+                text = stringResource(R.string.scheduled_footer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp).testTag(InboxTestTags.SCHEDULED_FOOTER),
+            )
+        }
     }
 }
 
@@ -267,7 +293,8 @@ private fun NoticeBar(
     }
 }
 
-/** Text, time and SIM of a message that has not fired (TC-SCHED-04). Save is disabled for no text or a time that has passed. */
+/** Text, time and SIM of a message that has not fired (TC-SCHED-04). Save is disabled for no text or a time that has
+ * passed. */
 @Composable
 private fun EditScheduledDialog(
     entry: ScheduledEntry,

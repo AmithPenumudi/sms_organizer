@@ -19,7 +19,8 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/** The Scheduled screen's ViewModel (FR-M21, step 2.6b): the list, edit, cancel, and what it says when they lose a race. */
+/** The Scheduled screen's ViewModel (FR-M21, step 2.6b): the list, edit, cancel, and what it says when they lose a
+ * race. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScheduledViewModelTest {
     private val repo = FakeScheduledMessageRepository()

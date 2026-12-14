@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
  * transitions the Room one has: a test of a double fire is only worth anything if the fake has one winner too.
  * The Room-backed one is tested on its own (`RoomScheduledMessageUnencryptedTest`).
  */
+@Suppress("TooManyFunctions")
 class FakeScheduledMessageRepository : ScheduledMessageRepository {
     val rows = mutableMapOf<Long, ScheduledMessage>()
     private var nextId = 1L

@@ -16,7 +16,8 @@ data class ScheduledEntry(
 /**
  * What the Scheduled screen shows: the messages, or **the fact that they could not be read**.
  *
- * A store that cannot be read must not look like an empty one: after a lost Keystore key the database *is* empty and cannot
+ * A store that cannot be read must not look like an empty one: after a lost Keystore key the database *is* empty and
+ * cannot
  * say why (docs/04 §4), and a failure to read it is a different thing the user should be told.
  */
 data class ScheduledListing(

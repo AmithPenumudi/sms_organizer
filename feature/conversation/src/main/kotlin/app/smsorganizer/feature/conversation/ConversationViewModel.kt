@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
  * in a bag, with a type nobody else has a use for -- the wiring here is manual
  * and lives in `AppContainer` (ADR-0003).
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 class ConversationViewModel(
     observeConversation: ObserveConversation,
     private val sendMessage: SendMessage,
@@ -159,7 +159,8 @@ class ConversationViewModel(
     }
 
     /**
-     * The clock beside send (FR-M21, step 2.6b): the draft is stored to be sent at [fireAt] and the box is cleared once it is
+     * The clock beside send (FR-M21, step 2.6b): the draft is stored to be sent at [fireAt] and the box is cleared
+     * once it is
      * stored. Refused, like a send, when there is nothing to send or nobody to send it to.
      */
     fun onSchedule(fireAt: Long) {

@@ -17,7 +17,8 @@ import kotlinx.coroutines.delay
 import java.time.ZoneId
 
 /**
- * What the composer says after Schedule: set for a time, or not set (FR-M21, step 2.6b). Drawn from state, like the undo bars,
+ * What the composer says after Schedule: set for a time, or not set (FR-M21, step 2.6b). Drawn from state, like the
+ * undo bars,
  * so a screen rotation does not lose it; it takes itself away after [SHOWN_FOR_MS] by asking [onDismiss].
  */
 @Composable

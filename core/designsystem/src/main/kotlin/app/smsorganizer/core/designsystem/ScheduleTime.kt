@@ -45,7 +45,8 @@ fun utcMidnightOf(
         .toEpochMilli()
 
 /**
- * A scheduled time for a row or a confirmation: the time alone for today, **"Tomorrow"** and the time for tomorrow, and the
+ * A scheduled time for a row or a confirmation: the time alone for today, **"Tomorrow"** and the time for tomorrow,
+ * and the
  * weekday, date and time after that, with the year when it is not this one. Unlike a conversation's timestamp it is
  * about the *future*, so it never says "Mon" for a day a week away without a date.
  */

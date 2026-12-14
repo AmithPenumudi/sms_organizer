@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
  *
  * [database] is a function for the reason [RoomLabelRepository] explains.
  */
+@Suppress("TooManyFunctions")
 class RoomScheduledMessageRepository(
     private val database: () -> AppDatabase,
     private val io: CoroutineDispatcher,

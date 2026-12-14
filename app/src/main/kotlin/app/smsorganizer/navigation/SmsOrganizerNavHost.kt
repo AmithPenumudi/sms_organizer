@@ -417,7 +417,8 @@ private fun NavGraphBuilder.archivedDestination(
 }
 
 /**
- * The Scheduled screen (FR-M21, step 2.6b): what is waiting to go, with edit and cancel. Not popped to from anywhere else:
+ * The Scheduled screen (FR-M21, step 2.6b): what is waiting to go, with edit and cancel. Not popped to from anywhere
+ * else:
  * it is reached from the inbox's overflow and left with Back.
  */
 private fun NavGraphBuilder.scheduledDestination(

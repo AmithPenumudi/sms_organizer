@@ -188,7 +188,8 @@ class ScheduledScreenTest {
     }
 
     /**
-     * Ruled in review: the empty screen is read mostly by people with nothing scheduled, and a line about losing messages
+     * Ruled in review: the empty screen is read mostly by people with nothing scheduled, and a line about losing
+     * messages
      * is then a warning about data they do not have. It says what is true and nothing else.
      */
     @Test

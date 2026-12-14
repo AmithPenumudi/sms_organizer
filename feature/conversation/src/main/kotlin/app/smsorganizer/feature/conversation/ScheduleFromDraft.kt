@@ -12,8 +12,10 @@ import kotlinx.coroutines.launch
 /**
  * Schedule the draft for later instead of sending it now (FR-M21, step 2.6b).
  *
- * The same shape as sending: **the draft is cleared once it is safely stored**, and a write that failed keeps it, with a
- * notice saying nothing was scheduled -- the user's words must not be lost to a failure, and must not be left in the box
+ * The same shape as sending: **the draft is cleared once it is safely stored**, and a write that failed keeps it,
+ * with a
+ * notice saying nothing was scheduled -- the user's words must not be lost to a failure, and must not be left in the
+ * box
  * after a success (a second tap would schedule them twice). The stage is logged, never the words or the recipient.
  */
 internal class ScheduleFromDraft(
