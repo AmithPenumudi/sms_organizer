@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.inbox
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,8 @@ fun ScheduledScreen(
     onBack: () -> Unit,
     onEdit: (id: Long, body: String, fireAt: Long, subscriptionId: Int) -> Unit,
     onCancel: (Long) -> Unit,
+    onSendNow: (id: Long, from: ScheduledState) -> Unit,
+    onDiscard: (id: Long, from: ScheduledState) -> Unit,
     onOpenExactSettings: () -> Unit,
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
@@ -82,63 +85,89 @@ fun ScheduledScreen(
 ) {
     var editing by rememberSaveable { mutableLongStateOf(NONE) }
     var cancelling by rememberSaveable { mutableLongStateOf(NONE) }
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    var askingId by rememberSaveable { mutableLongStateOf(NONE) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { ScheduledTopBar(onBack) },
         snackbarHost = { NoticeBar(state.notice, onDismissNotice) },
     ) { insets ->
-        Column(modifier = Modifier.padding(insets).fillMaxSize()) {
-            if (!state.exactAllowed) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) { ExactNotice(onOpenExactSettings) }
-                HorizontalDivider()
-            }
-            when {
-                state.unreadable -> {
-                    Message(R.string.scheduled_unreadable, null, InboxTestTags.SCHEDULED_UNREADABLE)
-                }
-
-                state.isEmpty -> {
-                    Message(R.string.scheduled_empty, null, InboxTestTags.SCHEDULED_EMPTY)
-                }
-
-                else -> {
-                    ScheduledList(
-                        entries = state.entries,
-                        now = now,
-                        zone = zone,
-                        onEdit = { editing = it },
-                        onCancel = { cancelling = it },
-                    )
-                }
-            }
-        }
-    }
-
-    state.entries.firstOrNull { it.message.id == editing }?.let { entry ->
-        EditScheduledDialog(
-            entry = entry,
-            sims = state.sims,
-            exactAllowed = state.exactAllowed,
+        ScheduledBody(
+            state = state,
             now = now,
             zone = zone,
             onOpenExactSettings = onOpenExactSettings,
-            onSave = { body, fireAt, sim ->
-                editing = NONE
-                onEdit(entry.message.id, body, fireAt, sim)
+            onEdit = { editing = it },
+            onCancel = { cancelling = it },
+            onAction = { id, action ->
+                val from =
+                    state.entries
+                        .firstOrNull { it.message.id == id }
+                        ?.message
+                        ?.state
+                if (from != null && !action.confirms) {
+                    onSendNow(id, from)
+                } else if (from != null) {
+                    asking = action.name
+                    askingId = id
+                }
             },
-            onDismiss = { editing = NONE },
+            modifier = Modifier.padding(insets),
         )
     }
-    state.entries.firstOrNull { it.message.id == cancelling }?.let { entry ->
-        CancelScheduledDialog(
-            name = entry.displayName,
-            onConfirm = {
-                cancelling = NONE
-                onCancel(entry.message.id)
-            },
-            onDismiss = { cancelling = NONE },
-        )
+
+    ScheduledDialogs(
+        state = state,
+        now = now,
+        zone = zone,
+        editing = editing,
+        cancelling = cancelling,
+        asking = RowAction.entries.firstOrNull { it.name == asking },
+        askingId = askingId,
+        onOpenExactSettings = onOpenExactSettings,
+        onEdit = onEdit,
+        onCancel = onCancel,
+        onSendNow = onSendNow,
+        onDiscard = onDiscard,
+        onClose = {
+            editing = NONE
+            cancelling = NONE
+            asking = null
+            askingId = NONE
+        },
+    )
+}
+
+@Composable
+private fun ScheduledBody(
+    state: ScheduledUiState,
+    now: Long,
+    zone: ZoneId,
+    onOpenExactSettings: () -> Unit,
+    onEdit: (Long) -> Unit,
+    onCancel: (Long) -> Unit,
+    onAction: (Long, RowAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        if (!state.exactAllowed) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) { ExactNotice(onOpenExactSettings) }
+            HorizontalDivider()
+        }
+        when {
+            state.unreadable -> {
+                Message(R.string.scheduled_unreadable, null, InboxTestTags.SCHEDULED_UNREADABLE)
+            }
+
+            state.isEmpty -> {
+                Message(R.string.scheduled_empty, null, InboxTestTags.SCHEDULED_EMPTY)
+            }
+
+            else -> {
+                ScheduledList(state.entries, now, zone, onEdit, onCancel, onAction)
+            }
+        }
     }
 }
 
@@ -162,6 +191,7 @@ private fun ScheduledList(
     zone: ZoneId,
     onEdit: (Long) -> Unit,
     onCancel: (Long) -> Unit,
+    onAction: (Long, RowAction) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize().testTag(InboxTestTags.SCHEDULED_LIST)) {
         items(items = entries, key = { it.message.id }) { entry ->
@@ -171,6 +201,7 @@ private fun ScheduledList(
                 zone = zone,
                 onEdit = { onEdit(entry.message.id) },
                 onCancel = { onCancel(entry.message.id) },
+                onAction = { onAction(entry.message.id, it) },
             )
             HorizontalDivider()
         }
@@ -192,6 +223,7 @@ private fun ScheduledRow(
     zone: ZoneId,
     onEdit: () -> Unit,
     onCancel: () -> Unit,
+    onAction: (RowAction) -> Unit,
 ) {
     val message = entry.message
     val pending = message.state == ScheduledState.PENDING
@@ -227,6 +259,17 @@ private fun ScheduledRow(
                 color = if (pending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 modifier = Modifier.testTag(InboxTestTags.scheduledStatus(message.id)),
             )
+            val actions = actionsFor(message.state)
+            if (actions.isNotEmpty()) {
+                Row {
+                    for (action in actions) {
+                        TextButton(
+                            onClick = { onAction(action) },
+                            modifier = Modifier.testTag(InboxTestTags.scheduledAction(message.id, action.kind)),
+                        ) { Text(stringResource(action.label)) }
+                    }
+                }
+            }
         }
         if (pending) {
             IconButton(onClick = onCancel, modifier = Modifier.testTag(InboxTestTags.scheduledCancel(message.id))) {
@@ -294,102 +337,5 @@ private fun NoticeBar(
     }
 }
 
-/** Text, time and SIM of a message that has not fired (TC-SCHED-04). Save is disabled for no text or a time that has
- * passed. */
-@Composable
-private fun EditScheduledDialog(
-    entry: ScheduledEntry,
-    sims: List<Sim>,
-    exactAllowed: Boolean,
-    now: Long,
-    zone: ZoneId,
-    onOpenExactSettings: () -> Unit,
-    onSave: (body: String, fireAt: Long, subscriptionId: Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val message = entry.message
-    var body by rememberSaveable(message.id) { mutableStateOf(message.body) }
-    var fireAt by rememberSaveable(message.id) { mutableLongStateOf(message.fireAt) }
-    var sim by rememberSaveable(message.id) { mutableStateOf(message.subscriptionId) }
-    var picking by rememberSaveable { mutableStateOf(false) }
-    val tomorrow = stringResource(R.string.scheduled_tomorrow)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(entry.displayName.ifBlank { stringResource(R.string.inbox_unknown_sender) }) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    modifier = Modifier.fillMaxWidth().testTag(InboxTestTags.SCHEDULED_EDIT_BODY),
-                    maxLines = 5,
-                )
-                TextButton(
-                    onClick = { picking = true },
-                    modifier = Modifier.testTag(InboxTestTags.SCHEDULED_EDIT_TIME),
-                ) {
-                    Text(formatScheduledTime(fireAt, now, zone, tomorrow = tomorrow))
-                }
-                if (sims.size > 1) {
-                    SimChooser(sims = sims, selectedSim = sims.firstOrNull { it.subscriptionId == sim }, onSelectSim = {
-                        sim =
-                            it
-                    })
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(body, fireAt, sim) },
-                enabled = body.isNotBlank() && fireAt > now,
-                modifier = Modifier.testTag(InboxTestTags.SCHEDULED_EDIT_SAVE),
-            ) { Text(stringResource(R.string.scheduled_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.scheduled_dismiss)) } },
-    )
-    if (picking) {
-        SchedulePickerDialog(
-            initialAt = fireAt,
-            now = now,
-            exactAllowed = exactAllowed,
-            onOpenExactSettings = onOpenExactSettings,
-            onConfirm = {
-                picking = false
-                fireAt = it
-            },
-            onDismiss = { picking = false },
-            zone = zone,
-        )
-    }
-}
-
-/** The question before a cancel, which cannot be undone (ADR-0024). Never shows the text or the number. */
-@Composable
-private fun CancelScheduledDialog(
-    name: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.scheduled_cancel_title)) },
-        text = {
-            Text(
-                stringResource(
-                    R.string.scheduled_cancel_body,
-                    name.ifBlank { stringResource(R.string.inbox_unknown_sender) },
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag(InboxTestTags.SCHEDULED_CANCEL_CONFIRM)) {
-                Text(stringResource(R.string.scheduled_cancel_yes))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.scheduled_cancel_no)) } },
-    )
-}
-
-private const val NONE = -1L
+internal const val NONE = -1L
 private const val NOTICE_MS = 5_000L

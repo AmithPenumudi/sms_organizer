@@ -65,6 +65,14 @@ object InboxTestTags {
 
     fun scheduledCancel(id: Long) = "scheduled:cancel:$id"
 
+    /** The button on a row that did not go: [kind] is `retry`, `sendNow`, `sendAgain` or `discard`. */
+    fun scheduledAction(
+        id: Long,
+        kind: String,
+    ) = "scheduled:$kind:$id"
+
+    const val SCHEDULED_CONFIRM = "scheduled:confirm"
+
     const val MUTE_ICON = "inbox:muteIcon"
     const val MUTE_SELECTED = "inbox:muteSelected"
     const val UNREAD_BADGE = "inbox:unreadBadge"

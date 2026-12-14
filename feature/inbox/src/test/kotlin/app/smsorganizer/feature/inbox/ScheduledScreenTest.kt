@@ -40,6 +40,8 @@ class ScheduledScreenTest {
     private val utc = ZoneId.of("UTC")
     private val edits = mutableListOf<List<Any>>()
     private val cancels = mutableListOf<Long>()
+    private val sends = mutableListOf<Pair<Long, ScheduledState>>()
+    private val discards = mutableListOf<Pair<Long, ScheduledState>>()
     private var back = 0
     private var openedSettings = 0
     private var dismissed = 0
@@ -52,6 +54,8 @@ class ScheduledScreenTest {
                     onBack = { back++ },
                     onEdit = { id, body, at, sim -> edits += listOf(id, body, at, sim) },
                     onCancel = { cancels += it },
+                    onSendNow = { id, from -> sends += id to from },
+                    onDiscard = { id, from -> discards += id to from },
                     onOpenExactSettings = { openedSettings++ },
                     onDismissNotice = { dismissed++ },
                     now = NOW,
@@ -110,6 +114,120 @@ class ScheduledScreenTest {
         compose.onAllNodesWithTag(InboxTestTags.scheduledCancel(1)).assertCountEquals(0)
         compose.onNodeWithTag(InboxTestTags.scheduledRow(1)).performClick()
         compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_EDIT_BODY).assertCountEquals(0)
+    }
+
+    // ---- what can be done with a message that did not go (step 2.6c-ii) ----
+
+    private fun action(
+        id: Long,
+        kind: String,
+    ) = compose.onNodeWithTag(InboxTestTags.scheduledAction(id, kind))
+
+    private fun gone(
+        id: Long,
+        kind: String,
+    ) = compose.onAllNodesWithTag(InboxTestTags.scheduledAction(id, kind)).assertCountEquals(0)
+
+    @Test
+    fun `a failed message offers Retry and Discard and nothing that sends it twice`() {
+        show(listed(entry(1, ScheduledState.FAILED)))
+
+        action(1, "retry").assertExists()
+        action(1, "discard").assertExists()
+        gone(1, "sendNow")
+        gone(1, "sendAgain")
+    }
+
+    @Test
+    fun `a missed message offers Send now and Discard`() {
+        show(listed(entry(1, ScheduledState.MISSED)))
+
+        action(1, "sendNow").assertExists()
+        action(1, "discard").assertExists()
+        gone(1, "retry")
+        gone(1, "sendAgain")
+    }
+
+    @Test
+    fun `an interrupted message offers Send again and Discard, and not a plain retry`() {
+        show(listed(entry(1, ScheduledState.INTERRUPTED)))
+
+        action(1, "sendAgain").assertExists()
+        action(1, "discard").assertExists()
+        gone(1, "retry")
+        gone(1, "sendNow")
+    }
+
+    @Test
+    fun `a pending message has none of them, it has the cross`() {
+        show(listed(entry(1, ScheduledState.PENDING)))
+
+        for (kind in listOf("retry", "sendNow", "sendAgain", "discard")) gone(1, kind)
+    }
+
+    @Test
+    fun `Retry and Send now go straight away, with the state the row was shown in`() {
+        show(listed(entry(1, ScheduledState.FAILED), entry(2, ScheduledState.MISSED)))
+
+        action(1, "retry").performClick()
+        action(2, "sendNow").performClick()
+
+        assertThat(sends).containsExactly(1L to ScheduledState.FAILED, 2L to ScheduledState.MISSED).inOrder()
+    }
+
+    @Test
+    fun `Send again asks first, says it may have gone, and sends only when confirmed`() {
+        show(listed(entry(1, ScheduledState.INTERRUPTED)))
+
+        action(1, "sendAgain").performClick()
+
+        assertThat(sends).isEmpty()
+        compose.onNodeWithText("may already have been sent", substring = true).assertExists()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
+        assertThat(sends).containsExactly(1L to ScheduledState.INTERRUPTED)
+    }
+
+    @Test
+    fun `backing out of Send again sends nothing`() {
+        show(listed(entry(1, ScheduledState.INTERRUPTED)))
+
+        action(1, "sendAgain").performClick()
+        compose.onNodeWithText("Keep it").performClick()
+
+        assertThat(sends).isEmpty()
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_CONFIRM).assertCountEquals(0)
+    }
+
+    @Test
+    fun `Discard asks first, says the text goes with it, and deletes only when confirmed`() {
+        show(listed(entry(1, ScheduledState.MISSED, name = "Asha")))
+
+        action(1, "discard").performClick()
+
+        assertThat(discards).isEmpty()
+        compose.onNodeWithText("Discard this message?").assertExists()
+        compose.onNodeWithText("deleted, with its text", substring = true).assertExists()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
+        assertThat(discards).containsExactly(1L to ScheduledState.MISSED)
+    }
+
+    @Test
+    fun `backing out of Discard deletes nothing`() {
+        show(listed(entry(1, ScheduledState.FAILED)))
+
+        action(1, "discard").performClick()
+        compose.onNodeWithText("Keep it").performClick()
+
+        assertThat(discards).isEmpty()
+    }
+
+    @Test
+    fun `the discard question never shows the number`() {
+        show(listed(entry(1, ScheduledState.MISSED, name = "")))
+
+        action(1, "discard").performClick()
+
+        compose.onAllNodesWithText("+919876500000", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -307,7 +425,7 @@ class ScheduledScreenTest {
         show(listed(entry(1)).copy(notice = ScheduledNotice.NO_LONGER_PENDING))
 
         compose.onNodeWithTag(InboxTestTags.SCHEDULED_NOTICE).assertExists()
-        compose.onNodeWithText("already been sent or cancelled", substring = true).assertExists()
+        compose.onNodeWithText("already been dealt with", substring = true).assertExists()
     }
 
     @Test

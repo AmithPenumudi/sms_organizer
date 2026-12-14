@@ -3,10 +3,13 @@ package app.smsorganizer.feature.inbox
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.ObserveScheduled
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.ScheduledEntry
+import app.smsorganizer.core.domain.SendScheduledNow
 import app.smsorganizer.core.domain.SimRepository
+import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.model.Sim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,8 @@ data class ScheduledUiState(
 class ScheduledViewModel(
     observeScheduled: ObserveScheduled,
     private val scheduleMessage: ScheduleMessage,
+    private val sendScheduledNow: SendScheduledNow,
+    private val discardScheduled: DiscardScheduled,
     simRepository: SimRepository,
 ) : ViewModel() {
     private val exact = MutableStateFlow(scheduleMessage.canScheduleExact())
@@ -82,50 +87,49 @@ class ScheduledViewModel(
     }
 
     /** Saves an edit. False from the use case means the message is no longer pending, which the user is told. */
-    @Suppress("TooGenericExceptionCaught")
     fun onEdit(
         id: Long,
         body: String,
         fireAt: Long,
         subscriptionId: Int,
-    ) {
-        viewModelScope.launch {
-            notice.value =
-                try {
-                    if (scheduleMessage.edit(
-                            id,
-                            body,
-                            fireAt,
-                            subscriptionId,
-                        )
-                    ) {
-                        null
-                    } else {
-                        ScheduledNotice.NO_LONGER_PENDING
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    Log.w(TAG, "edit failed", failure)
-                    ScheduledNotice.COULD_NOT_SAVE
-                }
-        }
-    }
+    ) = change("edit") { scheduleMessage.edit(id, body, fireAt, subscriptionId) }
 
     /**
      * Cancels a message. **There is no undo, on purpose**: a cancelled message keeps its row and loses its text
      * (ADR-0024), so there is nothing to put back; the screen asks first instead.
      */
+    fun onCancel(id: Long) = change("cancel") { scheduleMessage.cancel(id) }
+
+    /**
+     * **Retry** (`FAILED`), **Send now** (`MISSED`) and **Send again** (`INTERRUPTED`): the user's own go-ahead, with
+     * the text on the screen in front of them (step 2.6c). [from] is the state the row was shown in, so a row that has
+     * since moved is "no longer there", not a send. Asking first for `INTERRUPTED` is the screen's job.
+     */
+    fun onSendNow(
+        id: Long,
+        from: ScheduledState,
+    ) = change("sendNow") { sendScheduledNow(id, from) }
+
+    /** Throws the message away **with its text**; the screen asks first. */
+    fun onDiscard(
+        id: Long,
+        from: ScheduledState,
+    ) = change("discard") { discardScheduled(id, from) }
+
+    /** False from [work] is a race lost (the row moved on), which the user is told; a throw is a store that failed. */
     @Suppress("TooGenericExceptionCaught")
-    fun onCancel(id: Long) {
+    private fun change(
+        stage: String,
+        work: suspend () -> Boolean,
+    ) {
         viewModelScope.launch {
             notice.value =
                 try {
-                    if (scheduleMessage.cancel(id)) null else ScheduledNotice.NO_LONGER_PENDING
+                    if (work()) null else ScheduledNotice.NO_LONGER_PENDING
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    Log.w(TAG, "cancel failed", failure)
+                    Log.w(TAG, "$stage failed", failure)
                     ScheduledNotice.COULD_NOT_SAVE
                 }
         }
