@@ -4,8 +4,9 @@ package app.smsorganizer.core.model
  * A message the user has asked to send later (FR-M21, step 2.6, ADR-0024). It is **not** a message
  * yet: nothing is in the provider until it fires, so no other app reads it as sent (TC-SCHED-02).
  *
- * @property body the text. **Empty once the message is `CANCELLED` or `SENT`**: a final row is kept as a tombstone, so an
- *   absent row never means "sent", and keeps no text the user decided against or the provider already holds (ADR-0024).
+ * @property body the text. **Empty once the message is `CANCELLED` or `SENT`**: a final row is kept as a
+ *   tombstone, so an absent row never means "sent", and keeps no text the user decided against or the
+ *   provider already holds (ADR-0024).
  * @property fireAt epoch milliseconds, absolute, so a clock or timezone change needs no handling.
  * @property subscriptionId the SIM to send from, or `Message.UNKNOWN_SUBSCRIPTION` for the default.
  */
