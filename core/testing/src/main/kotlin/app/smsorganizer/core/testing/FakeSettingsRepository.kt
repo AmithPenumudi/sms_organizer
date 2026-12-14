@@ -29,4 +29,12 @@ class FakeSettingsRepository(
     override suspend fun setTheme(theme: ThemePreference) {
         stored.value = theme
     }
+
+    val maskStored = MutableStateFlow(false)
+
+    override val maskOtpDuringCall: Flow<Boolean> get() = maskStored
+
+    override suspend fun setMaskOtpDuringCall(enabled: Boolean) {
+        maskStored.value = enabled
+    }
 }

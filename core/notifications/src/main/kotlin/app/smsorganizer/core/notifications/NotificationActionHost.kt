@@ -32,7 +32,7 @@ interface NotificationActionHost {
      * a `Context` and `core:notifications` may not see `core:designsystem`, where
      * the one function that sets the sensitive flag lives (docs/03 §1).
      */
-    fun copyOtp(code: String)
+    suspend fun copyOtp(code: String)
 
     /** Behind the Retry action on a send-failure notification (step 1.4c). */
     val retrySend: RetrySend

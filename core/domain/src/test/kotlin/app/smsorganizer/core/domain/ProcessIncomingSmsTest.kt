@@ -136,6 +136,7 @@ class ProcessIncomingSmsTest {
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
         notifier: Notifier = this.notifier,
+        offerCopyOtp: suspend () -> Boolean = { true },
     ) = ProcessIncomingSms(
         messages = messages,
         contacts = contacts,
@@ -145,7 +146,39 @@ class ProcessIncomingSmsTest {
         notifier = notifier,
         blockedSenders = blocked,
         reportFailure = { component, failure -> failures += component to failure },
+        offerCopyOtp = offerCopyOtp,
     )
+
+    // ---- FR-S11: no Copy OTP while codes are masked (step 2.3b, ADR-0020) ----
+
+    @Test
+    fun `a notification is told to offer Copy OTP when masking is not on`() =
+        runTest {
+            process()(arrived(body = "123456 is your OTP"))
+
+            assertThat(notifier.shown.single().offerCopyOtp).isTrue()
+        }
+
+    @Test
+    fun `a notification is told not to offer Copy OTP while codes are masked`() =
+        runTest {
+            process(offerCopyOtp = { false })(arrived(body = "123456 is your OTP"))
+
+            assertThat(notifier.shown.single().offerCopyOtp).isFalse()
+        }
+
+    @Test
+    fun `a notification is told at the moment the message arrives, not once at construction`() =
+        runTest {
+            var masking = false
+            val use = process(offerCopyOtp = { !masking })
+
+            use(arrived(body = "111111 is your OTP"))
+            masking = true
+            use(arrived(body = "222222 is your OTP", address = "AX-ICICIB-T"))
+
+            assertThat(notifier.shown.map { it.offerCopyOtp }).containsExactly(true, false).inOrder()
+        }
 
     @Test
     fun `a notified message is marked seen`() =
@@ -350,6 +383,7 @@ class ProcessIncomingSmsTest {
                         message: Message,
                         displayName: String,
                         classification: Classification,
+                        offerCopyOtp: Boolean,
                     ) {
                         savedWhenNotified = labels.saveCalls
                     }

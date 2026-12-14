@@ -43,6 +43,7 @@ class SystemNotifier(
         message: Message,
         displayName: String,
         classification: Classification,
+        offerCopyOtp: Boolean,
     ) {
         // Inline in both posts rather than extracted, although it is the same
         // four lines twice: lint's MissingPermission check reads one function at
@@ -108,7 +109,9 @@ class SystemNotifier(
         // After Reply and before Mark read: Copy OTP only where there is a code to
         // copy (docs/02 §3.4), and Mark read stays last, in the same place on
         // every notification.
-        classification.otp?.let { builder.addAction(copyOtpAction(message.threadId, it)) }
+        // Not while codes are masked (FR-S11, ADR-0020): a notification action cannot ask
+        // "are you sure?", so during a call with masking on it is simply not there.
+        classification.otp?.takeIf { offerCopyOtp }?.let { builder.addAction(copyOtpAction(message.threadId, it)) }
         builder.addAction(markReadAction(message.threadId))
 
         manager.notify(notificationId(message.threadId), builder.build())

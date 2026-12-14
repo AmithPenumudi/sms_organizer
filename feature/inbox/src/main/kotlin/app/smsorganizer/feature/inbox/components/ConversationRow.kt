@@ -23,7 +23,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.LocalMaskOtp
 import app.smsorganizer.core.designsystem.components.ContactAvatar
+import app.smsorganizer.core.domain.maskOneTimeCode
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.feature.inbox.R
 
@@ -79,7 +81,7 @@ fun ConversationRow(
                 // An MMS with a picture and no caption leaves the provider's
                 // snippet empty (docs/04 §2); the row still has to say that
                 // something arrived.
-                text = conversation.snippet.ifBlank { stringResource(R.string.inbox_attachment) },
+                text = snippetShown(conversation.snippet).ifBlank { stringResource(R.string.inbox_attachment) },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 // Two lines, not one: an OTP message's useful part is often at
@@ -121,3 +123,7 @@ private fun UnreadDot(modifier: Modifier = Modifier) {
                 .semantics { contentDescription = unread },
     )
 }
+
+/** The preview, with its one-time code hidden while codes are being masked (FR-S11). */
+@Composable
+private fun snippetShown(snippet: String): String = if (LocalMaskOtp.current) maskOneTimeCode(snippet) else snippet

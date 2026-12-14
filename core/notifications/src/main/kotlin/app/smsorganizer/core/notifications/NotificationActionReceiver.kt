@@ -57,16 +57,28 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     // `finally`, and `RetrySend` takes the failure notification
                     // down before it sends, so neither leaves one behind on a
                     // failure that this handler then has to undo.
-                    ACTION_MARK_READ -> host.markConversationRead(id)
+                    ACTION_MARK_READ -> {
+                        host.markConversationRead(id)
+                    }
 
-                    ACTION_RETRY_SEND -> host.retrySend(id)
+                    ACTION_RETRY_SEND -> {
+                        host.retrySend(id)
+                    }
 
-                    ACTION_REPLY -> reply(host, threadId = id, intent = intent)
+                    ACTION_REPLY -> {
+                        reply(host, threadId = id, intent = intent)
+                    }
 
                     // Not a use case: the code is already in the intent and the
                     // clipboard is the host's (`NotificationActionHost.copyOtp`). A
                     // missing or blank code copies nothing rather than an empty clip.
-                    ACTION_COPY_OTP -> intent.getStringExtra(EXTRA_OTP)?.takeIf { it.isNotBlank() }?.let(host::copyOtp)
+                    ACTION_COPY_OTP -> {
+                        intent
+                            .getStringExtra(
+                                EXTRA_OTP,
+                            )?.takeIf { it.isNotBlank() }
+                            ?.let { host.copyOtp(it) }
+                    }
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation

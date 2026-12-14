@@ -30,6 +30,9 @@
          because the user is about to type it; the description says what a tap does. -->
     <string name="conversation_otp_chip">Copy %1$s</string>
     <string name="conversation_otp_copy_description">Copy code %1$s</string>
+    <!-- FR-S11: while a call is in progress and masking is on, the chip does not show the code. -->
+    <string name="conversation_otp_reveal">Show code</string>
+    <string name="conversation_otp_reveal_description">Show the code. It is hidden while you are on a call.</string>
     <string name="conversation_today">Today</string>
     <string name="conversation_yesterday">Yesterday</string>
     <string name="conversation_unknown_sender">Unknown sender</string>

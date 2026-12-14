@@ -33,10 +33,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.LocalMaskOtp
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.components.MessageComposer
 import app.smsorganizer.core.designsystem.copyToClipboard
 import app.smsorganizer.core.domain.holdsOneTimeCode
+import app.smsorganizer.core.domain.maskOneTimeCode
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
@@ -45,8 +47,8 @@ import app.smsorganizer.core.model.ref
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
 import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
+import app.smsorganizer.feature.conversation.components.MessageOtpChip
 import app.smsorganizer.feature.conversation.components.MessageUndoBar
-import app.smsorganizer.feature.conversation.components.OtpChip
 import app.smsorganizer.feature.conversation.components.ThreadBar
 import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import java.time.Instant
@@ -303,6 +305,15 @@ private fun MessageRow(
     var menuOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
 
+    // FR-S11: while a call is in progress and masking is on, the message's code is
+    // hidden everywhere this row draws or hands on its words, until the chip is
+    // tapped. `shown` is what the bubble, its menu's Copy and its Forward all see,
+    // so none of them is a way round the mask. Reset when masking turns off or on.
+    val masking = LocalMaskOtp.current
+    var revealed by remember(message.ref, masking) { mutableStateOf(false) }
+    val hidden = masking && otp != null && !revealed
+    val shown = if (hidden) message.copy(body = maskOneTimeCode(message.body)) else message
+
     // The row carries the tint and the selected state, not the bubble: a
     // selection is of a message, and a half-width bubble tinted on one side of
     // the screen reads as a colour, where a full-width band reads as a
@@ -321,7 +332,7 @@ private fun MessageRow(
     ) {
         Column {
             MessageBubble(
-                message = message,
+                message = shown,
                 timeLabel = bubbleTime(message.timestamp, zone),
                 isOutgoing = message.isOutgoing,
                 onRetry = { onRetry(message.id) },
@@ -349,22 +360,15 @@ private fun MessageRow(
                 isSelected = isSelected,
             )
 
-            // The code, with its own button (FR-S4, TC-OTPUI-01): copying through the
-            // same function the bubble's Copy uses, so it inherits the sensitive flag.
+            // The code, with its own button (FR-S4, TC-OTPUI-01); hidden behind a tap
+            // while a call is in progress and masking is on (FR-S11, TC-CALL-05).
             otp?.let { code ->
-                val context = LocalContext.current
-                OtpChip(
-                    kind = message.kind,
-                    messageId = message.id,
-                    code = code,
-                    isOutgoing = message.isOutgoing,
-                    onCopy = { copyToClipboard(context = context, text = code, isSensitive = true) },
-                )
+                MessageOtpChip(message = message, code = code, hidden = hidden, onReveal = { revealed = true })
             }
         }
 
         MessageActions(
-            message = message,
+            message = shown,
             expanded = menuOpen,
             onDismiss = { menuOpen = false },
             onForward = onForward,

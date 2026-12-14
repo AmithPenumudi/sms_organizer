@@ -6,7 +6,7 @@ import app.smsorganizer.core.domain.SettingsRepository
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,17 +31,22 @@ class SettingsViewModel(
     private val settings: SettingsRepository,
 ) : ViewModel() {
     val uiState: StateFlow<SettingsUiState> =
-        settings.theme
-            .map { theme -> SettingsUiState(theme = theme) }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
-                initialValue = SettingsUiState(),
-            )
+        combine(settings.theme, settings.maskOtpDuringCall) { theme, mask ->
+            SettingsUiState(theme = theme, maskOtpDuringCall = mask)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
+            initialValue = SettingsUiState(),
+        )
 
     /** Remembers [theme] (FR-U1). The store is what tells the screen it took. */
     fun onChooseTheme(theme: ThemePreference) {
         viewModelScope.launch { settings.setTheme(theme) }
+    }
+
+    /** Remembers the FR-S11 switch. */
+    fun onChooseMaskOtp(enabled: Boolean) {
+        viewModelScope.launch { settings.setMaskOtpDuringCall(enabled) }
     }
 
     private companion object {

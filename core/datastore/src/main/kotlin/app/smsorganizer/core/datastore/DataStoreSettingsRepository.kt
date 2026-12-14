@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -55,6 +56,18 @@ internal class DataStoreSettingsRepository(
         dataStore.edit { preferences -> preferences[THEME] = theme.name }
     }
 
+    // Off when nothing is stored or the file cannot be read: FR-S11 is opt-in, so
+    // the unreadable file is the state of a phone that never turned it on.
+    override val maskOtpDuringCall: Flow<Boolean> =
+        dataStore
+            .data
+            .catch { failure -> if (failure is IOException) emit(emptyPreferences()) else throw failure }
+            .map { preferences -> preferences[MASK_OTP_DURING_CALL] ?: false }
+
+    override suspend fun setMaskOtpDuringCall(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[MASK_OTP_DURING_CALL] = enabled }
+    }
+
     private companion object {
         /**
          * The stored value is the enum's **name** and not its ordinal, so that
@@ -62,6 +75,9 @@ internal class DataStoreSettingsRepository(
          * turn one user's choice into another.
          */
         val THEME = stringPreferencesKey("theme")
+
+        /** FR-S11. Absent is off. */
+        val MASK_OTP_DURING_CALL = booleanPreferencesKey("mask_otp_during_call")
 
         /**
          * Nothing stored, or something no [ThemePreference] answers to, is

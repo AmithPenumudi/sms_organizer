@@ -33,6 +33,7 @@ import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveBlocked
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.OtpMasking
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.ReconcileLabels
@@ -200,6 +201,9 @@ class AppContainer(
     val callState: CallStateRepository by lazy {
         AudioModeCallStateRepository(application.getSystemService(AudioManager::class.java))
     }
+
+    /** Whether one-time codes are masked right now (FR-S11): a call, and the setting. */
+    val otpMasking: OtpMasking by lazy { OtpMasking(callState, settingsRepository) }
 
     /** Reconcile (TC-DB-03, ADR-0019): run by `ReconcileWorker`. */
     val reconcileLabels: ReconcileLabels by lazy {
@@ -418,6 +422,7 @@ class AppContainer(
             notifier = notifier,
             blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
+            offerCopyOtp = { !otpMasking.isActive() },
         )
     }
 
@@ -442,6 +447,7 @@ class AppContainer(
             notifier = notifier,
             blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
+            offerCopyOtp = { !otpMasking.isActive() },
         )
     }
 
