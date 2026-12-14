@@ -17,6 +17,7 @@ dependencies {
     implementation(libs.coil.compose)
 
     testImplementation(projects.core.testing)
+    testImplementation(testFixtures(projects.core.designsystem))
 
     // Compose tests on the JVM, as in feature:inbox (docs/07 §3.12).
     testImplementation(platform(libs.androidx.compose.bom))
