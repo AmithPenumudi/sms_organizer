@@ -1915,6 +1915,7 @@ needs the test green on unmutated code in the same run).
 | Inbox, search and Blocked previews are masked, and plain with masking off | `InboxOtpMaskingTest`, `SearchOtpMaskingTest`, `BlockedOtpMaskingTest` | MK9-MK11 not masked; MK12 masked always | killed |
 | The Copy OTP action is not offered while masked, and is when it is not (the same message, only the flag differs); the pipeline asks at the moment the message arrives; a tap on an older notification copies nothing during a call | `SystemNotifierTest`, `ProcessIncomingSmsTest`, `CopyOtpDuringCallTest` (each condition alone and together) | L7 always told yes; L8 flag ignored; P1 tap guard dropped; P2 inverted | killed |
 | The setting: off by default, stored, survives a restart, independent of the theme; the switch shows and asks for the opposite | `DataStoreSettingsRepositoryTest`, `SettingsMaskOtpTest` | S1 asks for the same state; S2 state ignores it; S3 not stored | killed |
+| **The Settings screen scrolls**, so the switch below the theme choices is reachable at double font size (NFR-7) | `SettingsMaskOtpTest.at double font size the switch is still reachable` | S4 the scroll removed | killed. **Found by looking at the re-recorded `settings_font_scale_2.png`, not by an assertion:** the Privacy section was simply not on the screen and nothing could scroll to it; the assertion was written after |
 
 **One equivalent mutant, recorded and not claimed.** MK5 (hide every message while
 masking, labelled or not) changes nothing observable: hiding a body with no code

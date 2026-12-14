@@ -1,10 +1,12 @@
 package app.smsorganizer.feature.settings
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.cash.turbine.test
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.ThemePreference
@@ -22,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * FR-S11's switch (step 2.3b): off by default, stored, shown, and **independent of
@@ -77,6 +80,15 @@ class SettingsMaskOtpTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    /** NFR-7: the switch is below the theme choices, and at double font size it is below the fold. */
+    @Test
+    @Config(fontScale = 2f)
+    fun `at double font size the switch is still reachable`() {
+        show(SettingsUiState(maskOtpDuringCall = false))
+
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performScrollTo().assertIsDisplayed()
+    }
 
     @Test
     fun `the switch shows the state it is given`() {
