@@ -59,7 +59,7 @@ sealed interface SettingsEvent {
         val enabled: Boolean,
     ) : SettingsEvent
 
-    /** FR-S8: a change to either switch or either N. Stored at once if it can only delete less; otherwise confirmed first. */
+    /** FR-S8: a change to a switch or an N. Stored at once if it can only delete less; otherwise confirmed first. */
     data class ChooseAutoClean(
         val settings: AutoCleanSettings,
     ) : SettingsEvent
