@@ -46,4 +46,6 @@ data class ConversationSummary(
      * sender the user can move (FR-S5, docs/05 §7: a group is always Personal).
      */
     val sender: SenderBlockKey? = null,
+    /** Pinned by the user (FR-M16): sorted above the rest of its tab, and drawn with a pin. */
+    val isPinned: Boolean = false,
 )

@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit
  * - **received** and **read**: our own messages and unread ones are never touched;
  * - **a known date, after zero and before the cutoff**: a row with no date is
  *   "1970", and an unknown date is never old;
- * - **not from a saved contact**;
+ * - **not from a saved contact**, and **not in a pinned conversation** (FR-M16, step 2.5a): a
+ *   pin says "keep this", and a read that cannot say whether a thread is pinned fails the run;
  * - **labelled**, and then, for OTPs, a Transactional label holding a code whose body
  *   is only a code; for promotions, a Promotional label with no code, **not the user's
  *   own filing** (`USER_OVERRIDE`) and no amount, account or transaction word.
@@ -38,6 +39,7 @@ class AutoClean(
     private val messages: MessageRepository,
     private val labels: LabelRepository,
     private val contacts: ContactRepository,
+    private val pins: ConversationMetaRepository,
     private val delete: DeleteMessages,
     private val now: () -> Long,
 ) {
@@ -100,7 +102,16 @@ class AutoClean(
                     }
                 // Labelled, and not from a saved contact (looked up once per address).
                 val labelled = candidates.filter { it.ref in verdicts }
-                for (message in labelled.filterNot { savedContacts.getOrPut(it.address) { isSaved(it.address) } }) {
+                val pinned =
+                    if (labelled.isEmpty()) {
+                        emptySet()
+                    } else {
+                        pins.pinnedAmong(
+                            labelled.map { it.threadId }.distinct(),
+                        )
+                    }
+                val kept = labelled.filterNot { it.threadId in pinned }
+                for (message in kept.filterNot { savedContacts.getOrPut(it.address) { isSaved(it.address) } }) {
                     val verdict = verdicts.getValue(message.ref)
                     if (rules.isExpendableOtp(message, verdict)) {
                         otps += message.ref

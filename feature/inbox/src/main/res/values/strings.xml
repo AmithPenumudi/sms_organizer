@@ -70,8 +70,28 @@
          scan that has not reported yet says; the second has its numbers. -->
     <string name="inbox_scanning">Sorting your messages</string>
     <string name="inbox_scanning_progress">Sorting your messages: %1$d of %2$d</string>
-    <!-- "Move to..." on a selection (FR-S5): the action's description (an icon with no
-         words of its own), and the offer that follows. %1$s is the tab's name. -->
-    <string name="inbox_move_to">Move to…</string>
+    <!-- "Move to..." on a selection (FR-S5): one menu entry per tab, in the sender's
+         group, and the offer that follows. %1$s is the tab's name. -->
+    <string name="inbox_move_to_target">Move to %1$s</string>
     <string name="inbox_moved_to">Moved to %1$s</string>
+    <!-- Organising (step 2.5a): pin and archive are about the CONVERSATION; the move
+         section's header names the other scope, which is the SENDER's, so that the two
+         are not read as one thing (docs/02 §4.4). -->
+    <string name="inbox_pin">Pin</string>
+    <string name="inbox_unpin">Unpin</string>
+    <string name="inbox_pinned">Pinned</string>
+    <string name="inbox_archive">Archive</string>
+    <string name="inbox_archived_folder">Archived</string>
+    <string name="inbox_selection_menu">More actions</string>
+    <string name="inbox_scope_conversation">This conversation</string>
+    <string name="inbox_scope_sender">All messages from this sender</string>
+    <plurals name="inbox_conversation_archived">
+        <item quantity="one">Conversation archived</item>
+        <item quantity="other">%d conversations archived</item>
+    </plurals>
+    <string name="archived_title">Archived</string>
+    <string name="archived_back">Back</string>
+    <string name="archived_empty">Nothing archived</string>
+    <string name="archived_empty_explanation">A conversation you archive waits here, and comes back to the inbox when a new message arrives in it.</string>
+    <string name="archived_unarchived">Moved back to the inbox</string>
 </resources>

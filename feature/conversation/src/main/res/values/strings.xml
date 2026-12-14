@@ -141,4 +141,11 @@
         <item quantity="one">Message deleted</item>
         <item quantity="other">%d messages deleted</item>
     </plurals>
+    <!-- Organising (step 2.5a). The two group headers say whose messages an entry acts on:
+         the conversation's (pin, archive) or the sender's (block, contact, category). -->
+    <string name="conversation_scope_conversation">This conversation</string>
+    <string name="conversation_scope_sender">All messages from this sender</string>
+    <string name="conversation_pin">Pin</string>
+    <string name="conversation_unpin">Unpin</string>
+    <string name="conversation_archive">Archive</string>
 </resources>

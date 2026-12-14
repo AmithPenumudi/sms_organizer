@@ -31,6 +31,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun labelMaintenance(): LabelMaintenanceDao
 
+    abstract fun conversationMeta(): ConversationMetaDao
+
     companion object {
         /** The schema version; `schemas/` holds one JSON per version (docs/04 §5). */
         const val VERSION = 2

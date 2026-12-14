@@ -15,6 +15,7 @@ import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import com.google.common.truth.Truth.assertThat
@@ -62,11 +63,12 @@ class MoveConversationFlowTest {
             notifier = notifier,
             blockedSenders = FakeBlockedSenderRepository(),
             reportFailure = { stage, failure -> throw AssertionError("$stage failed", failure) },
+            organised = FakeConversationMetaRepository(),
         )(IncomingSms(address = address, body = body, sentAt = 1L, receivedAt = 2L))
     }
 
     private fun inbox(labels: RoomLabelRepository) =
-        ObserveInbox(messages, contacts, FakeBlockedSenderRepository(), labels)
+        ObserveInbox(messages, contacts, FakeBlockedSenderRepository(), labels, FakeConversationMetaRepository())
 
     private fun categoryOfThread(
         labels: RoomLabelRepository,

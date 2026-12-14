@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  *   thread (step 1.4e).
  * @param onSearch the same again, for the search screen (step 1.6a).
  * @param onOpenBlocked the same again, for the Blocked folder (step 1.6d).
+ * @param onOpenArchived the same again, for the Archived folder (step 2.5a).
  * @param onOpenSettings the same again, for the Settings screen -- step 1.8
  *   built it and this step adds the way in (docs/06 §1.8).
  *
@@ -32,6 +33,7 @@ fun InboxRoute(
     onSearch: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,6 +47,7 @@ fun InboxRoute(
                 InboxEvent.Search -> onSearch()
                 InboxEvent.OpenBlocked -> onOpenBlocked()
                 InboxEvent.OpenSettings -> onOpenSettings()
+                InboxEvent.OpenArchived -> onOpenArchived()
                 else -> viewModel.handle(event)
             }
         },
@@ -64,6 +67,17 @@ private fun InboxViewModel.handle(event: InboxEvent) {
         is InboxEvent.SelectTab -> onSelectTab(event.category)
         is InboxEvent.MoveSelected -> onMoveSelected(event.to)
         InboxEvent.UndoMove -> onUndoMove()
+        else -> handleOrganise(event)
+    }
+}
+
+/** Pin and archive (step 2.5a), apart from the rest to keep [handle] within detekt's complexity. */
+private fun InboxViewModel.handleOrganise(event: InboxEvent) {
+    when (event) {
+        InboxEvent.PinSelected -> onPinSelected()
+        InboxEvent.ArchiveSelected -> onArchiveSelected()
+        is InboxEvent.ArchiveRow -> onArchiveRow(event.threadId)
+        InboxEvent.UndoArchive -> onUndoArchive()
         else -> Unit
     }
 }

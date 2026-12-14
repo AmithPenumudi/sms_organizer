@@ -39,4 +39,6 @@ data class ConversationDetail(
      * message with no entry has no chip, which includes one nothing has labelled yet.
      */
     val otps: Map<MessageRef, String> = emptyMap(),
+    /** Pinned by the user (FR-M16, step 2.5a): the thread's overflow offers *Unpin* rather than *Pin*. */
+    val isPinned: Boolean = false,
 )

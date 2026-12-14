@@ -1,13 +1,16 @@
 package app.smsorganizer.feature.inbox
 
+import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -49,6 +52,7 @@ import org.junit.Test
 class InboxUpstreamLifetimeTest {
     private val messages = FakeMessageRepository()
     private val labels = FakeLabelRepository()
+    private val meta = FakeConversationMetaRepository()
     private val scanProgress = FakeScanProgressSource()
 
     @Before
@@ -154,11 +158,20 @@ class InboxUpstreamLifetimeTest {
                     FakeContactRepository(emptyMap()),
                     FakeBlockedSenderRepository(),
                     labels,
+                    meta,
                 ),
-            deleteConversation = DeleteConversation(messages, FakeNotifier(), forgetNothing(messages)),
+            deleteConversation =
+                DeleteConversation(
+                    messages,
+                    FakeNotifier(),
+                    forgetNothing(messages),
+                    meta,
+                ) { _, _ -> },
             markConversationRead = MarkConversationRead(messages, FakeNotifier()),
             markAllRead = MarkAllRead(messages, FakeNotifier()),
             moveConversation = MoveConversation(labels) { 0L },
+            pinConversation = PinConversation(meta) { 0L },
+            archiveConversation = ArchiveConversation(meta) { 0L },
             scanProgress = scanProgress,
         )
 

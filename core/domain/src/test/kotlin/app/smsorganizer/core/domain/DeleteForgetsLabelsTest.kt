@@ -5,6 +5,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelMaintenance
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
@@ -32,7 +33,11 @@ class DeleteForgetsLabelsTest {
                 maintenance,
             ) { stage, _ -> reported += stage },
         ) { stage, _ -> reported += stage }
-    private val deleteConversation = DeleteConversation(messages, notifier, forget)
+    private val deleteConversation =
+        DeleteConversation(messages, notifier, forget, FakeConversationMetaRepository()) { stage, _ ->
+            reported +=
+                stage
+        }
     private val deleteMessages = DeleteMessages(messages, forget)
 
     @Test
