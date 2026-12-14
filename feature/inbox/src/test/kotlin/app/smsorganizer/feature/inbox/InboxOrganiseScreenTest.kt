@@ -240,6 +240,16 @@ class InboxOrganiseScreenTest {
         assertThat(events).containsExactly(InboxEvent.OpenArchived)
     }
 
+    @Test
+    fun `the overflow opens the Scheduled screen`() {
+        showInbox(InboxUiState(conversations = listOf(row(7)), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.OpenScheduled)
+    }
+
     // ---- the unread count and the mute mark (FR-M19, step 2.5b) ----
 
     private fun counted(
