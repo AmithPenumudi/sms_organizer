@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import com.android.build.api.dsl.CommonExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
@@ -51,6 +52,14 @@ internal fun Project.configureAndroid(extension: CommonExtension) {
 
         testOptions.unitTests.isIncludeAndroidResources = true
         testOptions.unitTests.isReturnDefaultValues = true
+        // A failed test's message in the CI log. Without it the log said `AssertionError at File.kt:63` for a screenshot
+        // that differed, and the reason (what differed, by how much) was only in the uploaded test report.
+        testOptions.unitTests.all { test ->
+            test.testLogging {
+                events("failed")
+                exceptionFormat = TestExceptionFormat.FULL
+            }
+        }
     }
 
     configureRobolectricJvmArgs()

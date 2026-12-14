@@ -9,6 +9,7 @@ android {
 
 dependencies {
     testImplementation(projects.core.testing)
+    testImplementation(testFixtures(projects.core.designsystem))
 
     // Compose tests on the JVM, as in feature:inbox and feature:conversation
     // (docs/07 §3.12).
