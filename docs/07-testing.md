@@ -2826,9 +2826,9 @@ is the one real hole this run found.
 |---|---|---|
 | TC-CALL-01 | With a call in progress, the inbox and the conversation show the warning above the messages | ✓ |
 | TC-CALL-02 | The warning appears for an app-based call too (`MODE_IN_COMMUNICATION`), not only a cellular one | ✓ |
-| TC-CALL-03 | It disappears when the call ends, without reopening the screen | ✓ |
+| TC-CALL-03 | It disappears when the call ends, without reopening the screen. **API 31+: pushed by the platform. Below 31: at the next resume or touch of the screen** (NFR-5 forbids a timer; docs/06 §2.3 marker) | ✓ |
 | TC-CALL-04 | No call, no warning: it never shows on a quiet phone | ✓ |
-| TC-CALL-05 | With FR-S11 on, OTP codes are masked during a call and revealed by a tap; with it off, nothing is hidden | ✓ |
+| TC-CALL-05 | With FR-S11 on, OTP codes are masked during a call and revealed by a tap; with it off, nothing is hidden. The Copy OTP notification action is not offered while masked (ADR-0020) | ✓ |
 | TC-CALL-06 | The warning needs no permission: it still works with `READ_PHONE_STATE` denied | ✓ |
 
 ### 3.22 Theme (TC-THEME) — step 1.8

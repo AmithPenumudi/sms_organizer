@@ -23,6 +23,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0017](0017-the-conversation-category-cache-carries-its-message-date.md) | `conversation_meta.category` is updated only by a message not older than the one it came from, so a scan cannot leave an old message's category | Accepted |
 | [0018](0018-the-first-scan-is-ordinary-work.md) | The first scan is ordinary WorkManager work: no expedited request, no foreground service, two of WorkManager's four permissions removed | Accepted |
 | [0019](0019-reconcile-deletes-only-derived-rows-and-the-apps-own-deletes-drop-their-labels.md) | Reconcile deletes only derived rows, refuses a mass delete and never trusts an unreadable provider; the app's own deletes drop their own labels | Accepted |
+| [0020](0020-no-copy-otp-action-while-codes-are-masked.md) | While codes are masked the Copy OTP notification action is not offered (a notification cannot ask "are you sure?"), and a confirmation activity is rejected | Accepted |
 
 Template:
 
