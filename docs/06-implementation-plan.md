@@ -2843,6 +2843,34 @@ What 2.5b settles:
 - Exact alarms need a justification on Android 12+; a scheduled message is one of the categories Google names, but check the policy before shipping.
 - **Done when:** TC-SCHED-* pass, including one that survives a reboot.
 
+**Split (agreed with the coordinator before any code; the ground rules are ADR-0024):** three PRs in a chain,
+because the fire path and the Scheduled list are shared.
+
+| Step | Contents | Tests |
+|---|---|---|
+| **2.6a** | The engine: `scheduled_message` (migration 2→3), `ScheduleMessage` / `FireScheduledMessage` / `RearmScheduledMessages`, the `AlarmManager` implementation, the alarm and re-arm receivers, the `SCHEDULE_EXACT_ALARM` line with its ADR. **No UI**: a message can be scheduled from a test and fires. | TC-SCHED-01, 02, 03, and 04's domain half |
+| **2.6b** | The picker in the composer, the **Scheduled** screen from the inbox overflow (edit, cancel), the inexact-alarm notice with its button to the system page, the disabled state without the SMS role | TC-SCHED-04's UI half |
+| **2.6c** | Failure and overdue made visible: the notifications for failed, interrupted, missed and vanished, *Send now* / *Discard* for a missed one, Retry from the list | TC-SCHED-05, the overdue boundary, role-lost, the vanished row |
+
+What 2.6a settles (the reasons are ADR-0024's):
+
+- **Exact when granted, inexact and said so when not.** The permission is `SCHEDULE_EXACT_ALARM`, not
+  `USE_EXACT_ALARM` and not `setAlarmClock`; Play's current wording on it is **a phase-3 check, not a claim**.
+- **A scheduled send is a broadcast**: one alarm per pending row, re-armed on `BOOT_COMPLETED`,
+  `MY_PACKAGE_REPLACED`, a change of the exact-alarm grant and process start. No polling (NFR-5).
+- **The row decides, never the alarm.** Fire is claimed with one conditional update (a double fire sends once), a
+  cancelled row is kept so an absent row is never a cancel, and an alarm for the old time of an edited message arms the
+  new time and sends nothing.
+- **Overdue is not auto-sent past an hour** (`MISSED`), and a send that died mid-way is `FAILED` with words that say
+  it may or may not have gone, never retried on its own.
+- **`claimed_at` is a column docs/04's first diagram did not have**: without it a re-arm at process start cannot tell a
+  send in flight in *this* process from one a dead process abandoned.
+- **2.6a records the states and reports; it does not yet tell the user.** `FAILED` and `MISSED` are in the table and in
+  the log, and the notification is 2.6c's: the split says so rather than letting a PR claim FR-M21's last clause.
+- **A radio failure after hand-off is the existing path**: the message is an ordinary outgoing message with a failed bubble
+  and Retry. A gateway failure leaves *both* a failed bubble and a `FAILED` row; retrying both would send twice, which
+  2.6c's Retry must not offer (recorded, not hidden).
+
 ### 2.7 Export and import (FR-B1..B4, ADR-0005)
 - Write and read the SMS Backup & Restore XML format through the Storage Access Framework, de-duplicating on (address, date, body) so importing the same file twice is harmless.
 - The warning before a plain export, and the passphrase-encrypted alternative (FR-B4).

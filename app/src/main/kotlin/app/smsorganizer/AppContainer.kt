@@ -12,10 +12,12 @@ import app.smsorganizer.core.data.RoomConversationMetaRepository
 import app.smsorganizer.core.data.RoomLabelMaintenance
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.RoomScanStateRepository
+import app.smsorganizer.core.data.RoomScheduledMessageRepository
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
+import app.smsorganizer.core.domain.AlarmScheduler
 import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BlockSender
@@ -27,6 +29,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
+import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ForgetLabels
 import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
@@ -45,6 +48,7 @@ import app.smsorganizer.core.domain.OtpMasking
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
+import app.smsorganizer.core.domain.RearmScheduledMessages
 import app.smsorganizer.core.domain.ReconcileLabels
 import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
@@ -54,6 +58,8 @@ import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScanInbox
 import app.smsorganizer.core.domain.ScanProgressSource
 import app.smsorganizer.core.domain.ScanStateRepository
+import app.smsorganizer.core.domain.ScheduleMessage
+import app.smsorganizer.core.domain.ScheduledMessageRepository
 import app.smsorganizer.core.domain.Search
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SettingsRepository
@@ -62,6 +68,7 @@ import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.domain.UnblockSenders
 import app.smsorganizer.core.notifications.SystemNotifier
+import app.smsorganizer.core.telephony.AlarmManagerScheduler
 import app.smsorganizer.core.telephony.AudioModeCallStateRepository
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
 import app.smsorganizer.core.telephony.PlatformMmsFetcher
@@ -439,6 +446,44 @@ class AppContainer(
      */
     val sendMessage: SendMessage by lazy {
         SendMessage(messageRepository, smsGateway, System::currentTimeMillis)
+    }
+
+    /**
+     * The scheduled send (FR-M21, step 2.6, ADR-0024): the pending rows, the one-alarm-per-message clock, and the three
+     * use cases over them. The repository is reached through a function, like the others, so a database that cannot be
+     * opened costs the scheduled send and not the process.
+     */
+    private val scheduledMessages: ScheduledMessageRepository by lazy {
+        RoomScheduledMessageRepository({ database }, Dispatchers.IO)
+    }
+
+    private val alarmScheduler: AlarmScheduler by lazy { AlarmManagerScheduler(application) }
+
+    val scheduleMessage: ScheduleMessage by lazy {
+        ScheduleMessage(scheduledMessages, alarmScheduler, System::currentTimeMillis, reportFailure)
+    }
+
+    val fireScheduledMessage: FireScheduledMessage by lazy {
+        FireScheduledMessage(scheduledMessages, sendMessage, alarmScheduler, System::currentTimeMillis, reportFailure)
+    }
+
+    val rearmScheduledMessages: RearmScheduledMessages by lazy {
+        RearmScheduledMessages(
+            scheduledMessages,
+            alarmScheduler,
+            fireScheduledMessage,
+            System::currentTimeMillis,
+            reportFailure,
+        )
+    }
+
+    /**
+     * Puts the scheduled messages back on the clock at process start (ADR-0024): idempotent, no poll. Not in the
+     * `benchmark` build, which must not open the real database.
+     */
+    fun rearmScheduledMessagesOnStart() {
+        if (overrides != null) return
+        applicationScope.launch(Dispatchers.IO) { rearmScheduledMessages() }
     }
 
     val recordSendStatus: RecordSendStatus by lazy {

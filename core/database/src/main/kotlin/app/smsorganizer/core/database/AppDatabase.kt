@@ -16,6 +16,7 @@ import androidx.room.RoomDatabase
             SenderProfileEntity::class,
             ScanStateEntity::class,
             ConversationMetaEntity::class,
+            ScheduledMessageEntity::class,
         ],
     version = AppDatabase.VERSION,
     exportSchema = true,
@@ -33,8 +34,10 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun conversationMeta(): ConversationMetaDao
 
+    abstract fun scheduledMessages(): ScheduledMessageDao
+
     companion object {
         /** The schema version; `schemas/` holds one JSON per version (docs/04 §5). */
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }
