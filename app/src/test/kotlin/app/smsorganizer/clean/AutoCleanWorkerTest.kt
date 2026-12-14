@@ -96,7 +96,7 @@ class AutoCleanWorkerTest {
             val settings = MutableStateFlow(AutoCleanSettings())
             val job =
                 backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                    keepAutoCleanScheduled(settings, { enqueued++ }, { cancelled++ })
+                    keepAutoCleanScheduled(settings, { enqueued++ }, { cancelled++ }) { stage, _ -> failures += stage }
                 }
 
             assertThat(cancelled).isEqualTo(1) // off at the start: nothing to run
@@ -124,11 +124,34 @@ class AutoCleanWorkerTest {
             val settings = MutableStateFlow(AutoCleanSettings(promoEnabled = true))
             val job =
                 backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                    keepAutoCleanScheduled(settings, { enqueued++ }, { cancelled++ })
+                    keepAutoCleanScheduled(settings, { enqueued++ }, { cancelled++ }) { stage, _ -> failures += stage }
                 }
 
             assertThat(enqueued).isEqualTo(1)
             assertThat(cancelled).isEqualTo(0)
+            job.cancel()
+        }
+
+    /** WorkManager can be unreachable (not initialised): that is reported, the watch goes on, and the next change tries again. */
+    @Test
+    fun `a scheduler that cannot be reached is reported and the watch goes on`() =
+        runTest {
+            val settings = MutableStateFlow(AutoCleanSettings())
+            var reachable = false
+            val job =
+                backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                    keepAutoCleanScheduled(
+                        settings,
+                        { if (reachable) enqueued++ else error("WorkManager is not initialized") },
+                        { error("WorkManager is not initialized") },
+                    ) { stage, _ -> failures += stage }
+                }
+            assertThat(failures).containsExactly("autoCleanSchedule")
+
+            reachable = true
+            settings.value = AutoCleanSettings(otpEnabled = true)
+
+            assertThat(enqueued).isEqualTo(1)
             job.cancel()
         }
 }

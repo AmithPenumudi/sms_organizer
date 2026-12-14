@@ -246,6 +246,7 @@ class AppContainer(
                 settings = settingsRepository.autoClean,
                 enqueue = { AutoCleanWorker.enqueue(application) },
                 cancel = { AutoCleanWorker.cancel(application) },
+                reportFailure = reportFailure,
             )
         }
     }
