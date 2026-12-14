@@ -128,7 +128,7 @@ private fun Progress(phase: BackupPhase.Exporting) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                stringResource(R.string.backup_progress, phase.done, phase.total),
+                pluralStringResource(R.plurals.backup_progress, phase.total, phase.done, phase.total),
                 style = MaterialTheme.typography.bodySmall,
             )
         } else {
