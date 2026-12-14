@@ -132,7 +132,7 @@ class AutoCleanWorkerTest {
             job.cancel()
         }
 
-    /** WorkManager can be unreachable (not initialised): that is reported, the watch goes on, and the next change tries again. */
+    /** WorkManager can be unreachable (not initialised): reported, the watch goes on, the next change retries. */
     @Test
     fun `a scheduler that cannot be reached is reported and the watch goes on`() =
         runTest {
