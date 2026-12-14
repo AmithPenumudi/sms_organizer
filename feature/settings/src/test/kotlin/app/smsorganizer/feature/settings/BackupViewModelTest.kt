@@ -6,6 +6,7 @@ import app.smsorganizer.core.domain.BackupWriter
 import app.smsorganizer.core.domain.BackupWriterFactory
 import app.smsorganizer.core.domain.ExportMessages
 import app.smsorganizer.core.domain.ExportResult
+import app.smsorganizer.core.domain.ImportResult
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.testing.FakeMessageRepository
@@ -49,6 +50,8 @@ class BackupViewModelTest {
     }
 
     private var writersOpened = 0
+    private val imports = ImportFixtures(repo)
+    private var autoClean = false
     private val viewModel =
         BackupViewModel(
             ExportMessages(
@@ -62,6 +65,9 @@ class BackupViewModelTest {
                 },
                 { 0L },
             ) { _, _ -> },
+            imports.importMessages(),
+            { imports.isDefault },
+            { autoClean },
         )
 
     @Before
@@ -199,5 +205,91 @@ class BackupViewModelTest {
             viewModel.onExportRequested()
             viewModel.onDismissed()
             assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Warning)
+        }
+
+    // ---- import (step 2.7b) ----
+
+    @Test
+    fun `without the role an import opens no picker and says why`() =
+        runTest(dispatcher) {
+            imports.isDefault = false
+
+            viewModel.onImportRequested()
+
+            assertThat(viewModel.uiState.value.phase)
+                .isEqualTo(BackupPhase.ImportFinished(ImportResult.NotDefaultApp, autoCleanOn = false))
+        }
+
+    @Test
+    fun `with the role an import asks for the picker, once`() =
+        runTest(dispatcher) {
+            viewModel.onImportRequested()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.ChoosingImportFile)
+
+            viewModel.onImportPickerOpened()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+        }
+
+    @Test
+    fun `a chosen file is imported and the result is shown`() =
+        runTest(dispatcher) {
+            imports.messagesInFile = listOf(imports.sms(1), imports.sms(2))
+            imports.mmsInFile = 3
+
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.phase)
+                .isEqualTo(BackupPhase.ImportFinished(ImportResult.Done(2, 0, 2, 3, 0), autoCleanOn = false))
+        }
+
+    @Test
+    fun `the result says auto-clean is on only when something was imported and it is`() =
+        runTest(dispatcher) {
+            autoClean = true
+            imports.messagesInFile = listOf(imports.sms(1))
+
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            assertThat((viewModel.uiState.value.phase as BackupPhase.ImportFinished).autoCleanOn).isTrue()
+        }
+
+    @Test
+    fun `a file that cannot be read says so and does not claim auto-clean`() =
+        runTest(dispatcher) {
+            autoClean = true
+            imports.badFile = "the file is not well-formed XML (near line 1)"
+
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            val phase = viewModel.uiState.value.phase as BackupPhase.ImportFinished
+            assertThat(phase.result).isInstanceOf(ImportResult.Unreadable::class.java)
+            assertThat(phase.autoCleanOn).isFalse()
+        }
+
+    @Test
+    fun `an export cannot start while an import runs, nor an import during an export`() =
+        runTest(dispatcher) {
+            imports.messagesInFile = listOf(imports.sms(1))
+            viewModel.onImportFileChosen(imports.source)
+
+            viewModel.onExportRequested()
+            viewModel.onImportRequested()
+
+            assertThat(viewModel.uiState.value.phase).isInstanceOf(BackupPhase.Importing::class.java)
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun `dismissing an import result goes back to nothing`() =
+        runTest(dispatcher) {
+            imports.isDefault = false
+            viewModel.onImportRequested()
+
+            viewModel.onDismissed()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
         }
 }
