@@ -333,6 +333,21 @@ class ObserveConversationTest {
             }
         }
 
+    @Test
+    fun `a muted thread says so, and one that is not does not`() =
+        runTest {
+            organised.setMuted(listOf(7), muted = true)
+
+            observeConversation(listOf(message(id = 1))).invoke(threadId = 7).test {
+                assertThat(awaitItem().isMuted).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+            observeConversation(listOf(message(id = 1))).invoke(threadId = 8).test {
+                assertThat(awaitItem().isMuted).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun observeConversation(
         messages: List<Message>,
         saved: Map<String, Contact> = emptyMap(),

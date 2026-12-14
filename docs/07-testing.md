@@ -2250,6 +2250,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `conversation_otp_chip.png` | Step 2.3a: the OTP chip under a bank's code |
 | `settings_auto_clean.png`, `settings_auto_clean_confirm.png` | Step 2.3c: the clean-up section with both switches on, and the count the user confirms |
 | `inbox_pinned.png`, `inbox_pinned_font_scale_2.png`, `inbox_archive_undo.png`, `inbox_selection.png` (re-recorded), `archived_list.png`, `archived_unarchive_undo.png`, `archived_empty.png` | Step 2.5a: a pinned row, pinned and unread at font scale 2, the archive's undo bar, the selection bar with Archive and the overflow, and the Archived folder in its three states |
+| `inbox_unread_counts.png`, `inbox_muted_font_scale_2.png` | Step 2.5b: a count, a count over 99, a muted-and-pinned row with a quiet badge, and the dot for a thread whose count could not be read; and a muted, pinned, unread row at font scale 2 |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
 | `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
@@ -2463,7 +2464,7 @@ Booleans (docs/03 §3.1), and a badge that counts is 2.1's label table at the
 earliest. So what 1.7d asserts is the write the test is really about -- that
 exactly the selected messages are marked read, in one call, and nothing else is
 -- and the wording stays here as a reminder that the count it names is still
-owed. The same honesty applies to TC-SEL-03: §7.2 row 1.7d-a carries its muted and
+owed. The same honesty applies to TC-SEL-03: §7.2 row 1.7d-a carried (until step 2.5b, when it became row 2.5-b) its muted and
 archived half until 2.5 brings those features.
 
 | Where | What it holds |
@@ -2938,6 +2939,39 @@ pin *and* pin keeps the archive.
   `organised` argument does not compile (no default), which is the evidence, and the rest is row 2.5-a.
   `SmsOrganizerNavHost`'s `Archived` destination and the overflow's way into it likewise.
 
+#### Step 2.5b, mute and the unread count (TC-MUTE-01..02, TC-SEL-03; FR-M19, FR-S2, ADR-0023)
+
+**Tests:** `ArrivalMuteTest` (both arrival paths, order, failure injection, blocked, redelivery, the
+sender's other thread), `MuteConversationTest`, `ObserveOrganisedTest` (mute marks and counts on every
+row, inbox and folder), `ObserveConversationTest`, `RoomConversationMetaUnencryptedTest` (mute added),
+**`TelephonyUnreadCountTest`** (8, through a real `ContentResolver`), `InboxOrganiseTest` /
+`InboxOrganiseScreenTest` / `InboxRouteOrganiseTest` (mute, the badge, the mark),
+`ConversationOrganiseTest` / `ConversationRouteOrganiseTest`, `OrganiseFlowTest` (real classifier and
+Room: silent across a restart; a second thread of the sender stays audible).
+
+**Evidence (docs/10 §4.6): 39 mutants, ids belong to this table, 39 killed** (one, Q13, survived its
+first run because `ObserveConversation` had no domain test of `isMuted`: the feature test covered it but
+was not in that mutant's filter; one was added). **Every fail-open guard had its failure injected**: a mute
+store that throws still notifies and reports `isMuted`, and reading it failing closed (Q3) or propagating
+(Q5) is killed. **Reverse directions:** muted is silent *and* unmuted is not (Q1/Q2); a muted thread
+is un-archived *and* still silent (Q6); a blocked sender never asks the mute; a mixed selection mutes
+*and* an all-muted one unmutes (Q27/Q28); 99 shows whole *and* 100 shows 99+ (Q31); a count of 0 on an unread
+thread draws the dot *and* a read thread draws nothing (Q30).
+
+| Finding | Test that covers it | Result |
+|---|---|---|
+| **The count must be summed across the tables, not overwritten**: a thread holding unread SMS *and* unread MMS | `a thread with unread SMS and unread MMS counts both`; Q20 (overwrite) and Q22 (MMS dropped) | killed |
+| **The count is one query per table, never per thread** | `it is one query per table, whatever the number of threads`: 40 threads, exactly two unread queries, neither naming a thread | covered |
+| **Drafts and failed sends are not unread messages** | `only received messages are counted`; Q14/Q18 (sent box) killed | killed |
+| **A muted message is marked seen but not read**: seen so the platform does not announce it, not read so it keeps its count | `a muted message is still classified and labelled, and marked seen but not read`; Q7 killed | killed |
+| **An empty marks row added a gap to every row**: found by *the existing baselines changing* before any test of mine could | the marks row is only emitted when there is a mark; Q34 killed by the screenshot suite | fixed |
+| **TC-SEL-03's other half** (muted and archived threads) | `marking everything read clears every count...`: muted and archived are this app's flags, not provider columns, so the one statement reaches every thread | covered; docs/07 row 1.7d-a became device row 2.5-b |
+
+**Recorded limits:** none new. The count query's cost on a *large* real inbox (the shape is cheap; the
+number is a phone's) and what a real `read` flag does on a message arriving mid-sweep are row 2.5-b.
+`AppContainer` and `SmsOrganizerNavHost` wiring for `MuteConversation` is compile-checked (no default
+argument) and otherwise a phone's.
+
 ### 3.18 Scheduled send (TC-SCHED) — step 2.6
 
 | ID | Case | v1 |
@@ -3282,7 +3316,7 @@ places that could disagree about which step owns a row is one too many.
 | 1.6c-b | **A thread row that outlives its last message** | Delete a conversation, let the undo expire, then `adb shell content query --uri content://mms-sms/conversations?simple=true --projection _id:message_count:snippet` and look for the thread id. Also just look at the inbox: a surviving row draws as **"Attachment"**, because an empty snippet is how an image MMS looks (docs/04 §2). While there, check `message_count` is a real number on every live thread | Nothing in this app may write the `threads` table, so whether an empty one survives is the provider's own triggers' business and only a phone can answer it. The second half is what a fix would depend on: filtering the inbox on `message_count = 0` would hide every conversation on a build that does not keep that column, which is why the filter is not there yet |
 | 1.7a-a | **`date_sent`, against a real carrier** | On a phone with real messages: open the details of a few received SMS from different senders -- a bank, a person, a promotional header -- and see whether **Sent** reads as a time or as "Unknown". Then `adb shell content query --uri content://sms --projection _id:date:date_sent --where "date_sent=0"` and count how many rows have nothing in the column. Do the same for one MMS, where the column is in seconds | Whether Indian carriers populate `date_sent` at all is the whole question FR-M20's "exact sent time" rests on, and nothing off-device can answer it: every row in CI is one this repo wrote. If the answer is "almost never", then "Unknown" is the common reading of that line rather than the rare one, and 1.7b onwards should know that before anything else is built on the column -- it is also the de-duplication key the receive path matches on (docs/02 §4.1) |
 | 1.7a-b | **The sensitive clipboard, as the phone actually renders it** | On Android 13+: copy a message holding an OTP from the bubble's menu, then open the clipboard preview (long-press any text field, or the Gboard clipboard). The text should be hidden or dotted until it is pasted. Copy an ordinary message and confirm it is **not** hidden. Then repeat on an Android 12 phone, where there is no flag: the copy must still work | `ClipDescription.EXTRA_IS_SENSITIVE` is documented as a *hint* to the clipboard UI, not a guarantee, and whether a given OEM's preview honours it is an observation rather than something a test can decide. Robolectric can say the flag is on the clip and nothing more |
-| 1.7d-a | **TC-SEL-03's other half** | Once 2.5 has brought mute (FR-M19) and archive (FR-M15): mute one thread, archive another, leave a third unread, then use *Mark everything read* and confirm all three unread counts clear | The test as written names muted and archived threads, and in phase 1 neither exists -- so 1.7d can only satisfy the half about the threads the inbox holds. This row is the remainder, and it is **not** a device limitation but a sequencing one: it is waiting for a feature, not for a phone, and it should be struck out of this list and into §3.16 when 2.5 lands |
+| 2.5-b | **Mute and the unread count on a phone** (TC-MUTE-01..02, TC-SEL-03, device half; ADR-0023). *(This row was 1.7d-a, TC-SEL-03's other half, which waited for this feature and not for a phone: the muted and archived threads now exist, so the original steps are step 3 here.)* | Mute one thread from the selection overflow: its row gets the mute mark and a quiet count. From another phone send it a message: **no notification and no sound**, the count goes up, the row keeps its place. Send a message into an **unmuted** thread of the same sender: it notifies. Mute an **archived** thread and send into it: it comes back to the inbox, silently. **Mute one thread, archive another, leave a third unread, then *Mark everything read*: all three counts clear** (the old row 1.7d-a). Check a thread with both a text and a photo unread shows the sum, and a draft or a failed send does not add to it. Open the inbox on the biggest real inbox you have and watch for a stall | The JVM tests prove the rule, the failure direction and the count's shape against a fake provider and unencrypted Room. What a real provider's `type`, `msg_box` and `read` columns hold across years of traffic, the platform's own notification behaviour for a message we marked *seen* but not *read*, whether a heads-up from another app interferes, and what two more provider queries cost a large inbox only a phone shows |
 | 1.6b-a | **What the contacts name filter actually matches** | On a phone with real contacts, search a contact's full name, then their first name alone, then three letters from the *middle* of it, then the same in the wrong case. Record which of the four find their messages | `Phone.CONTENT_FILTER_URI` is documented as filtering on display names and **never says whether that is a prefix, a substring or a token**, so this repo has no right to an opinion: `FakeContactsProvider` keys its rows on the exact filter term and the test asserts only the URI asked for (ADR-0010). What the provider does with that URI -- and whether two OEM builds do the same thing -- is the one part of 1.6b with no CI answer at all. If it turns out to be prefix-only, "middle of the name" never works and that is a UI expectation to set, not a bug to fix |
 | 1.6b-b | **The ten-digit join against real traffic** | Pick a contact who has texted from more than one format (or save their number with `+91` while the thread's messages arrived with a leading `0`), search their name, and check every message in the thread is found. Then check a contact saved with a landline or a short code | The suffix rule is the whole of ADR-0010 and CI only ever sees synthetic addresses this repo wrote. What a real Indian inbox holds in `address` across several years and two SIMs -- `+91`, `0`, bare, spaced, and the occasional eleven-digit oddity -- is the thing the rule is a bet about |
 | 1.6b-c | **Search with `READ_CONTACTS` revoked** | Revoke contacts in Settings, search a contact's name (expect: nothing by name, but their messages still found by any word in them), then grant it again and search once more without restarting the app | The degradation and the absence of caching are both asserted against a fake that throws `SecurityException` on command. That a real provider refuses the *filter* URI the same way it refuses `PhoneLookup` -- rather than returning an empty cursor, or throwing something else -- is a platform behaviour |
