@@ -2903,7 +2903,7 @@ is the one real hole this run found.
 `ConversationRouteOrganiseTest` (a tap through the real route, ViewModel and use cases to a write),
 `OrganiseFlowTest` (real classifier, Room, `ProcessIncomingSms`, `ObserveInbox`).
 
-**Evidence (docs/10 §4.6): 78 mutants, ids belong to this table.** 74 killed. A mutant was
+**Evidence (docs/10 §4.6): 75 mutants (three re-anchored after a compile rejection, a formatter move and a fix), ids belong to this table.** 71 killed, 4 recorded below. A mutant was
 counted only if its test was green on unmutated code in the same run. **Every fail-open guard had
 its failure injected**: an un-archive write that throws (the notification and `markSeen` still happen),
 an unreadable pin store (auto-clean deletes nothing; the inbox shows everything), a database that
