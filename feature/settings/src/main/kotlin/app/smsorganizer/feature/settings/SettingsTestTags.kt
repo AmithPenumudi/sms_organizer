@@ -28,6 +28,8 @@ object SettingsTestTags {
     const val BACKUP = "settings:backup"
     const val BACKUP_BACK = "backup:back"
     const val BACKUP_EXPORT = "backup:export"
+    const val BACKUP_IMPORT = "backup:import"
+    const val BACKUP_IMPORT_NOT_DEFAULT = "backup:importNotDefault"
     const val BACKUP_WARNING = "backup:warning"
     const val BACKUP_WARNING_ACCEPT = "backup:warningAccept"
     const val BACKUP_WARNING_DECLINE = "backup:warningDecline"

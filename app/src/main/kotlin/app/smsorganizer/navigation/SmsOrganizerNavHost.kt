@@ -35,6 +35,7 @@ import app.smsorganizer.feature.settings.BlockedRoute
 import app.smsorganizer.feature.settings.BlockedViewModel
 import app.smsorganizer.feature.settings.SettingsRoute
 import app.smsorganizer.feature.settings.SettingsViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 
 /** The conversation list. Its category tabs (FR-S2) become an argument in 2.1. */
@@ -498,7 +499,23 @@ private fun NavGraphBuilder.backupDestination(
     navController: NavHostController,
 ) = composable<Backup> {
     val viewModel: BackupViewModel =
-        viewModel(factory = viewModelFactory { initializer { BackupViewModel(container.exportMessages) } })
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer {
+                        BackupViewModel(
+                            exportMessages = container.exportMessages,
+                            importMessages = container.importMessages,
+                            isDefaultSmsApp = container.defaultSmsApp::isDefaultSmsApp,
+                            autoCleanOn = {
+                                container.settingsRepository.autoClean
+                                    .first()
+                                    .anyEnabled
+                            },
+                        )
+                    }
+                },
+        )
 
     BackupRoute(viewModel = viewModel, onBack = { navController.popBackStack() })
 }
