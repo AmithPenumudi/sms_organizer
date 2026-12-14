@@ -13,6 +13,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
 
     testImplementation(projects.core.testing)
+    testImplementation(testFixtures(projects.core.designsystem))
 
     // Compose tests on the JVM: Robolectric runs the screen, so TC-UI-01 and
     // TC-UI-03 (docs/07 §3.12) fail in CI on every push rather than waiting for

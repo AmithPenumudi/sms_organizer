@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.designsystem.testing.captureWhenDrawn
 import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.CategoryExplanation
@@ -26,7 +27,6 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.test.FakeImageLoaderEngine
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -339,7 +339,7 @@ class ConversationScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         compose.setContent(content)
-        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+        compose.captureWhenDrawn(compose.onRoot(), "src/test/screenshots/$name.png")
     }
 
     /**
@@ -351,7 +351,7 @@ class ConversationScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         compose.setContent(content)
-        compose.onNode(isDialog()).captureRoboImage("src/test/screenshots/$name.png")
+        compose.captureWhenDrawn(compose.onNode(isDialog()), "src/test/screenshots/$name.png")
     }
 
     private companion object {

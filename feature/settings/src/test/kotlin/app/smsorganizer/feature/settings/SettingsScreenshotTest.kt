@@ -9,10 +9,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.isDarkTheme
+import app.smsorganizer.core.designsystem.testing.captureWhenDrawn
 import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -126,7 +126,7 @@ class SettingsScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         compose.setContent(content)
-        compose.onNode(isDialog()).captureRoboImage("src/test/screenshots/$name.png")
+        compose.captureWhenDrawn(compose.onNode(isDialog()), "src/test/screenshots/$name.png")
     }
 
     private fun capture(
@@ -134,6 +134,6 @@ class SettingsScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         compose.setContent(content)
-        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+        compose.captureWhenDrawn(compose.onRoot(), "src/test/screenshots/$name.png")
     }
 }

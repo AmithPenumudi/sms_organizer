@@ -4,8 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.designsystem.testing.captureWhenDrawn
 import app.smsorganizer.core.model.ConversationSummary
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,7 +51,7 @@ class ArchivedScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         compose.setContent(content)
-        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+        compose.captureWhenDrawn(compose.onRoot(), "src/test/screenshots/$name.png")
     }
 
     private companion object {
