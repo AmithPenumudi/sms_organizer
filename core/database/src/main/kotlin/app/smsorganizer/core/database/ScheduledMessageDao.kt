@@ -20,7 +20,9 @@ interface ScheduledMessageDao {
     suspend fun find(id: Long): ScheduledMessageEntity?
 
     /** What the Scheduled screen lists: the messages the user can still act on, in the order they will fire. */
-    @Query("SELECT * FROM scheduled_message WHERE state IN ('PENDING', 'FAILED', 'MISSED') ORDER BY fire_at, id")
+    @Query(
+        "SELECT * FROM scheduled_message WHERE state IN ('PENDING', 'FAILED', 'MISSED', 'INTERRUPTED') ORDER BY fire_at, id",
+    )
     fun observeActionable(): Flow<List<ScheduledMessageEntity>>
 
     @Query("SELECT * FROM scheduled_message WHERE state = :state ORDER BY fire_at, id")
@@ -67,7 +69,31 @@ interface ScheduledMessageDao {
     /** Final rows older than [before] go: they were kept only so an absent row never means "sent". */
     @Query(
         "DELETE FROM scheduled_message WHERE created_at < :before AND " +
-            "state IN ('SENT', 'CANCELLED', 'FAILED', 'MISSED')",
+            "state IN ('SENT', 'CANCELLED', 'FAILED', 'MISSED', 'INTERRUPTED')",
     )
     suspend fun purgeFinalBefore(before: Long): Int
+
+    /**
+     * The user's own go-ahead for a message that did not go (step 2.6c): `FAILED`, `MISSED` or `INTERRUPTED` back to
+     * `PENDING` at [fireAt], **only from the state the screen showed** and only from those three. One conditional
+     * statement, so a double tap revives once and a message that has since been discarded is not brought back.
+     */
+    @Query(
+        "UPDATE scheduled_message SET state = 'PENDING', fire_at = :fireAt, claimed_at = NULL " +
+            "WHERE id = :id AND state = :from AND state IN ('FAILED', 'MISSED', 'INTERRUPTED')",
+    )
+    suspend fun revive(
+        id: Long,
+        from: String,
+        fireAt: Long,
+    ): Int
+
+    /** Deletes a message that did not go, **with its text**, only from the state the screen showed and only from those three. */
+    @Query(
+        "DELETE FROM scheduled_message WHERE id = :id AND state = :from AND state IN ('FAILED', 'MISSED', 'INTERRUPTED')",
+    )
+    suspend fun discard(
+        id: Long,
+        from: String,
+    ): Int
 }

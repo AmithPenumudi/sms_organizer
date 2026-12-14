@@ -32,14 +32,29 @@ enum class ScheduledState {
 
     /** Claimed to fire. A process that dies here leaves it: the message may or may not have gone. */
     SENDING,
+
+    /**
+     * **The provider owns it now.** Not "it went": a message handed to the platform whose radio then refused is `SENT`
+     * here, because it is an ordinary outgoing message with its own failed bubble and Retry, and a second Retry on this
+     * row would send it twice (ADR-0024 decision 7). Do not read this as a delivery receipt.
+     */
     SENT,
     CANCELLED,
 
-    /** Could not be handed to the phone (role lost, permission revoked, provider refused), or was interrupted. */
+    /**
+     * **It never reached the provider**: the platform refused to take it (role lost, permission revoked, no text to
+     * send). Nothing was sent and no bubble exists, so a retry cannot duplicate it.
+     */
     FAILED,
 
     /** Found more than an hour overdue; never attempted, and not sent on its own (ADR-0024 decision 6). */
     MISSED,
+
+    /**
+     * A process died after the claim: **the message may or may not have gone**. Kept apart from [FAILED] because the
+     * words differ and so does the advice -- a blind retry here can send twice.
+     */
+    INTERRUPTED,
     ;
 
     val isFinal: Boolean get() = this != PENDING && this != SENDING
