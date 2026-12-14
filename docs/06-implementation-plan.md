@@ -2779,6 +2779,42 @@ claim a user would make.
 - Swipe to archive, with undo, matching the delete undo from 1.6.
 - **Done when:** TC-ARCH-*, TC-PIN-*, TC-MUTE-* pass.
 
+**Split (owner-visible, agreed with the coordinator before any code):** two PRs, which share
+`ObserveInbox`, `ConversationSummary`, the inbox screen and both selection bars and so **stack**
+unless the owner merges between them.
+
+| Step | Contents | Tests |
+|---|---|---|
+| **2.5a** | Pin and archive: the writers `conversation_meta` has waited for, the Archived folder, pinned-first ordering in every tab, swipe-to-archive with undo, the arrival rule (ADR-0022), auto-clean's pin guard, the two-scopes menu | TC-ARCH-01..03, TC-PIN-01..02 |
+| **2.5b** | Mute, and the real per-conversation unread count for **every** row (FR-S2/FR-M19: three places say a number), the notification suppression, TC-SEL-03's other half | TC-MUTE-01..02, TC-SEL-03 |
+
+What 2.5a settles:
+
+- **Pinned threads sort by their newest message, newest first** (FR-M16). docs/04's older "`pinned_at`
+  orders pinned threads among themselves" disagreed with the requirement and lost; `pinned_at` is the
+  tie-break and a record. Sorted once in `ObserveInbox`, on the one list the tabs are cut from, so a
+  pin is first in its tab whichever tab that is.
+- **Pin and archive are per conversation; *Move to...* and *Block* are the sender's.** The two scopes
+  share a menu, which is where users get them wrong, so every menu that offers both draws **two labelled
+  groups**: *This conversation* (Pin, Mark read, Archive) and *All messages from this sender* (Move to
+  each other tab, Block). A group thread has no sender group. The inbox's selection bar holds Archive
+  and Delete as icons and the rest in an overflow: four icons left "1 selected" three lines tall at
+  320 dp, which the baseline showed.
+- **Archiving a pinned thread keeps the pin**; undoing it, or a message arriving, restores the thread
+  pinned.
+- **A new message un-archives by a write in `ClassifyAndNotify`, after notifying, fail-open**; "archived"
+  is a stored flag and **not** derived from `archived_at` against the newest message, because both
+  dates are this phone's clock and a clock stepped backwards would then swallow a message silently
+  (ADR-0022, which also records the residual risk and why archive's undo needs no timer).
+- **The Archived folder** is a screen of its own (`ObserveArchived`), reached from the inbox overflow;
+  a swipe brings a thread back, with an undo. Archiving from inside a thread leaves the thread (there is
+  nobody left to show an undo bar to); the way back is the folder.
+- **Auto-clean never deletes in a pinned conversation** (ADR-0021's hand-off) and fails the run, rather
+  than guessing, if it cannot read the pins.
+- **`SwipeToDismissBox` draws its background behind the content**: drawn at rest it tinted every row
+  and the existing baselines caught it (the bar's background now shows only while dragging, and the
+  content has an opaque surface).
+
 ### 2.6 Scheduled send
 - Pick a time, store the message in `SCHEDULED_MESSAGE`, fire with `AlarmManager`, re-arm on boot (`BOOT_COMPLETED`), edit or cancel before it fires, say so plainly when it fails (FR-M21).
 - The row is **not** written to the provider until it is sent (docs/04 §3): a future-dated row in `content://sms` reads as already sent to every other app on the phone.

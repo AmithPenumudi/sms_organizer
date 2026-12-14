@@ -3,12 +3,14 @@ package app.smsorganizer.feature.conversation
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.ObserveConversation
+import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
@@ -54,6 +56,8 @@ class ConversationViewModel(
     markRead: MarkRead,
     simRepository: SimRepository,
     private val explainCategory: ExplainCategory,
+    pinConversation: PinConversation,
+    archiveConversation: ArchiveConversation,
     threadId: Long,
 ) : ViewModel() {
     private val draft = MutableStateFlow("")
@@ -78,6 +82,9 @@ class ConversationViewModel(
 
     /** The answer to "Why this category?" while the dialog is open, else null (step 2.2d). */
     internal val why = WhyCategory()
+
+    /** Pin and archive this thread (step 2.5a): per conversation, unlike Block, which is the sender's. */
+    internal val organise = ConversationOrganise(viewModelScope, pinConversation, archiveConversation, threadId)
 
     /** Selection mode inside the thread (step 1.7d). */
     internal val selection = MessageSelection(deleteMessages, markRead, viewModelScope)
@@ -232,6 +239,7 @@ class ConversationViewModel(
         contactTarget = detail.contactTarget,
         // Straight through, like the contact target above: the chip is `ObserveConversation`'s answer.
         otps = detail.otps,
+        isPinned = detail.isPinned,
     )
 
     /**

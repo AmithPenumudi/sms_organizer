@@ -135,6 +135,7 @@ internal fun ThreadBar(
     onDeleteSelected: () -> Unit,
     onMarkSelectedRead: () -> Unit,
     onWhyThisCategory: (() -> Unit)? = null,
+    organise: ThreadOrganise? = null,
 ) {
     Column {
         if (state.isSelecting) {
@@ -156,6 +157,7 @@ internal fun ThreadBar(
                 onBack = onBack,
                 onBlockSender = onBlockSender,
                 onWhyThisCategory = onWhyThisCategory.takeIf { state.messages.isNotEmpty() },
+                organise = organise,
             )
         }
         // FR-S10: any bubble below can hold a one-time code, selecting or not.

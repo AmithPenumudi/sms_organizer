@@ -25,6 +25,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0019](0019-reconcile-deletes-only-derived-rows-and-the-apps-own-deletes-drop-their-labels.md) | Reconcile deletes only derived rows, refuses a mass delete and never trusts an unreadable provider; the app's own deletes drop their own labels | Accepted |
 | [0020](0020-no-copy-otp-action-while-codes-are-masked.md) | While codes are masked the Copy OTP notification action is not offered (a notification cannot ask "are you sure?"), and a confirmation activity is rejected | Accepted |
 | [0021](0021-auto-clean-deletes-only-what-is-provably-expendable.md) | Auto-clean deletes only what is provably expendable (only-a-code OTPs, unread/unsaved/known-date guards, no hand-filed promotions) and shows the count before it starts | Accepted |
+| [0022](0022-an-archived-thread-comes-back-by-a-write-on-arrival-and-fails-open.md) | An archived thread comes back by a write on arrival, which fails open; archive is not derived from dates and its undo is not deferred | Accepted |
 
 Template:
 

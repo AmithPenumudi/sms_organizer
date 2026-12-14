@@ -121,4 +121,8 @@ object ConversationTestTags {
     const val MARK_SELECTED_READ = "conversation:markSelectedRead"
     const val UNDO_BAR = "conversation:undoBar"
     const val UNDO = "conversation:undo"
+
+    /** Organising (step 2.5a): per conversation, in the overflow's first group. */
+    const val PIN = "conversation:pin"
+    const val ARCHIVE = "conversation:archive"
 }

@@ -13,8 +13,11 @@ import androidx.room.PrimaryKey
  * visits messages in id order across two tables, would leave the category of
  * whichever message it saw last, not of the latest one.
  *
- * **No writer yet:** [pinned], [pinnedAt], [archived], [archivedAt], [muted],
- * [hidden] and [lastSubId] are the later steps' (2.5, 2.8, phase 5). They are
+ * **Written in 2.5a:** [pinned], [pinnedAt], [archived] and [archivedAt] (`ConversationMetaDao`).
+ * [pinnedAt] is the tie-break between pinned threads whose newest messages share a date and a
+ * record of when; FR-M16 orders pinned threads by their newest message, not by it.
+ *
+ * **No writer yet:** [muted] (2.5b), [hidden] and [lastSubId] (2.8, phase 5). They are
  * here because adding a column later is a migration on a table that by then
  * holds people's pins, the reasoning `sender_profile.muted` gave in 2.1.
  */

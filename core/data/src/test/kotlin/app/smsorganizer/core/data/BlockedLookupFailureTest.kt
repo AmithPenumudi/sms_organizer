@@ -11,6 +11,7 @@ import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -69,6 +70,7 @@ class BlockedLookupFailureTest {
                     notifier = notifier,
                     blockedSenders = closedRepository(),
                     reportFailure = { stage, failure -> failures += stage to failure },
+                    organised = FakeConversationMetaRepository(),
                 )
 
             useCase(IncomingSms(address = "AX-HDFCBK-T", body = "hello", sentAt = 1L, receivedAt = 2L))

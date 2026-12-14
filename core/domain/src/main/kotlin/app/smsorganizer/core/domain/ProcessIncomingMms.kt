@@ -48,6 +48,7 @@ class ProcessIncomingMms(
     notifier: Notifier,
     blockedSenders: BlockedSenderRepository,
     reportFailure: (String, Throwable) -> Unit,
+    organised: ConversationMetaRepository,
     offerCopyOtp: suspend () -> Boolean = { true },
 ) {
     private val classifyAndNotify =
@@ -60,6 +61,7 @@ class ProcessIncomingMms(
             notifier,
             blockedSenders,
             reportFailure,
+            organised,
             offerCopyOtp,
         )
 

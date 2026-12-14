@@ -24,16 +24,30 @@ package app.smsorganizer.core.domain
  * **The thread's labels go once the provider delete has answered** (ADR-0019,
  * docs/04 §3): the delete does happen at a definite moment, after the undo window,
  * and a failure to drop the labels is reported and never fails the delete. After
- * the notification, so that a failing label store cannot leave it up.
+ * the notification, so that a failing label store cannot leave it up. **So do the pin and
+ * the archive** (step 2.5a): a thread that is gone has nothing left to organise.
  */
 class DeleteConversation(
     private val messages: MessageRepository,
     private val notifier: Notifier,
     private val forget: ForgetLabels,
+    private val organised: ConversationMetaRepository,
+    private val reportFailure: (String, Throwable) -> Unit,
 ) {
     suspend operator fun invoke(threadId: Long) {
         messages.deleteConversation(threadId)
         notifier.cancel(threadId)
         forget.ofThread(threadId)
+        // The pin and the archive go with the thread, and a failure to drop them is reported
+        // and never fails a delete that has happened -- as the labels' is (ADR-0019).
+        try {
+            organised.forget(threadId)
+        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+            throw cancelled
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Exception,
+        ) {
+            reportFailure("forgetOrganised", failure)
+        }
     }
 }

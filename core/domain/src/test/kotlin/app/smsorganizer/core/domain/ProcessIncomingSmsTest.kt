@@ -14,6 +14,7 @@ import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SmsInput
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -33,6 +34,7 @@ class ProcessIncomingSmsTest {
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
     private val blocked = FakeBlockedSenderRepository()
+    private val organised = FakeConversationMetaRepository()
     private val labels = FakeLabelRepository()
     private val failures = mutableListOf<Pair<String, Throwable>>()
 
@@ -146,6 +148,7 @@ class ProcessIncomingSmsTest {
         notifier = notifier,
         blockedSenders = blocked,
         reportFailure = { component, failure -> failures += component to failure },
+        organised = organised,
         offerCopyOtp = offerCopyOtp,
     )
 

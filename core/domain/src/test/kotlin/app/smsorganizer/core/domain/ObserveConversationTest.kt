@@ -8,6 +8,7 @@ import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
@@ -189,6 +190,7 @@ class ObserveConversationTest {
                         },
                     contacts = contacts,
                     labels = labels,
+                    meta = organised,
                 )
 
             conversation(threadId = 7).test {
@@ -239,7 +241,7 @@ class ObserveConversationTest {
     fun `a message arriving while the thread is open re-emits it`() =
         runTest {
             val repository = FakeMessageRepository()
-            val conversation = ObserveConversation(repository, FakeContactRepository(), labels)
+            val conversation = ObserveConversation(repository, FakeContactRepository(), labels, organised)
 
             conversation(threadId = 7).test {
                 assertThat(awaitItem().messages).isEmpty()
@@ -302,6 +304,34 @@ class ObserveConversationTest {
         }
 
     private val labels = FakeLabelRepository()
+    private val organised = FakeConversationMetaRepository()
+
+    @Test
+    fun `a pinned thread says so, and one that is not does not`() =
+        runTest {
+            organised.setPinned(listOf(7), pinned = true, now = 1)
+
+            observeConversation(listOf(message(id = 1))).invoke(threadId = 7).test {
+                assertThat(awaitItem().isPinned).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+            observeConversation(listOf(message(id = 1))).invoke(threadId = 8).test {
+                assertThat(awaitItem().isPinned).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `unpinning is re-emitted`() =
+        runTest {
+            organised.setPinned(listOf(7), pinned = true, now = 1)
+
+            observeConversation(listOf(message(id = 1))).invoke(threadId = 7).test {
+                assertThat(awaitItem().isPinned).isTrue()
+                organised.setPinned(listOf(7), pinned = false, now = 2)
+                assertThat(awaitItem().isPinned).isFalse()
+            }
+        }
 
     private fun observeConversation(
         messages: List<Message>,
@@ -310,6 +340,7 @@ class ObserveConversationTest {
         messages = FakeMessageRepository().apply { this.messages.value = messages },
         contacts = FakeContactRepository(saved),
         labels = labels,
+        meta = organised,
     )
 
     private fun message(

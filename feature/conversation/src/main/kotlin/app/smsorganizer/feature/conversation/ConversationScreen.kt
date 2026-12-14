@@ -50,6 +50,7 @@ import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
 import app.smsorganizer.feature.conversation.components.MessageOtpChip
 import app.smsorganizer.feature.conversation.components.MessageUndoBar
 import app.smsorganizer.feature.conversation.components.ThreadBar
+import app.smsorganizer.feature.conversation.components.ThreadOrganise
 import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import java.time.Instant
 import java.time.LocalDate
@@ -113,6 +114,7 @@ fun ConversationScreen(
     modifier: Modifier = Modifier,
     onWhyThisCategory: (() -> Unit)? = null,
     onDismissWhy: () -> Unit = {},
+    organise: ThreadOrganise? = null,
     openAt: MessageRef? = null,
     now: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
@@ -135,11 +137,10 @@ fun ConversationScreen(
                 onDeleteSelected = onDeleteSelected,
                 onMarkSelectedRead = onMarkSelectedRead,
                 onWhyThisCategory = onWhyThisCategory,
+                organise = organise,
             )
         },
-        snackbarHost = {
-            MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete)
-        },
+        snackbarHost = { MessageUndoBar(count = state.pendingCount, onUndoDelete = onUndoDelete) },
         bottomBar = {
             MessageComposer(
                 draft = state.draft,

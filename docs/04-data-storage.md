@@ -245,7 +245,7 @@ erDiagram
     TEXT category "cached category of the conversation"
     INTEGER category_at "date of the message the category came from (ADR-0017)"
     INTEGER pinned
-    INTEGER pinned_at "orders pinned threads among themselves"
+    INTEGER pinned_at "tie-break and record; FR-M16 orders pinned threads by newest message"
     INTEGER archived
     INTEGER archived_at "FR-M15; cleared when a new message arrives"
     INTEGER muted "FR-M19, per conversation"
@@ -313,10 +313,22 @@ migration (`MIGRATION_1_2`, schema version 2). `scan_state` is one row, with a
 checkpoint **per table** (`last_sms_id`, `last_mms_id`) because the two tables
 count `_id` from 1. `conversation_meta` is created with every column drawn above,
 plus `category_at` (ADR-0017), which is not in the first diagram. **Written:**
-`category` and `category_at`. **No writer yet:** `pinned`, `pinned_at`,
+`category` and `category_at`. **No writer yet** when 2.2 shipped: `pinned`, `pinned_at`,
 `archived`, `archived_at`, `muted`, `hidden`, `last_sub_id` -- 2.5 and later; they
 are here because a column added later is a migration on a table that by then holds
 people's pins, the reasoning `sender_profile.muted` gave in 2.1.
+
+**What step 2.5a added**: writers for `pinned`, `pinned_at`, `archived` and `archived_at`
+(`ConversationMetaDao`, `RoomConversationMetaRepository`); no migration, the columns were
+there. **Every write is insert-if-absent and then an UPDATE of its own columns, never a
+replace of the row**: the row also holds the cached category and its date, which the scan
+owns, and a replace built for a pin would null both and refile every pinned thread under
+Personal. `pinned_at` is the tie-break between two pinned threads whose newest messages
+share a date and a record of when; **FR-M16 orders pinned threads by their newest message**,
+not by `pinned_at` (the older wording of this column's comment said otherwise, and the
+requirement wins). A message arriving in an archived thread clears `archived`
+(`unarchiveOnArrival`, ADR-0022), and deleting a conversation drops its row.
+**`muted`, `hidden` and `last_sub_id` still have no writer** (2.5b, 2.8, phase 5).
 
 **A block is stored** (step 2.1): `sender_profile.blocked`, read through
 `RoomBlockedSenderRepository`, so it survives a restart. Step 1.6d's in-memory

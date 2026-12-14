@@ -134,6 +134,38 @@ class InboxScreenshotTest {
             )
         }
 
+    /**
+     * **TC-PIN-01** (step 2.5a): a pinned conversation sorts to the top of its tab and carries a
+     * pin. A baseline of its own because the mark is drawn in the row's right-hand column, which
+     * is where the time and the unread dot compete for room at large font scales.
+     */
+    @Test
+    fun inboxWithAPinnedConversation() =
+        capture("inbox_pinned") {
+            val pinned = SEEDED_CONVERSATIONS[2].copy(isPinned = true)
+            Inbox(darkTheme = false, conversations = listOf(pinned) + SEEDED_CONVERSATIONS.filter { it.threadId != 3L })
+        }
+
+    /** A pinned, unread row at font scale 2: the pin, the time and the dot in one column. */
+    @Test
+    fun pinnedUnreadRowAtDoubleFontScale() =
+        capture("inbox_pinned_font_scale_2") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density = density.density, fontScale = 2f)) {
+                Inbox(darkTheme = false, conversations = listOf(SEEDED_CONVERSATIONS[0].copy(isPinned = true)))
+            }
+        }
+
+    /**
+     * **TC-ARCH-03** (step 2.5a): right after an archive. The conversation has left the list and
+     * the offer to take it back is on the screen -- the whole visible surface of an archive.
+     */
+    @Test
+    fun inboxWithAnArchiveToUndo() =
+        capture("inbox_archive_undo") {
+            Inbox(darkTheme = false, conversations = SEEDED_CONVERSATIONS.drop(1), archived = ArchivedNotice(1))
+        }
+
     @Composable
     private fun Inbox(
         darkTheme: Boolean,
@@ -145,6 +177,7 @@ class InboxScreenshotTest {
         scan: ScanProgress? = null,
         moved: MovedNotice? = null,
         canMove: Boolean = false,
+        archived: ArchivedNotice? = null,
     ) {
         SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             InboxScreen(
@@ -159,6 +192,7 @@ class InboxScreenshotTest {
                         scan = scan,
                         moved = moved,
                         canMoveSelection = canMove,
+                        archived = archived,
                     ),
                 onEvent = {},
                 now = NOW,

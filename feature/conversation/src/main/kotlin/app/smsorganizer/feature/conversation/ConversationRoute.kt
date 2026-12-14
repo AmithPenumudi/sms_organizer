@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.feature.conversation.components.ThreadOrganise
 
 /**
  * Wires [ConversationViewModel] to [ConversationScreen] (docs/03 §2).
@@ -65,6 +66,16 @@ fun ConversationRoute(
         onUndoDelete = viewModel.selection::undoDelete,
         onWhyThisCategory = viewModel::onWhyThisCategory,
         onDismissWhy = viewModel.why::dismiss,
+        organise =
+            ThreadOrganise(
+                isPinned = state.isPinned,
+                onPin = { viewModel.organise.setPinned(!state.isPinned) },
+                // The thread leaves the inbox, so the screen goes with it: the way back is the Archived folder.
+                onArchive = {
+                    viewModel.organise.archive()
+                    onBack()
+                },
+            ),
         modifier = modifier,
         openAt = openAt,
     )

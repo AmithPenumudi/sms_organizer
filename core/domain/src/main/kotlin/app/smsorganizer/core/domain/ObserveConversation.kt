@@ -13,15 +13,20 @@ import kotlinx.coroutines.flow.combine
  * The title is built from the addresses the messages actually arrived from,
  * rather than the thread's recipient list, because that is the list the screen
  * is showing. The OTP chips join here (FR-S4, step 2.3a): the code each message's
- * label recorded.
+ * label recorded, and whether the thread is pinned (FR-M16, step 2.5a).
  */
 class ObserveConversation(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
     private val labels: LabelRepository,
+    private val meta: ConversationMetaRepository,
 ) {
     operator fun invoke(threadId: Long): Flow<ConversationDetail> =
-        combine(messages.observeMessages(threadId), labels.observeOtps(threadId)) { messages, otps ->
+        combine(
+            messages.observeMessages(threadId),
+            labels.observeOtps(threadId),
+            meta.observeOrganised(),
+        ) { messages, otps, organised ->
             val addresses = messages.map { it.address }
             // Every address the thread holds, each looked up once: both the
             // title and the names on the bubbles come out of this one map.
@@ -36,6 +41,7 @@ class ObserveConversation(
                 // by the same rule as the inbox row's.
                 contactTarget = contacts.contactTargetFor(addresses),
                 otps = otps,
+                isPinned = organised[threadId]?.pinned == true,
             )
         }
 

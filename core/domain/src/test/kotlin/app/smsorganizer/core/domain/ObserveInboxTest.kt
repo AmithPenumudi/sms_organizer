@@ -6,6 +6,7 @@ import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test
  */
 class ObserveInboxTest {
     private val blocked = FakeBlockedSenderRepository()
+    private val organised = FakeConversationMetaRepository()
 
     @Test
     fun `a saved contact's name replaces the number`() =
@@ -207,7 +209,7 @@ class ObserveInboxTest {
     fun `a changed conversation list is re-emitted`() =
         runTest {
             val messages = FakeMessageRepository()
-            val inbox = ObserveInbox(messages, FakeContactRepository(), blocked, FakeLabelRepository())
+            val inbox = ObserveInbox(messages, FakeContactRepository(), blocked, FakeLabelRepository(), organised)
 
             inbox().test {
                 assertThat(awaitItem()).isEmpty()
@@ -339,6 +341,7 @@ class ObserveInboxTest {
         contacts = FakeContactRepository(saved),
         blockedSenders = blocked,
         labels = labels,
+        meta = organised,
     )
 
     private fun conversation(

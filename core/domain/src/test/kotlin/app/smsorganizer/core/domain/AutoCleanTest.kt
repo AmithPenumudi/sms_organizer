@@ -12,6 +12,7 @@ import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.forgetNothing
@@ -30,8 +31,9 @@ class AutoCleanTest {
     private val messages = FakeMessageRepository()
     private val labels = FakeLabelRepository()
     private val saved = mutableMapOf<String, Contact>()
+    private val pins = FakeConversationMetaRepository()
     private val delete = DeleteMessages(messages, forgetNothing(messages))
-    private val clean = AutoClean(messages, labels, FakeContactRepository(saved), delete) { NOW }
+    private val clean = AutoClean(messages, labels, FakeContactRepository(saved), pins, delete) { NOW }
 
     private val otpsOn = AutoCleanSettings(otpEnabled = true, otpDays = 7)
     private val promosOn = AutoCleanSettings(promoEnabled = true, promoDays = 30)
@@ -365,7 +367,76 @@ class AutoCleanTest {
             assertThat(failure).isInstanceOf(SecurityException::class.java)
         }
 
+    // ---- pinned conversations (FR-M16, step 2.5a) ----
+
+    @Test
+    fun `a code or a promotion in a pinned conversation is kept, and the rest of the run is not`() =
+        runTest {
+            code(1)
+            promo(2)
+            code(3)
+            inThread(8, 1, 2)
+            pins.setPinned(listOf(8), pinned = true, now = 1)
+
+            assertThat(selected(bothOn).otps).containsExactly(ref(3))
+            assertThat(selected(bothOn).promotions).isEmpty()
+            assertThat(clean.run(bothOn)).isEqualTo(AutoClean.Result(1, 0))
+            assertThat(messages.deletedMessages.flatten()).containsExactly(ref(3))
+        }
+
+    @Test
+    fun `unpinning puts a conversation back in reach`() =
+        runTest {
+            code(1)
+            inThread(8, 1)
+            pins.setPinned(listOf(8), pinned = true, now = 1)
+            pins.setPinned(listOf(8), pinned = false, now = 2)
+
+            assertThat(selected(otpsOn).otps).containsExactly(ref(1))
+        }
+
+    @Test
+    fun `an archived conversation that is not pinned is still cleaned`() =
+        runTest {
+            code(1)
+            inThread(8, 1)
+            pins.setArchived(listOf(8), archived = true, now = 1)
+
+            assertThat(selected(otpsOn).otps).containsExactly(ref(1))
+        }
+
+    @Test
+    fun `a pin that cannot be read deletes nothing and says so`() =
+        runTest {
+            code(1)
+            pins.readFailure = IllegalStateException("not opened")
+
+            val failure = runCatching { clean.run(bothOn) }.exceptionOrNull()
+
+            // Fails closed, unlike the inbox's read of the same table: "nothing is pinned" is
+            // the one wrong answer that deletes a message the user said to keep (ADR-0021).
+            assertThat(failure).isInstanceOf(IllegalStateException::class.java)
+            assertThat(messages.deletedMessages).isEmpty()
+        }
+
+    @Test
+    fun `the pins are not asked about when nothing was labelled`() =
+        runTest {
+            add(1, "482913 is your OTP", ageDays = 30.0)
+            pins.readFailure = IllegalStateException("not opened")
+
+            assertThat(selected(bothOn).otps).isEmpty()
+        }
+
     // ---- fixtures ----
+
+    /** Moves the messages with these ids to [threadId], which every fixture below puts in thread 7. */
+    private fun inThread(
+        threadId: Long,
+        vararg ids: Long,
+    ) {
+        messages.pageable.replaceAll { if (it.id in ids) it.copy(threadId = threadId) else it }
+    }
 
     private suspend fun selected(settings: AutoCleanSettings) = clean.select(settings)
 

@@ -218,7 +218,7 @@ class InboxScreenTest {
     fun `a selection that can move offers Move to, with one entry per other tab`() {
         showInbox(selectingState(tab = Category.TRANSACTIONAL))
 
-        compose.onNodeWithTag(InboxTestTags.MOVE_SELECTED).performClick()
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
 
         compose.onNodeWithTag(InboxTestTags.moveTarget(Category.PERSONAL)).assertExists()
         compose.onNodeWithTag(InboxTestTags.moveTarget(Category.PROMOTIONAL)).assertExists()
@@ -231,7 +231,7 @@ class InboxScreenTest {
         val events = mutableListOf<InboxEvent>()
         showInbox(selectingState(), events::add)
 
-        compose.onNodeWithTag(InboxTestTags.MOVE_SELECTED).performClick()
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
         compose.onNodeWithTag(InboxTestTags.moveTarget(Category.PROMOTIONAL)).performClick()
 
         assertThat(events).containsExactly(InboxEvent.MoveSelected(Category.PROMOTIONAL))
@@ -241,7 +241,12 @@ class InboxScreenTest {
     fun `a selection that cannot move does not offer Move to`() {
         showInbox(selectingState(canMove = false))
 
-        compose.onNodeWithTag(InboxTestTags.MOVE_SELECTED).assertDoesNotExist()
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+
+        // Pin is still there -- it is the conversation's -- and the sender's group is not: for a
+        // group, moving is "never", not "not yet".
+        compose.onNodeWithTag(InboxTestTags.PIN_SELECTED).assertExists()
+        Category.entries.forEach { compose.onNodeWithTag(InboxTestTags.moveTarget(it)).assertDoesNotExist() }
         compose.onNodeWithTag(InboxTestTags.DELETE_SELECTED).assertExists()
     }
 
@@ -616,6 +621,7 @@ class InboxScreenTest {
             onEvent = { events += it },
         )
 
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
         compose.onNodeWithTag(InboxTestTags.MARK_SELECTED_READ).performClick()
         compose.onNodeWithTag(InboxTestTags.DELETE_SELECTED).performClick()
         compose.onNodeWithTag(InboxTestTags.CLEAR_SELECTION).performClick()

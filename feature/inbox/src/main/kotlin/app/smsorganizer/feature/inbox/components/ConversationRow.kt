@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,9 +26,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.LocalMaskOtp
+import app.smsorganizer.core.designsystem.OrganiseIcons
 import app.smsorganizer.core.designsystem.components.ContactAvatar
 import app.smsorganizer.core.domain.maskOneTimeCode
 import app.smsorganizer.core.model.ConversationSummary
+import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.inbox.R
 
 /**
@@ -35,11 +39,9 @@ import app.smsorganizer.feature.inbox.R
  *
  * @param timeLabel already formatted, so this stays a pure drawing function and
  *   a screenshot of it does not change with the clock.
- * @param onLongClick what a long press asks for: the row's one action, which is
- *   delete (step 1.6c). A long press rather than a control of its own because
- *   the row has no room for one at font scale 2.0 (TC-UI-01), and rather than a
- *   swipe because swipe is archive's in step 2.5 and a gesture cannot mean two
- *   destructive things.
+ * @param onLongClick what a long press asks for: to start a selection (step 1.7d). A long
+ *   press rather than a control of its own because the row has no room for one at font scale
+ *   2.0 (TC-UI-01); the swipe is archive's (step 2.5a, `SwipeToArchive`).
  */
 @Composable
 fun ConversationRow(
@@ -100,11 +102,24 @@ fun ConversationRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (conversation.isPinned) PinMark()
             if (!conversation.isRead) {
                 UnreadDot()
             }
         }
     }
+}
+
+/** A pinned row's mark (FR-M16). The one thing in the row with no text, so it carries the description. */
+@Composable
+private fun PinMark(modifier: Modifier = Modifier) {
+    val pinned = stringResource(R.string.inbox_pinned)
+    Icon(
+        imageVector = OrganiseIcons.Pin,
+        contentDescription = pinned,
+        modifier = modifier.size(16.dp).testTag(InboxTestTags.PIN_ICON),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
