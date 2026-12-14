@@ -54,9 +54,22 @@ class ProcessIncomingSms(
     notifier: Notifier,
     blockedSenders: BlockedSenderRepository,
     reportFailure: (String, Throwable) -> Unit,
+    organised: ConversationMetaRepository,
+    offerCopyOtp: suspend () -> Boolean = { true },
 ) {
     private val classifyAndNotify =
-        ClassifyAndNotify(messages, contacts, classify, labels, now, notifier, blockedSenders, reportFailure)
+        ClassifyAndNotify(
+            messages,
+            contacts,
+            classify,
+            labels,
+            now,
+            notifier,
+            blockedSenders,
+            reportFailure,
+            organised,
+            offerCopyOtp,
+        )
 
     suspend operator fun invoke(sms: IncomingSms) {
         val stored = messages.insertIncoming(sms)

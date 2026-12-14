@@ -3,11 +3,13 @@ package app.smsorganizer.feature.inbox
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ScanProgressSource
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
@@ -23,13 +25,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 // One public function per thing the user can do on this screen; the move logic is in MoveOffer.
-@Suppress("TooManyFunctions")
+// `LongParameterList`: the parameters are the use cases the screen's actions call, one each, and a
+// holder around them would only move the list (the wiring is manual, ADR-0003).
+@Suppress("TooManyFunctions", "LongParameterList")
 class InboxViewModel(
     observeInbox: ObserveInbox,
     private val deleteConversation: DeleteConversation,
     private val markConversationRead: MarkConversationRead,
     private val markAllRead: MarkAllRead,
     moveConversation: MoveConversation,
+    private val pinConversation: PinConversation,
+    archiveConversation: ArchiveConversation,
     scanProgress: ScanProgressSource,
 ) : ViewModel() {
     private val conversations: StateFlow<List<ConversationSummary>?> =
@@ -57,6 +63,8 @@ class InboxViewModel(
 
     private val moveOffer = MoveOffer(viewModelScope, moveConversation)
 
+    private val archiveOffer = ArchiveOffer(viewModelScope, archiveConversation)
+
     val uiState: StateFlow<InboxUiState> =
         combine(
             conversations,
@@ -64,10 +72,10 @@ class InboxViewModel(
             selected,
             // `combine` has typed overloads up to five flows: the two that change
             // what the screen *shows* rather than what it holds go in as one.
-            combine(tab, moveOffer.notice, ::Pair),
+            combine(tab, moveOffer.notice, archiveOffer.notice, ::Triple),
             scanProgress.observe(),
-        ) { rows, hidden, chosen, (tabNow, move), scan ->
-            stateFrom(rows, hidden, chosen, InboxView(tabNow, scan, move))
+        ) { rows, hidden, chosen, (tabNow, move, archived), scan ->
+            stateFrom(rows, hidden, chosen, InboxView(tabNow, scan, move, archived))
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(SUBSCRIPTION_GRACE_MS),
@@ -88,6 +96,26 @@ class InboxViewModel(
     }
 
     fun onUndoMove() = moveOffer.undo()
+
+    /** FR-M16: pins the selection, or unpins it when every selected conversation is pinned already. */
+    fun onPinSelected() {
+        val threadIds = selected.value.toList()
+        val unpin = uiState.value.selectionPinned
+        selected.value = emptySet()
+        viewModelScope.launch { guarded { pinConversation(threadIds, pinned = !unpin) } }
+    }
+
+    /** FR-M15: archives the selection, and offers to take it back (`ArchiveOffer`). */
+    fun onArchiveSelected() {
+        val threadIds = selected.value.toList()
+        selected.value = emptySet()
+        archiveOffer.archive(threadIds)
+    }
+
+    /** TC-ARCH-03: the swipe on one row. */
+    fun onArchiveRow(threadId: Long) = archiveOffer.archive(listOf(threadId))
+
+    fun onUndoArchive() = archiveOffer.undo()
 
     fun onToggleSelection(threadId: Long) {
         selected.value =

@@ -1,12 +1,14 @@
 package app.smsorganizer.feature.conversation
 
 import app.cash.turbine.test
+import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.ObserveConversation
+import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Category
@@ -28,6 +30,7 @@ import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
@@ -52,6 +55,7 @@ class ConversationViewModelTest {
     private val sims = FakeSimRepository()
     private val blocked = FakeBlockedSenderRepository()
     private val labels = FakeLabelRepository()
+    private val meta = FakeConversationMetaRepository()
 
     /** Every waiting row the screen asked for, through the real use case. */
     private val asked = mutableListOf<MmsDownloadRequest>()
@@ -654,6 +658,24 @@ class ConversationViewModelTest {
             assertThat(blocked.blocked.value).isEmpty()
         }
 
+    // ---- The OTP chip (FR-S4, step 2.3a) ----
+
+    /**
+     * A pass-through, and the kind a mutant has dropped before (1.7c's contact
+     * target): the domain test sees the field and the screen test takes it as given.
+     */
+    @Test
+    fun `the codes of a thread's messages reach the state`() =
+        runTest {
+            messages.messages.value = listOf(message(id = 1))
+            labels.otpsByThread.value = mapOf(7L to mapOf(MessageRef(1, MessageKind.SMS) to "483921"))
+
+            viewModel().uiState.test {
+                assertThat(awaitItem().otps).containsExactly(MessageRef(1, MessageKind.SMS), "483921")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     // ---- "Why this category?" (step 2.2d) ----
 
     @Test
@@ -742,7 +764,7 @@ class ConversationViewModelTest {
         threadId: Long = 7,
         saved: Map<String, Contact> = emptyMap(),
     ) = ConversationViewModel(
-        observeConversation = ObserveConversation(messages, FakeContactRepository(saved)),
+        observeConversation = ObserveConversation(messages, FakeContactRepository(saved), labels, meta),
         sendMessage = SendMessage(messages, gateway) { NOW },
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
@@ -751,6 +773,8 @@ class ConversationViewModelTest {
         markRead = MarkRead(messages),
         simRepository = sims,
         explainCategory = ExplainCategory(labels),
+        pinConversation = PinConversation(meta) { NOW },
+        archiveConversation = ArchiveConversation(meta) { NOW },
         threadId = threadId,
     )
 

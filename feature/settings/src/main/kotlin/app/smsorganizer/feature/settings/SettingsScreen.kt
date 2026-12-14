@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -54,6 +58,14 @@ fun SettingsScreen(
     onEvent: (SettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    state.confirming?.let { asked ->
+        AutoCleanConfirmDialog(
+            confirmation = asked,
+            onConfirm = { onEvent(SettingsEvent.ConfirmAutoClean) },
+            onCancel = { onEvent(SettingsEvent.CancelAutoClean) },
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { SettingsTopBar(onBack = { onEvent(SettingsEvent.Back) }) },
@@ -62,7 +74,11 @@ fun SettingsScreen(
             modifier =
                 Modifier
                     .padding(insets)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    // A second section means the first can push it off a short screen,
+                    // and at font scale 2 (NFR-7) it does: without the scroll the
+                    // Privacy switch below the theme choices is simply unreachable.
+                    .verticalScroll(rememberScrollState()),
         ) {
             SectionHeader(text = stringResource(R.string.settings_appearance))
             ThemeChoices(
@@ -75,7 +91,54 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
+            SectionHeader(text = stringResource(R.string.settings_clean))
+            AutoCleanSection(
+                settings = state.autoClean,
+                checkFailed = state.autoCleanCheckFailed,
+                onChange = { onEvent(SettingsEvent.ChooseAutoClean(it)) },
+            )
+            SectionHeader(text = stringResource(R.string.settings_privacy))
+            MaskOtpSwitch(
+                checked = state.maskOtpDuringCall,
+                onCheckedChange = { onEvent(SettingsEvent.ChooseMaskOtp(it)) },
+            )
+            Text(
+                text = stringResource(R.string.settings_mask_otp_explanation),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
+    }
+}
+
+/**
+ * FR-S11, off by default: hide one-time codes while a call is in progress. The
+ * whole row is the target, as the theme rows are, and the switch itself is not a
+ * second one (`onCheckedChange = null`).
+ */
+@Composable
+private fun MaskOtpSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(value = checked, onValueChange = onCheckedChange, role = Role.Switch)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag(SettingsTestTags.MASK_OTP),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.settings_mask_otp),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

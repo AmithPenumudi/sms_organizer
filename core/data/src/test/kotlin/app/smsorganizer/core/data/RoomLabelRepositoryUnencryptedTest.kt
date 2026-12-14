@@ -96,6 +96,64 @@ class RoomLabelRepositoryUnencryptedTest {
             assertThat(repository.classificationOf(MessageRef(9, MessageKind.SMS))).isNull()
         }
 
+    // ---- the OTP chip's codes (FR-S4, step 2.3a) ----
+
+    private suspend fun saveWithCode(
+        id: Long,
+        kind: MessageKind,
+        thread: Long,
+        code: String?,
+        reason: Reason = Reason.CONTENT,
+    ) = repository.save(
+        MessageLabel(
+            message = MessageRef(id, kind),
+            threadId = thread,
+            sender = SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"),
+            classification = Classification(Category.TRANSACTIONAL, reason, 0.9f, otp = code),
+            classifierVersion = 1,
+            classifiedAt = 0,
+        ),
+        messageDate = 5,
+    )
+
+    @Test
+    fun `a thread's codes are the labels that hold one, by message and table`() =
+        runBlocking<Unit> {
+            saveWithCode(1, MessageKind.SMS, thread = 7, code = "483921")
+            saveWithCode(1, MessageKind.MMS, thread = 7, code = "111222")
+            saveWithCode(2, MessageKind.SMS, thread = 7, code = null)
+            saveWithCode(3, MessageKind.SMS, thread = 8, code = "999999")
+
+            val codes = repository.observeOtps(7).first()
+
+            assertThat(codes)
+                .containsExactly(MessageRef(1, MessageKind.SMS), "483921", MessageRef(1, MessageKind.MMS), "111222")
+        }
+
+    @Test
+    fun `a code recorded while the thread is observed arrives`() =
+        runBlocking<Unit> {
+            repository.observeOtps(7).test {
+                assertThat(awaitItem()).isEmpty()
+
+                saveWithCode(1, MessageKind.SMS, thread = 7, code = "483921")
+
+                assertThat(awaitItem()).containsExactly(MessageRef(1, MessageKind.SMS), "483921")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** The user moved the sender: the label's reason changes, the code in the message does not. */
+    @Test
+    fun `a move does not take the code off the chip`() =
+        runBlocking<Unit> {
+            saveWithCode(1, MessageKind.SMS, thread = 7, code = "483921")
+
+            repository.moveSender(SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"), Category.PROMOTIONAL, now = 9)
+
+            assertThat(repository.observeOtps(7).first()).containsExactly(MessageRef(1, MessageKind.SMS), "483921")
+        }
+
     @Test
     fun `saving a message twice keeps the second verdict`() =
         runBlocking<Unit> {
@@ -247,6 +305,66 @@ class RoomLabelRepositoryUnencryptedTest {
             assertThat(broken.observeConversationCategories().first()).isEmpty()
             assertThat(broken.observeSenderOverrides().first()).isEmpty()
             assertThat(failures).containsExactly("observeConversationCategories", "observeSenderOverrides").inOrder()
+        }
+
+    // ---- auto-clean's batched read (FR-S8, step 2.3c) ----
+
+    @Test
+    fun `classifications are read by message and table, in batches past SQLite's variable limit`() =
+        runBlocking<Unit> {
+            for (id in 1L..1_100L) {
+                saveWithCode(
+                    id,
+                    MessageKind.SMS,
+                    thread = 7,
+                    code = null,
+                    reason = Reason.DLT_SUFFIX,
+                )
+            }
+            saveWithCode(5, MessageKind.MMS, thread = 7, code = "483921")
+
+            val wanted =
+                (1L..1_100L).map { MessageRef(it, MessageKind.SMS) } +
+                    MessageRef(5, MessageKind.MMS) +
+                    MessageRef(9_999, MessageKind.SMS)
+            val found = repository.classificationsOf(wanted)
+
+            assertThat(found).hasSize(1_101)
+            assertThat(found[MessageRef(5, MessageKind.MMS)]?.otp).isEqualTo("483921")
+            assertThat(found[MessageRef(5, MessageKind.SMS)]?.otp).isNull()
+            assertThat(found).doesNotContainKey(MessageRef(9_999, MessageKind.SMS))
+        }
+
+    /** The variable limit is per statement: this many refs must be split, not sent at once. */
+    @Test
+    fun `a read of more refs than SQLite takes variables in one statement still goes through`() =
+        runBlocking<Unit> {
+            saveWithCode(1, MessageKind.SMS, thread = 7, code = "483921")
+
+            val found = repository.classificationsOf((1L..40_000L).map { MessageRef(it, MessageKind.SMS) })
+
+            assertThat(found.keys).containsExactly(MessageRef(1, MessageKind.SMS))
+        }
+
+    @Test
+    fun `asking about no messages asks nothing`() =
+        runBlocking<Unit> {
+            assertThat(repository.classificationsOf(emptyList())).isEmpty()
+        }
+
+    /** FR-S4: a store that cannot be read draws no chips, and the conversation still draws (NFR-3). */
+    @Test
+    fun `a database that cannot be read draws no chips, and says so`() =
+        runBlocking<Unit> {
+            val failures = mutableListOf<String>()
+            val broken =
+                RoomLabelRepository({ error("keystore unavailable") }, Dispatchers.Unconfined) { stage, _ ->
+                    failures +=
+                        stage
+                }
+
+            assertThat(broken.observeOtps(7).first()).isEmpty()
+            assertThat(failures).containsExactly("observeOtps")
         }
 
     private fun recordingDispatcher(dispatched: MutableList<String>) =

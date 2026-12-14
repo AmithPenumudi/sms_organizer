@@ -109,6 +109,7 @@ dependencies {
     // the four role components and the permission list exist as one unit. That is
     // what TC-ROLE-01 checks, so it has to be an app-module test (docs/07 §3.5).
     testImplementation(libs.robolectric)
+    testImplementation(libs.turbine)
 
     // TC-ROLE-02/03 need a real device: the SMS role can only be granted and
     // revoked by `cmd role`, which has no Robolectric equivalent (docs/07 §3.5).

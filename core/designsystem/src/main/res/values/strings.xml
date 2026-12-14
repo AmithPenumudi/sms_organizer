@@ -12,4 +12,7 @@
     <!-- A SIM with no name of its own, named by its slot. Counted from 1, the
          way the phone's own Settings counts it (FR-M4). -->
     <string name="sim_slot">SIM %1$d</string>
+    <!-- FR-S10: shown above anything that can show a one-time code while a call is in progress.
+         Advice, never an accusation: the app knows a call is in progress, not who is on it. -->
+    <string name="call_warning">You are on a call. Never read out or share a one-time code: no genuine bank, delivery service or company asks for one on a call.</string>
 </resources>

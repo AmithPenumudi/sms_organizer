@@ -21,6 +21,8 @@ import app.smsorganizer.feature.compose.ComposeRoute
 import app.smsorganizer.feature.compose.ComposeViewModel
 import app.smsorganizer.feature.conversation.ConversationRoute
 import app.smsorganizer.feature.conversation.ConversationViewModel
+import app.smsorganizer.feature.inbox.ArchivedRoute
+import app.smsorganizer.feature.inbox.ArchivedViewModel
 import app.smsorganizer.feature.inbox.InboxRoute
 import app.smsorganizer.feature.inbox.InboxViewModel
 import app.smsorganizer.feature.search.SearchRoute
@@ -154,6 +156,10 @@ internal data object Blocked
 @Serializable
 internal data object Settings
 
+/** The Archived folder (FR-M15, step 2.5a): the whole archive, and there is only ever one of it. */
+@Serializable
+internal data object Archived
+
 /**
  * The single activity's navigation graph (docs/03 §3.4), with the type-safe
  * routes that section specifies.
@@ -213,6 +219,7 @@ internal fun SmsOrganizerNavHost(
         composeDestination(container, navController)
         searchDestination(container, navController)
         blockedDestination(container, navController)
+        archivedDestination(container, navController)
         settingsDestination(container, navController)
     }
 }
@@ -233,6 +240,8 @@ private fun NavGraphBuilder.inboxDestination(
                             container.markConversationRead,
                             container.markAllRead,
                             container.moveConversation,
+                            container.pinConversation,
+                            container.archiveConversation,
                             container.scanProgress,
                         )
                     }
@@ -246,6 +255,7 @@ private fun NavGraphBuilder.inboxDestination(
         onSearch = { navController.navigate(Search()) },
         onOpenBlocked = { navController.navigate(Blocked) },
         onOpenSettings = { navController.navigate(Settings) },
+        onOpenArchived = { navController.navigate(Archived) },
     )
 }
 
@@ -274,6 +284,8 @@ private fun NavGraphBuilder.conversationDestination(
                             markRead = container.markRead,
                             simRepository = container.simRepository,
                             explainCategory = container.explainCategory,
+                            pinConversation = container.pinConversation,
+                            archiveConversation = container.archiveConversation,
                             threadId = threadId,
                         )
                     }
@@ -369,6 +381,30 @@ private fun NavGraphBuilder.blockedDestination(
 }
 
 /**
+ * The Archived folder (FR-M15, step 2.5a): what the user archived, with the swipe back out. An
+ * archived thread opens like any other, and the folder is not popped to for the reason
+ * [blockedDestination] gives.
+ */
+private fun NavGraphBuilder.archivedDestination(
+    container: AppContainer,
+    navController: NavHostController,
+) = composable<Archived> {
+    val viewModel: ArchivedViewModel =
+        viewModel(
+            factory =
+                viewModelFactory {
+                    initializer { ArchivedViewModel(container.observeArchived, container.archiveConversation) }
+                },
+        )
+
+    ArchivedRoute(
+        viewModel = viewModel,
+        onBack = { navController.popBackStack() },
+        onOpenConversation = { threadId -> navController.navigate(Conversation(threadId)) },
+    )
+}
+
+/**
  * Settings (FR-U1, step 1.8): the screen the preferences of later steps go into,
  * and the one phase 1 has.
  *
@@ -385,7 +421,7 @@ private fun NavGraphBuilder.settingsDestination(
         viewModel(
             factory =
                 viewModelFactory {
-                    initializer { SettingsViewModel(container.settingsRepository) }
+                    initializer { SettingsViewModel(container.settingsRepository, container.autoClean::preview) }
                 },
         )
 

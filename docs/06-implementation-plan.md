@@ -513,7 +513,7 @@ before writing any of it:
   from a sender the user has moved is notified on the category the rules give it,
   not the one the user chose. TC-UC-04 (blocked sender) needs the same table and
   waits with it.
-- **TC-RX-07 (Copy OTP) is already 2.3** in this plan, with the rest of the OTP
+- **TC-RX-07 (Copy OTP) is already 2.3** (done in 2.3a) in this plan, with the rest of the OTP
   actions. 1.3 routes an OTP message to the `otp` channel; the action on it is
   2.3's.
 
@@ -2761,10 +2761,11 @@ claim a user would make.
 - **The 60 s is not proven by this step's tests.** "first scan of 10,000 SMS < 60 s on a mid-range device" is a device measurement (docs/07 §7.2, row 2.2-a), and so is whether the scan starts promptly: it runs as ordinary work, with no bounded wait before it starts (ADR-0018). Until that row is cleared this step's exit criterion is open, whatever the unit tests say.
 
 ### 2.3 OTP actions, auto-clean, and the call warning
-- Copy OTP notification action + OTP chip; `AutoCleanWorker` + settings.
+- Copy OTP notification action + OTP chip (**2.3a**, `docs/07` §3.11); `AutoCleanWorker` + settings (**2.3c**, FR-S8 as amended, ADR-0021; it deletes **through `DeleteMessages` and so `ForgetLabels`**, ADR-0019: otherwise reconcile's mass-delete refusal would refuse to clean up after our own feature, every night).
 - FR-S10/FR-S11: a `CallStateRepository` in `core:telephony` exposing `Flow<Boolean>`, and the warning banner above the message list, the conversation and the OTP chip.
   - **`AudioManager.getMode()`, not `TelephonyManager`.** `MODE_IN_CALL` or `MODE_IN_COMMUNICATION` needs **no permission** and is true for app-based calls as well, which is where much of this fraud actually happens. `TelephonyCallback.CallStateListener` needs `READ_PHONE_STATE` and sees cellular calls only.
   - `addOnModeChangedListener` exists from API 31; below that the mode is re-read on resume and on each incoming message, which is enough for a banner.
+    - **Marker, step 2.3b:** "enough for a banner" is false for **TC-CALL-03** below API 31 (a user who hangs up with the screen already open stays under a banner), and "on each incoming message" was not built (a message arriving in the background changes no screen). NFR-5 ("No polling") rules out the obvious fix, a timer. What is built: below API 31 the mode is re-read on resume and on **the user's own interaction with the screen** (`MainActivity.onUserInteraction`, which NFR-5 names as an allowed trigger), so a banner lingers until the next touch and no longer. That fails in the safe direction: it over-warns after a call, and a banner missing during one would expose someone. TC-CALL-03 is API-conditional (`docs/07` §3.21).
   - The honest limit, which the wording has to respect: the app knows a call is in progress, not who is calling or whether they are a fraud. The banner is advice, never an accusation.
 - **Done when:** TC-OTPUI-*, TC-CLEAN-*, TC-CALL-* pass.
 
@@ -2777,6 +2778,42 @@ claim a user would make.
 - A new message in an archived thread un-archives it and notifies: an archive that silently swallowed messages would be indistinguishable from losing them (NFR-3).
 - Swipe to archive, with undo, matching the delete undo from 1.6.
 - **Done when:** TC-ARCH-*, TC-PIN-*, TC-MUTE-* pass.
+
+**Split (owner-visible, agreed with the coordinator before any code):** two PRs, which share
+`ObserveInbox`, `ConversationSummary`, the inbox screen and both selection bars and so **stack**
+unless the owner merges between them.
+
+| Step | Contents | Tests |
+|---|---|---|
+| **2.5a** | Pin and archive: the writers `conversation_meta` has waited for, the Archived folder, pinned-first ordering in every tab, swipe-to-archive with undo, the arrival rule (ADR-0022), auto-clean's pin guard, the two-scopes menu | TC-ARCH-01..03, TC-PIN-01..02 |
+| **2.5b** | Mute, and the real per-conversation unread count for **every** row (FR-S2/FR-M19: three places say a number), the notification suppression, TC-SEL-03's other half | TC-MUTE-01..02, TC-SEL-03 |
+
+What 2.5a settles:
+
+- **Pinned threads sort by their newest message, newest first** (FR-M16). docs/04's older "`pinned_at`
+  orders pinned threads among themselves" disagreed with the requirement and lost; `pinned_at` is the
+  tie-break and a record. Sorted once in `ObserveInbox`, on the one list the tabs are cut from, so a
+  pin is first in its tab whichever tab that is.
+- **Pin and archive are per conversation; *Move to...* and *Block* are the sender's.** The two scopes
+  share a menu, which is where users get them wrong, so every menu that offers both draws **two labelled
+  groups**: *This conversation* (Pin, Mark read, Archive) and *All messages from this sender* (Move to
+  each other tab, Block). A group thread has no sender group. The inbox's selection bar holds Archive
+  and Delete as icons and the rest in an overflow: four icons left "1 selected" three lines tall at
+  320 dp, which the baseline showed.
+- **Archiving a pinned thread keeps the pin**; undoing it, or a message arriving, restores the thread
+  pinned.
+- **A new message un-archives by a write in `ClassifyAndNotify`, after notifying, fail-open**; "archived"
+  is a stored flag and **not** derived from `archived_at` against the newest message, because both
+  dates are this phone's clock and a clock stepped backwards would then swallow a message silently
+  (ADR-0022, which also records the residual risk and why archive's undo needs no timer).
+- **The Archived folder** is a screen of its own (`ObserveArchived`), reached from the inbox overflow;
+  a swipe brings a thread back, with an undo. Archiving from inside a thread leaves the thread (there is
+  nobody left to show an undo bar to); the way back is the folder.
+- **Auto-clean never deletes in a pinned conversation** (ADR-0021's hand-off) and fails the run, rather
+  than guessing, if it cannot read the pins.
+- **`SwipeToDismissBox` draws its background behind the content**: drawn at rest it tinted every row
+  and the existing baselines caught it (the bar's background now shows only while dragging, and the
+  content has an opaque surface).
 
 ### 2.6 Scheduled send
 - Pick a time, store the message in `SCHEDULED_MESSAGE`, fire with `AlarmManager`, re-arm on boot (`BOOT_COMPLETED`), edit or cancel before it fires, say so plainly when it fails (FR-M21).

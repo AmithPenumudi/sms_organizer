@@ -86,6 +86,15 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    list can be wrong by under-claiming, and nothing else catches that. If the
    mutant does not compile, it is rejected and the record says so, which is still an
    answer reached by trying.
+   **Every fail-open guard is tested with the failure injected, not only with the
+   happy path.** A flow or lookup that "never fails" is a promise the code makes by
+   catching, and nothing in a passing suite says the catch is there: the block list
+   (2.1), the category flows (2.2b) and the OTP chips (2.3a, `observeOtps`) each
+   shipped one that no test failed on purpose, and each was found by a mutant that
+   removed the catch and survived. The test is: make the read fail, and assert both
+   that the screen still draws and that the failure was reported. Step 2.3b's
+   `an audio service that throws is not a call` is the same rule for a value read
+   from the platform.
    **A mutant counts as killed only when the same test was green on unmutated
    code in the same run.** A test that is already failing fails under every
    mutant, so a harness that reads only the mutated run records kills it did not

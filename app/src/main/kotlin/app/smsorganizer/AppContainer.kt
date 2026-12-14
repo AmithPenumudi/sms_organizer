@@ -1,10 +1,14 @@
 package app.smsorganizer
 
 import android.app.Application
+import android.media.AudioManager
 import android.util.Log
+import app.smsorganizer.clean.AutoCleanWorker
+import app.smsorganizer.clean.keepAutoCleanScheduled
 import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.RoomBlockedSenderRepository
+import app.smsorganizer.core.data.RoomConversationMetaRepository
 import app.smsorganizer.core.data.RoomLabelMaintenance
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.RoomScanStateRepository
@@ -12,9 +16,13 @@ import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
+import app.smsorganizer.core.domain.ArchiveConversation
+import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
+import app.smsorganizer.core.domain.CallStateRepository
 import app.smsorganizer.core.domain.ContactRepository
+import app.smsorganizer.core.domain.ConversationMetaRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
@@ -28,9 +36,12 @@ import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.Notifier
+import app.smsorganizer.core.domain.ObserveArchived
 import app.smsorganizer.core.domain.ObserveBlocked
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.ObserveInbox
+import app.smsorganizer.core.domain.OtpMasking
+import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.ReconcileLabels
@@ -50,6 +61,7 @@ import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.domain.UnblockSenders
 import app.smsorganizer.core.notifications.SystemNotifier
+import app.smsorganizer.core.telephony.AudioModeCallStateRepository
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
 import app.smsorganizer.core.telephony.PlatformMmsFetcher
 import app.smsorganizer.core.telephony.PlatformSimRepository
@@ -64,6 +76,7 @@ import app.smsorganizer.scan.scheduleInboxScanIfNeeded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Manual dependency injection: one container, created once in
@@ -129,6 +142,14 @@ class AppContainer(
     }
 
     /**
+     * What the user pinned and archived (FR-M15, FR-M16, step 2.5a): in the same database, reached
+     * through a function for the reason [labelRepository] gives.
+     */
+    private val conversationMeta: ConversationMetaRepository by lazy {
+        overrides?.conversationMeta ?: RoomConversationMetaRepository({ database }, Dispatchers.IO, reportFailure)
+    }
+
+    /**
      * Who the user has blocked (FR-M12, steps 1.6d and 2.1). Stored in the
      * encrypted database since 2.1, so a block survives a restart; the in-memory
      * set it replaced is what the benchmark build uses.
@@ -189,6 +210,33 @@ class AppContainer(
         ForgetLabels(labelMaintenance, refreshConversationCategories, reportFailure)
     }
 
+    /**
+     * Whether the phone is in a call (FR-S10, step 2.3b). The audio mode: no
+     * permission, app-based calls included. Re-read on resume and on user
+     * interaction by `MainActivity` (NFR-5: no polling).
+     */
+    val callState: CallStateRepository by lazy {
+        AudioModeCallStateRepository(application.getSystemService(AudioManager::class.java))
+    }
+
+    /**
+     * Auto-clean (FR-S8, ADR-0021). Deletes through [deleteMessages], so a message's labels
+     * go with it (ADR-0019), and asks the contacts provider so that a saved contact is never cleaned.
+     */
+    val autoClean: AutoClean by lazy {
+        AutoClean(
+            messageRepository,
+            labelRepository,
+            contactRepository,
+            conversationMeta,
+            deleteMessages,
+            System::currentTimeMillis,
+        )
+    }
+
+    /** Whether one-time codes are masked right now (FR-S11): a call, and the setting. */
+    val otpMasking: OtpMasking by lazy { OtpMasking(callState, settingsRepository) }
+
     /** Reconcile (TC-DB-03, ADR-0019): run by `ReconcileWorker`. */
     val reconcileLabels: ReconcileLabels by lazy {
         ReconcileLabels(messageRepository, labelMaintenance, refreshConversationCategories)
@@ -211,6 +259,18 @@ class AppContainer(
      * the database. Nothing in the `benchmark` build: its messages are fabricated
      * and must not be labelled into a real database.
      */
+    fun scheduleAutoClean() {
+        if (overrides != null) return
+        applicationScope.launch(Dispatchers.IO) {
+            keepAutoCleanScheduled(
+                settings = settingsRepository.autoClean,
+                enqueue = { AutoCleanWorker.enqueue(application) },
+                cancel = { AutoCleanWorker.cancel(application) },
+                reportFailure = reportFailure,
+            )
+        }
+    }
+
     suspend fun scheduleReconcile() {
         if (overrides != null) return
         scheduleReconcileIfScanned(
@@ -241,7 +301,7 @@ class AppContainer(
      * than a test needs to swap it.
      */
     val observeInbox: ObserveInbox by lazy {
-        ObserveInbox(messageRepository, contactRepository, blockedSenderRepository, labelRepository)
+        ObserveInbox(messageRepository, contactRepository, blockedSenderRepository, labelRepository, conversationMeta)
     }
 
     /**
@@ -260,7 +320,7 @@ class AppContainer(
     val unblockSenders: UnblockSenders by lazy { UnblockSenders(blockedSenderRepository) }
 
     val observeConversation: ObserveConversation by lazy {
-        ObserveConversation(messageRepository, contactRepository)
+        ObserveConversation(messageRepository, contactRepository, labelRepository, conversationMeta)
     }
 
     /** Searching every message by what it says and who sent it (FR-M11, step 1.6a). */
@@ -329,13 +389,25 @@ class AppContainer(
 
     val markAllRead: MarkAllRead by lazy { MarkAllRead(messageRepository, notifier) }
 
+    /** The Archived folder (FR-M15, step 2.5a). */
+    val observeArchived: ObserveArchived by lazy {
+        ObserveArchived(messageRepository, contactRepository, blockedSenderRepository, conversationMeta)
+    }
+
+    /** Pin and archive (FR-M16, FR-M15), per conversation. */
+    val pinConversation: PinConversation by lazy { PinConversation(conversationMeta, System::currentTimeMillis) }
+
+    val archiveConversation: ArchiveConversation by lazy {
+        ArchiveConversation(conversationMeta, System::currentTimeMillis)
+    }
+
     /**
      * Deleting a conversation (FR-M10, step 1.6c). It takes the notifier as well
      * as the provider because the notification id is the thread id, so a deleted
      * conversation's notification has to come down with it (docs/02 §3.4).
      */
     val deleteConversation: DeleteConversation by lazy {
-        DeleteConversation(messageRepository, notifier, forgetLabels)
+        DeleteConversation(messageRepository, notifier, forgetLabels, conversationMeta, reportFailure)
     }
 
     /**
@@ -406,6 +478,8 @@ class AppContainer(
             notifier = notifier,
             blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
+            organised = conversationMeta,
+            offerCopyOtp = { !otpMasking.isActive() },
         )
     }
 
@@ -430,6 +504,8 @@ class AppContainer(
             notifier = notifier,
             blockedSenders = blockedSenderRepository,
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
+            organised = conversationMeta,
+            offerCopyOtp = { !otpMasking.isActive() },
         )
     }
 

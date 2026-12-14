@@ -11,6 +11,7 @@ import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.LabelWrite
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
@@ -67,6 +68,21 @@ class RoomLabelRepository(
                 ?.classification
         }
 
+    override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> =
+        withContext(io) {
+            val dao = database().messageLabels()
+            buildMap {
+                for (kind in MessageKind.entries) {
+                    for (ids in refs.filter { it.kind == kind }.map { it.id }.chunked(LABEL_BATCH)) {
+                        for (row in dao.labelsOf(kind.name, ids)) {
+                            val label = row.toModel()
+                            put(label.message, label.classification)
+                        }
+                    }
+                }
+            }
+        }
+
     override suspend fun moveSender(
         sender: SenderBlockKey,
         to: Category,
@@ -93,6 +109,22 @@ class RoomLabelRepository(
                 emit(emptyMap())
             }.flowOn(io)
 
+    /** **Fails open to "no codes"**: no chips, the conversation still draws (NFR-3). The failure is reported. */
+    override fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>> =
+        flow { emitAll(database().messageLabels().observeOtps(threadId)) }
+            .map { rows ->
+                rows
+                    .mapNotNull { row ->
+                        MessageKind.entries.firstOrNull { it.name == row.kind }?.let {
+                            MessageRef(row.providerId, it) to
+                                row.otp
+                        }
+                    }.toMap()
+            }.catch { failure ->
+                reportFailure("observeOtps", failure)
+                emit(emptyMap())
+            }.flowOn(io)
+
     override fun observeSenderOverrides(): Flow<Map<SenderBlockKey, Category>> =
         flow { emitAll(database().senderProfiles().observeOverrides()) }
             .map { rows ->
@@ -106,4 +138,9 @@ class RoomLabelRepository(
                 reportFailure("observeSenderOverrides", failure)
                 emit(emptyMap())
             }.flowOn(io)
+
+    private companion object {
+        /** SQLite caps the variables in one statement. */
+        const val LABEL_BATCH = 500
+    }
 }

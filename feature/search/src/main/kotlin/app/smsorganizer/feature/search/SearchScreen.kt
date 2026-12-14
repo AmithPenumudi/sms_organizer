@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.CallWarningBanner
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.formatConversationTimestamp
 import app.smsorganizer.core.model.MessageKind
@@ -60,7 +61,13 @@ fun SearchScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { SearchBar(query = state.query, onQueryChange = onQueryChange, onBack = onBack) },
+        topBar = {
+            Column {
+                SearchBar(query = state.query, onQueryChange = onQueryChange, onBack = onBack)
+                // FR-S10: a result's snippet can be a one-time code.
+                CallWarningBanner()
+            }
+        },
     ) { insets ->
         when {
             state.isPrompting -> {

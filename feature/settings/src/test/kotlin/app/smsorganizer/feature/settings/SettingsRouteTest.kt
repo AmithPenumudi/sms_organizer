@@ -77,7 +77,7 @@ class SettingsRouteTest {
     }
 
     private fun show(onBack: () -> Unit = {}) {
-        val viewModel = SettingsViewModel(settings)
+        val viewModel = SettingsViewModel(settings, ::noPreview)
 
         compose.setContent {
             SmsOrganizerTheme(dynamicColor = false) {

@@ -1,5 +1,7 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.ConversationOrganisation
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.forgetNothing
@@ -11,7 +13,13 @@ import org.junit.jupiter.api.Test
 class DeleteConversationTest {
     private val messages = FakeMessageRepository()
     private val notifier = FakeNotifier()
-    private val delete = DeleteConversation(messages, notifier, forgetNothing(messages))
+    private val organised = FakeConversationMetaRepository()
+    private val reported = mutableListOf<String>()
+    private val delete =
+        DeleteConversation(messages, notifier, forgetNothing(messages), organised) { stage, _ ->
+            reported +=
+                stage
+        }
 
     @Test
     fun `deleting a conversation takes its messages and its notification`() =
@@ -54,5 +62,41 @@ class DeleteConversationTest {
             // on the next provider read either way, so the only thing a swallowed
             // failure buys is a bug nobody can see.
             assertThat(thrown).isSameInstanceAs(failure)
+        }
+
+    // ---- what the user did to the thread goes with it (step 2.5a) ----
+
+    @Test
+    fun `a deleted conversation's pin and archive go with it`() =
+        runTest {
+            organised.organised.value =
+                mapOf(42L to ConversationOrganisation(pinned = true, pinnedAt = 1, archived = true, archivedAt = 2))
+
+            delete(threadId = 42L)
+
+            assertThat(organised.forgotten).containsExactly(42L)
+            assertThat(organised.organised.value).isEmpty()
+        }
+
+    @Test
+    fun `a conversation that is still there keeps its pin`() =
+        runTest {
+            organised.organised.value = mapOf(42L to ConversationOrganisation(pinned = true, pinnedAt = 1))
+            messages.deleteFailure = IllegalStateException("provider refused")
+
+            runCatching { delete(threadId = 42L) }
+
+            assertThat(organised.forgotten).isEmpty()
+        }
+
+    @Test
+    fun `an organisation store that cannot be written is reported and does not fail the delete`() =
+        runTest {
+            organised.writeFailure = IllegalStateException("not opened")
+
+            delete(threadId = 42L)
+
+            assertThat(messages.deletedThreads).containsExactly(42L)
+            assertThat(reported).containsExactly("forgetOrganised")
         }
 }

@@ -1603,7 +1603,10 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
 | TC-WHY-02 | A group says it is always Personal; a conversation no scan has reached says it is not sorted yet; neither reads the store as if it were an answer | ✓ |
 | TC-OTPUI-01 | OTP chip copy button copies code; Android 13+ clipboard marked sensitive | ✓ |
-| TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days | ✓ |
+| TC-CLEAN-01 | Auto-clean off by default; when on, deletes only OTPs older than N days **that are only a code** (ADR-0021: no amount, no account), read, received, from a sender that is not a saved contact | ✓ |
+| TC-CLEAN-02 | The promotions switch deletes only Promotional-labelled, read, received messages older than its own N, from unsaved senders, and **never one the user filed there themselves** | ✓ |
+| TC-CLEAN-03 | Turning a switch on, or making N smaller, shows how many messages would go and changes nothing until confirmed; **the count equals what the next run deletes** (up to the 1,000-per-kind cap); changes that can only delete less are applied at once | ✓ |
+| TC-CLEAN-04 | Personal and Transactional messages, unread messages, our own sent messages and messages with no date are never deleted, by either switch | ✓ |
 | TC-SRCH-01 | Search finds body text and sender; tapping result scrolls to message | ✓ |
 | TC-SRCH-02 | A query containing `%`, `_` or `\` finds messages containing those characters, and not everything else | ✓ |
 | TC-SRCH-03 | A photo message is found by the words in it, and not by its SMIL layout part | ✓ |
@@ -1854,6 +1857,135 @@ itself, and `ReconcileWorker`'s `Context` wiring (`doWork`, `enqueue*`): no test
 builds a WorkManager, the same gap `InboxScanWorker` has. (5) The refusal means a
 real mass delete made in another app leaves its orphan labels in place, harmless
 and a few bytes each.
+
+#### Step 2.3a, the OTP actions: Copy OTP and the chip (TC-RX-07, TC-OTPUI-01; FR-S4)
+
+An incoming message whose label holds a one-time code offers **Copy OTP** on its
+notification, and shows a **chip with the code and a copy button** under its bubble
+in the conversation. Both copy exactly the code, marked sensitive where the platform
+has the flag, through the one function that sets it (`core:designsystem`, step 1.7a).
+The chip's data is `ObserveConversation`'s join of the label's `otp`
+(`docs/02`), so the notification and the chip cannot disagree about what a code is.
+The code travels in the notification action's intent (the notification already shows
+the message it is in) and is never logged. Mutants as before (ids belong to this
+table; a kill needs the test green on unmutated code in the same run; a mutant that
+did not compile was rejected and rewritten).
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| A message with a code offers Copy OTP, carrying that code, aimed at this conversation, explicit; a message without one does not | `SystemNotifierTest` (Copy OTP, 5 tests) | A1 offered with no code; A5 code not in the intent; A6 no thread | killed |
+| Two conversations copy their own codes; a second code replaces the first under the button | `...two conversations copy their own codes`, `...a second code in the same conversation replaces...` | A2 one PendingIntent for all; A3b flag lost | killed |
+| Copy OTP sits after Reply and before Mark read | `...still offers Copy OTP, after Reply and before Mark read` | A4 after Mark read | killed |
+| The receiver hands the host exactly the code, marks nothing read, copies nothing for a blank code or with no thread | `NotificationActionReceiverTest` (3 tests) | B1 blank copied; B2 no thread needed; B3 also marks read; B4 host never asked | killed |
+| The detail carries the thread's codes, re-emitted as labels arrive; another thread's are not in it | `ObserveConversationTest` (3 tests) | C1 dropped; C2 wrong thread; C3 never arrive | killed |
+| The codes are the labels that hold one, by message **and table**; a move does not take the code off; a store that cannot be read draws no chips and says so | `RoomLabelRepositoryUnencryptedTest` | D1 every thread; D2 labels without a code; D3 table ignored; D4 failure not failed-open | killed |
+| The codes reach the screen's state (a pass-through a mutant has dropped before) | `ConversationViewModelTest.the codes of a thread's messages reach the state` | V1 not passed | killed |
+| The chip shows the code, copies **exactly** the code marked sensitive, belongs to its own table's message, and two chips copy their own | `ConversationOtpChipTest` | U1 chip for every message; U2 not sensitive; U3 copies the whole body; U4 button does nothing; U5 tag ignores the table; U6 code hidden; U7 looked up by id only | killed |
+
+**Not claimed in 2.3a.** (1) The notification shade delivering the `PendingIntent`
+and the clipboard UI hiding the code: row 2.3-a. (2) `SmsOrganizerApp.copyOtp` (the
+toast below Android 13) and `ConversationRoute`'s wiring have no test, the gap
+earlier steps recorded for their one-line wiring. (3) **Masking the chip, and the
+call warning above it, are 2.3b**: this chip is shown plainly. (4) The chip's look is
+the baseline's (`conversation_otp_chip.png`, looked at), not an assertion.
+
+#### Step 2.3b, the call warning (TC-CALL-01..06; FR-S10, FR-S11)
+
+While the phone is in a call, every screen that can show a one-time code (the
+inbox, a conversation, search, the Blocked folder, the composer) shows a warning
+above it: no genuine bank, delivery service or company asks for a code on a call.
+"In a call" is `AudioManager.getMode()` (`MODE_IN_CALL`, `MODE_IN_COMMUNICATION`):
+no permission and app-based calls included. Optional and off by default (FR-S11,
+Settings): codes are masked until tapped, and the Copy OTP notification action is
+not offered (ADR-0020). **No polling (NFR-5)**: from API 31 the platform pushes
+changes; below it the mode is re-read on resume and on the user's own touch of the
+screen (`docs/06` §2.3 marker). Mutants as before (ids belong to this table; a kill
+needs the test green on unmutated code in the same run).
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| A quiet phone is no call; a cellular call and an app-based call are; ringing is not (TC-CALL-02, 04) | `AudioModeCallStateRepositoryTest` | K1 app-based not a call; K2 cellular not a call; K3 anything but normal; K7 no audio service reads as a call | killed |
+| **The end of a call is pushed from API 31 and noticed on refresh below it; nothing is re-read by itself, however long it waits (TC-CALL-03, NFR-5)** | `...below API 31 nothing is re-read until asked` (a minute of virtual time), `...from API 31 a call that ends is pushed...`, `...a call that ends is noticed on refresh` | K4 push not listened to; K5 refresh does nothing; **K6 a one-second poll** | killed |
+| A refresh that changes nothing says nothing | `...a refresh that changes nothing says nothing` | K8 | killed |
+| An audio service that fails is "no call" | `...an audio service that throws is not a call` | K9 | killed (**survived the first suite**; a seam for the failure was added) |
+| **The warning needs no permission (TC-CALL-06)**: through the app's own call state, with `READ_PHONE_STATE` actually denied | `CallStatePermissionTest` | P8 call state gated on that permission | killed |
+| The banner shows during a call and never on a quiet phone; its words are advice and accuse nobody | `CallWarningBannerTest` | B1 shown with no call; B2 accusing words; B3 no mention of banks | killed |
+| **Each screen shows it** (TC-CALL-01) | `InboxCallWarningTest`, `ConversationCallWarningTest`, `SearchCallWarningTest`, `BlockedCallWarningTest`, `ComposeCallWarningTest` (each both ways) | BA1-BA5 the banner dropped from that screen | killed |
+| The activity re-reads the mode on resume and on a touch (below API 31); the provider hands the call and the masking to every screen | `CallStateRefreshTest` | P3 touch does not re-read; P4 resume does not; P5 provider says no call; P6 never masking; P7 masking for a call alone | killed |
+| Masking is a call **and** the setting, each alone is no; it follows both as they change | `OtpMaskingTest` | L1 call alone; L2 setting alone; L3 either | killed |
+| What is hidden: the code, every occurrence, a fixed-length mask, not an amount | `OtpMaskingTest` | L4 first only; L5 leaks the length; L6 nothing hidden | killed |
+| **The bubble, the chip and what the bubble hands on are masked until a tap; the first tap shows and copies nothing; a reveal ends with the call; the bubble's Copy and Forward act on the masked words** (TC-CALL-05) | `ConversationOtpMaskingTest` (9 tests) | MK1 never hidden; MK2 bubble not masked; MK3 menu acts on the unmasked message; MK4 reveal outlives masking; MK6 masked tap copies; MK7 chip description names the code; MK8 chip shows the code; **MK13 hidden by the label only** | killed (MK7 and MK13 **survived the first suite**: a chip description that spoke the code, and a message the scan had not yet labelled) |
+| Inbox, search and Blocked previews are masked, and plain with masking off | `InboxOtpMaskingTest`, `SearchOtpMaskingTest`, `BlockedOtpMaskingTest` | MK9-MK11 not masked; MK12 masked always | killed |
+| The Copy OTP action is not offered while masked, and is when it is not (the same message, only the flag differs); the pipeline asks at the moment the message arrives; a tap on an older notification copies nothing during a call | `SystemNotifierTest`, `ProcessIncomingSmsTest`, `CopyOtpDuringCallTest` (each condition alone and together) | L7 always told yes; L8 flag ignored; P1 tap guard dropped; P2 inverted | killed |
+| The setting: off by default, stored, survives a restart, independent of the theme; the switch shows and asks for the opposite | `DataStoreSettingsRepositoryTest`, `SettingsMaskOtpTest` | S1 asks for the same state; S2 state ignores it; S3 not stored | killed |
+| **The Settings screen scrolls**, so the switch below the theme choices is reachable at double font size (NFR-7) | `SettingsMaskOtpTest.at double font size the switch is still reachable` | S4 the scroll removed | killed. **Found by looking at the re-recorded `settings_font_scale_2.png`, not by an assertion:** the Privacy section was simply not on the screen and nothing could scroll to it; the assertion was written after |
+
+**One equivalent mutant, recorded and not claimed.** MK5 (hide every message while
+masking, labelled or not) changes nothing observable: hiding a body with no code
+leaves it as it was. It stays as the guard that a message holding a code is hidden
+even before the scan has labelled it.
+
+**Not claimed in 2.3b.** (1) **A notification's own text**: the system draws the
+message in the shade and on the lock screen, and an app cannot hide part of it
+(ADR-0020; FR-S11 and the Settings row say so). (2) **A VoIP call that does not set
+`MODE_IN_COMMUNICATION`** is invisible to this app; no permission-free signal exists
+(row 2.3-b). (3) The call state **below API 31 lingers until the next touch or
+resume** (the safe direction: it over-warns). (4) The drafted text in the composer
+is not masked, only warned above. (5) `ConversationRoute`'s and the nav graph's
+wiring of the settings switch are the one-line gap earlier steps recorded. (6) The
+banner's look is not baselined.
+
+#### Step 2.3c, auto-clean (TC-CLEAN-01..04; FR-S8, ADR-0021)
+
+Two independent switches in Settings, each with its own N, both off by default,
+deleting old one-time codes and old promotions from the provider with **no undo**
+(ADR-0009). So every predicate is tested **in both directions** (the message that
+should go goes; the same message with one thing changed stays), and the guard that is
+not a predicate -- the count the user confirms -- is tested as hard as any of them.
+Mutants as before (ids belong to this table; a kill needs the test green on unmutated
+code in the same run).
+
+**Why the OTP switch may match very few messages in an Indian inbox.** A message is
+cleaned as a code only if it is *only* a code: so many codes arrive with an amount
+("OTP 482913 for txn of Rs 1500") or an account ("a/c XX1234 debited") that most of a
+real inbox's codes are kept, and a low count is **the conservative direction working,
+not a bug to widen** (over-keeping costs bytes, under-keeping costs records). Only the
+owner's corpus can say the real fraction; it lives on his machine (CLAUDE.md).
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| "Only a code": a bare code is; an amount (every spelling), a masked account or any transaction word keeps it; no code is not a code | `StandaloneCodeTest` | C1 amount not a record; C2 account not a record; C3 transaction word not a record; C4 code not required; C5 records ignored | killed |
+| An old, read, received, bare code from a stranger is cleaned; **each guard is the same message with one thing changed**: too new, unread, sent, no date or a negative one, saved contact, unlabelled, a code with an amount, a label that is Personal or Promotional, a label with no code | `AutoCleanTest` (OTP, 10 tests) | A1 sent cleaned; A2 unread cleaned; A3 unknown date is old; A7 contact cleaned; A8 one lookup for every address; A9 non-transactional code; A10 label with no code; A11 code with an amount | killed |
+| Promotions: an old, read, received Promotional message is cleaned; **the user's own filing, a promotion with a code, an amount, an account or a transaction word, one too new / unread / sent / undated / from a contact stay** | `AutoCleanTest` (promotions, 5 tests) | A12 any label but Promotional; A13 with a code; **A14 the user's own filing cleaned**; A15 a record cleaned | killed |
+| **Personal and Transactional messages are never selected by either switch, however old** (the worst inversion) | `...personal and transactional messages are never selected...` | A12 | killed |
+| The switches are independent, each with its own N; both off selects nothing however much is eligible | `AutoCleanTest` (3 tests) | A16 OTP switch ignored; A17 promotions switch ignored | killed (**A16 survived the first suite**: the "switch alone" test used messages exactly at the cutoff, so the boundary kept them and the switch never decided; older messages were used) |
+| The cutoff of **each** switch: exactly at its N is kept, a millisecond older goes | `...a message exactly at its own switch's cutoff...` | A6 promotions inclusive; (A4, A5 below) | killed (**A6 survived the first suite**) |
+| An N below its minimum is lifted, in the one place settings become a cutoff | `...an N below its minimum is lifted to it`, `AutoCleanWorkerTest` | A20 not lifted; W3 not lifted at run time | killed (**the first version lifted it in `run` and `preview` and not in `select`**, which this test found) |
+| **The preview is the run**: the count equals what the run then deletes; a preview deletes nothing | `...the preview counts exactly what the run then deletes`, `...a preview deletes nothing` | **A21 the run selects differently**; A24 a preview deletes | killed |
+| At most 1,000 of each kind per run, deleted in batches of 500; the preview still says how many there are | `...a run deletes at most the cap...` | A18, A19 no cap; A22 one batch | killed |
+| MMS rows are read and carry their own table's id | `...an mms promotion is selected by its own table's id` | A23 MMS not read | killed |
+| An unreadable label store or a refused delete is an error and deletes nothing | `AutoCleanTest` (2 tests) | -- | passes |
+| Turning a switch on or making N smaller **confirms first and stores nothing until then**; cancel changes nothing; a larger N or a switch off is stored at once; the count is asked for the settings chosen; a count that cannot be worked out changes nothing and says so (codes and promotions alike) | `SettingsAutoCleanTest` (view model, 14 tests) | E1-E6 the enlargement rule; V1 stored before confirmed; V2 shrinking asks; V3 a failed count stores; V4 cancel does not clear; V5/V6 the wrong settings; V7 state hides them | killed (E4, E5, U1, U4 **survived the first suite**: promotions and the OTP switch's own tap were not tested) |
+| The screen: switches show what is stored and ask for the opposite; day choices only for a switch that is on and each changes its own N; the confirmation says how many (singular and plural) and its buttons confirm or cancel | `SettingsAutoCleanTest` (screen) | U1-U5 | killed |
+| Stored: off by default; every field survives a restart; each in its own key; an N below its minimum is **lifted on read and on write**; independent of the theme and masking; an unreadable file is off | `DataStoreSettingsRepositoryTest` | D1 keys swapped; D2 not lifted on read; D3 on by default; D4 not lifted on write; E7, E8 minimums | killed (D4 **survived** until the on-disk value was asserted) |
+| The batched label read, past SQLite's variable limit (40,000 refs), by table | `RoomLabelRepositoryUnencryptedTest` | R1 SMS only; R2 one batch | killed (R2 **survived** until 40,000 refs) |
+| What an attempt means: settings read **when the work runs**; nothing cleaned for a switch turned off since it was queued; a refused provider is not retried; the daily work exists exactly while a switch is on | `AutoCleanWorkerTest` | W1 cleans with nothing on; W2 refused retried; W4 retries without end; W5 queued when off; W6 requeued on every change | killed |
+
+**Two equivalent mutants, recorded and not claimed.** A4 and A5 (the cutoff
+comparison made inclusive in the shared pre-filter, or in the OTP rule) change
+nothing: each is guarded by the other layer's strict comparison at the same
+boundary (the pre-filter uses the more recent of the two cutoffs, which is the OTP
+switch's). The strict comparison in both places is the rule; the redundancy is cheap.
+
+**Not claimed in 2.3c.** (1) **A clock set years ahead** is bounded by the 1,000-per-kind
+cap and nothing else: no guard against it is built (ADR-0021 says why). A clock set
+behind, or a message dated after now, deletes nothing. (2) The promotions switch
+refuses any promotion with an amount, so it matches fewer messages than "promotions"
+suggests (most marketing mentions a price); widening it is an ADR, not a predicate
+tweak. (3) A real provider's dates and read flags, a real delete, WorkManager's queue
+and the dialog on a phone: row 2.3-c. (4) A pinned conversation (step 2.5) is not yet a
+guard because pins do not exist; ADR-0021 says to add it. (5) The settings route's
+wiring of the three events has no test of its own (the recurring one-line gap).
 
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
@@ -2115,6 +2247,9 @@ not five; the test waits eleven and does not assert the arithmetic.
 | `inbox_dark.png` | The same, dark |
 | `inbox_font_scale_2.png` | The same at font scale 2.0 (NFR-7). A conversation row is where dynamic font size breaks first: two lines of text, a time and an unread dot in one row. Since step 2.2b it is recorded with **Promotions open**, so the baseline shows the tab row scrolled to the third tab with every label whole and its count beside it -- not three crushed tabs |
 | `inbox_empty.png` | The empty state, which must not be confused with loading |
+| `conversation_otp_chip.png` | Step 2.3a: the OTP chip under a bank's code |
+| `settings_auto_clean.png`, `settings_auto_clean_confirm.png` | Step 2.3c: the clean-up section with both switches on, and the count the user confirms |
+| `inbox_pinned.png`, `inbox_pinned_font_scale_2.png`, `inbox_archive_undo.png`, `inbox_selection.png` (re-recorded), `archived_list.png`, `archived_unarchive_undo.png`, `archived_empty.png` | Step 2.5a: a pinned row, pinned and unread at font scale 2, the archive's undo bar, the selection bar with Archive and the overflow, and the Archived folder in its three states |
 | `inbox_move_undo.png` | Step 2.2c: the offer to take a move back, after moving a conversation to Promotions |
 | `why_category_light.png`, `why_category_font_scale_2.png` | Step 2.2d: the "Why this category?" dialog, at normal and double font scale |
 | `inbox_scanning.png` | Step 2.2b: the three tabs with unread counts, Transactions open, and the first scan's progress bar (TC-SCAN-02) |
@@ -2669,7 +2804,7 @@ contact. What CI cannot show is the *round trip* -- a real contacts app writing
 a real contact, and the real provider notifying this process. That is §7.2's
 row 1.7c-a, and it is the only part of this step with no CI answer.
 
-**TC-OTPUI-01 above is not implemented and 1.7a did not implement it.** It is
+**TC-OTPUI-01 above was not implemented by 1.7a; step 2.3a implemented it (§3.11, "Step 2.3a").** It was
 2.3's row -- the OTP chip needs the label store 2.1 brings -- and the only part
 of it that exists today is the clipboard helper this step wrote, which was put
 in `core:designsystem` for that reason: when the chip arrives it copies through
@@ -2757,6 +2892,52 @@ is the one real hole this run found.
 | TC-MUTE-01 | A muted conversation produces no notification and no sound, and still counts its unread messages | ✓ |
 | TC-MUTE-02 | Muting a conversation does not mute the sender's other threads; blocking the sender is a different thing (FR-M12) | ✓ |
 
+#### Step 2.5a, pin and archive (TC-ARCH-01..03, TC-PIN-01..02; FR-M15, FR-M16, ADR-0022)
+
+**Tests:** `ObserveOrganisedTest` (what the inbox and the folder show, and in what order),
+`ArrivalUnarchivesTest` (both arrival paths, order, failure injection, blocked, redelivery),
+`PinArchiveUseCasesTest`, `AutoCleanTest` (pins), `DeleteConversationTest`,
+`ObserveConversationTest`, `RoomConversationMetaUnencryptedTest` (19, on **unencrypted** Room),
+`InboxOrganiseTest` / `ArchivedViewModelTest` (ViewModels), `InboxOrganiseScreenTest` /
+`ArchivedScreenTest` / `ConversationOrganiseTest` (screens), `InboxRouteOrganiseTest` /
+`ConversationRouteOrganiseTest` (a tap through the real route, ViewModel and use cases to a write),
+`OrganiseFlowTest` (real classifier, Room, `ProcessIncomingSms`, `ObserveInbox`).
+
+**Evidence (docs/10 §4.6): 75 mutants (three re-anchored after a compile rejection, a formatter move and a fix), ids belong to this table.** 71 killed, 4 recorded below (S14+S15 also run together: killed). A mutant was
+counted only if its test was green on unmutated code in the same run. **Every fail-open guard had
+its failure injected**: an un-archive write that throws (the notification and `markSeen` still happen),
+an unreadable pin store (auto-clean deletes nothing; the inbox shows everything), a database that
+cannot be read (`observeOrganised` empty and reported), a meta store that cannot be written during
+a delete (reported, the delete stands). **Reverse directions of two-sided rules:** archived leaves the
+inbox *and* a non-archived thread is not in the folder; pinned first *and* the rest keep their order;
+an arrival un-archives *and* a blocked sender's does not *and* a redelivery does not; a pin is on its
+row *and* not on its neighbour; a pin for auto-clean keeps *and* an unpin releases; archive keeps the
+pin *and* pin keeps the archive.
+
+| Finding | Test that now covers it | Result |
+|---|---|---|
+| **A write for a pin must not replace the row**, which also holds the scan's category and its date | `pinning a conversation keeps its category...` (through the tabs, as the inbox reads it), `a label arriving after a pin does not undo it`, `OrganiseFlowTest`; R6 (no insert-before-update) killed, and the pin-without-category row 2.2's D1 anticipated is asserted to hide nobody | killed |
+| **S4 survived, and writing its test found a real defect.** The swipe's `state.reset()` never brought a swiped row back: a failed archive would have left it dragged off screen. Now `snapTo(Settled)` | `swiping a row from the start asks to archive it` asserts the row is displayed at x = 0 afterwards, with a state that never removes it | killed (after the fix) |
+| **S5 survived**: the pin test counted pins, and one pinned row beside one unpinned gives 1 either way | the test names the row each pin is in | killed |
+| **R7 (batch too large) survived at 2,500 threads**: SQLite's variable limit is higher than that | 40,000 threads | killed |
+| **The swipe background tinted every row at rest**: found by the *existing* baselines changing, before any test of mine could (all seven re-recorded files differed) | the background shows only while dragging; `inbox_light`/`dark`/... unchanged | fixed |
+| **The selection bar crushed "1 selected" to three lines at 320 dp** with four action icons: found by the `inbox_selection` baseline | Mark read moved to the overflow (`MARK_SELECTED_READ` in the menu) | fixed |
+| **R1 (un-archive touches every row)** is only visible as a re-emission to every watcher on every received message | `an arrival in a thread that is not archived writes nothing a watcher would see` | killed |
+
+**Recorded limits and equivalents (each after its mutant was attempted):**
+- **P24** `.distinct()` on the pinned lookup: only the number of ids asked, never the answer. Equivalent.
+- **R12** the pin/archive write not in one transaction: a crash between the insert-if-absent and the
+  UPDATE leaves rows with default flags, which are invisible, so the outcome is the same; the
+  transaction is there for speed (40,000 inserts), which no test asserts. Limit.
+- **S14 and S15** (the swipe background drawn at rest; the row losing its opaque surface) each survive
+  alone because each hides the other: redundant guards of one behaviour, the A4/A5 shape of 2.3c. **The
+  experiment that separates "redundant" from "uncovered": both applied at once fail 12 of the baselines**
+  (every inbox and archived-folder one), so the behaviour is covered and only the mechanism is double.
+  What no baseline sees is the opaque surface *mid-drag*; that is row 2.5-a.
+- **Not tested, by construction:** `AppContainer` wiring is not exercised by any JVM test; a missing
+  `organised` argument does not compile (no default), which is the evidence, and the rest is row 2.5-a.
+  `SmsOrganizerNavHost`'s `Archived` destination and the overflow's way into it likewise.
+
 ### 3.18 Scheduled send (TC-SCHED) — step 2.6
 
 | ID | Case | v1 |
@@ -2794,9 +2975,9 @@ is the one real hole this run found.
 |---|---|---|
 | TC-CALL-01 | With a call in progress, the inbox and the conversation show the warning above the messages | ✓ |
 | TC-CALL-02 | The warning appears for an app-based call too (`MODE_IN_COMMUNICATION`), not only a cellular one | ✓ |
-| TC-CALL-03 | It disappears when the call ends, without reopening the screen | ✓ |
+| TC-CALL-03 | It disappears when the call ends, without reopening the screen. **API 31+: pushed by the platform. Below 31: at the next resume or touch of the screen** (NFR-5 forbids a timer; docs/06 §2.3 marker) | ✓ |
 | TC-CALL-04 | No call, no warning: it never shows on a quiet phone | ✓ |
-| TC-CALL-05 | With FR-S11 on, OTP codes are masked during a call and revealed by a tap; with it off, nothing is hidden | ✓ |
+| TC-CALL-05 | With FR-S11 on, OTP codes are masked during a call and revealed by a tap; with it off, nothing is hidden. The Copy OTP notification action is not offered while masked (ADR-0020) | ✓ |
 | TC-CALL-06 | The warning needs no permission: it still works with `READ_PHONE_STATE` denied | ✓ |
 
 ### 3.22 Theme (TC-THEME) — step 1.8
@@ -3125,6 +3306,10 @@ places that could disagree about which step owns a row is one too many.
 | 2.2-c | **Migration 1→2 under SQLCipher** (TC-DB-02, device half) | Install the build from step 2.1, make it the default SMS app, receive an SMS from a sender and **block** that sender. Install this build over it (`adb install -r`). Open the app: no crash, no `failed` line in `adb logcat -s SmsOrg/Rx SmsOrg/Db`, and the Blocked folder still lists the sender | `MigrationUnencryptedTest` proves the schema change under Android's own SQLite. Whether the same SQL migrates an **encrypted** file, and whether a block written before the upgrade is still there after, only a phone shows. The block is the observable: its row is in `sender_profile`, which the migration did not touch |
 | 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Then open it and choose **Why this category?** in the overflow: it says "You moved this sender here". Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
 | 2.2-e | **Reconcile on a phone** (TC-DB-03, device half; ADR-0019) | With the scan complete and mail in two conversations: in another SMS app, or `adb shell content delete --uri content://sms --where "_id=<newest id of one conversation>"`, delete that conversation's newest message. Force-stop and reopen the app (reconcile is queued at process start). `adb logcat -s SmsOrg/Db` shows `reconcile DONE ... orphans=1 deleted=1`, and the conversation is in the tab its previous message was; open it and **Why this category?** names that message's reason. Then `adb shell appops set app.smsorganizer.debug READ_SMS ignore`, force-stop and reopen: the log says `reconcileDenied`, not a deletion, and no tab changes; restore with `appops set ... READ_SMS allow` | The JVM tests prove the logic and the refusals on Android's SQLite against a fake provider. That the real `ContentResolver` answers `existingIds` and `latestOf` as assumed (a null cursor, a `SecurityException` with the permission revoked), and that SQLCipher deletes and updates as unencrypted Room does, only a phone shows. The second half is the lying provider, which no JVM test can produce honestly |
+| 2.3-a | **Copy OTP and the OTP chip on a phone** (TC-RX-07, TC-OTPUI-01, device half) | Receive an SMS whose body holds a code from a DLT sender (or `adb emu sms send VM-HDFCBK-T "482913 is your OTP"` on an emulator). The notification shows **Copy OTP**; tap it, then paste into any text field: exactly `482913`. On Android 13+ the system's clipboard preview shows the code hidden (sensitive); below 13 a "Code copied" toast appears. Open the conversation: the message has a **Copy 482913** chip; tap it and paste: the same | The JVM tests prove the action carries the code and aims at its conversation, that the receiver hands exactly the code to the host, that the chip copies exactly the code with the sensitive extra on API 33, and the wiring in between. Whether a real notification shade delivers the `PendingIntent`, what a real clipboard UI hides, and the toast below 13 only a phone shows |
+| 2.3-b | **The call warning on a phone** (TC-CALL-01..05, device half; FR-S10, FR-S11) | Make a **cellular** call (or have someone ring you) and open the app mid-call: the banner is above the inbox, a conversation, search, the Blocked folder and a new message. Hang up and touch the screen: gone (Android 12+: gone without touching). Repeat with a **WhatsApp or Meet voice call** (app-based): same. In Settings turn on **Hide one-time codes during a call**, then receive a code SMS during a call: the notification has **no Copy OTP**, the conversation shows "Show code" and no digits (bubble, inbox row, search), one tap shows the code, a second copies it. Hang up: everything plain | Robolectric sets the audio mode itself. What a real call does to `AudioManager.getMode()` on this OEM (including a VoIP call that never sets `MODE_IN_COMMUNICATION`), when a real push arrives on API 31+, and that a heads-up notification's own text cannot be hidden, only a phone shows. **A VoIP app that does not set the mode is a call this app cannot see**: that is the known limit of the permission-free choice |
+| 2.3-c | **Auto-clean on a phone** (TC-CLEAN-01..04, device half; ADR-0021) | With a few old, **read** one-time-code messages, a bank debit alert and a promotion in the inbox (move their dates back with `adb shell content update --uri content://sms --bind date:l:<ms> --where "_id=<id>"`, or use an inbox that has them): in Settings turn on **Delete old one-time codes**: the dialog says a count and **Delete**; Cancel leaves it off. Confirm, then `adb shell cmd jobscheduler run -f app.smsorganizer.debug <the auto-clean job id>` (or wait a day): `adb logcat -s SmsOrg/Db` shows `auto-clean deleted otps=N promotions=0`; the code messages are gone from the inbox and the provider (`adb shell content query --uri content://sms`), **the debit alert, the unread and the sent messages are still there**. Lower N: the dialog appears again. Turn both off: `adb shell dumpsys jobscheduler | grep auto-clean` shows none queued | The JVM tests prove the predicates, the count, the cap and the settings against a fake provider. That a real provider's rows have the dates and `read` flags the predicates read, that a real delete reaches them, that WorkManager queues and cancels the daily work, and what the dialog looks like on a phone only a phone shows |
+| 2.5-a | **Pin and archive on a phone** (TC-ARCH-01..03, TC-PIN-01..02, device half; ADR-0022) | Pin two conversations in different tabs: each is first in its tab, newest first. Archive one from the inbox by swiping right and one from inside the thread: both leave; Undo on the swipe brings it back. Open **Archived** from the inbox overflow: both are there. From another phone, send a message into an archived thread: **it notifies, and the thread is back in the inbox** (and still pinned if it was). Kill the app and reopen: pins and the archive are as left. Let auto-clean run (row 2.3-c) with a pinned conversation holding an old read code: it stays. Drag a row slowly half way and look at it: the background should be the archive colour only while dragging | The JVM tests prove the ordering, the writes, the arrival rule and its failure direction against fake stores and unencrypted Room. What SQLCipher does with the `UPDATE ... WHERE archived = 1`, that a real SMS arrival reaches `ClassifyAndNotify` for the right `thread_id`, what a half-dragged row looks like, and the navigation to the folder only a phone shows |
 
 ### 7.3 Already cleared, for the record
 

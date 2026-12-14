@@ -18,6 +18,7 @@ import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import com.google.common.truth.Truth.assertThat
@@ -225,7 +226,7 @@ class RoomLabelMaintenanceUnencryptedTest {
                     RefreshConversationCategories(provider, labels, maintenance) { _, _ -> },
                 ) { _, _ -> }
 
-            DeleteConversation(provider, FakeNotifier(), forget)(7)
+            DeleteConversation(provider, FakeNotifier(), forget, FakeConversationMetaRepository()) { _, _ -> }(7)
 
             assertThat(maintenance.labelRefsAfter(MessageKind.SMS, 0, 10).map { it.threadId }).containsExactly(8L)
             assertThat(cacheOf(7)).containsExactly(null, null).inOrder()

@@ -80,6 +80,8 @@ internal class ClassifyAndNotify(
     private val notifier: Notifier,
     private val blockedSenders: BlockedSenderRepository,
     private val reportFailure: (String, Throwable) -> Unit,
+    private val organised: ConversationMetaRepository,
+    private val offerCopyOtp: suspend () -> Boolean = { true },
 ) {
     /**
      * @param stored the row as the provider now holds it -- what the
@@ -136,8 +138,10 @@ internal class ClassifyAndNotify(
             // one sender.
             displayName = contact?.name ?: address,
             classification = classification,
+            offerCopyOtp = offerCopyOtp(),
         )
 
+        unarchive(stored.threadId)
         markSeen(stored)
     }
 
@@ -170,6 +174,21 @@ internal class ClassifyAndNotify(
                 messageDate = stored.timestamp,
             )
         }.onFailure { failure -> reportFailure("saveLabel", failure) }
+    }
+
+    /**
+     * A message in an archived thread brings it back to the inbox (FR-M15, TC-ARCH-02,
+     * ADR-0022): an archive that swallowed a message silently would be indistinguishable from
+     * losing it (NFR-3).
+     *
+     * **After the notification, and failing open**: the user is told first, and a store that
+     * cannot be written costs the un-archive and nothing else -- reported, never thrown. The
+     * thread then stays in the Archived folder with a notification standing for it; why that is
+     * accepted, and why "archived" is not derived at read time instead, is ADR-0022's.
+     */
+    private suspend fun unarchive(threadId: Long) {
+        runCatching { organised.unarchiveOnArrival(threadId) }
+            .onFailure { failure -> reportFailure("unarchiveOnArrival", failure) }
     }
 
     /**

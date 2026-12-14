@@ -11,6 +11,7 @@ import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderMove
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * Labels held in memory, for the modules that cannot see the encrypted
@@ -69,6 +70,17 @@ class FakeLabelRepository : LabelRepository {
         askedAbout += sender
         lookupFailure?.let { throw it }
         return overrides[sender]
+    }
+
+    /** The codes a screen *observes*, by thread; a test sets what a scan would have written. */
+    val otpsByThread = MutableStateFlow<Map<Long, Map<MessageRef, String>>>(emptyMap())
+
+    override fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>> =
+        otpsByThread.map { it[threadId].orEmpty() }
+
+    override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> {
+        readFailure?.let { throw it }
+        return refs.mapNotNull { ref -> byMessage[ref]?.classification?.let { ref to it } }.toMap()
     }
 
     /** Set to make [classificationOf] throw, as a database that cannot be read does. */

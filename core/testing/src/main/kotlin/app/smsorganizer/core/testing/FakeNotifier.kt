@@ -10,6 +10,7 @@ class FakeNotifier : Notifier {
         val message: Message,
         val displayName: String,
         val classification: Classification,
+        val offerCopyOtp: Boolean = true,
     )
 
     val shown = mutableListOf<Shown>()
@@ -18,8 +19,9 @@ class FakeNotifier : Notifier {
         message: Message,
         displayName: String,
         classification: Classification,
+        offerCopyOtp: Boolean,
     ) {
-        shown += Shown(message, displayName, classification)
+        shown += Shown(message, displayName, classification, offerCopyOtp)
     }
 
     /** Thread ids this was asked to take down, in order. */

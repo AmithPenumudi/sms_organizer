@@ -173,6 +173,100 @@ class SystemNotifierTest {
         assertThat(posted().channelId).isEqualTo("otp")
     }
 
+    // ---- Copy OTP (FR-S4, TC-RX-07) ----
+
+    private fun otpVerdict(code: String) = verdict(Category.TRANSACTIONAL).copy(otp = code)
+
+    @Test
+    fun `a message with a code offers Copy OTP, carrying that code and aimed at this conversation`() {
+        notifier.notifyIncoming(
+            message(threadId = 77L, body = "483921 is your OTP"),
+            "VM-HDFCBK-T",
+            otpVerdict("483921"),
+        )
+
+        val action = action(posted(), NotificationActionReceiver.ACTION_COPY_OTP)!!
+        val intent = shadowOf(action.actionIntent).savedIntent
+
+        assertThat(action.title.toString()).ignoringCase().contains("copy otp")
+        assertThat(intent.getStringExtra(NotificationActionReceiver.EXTRA_OTP)).isEqualTo("483921")
+        assertThat(intent.getLongExtra(NotificationActionReceiver.EXTRA_THREAD_ID, -1L)).isEqualTo(77L)
+        // Explicit, so nothing but this app can be handed the action (docs/02 §4.2).
+        assertThat(intent.component?.packageName).isEqualTo(context.packageName)
+    }
+
+    // ---- FR-S11, ADR-0020: no Copy OTP while codes are masked ----
+
+    /**
+     * The same message, the same code, and the only difference is the flag: a test that
+     * only ever built the notification with no call in progress would pass whether the
+     * guard existed or not.
+     */
+    @Test
+    fun `a message with a code offers no Copy OTP when told codes are masked`() {
+        notifier.notifyIncoming(message(), "VM-HDFCBK-T", otpVerdict("483921"), offerCopyOtp = false)
+
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_COPY_OTP)).isNull()
+        // Everything else about the notification is as it was: the code is still its message.
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_MARK_READ)).isNotNull()
+        assertThat(posted().channelId).isEqualTo("otp")
+    }
+
+    @Test
+    fun `the same message offers Copy OTP when masking is not on`() {
+        notifier.notifyIncoming(message(), "VM-HDFCBK-T", otpVerdict("483921"), offerCopyOtp = true)
+
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_COPY_OTP)).isNotNull()
+    }
+
+    @Test
+    fun `a message with no code offers no Copy OTP`() {
+        notifier.notifyIncoming(message(), "VM-HDFCBK-T", verdict(Category.TRANSACTIONAL))
+        assertThat(action(posted(), NotificationActionReceiver.ACTION_COPY_OTP)).isNull()
+    }
+
+    @Test
+    fun `a personal message that holds a code still offers Copy OTP, after Reply and before Mark read`() {
+        notifier.notifyIncoming(message(), "Asha", verdict(Category.PERSONAL).copy(otp = "552211"))
+
+        val order = posted().actions.map { shadowOf(it.actionIntent).savedIntent.action ?: "reply" }
+
+        assertThat(order.filter { it != NotificationActionReceiver.ACTION_REPLY })
+            .containsExactly(NotificationActionReceiver.ACTION_COPY_OTP, NotificationActionReceiver.ACTION_MARK_READ)
+            .inOrder()
+        assertThat(order.last()).isEqualTo(NotificationActionReceiver.ACTION_MARK_READ)
+    }
+
+    @Test
+    fun `two conversations copy their own codes`() {
+        notifier.notifyIncoming(message(threadId = 77L), "VM-HDFCBK-T", otpVerdict("111111"))
+        notifier.notifyIncoming(message(threadId = 78L), "AX-ICICIB-T", otpVerdict("222222"))
+
+        val codes =
+            manager.activeNotifications
+                .associate {
+                    threadOf(it.notification) to
+                        intentOf(it.notification, NotificationActionReceiver.ACTION_COPY_OTP)
+                            .getStringExtra(NotificationActionReceiver.EXTRA_OTP)
+                }
+
+        // A PendingIntent shared across threads would copy whichever code made it first.
+        assertThat(codes).containsExactly(77L, "111111", 78L, "222222")
+    }
+
+    @Test
+    fun `a second code in the same conversation replaces the first under the button`() {
+        notifier.notifyIncoming(message(threadId = 77L), "VM-HDFCBK-T", otpVerdict("111111"))
+        notifier.notifyIncoming(message(threadId = 77L), "VM-HDFCBK-T", otpVerdict("999999"))
+
+        assertThat(
+            intentOf(
+                posted(),
+                NotificationActionReceiver.ACTION_COPY_OTP,
+            ).getStringExtra(NotificationActionReceiver.EXTRA_OTP),
+        ).isEqualTo("999999")
+    }
+
     @Test
     fun `the notification offers Mark read, aimed at this conversation`() {
         notifier.notifyIncoming(message(threadId = 77L), "Asha", verdict(Category.PERSONAL))

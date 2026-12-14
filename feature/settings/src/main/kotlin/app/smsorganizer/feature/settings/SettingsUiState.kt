@@ -1,5 +1,7 @@
 package app.smsorganizer.feature.settings
 
+import app.smsorganizer.core.domain.AutoClean
+import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
 
 /**
@@ -20,6 +22,20 @@ import app.smsorganizer.core.model.ThemePreference
  */
 data class SettingsUiState(
     val theme: ThemePreference = ThemePreference.FOLLOW_SYSTEM,
+    /** FR-S11: mask one-time codes while a call is in progress. Off by default. */
+    val maskOtpDuringCall: Boolean = false,
+    /** FR-S8 (ADR-0021): the two auto-clean switches and their N. Off by default. */
+    val autoClean: AutoCleanSettings = AutoCleanSettings(),
+    /** A change that would delete messages the user has not seen the count of, until they confirm it. */
+    val confirming: AutoCleanConfirmation? = null,
+    /** The count could not be worked out, so the change was **not** made. */
+    val autoCleanCheckFailed: Boolean = false,
+)
+
+/** What the confirmation shows (ADR-0021): the settings asked for, and how many messages they would delete now. */
+data class AutoCleanConfirmation(
+    val settings: AutoCleanSettings,
+    val count: AutoClean.Count,
 )
 
 /** What the user can do in Settings; events go up (docs/03 §2). */
@@ -33,7 +49,24 @@ sealed interface SettingsEvent {
      * anybody can see, and a screen that decided which taps were worth passing
      * on would be holding state the store already holds.
      */
+
     data class ChooseTheme(
         val theme: ThemePreference,
     ) : SettingsEvent
+
+    /** FR-S11: the switch for masking one-time codes during a call. */
+    data class ChooseMaskOtp(
+        val enabled: Boolean,
+    ) : SettingsEvent
+
+    /** FR-S8: a change to a switch or an N. Stored at once if it can only delete less; otherwise confirmed first. */
+    data class ChooseAutoClean(
+        val settings: AutoCleanSettings,
+    ) : SettingsEvent
+
+    /** The user has seen the count and agrees. */
+    data object ConfirmAutoClean : SettingsEvent
+
+    /** The user has seen the count and does not. Nothing was changed. */
+    data object CancelAutoClean : SettingsEvent
 }

@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ConversationOrganisation
 import app.smsorganizer.core.model.ConversationSummary
 import app.smsorganizer.core.model.SenderBlockKey
 
@@ -58,3 +59,23 @@ internal suspend fun Conversation.summarise(contacts: ContactRepository) =
         // open thread.
         contactTarget = contacts.contactTargetFor(addresses),
     )
+
+/**
+ * The list the user sees: pinned conversations first, **newest first among themselves**
+ * (FR-M16, which wins over docs/04's older "`pinned_at` orders pinned threads"), then the
+ * rest in the order they arrived in. Two pinned threads whose newest messages share a date go
+ * to the one pinned last.
+ *
+ * One sort of the whole list, not one per tab, because the tabs are cut from this list
+ * downstream (`ObserveInbox`) and a stable cut of a list that is pinned-first is pinned-first
+ * in every tab.
+ */
+internal fun List<ConversationSummary>.pinnedFirst(
+    organised: Map<Long, ConversationOrganisation>,
+): List<ConversationSummary> {
+    val (pinned, rest) = partition { it.isPinned }
+    return pinned.sortedWith(
+        compareByDescending<ConversationSummary> { it.timestamp }
+            .thenByDescending { organised[it.threadId]?.pinnedAt ?: 0L },
+    ) + rest
+}

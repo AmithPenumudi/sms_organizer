@@ -8,6 +8,7 @@ import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
@@ -25,7 +26,13 @@ class ConversationCategoryTest {
     private suspend fun categoriesOf(vararg conversations: Conversation): Map<Long, Category> {
         val messages = FakeMessageRepository().apply { this.conversations.value = conversations.toList() }
         var rows = emptyList<Pair<Long, Category>>()
-        ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository(), labels)().test {
+        ObserveInbox(
+            messages,
+            FakeContactRepository(),
+            FakeBlockedSenderRepository(),
+            labels,
+            FakeConversationMetaRepository(),
+        )().test {
             rows = awaitItem().map { it.threadId to it.category }
             cancelAndIgnoreRemainingEvents()
         }
@@ -116,7 +123,13 @@ class ConversationCategoryTest {
         runTest {
             val messages = FakeMessageRepository().apply { conversations.value = listOf(thread(1, "AX-HDFCBK-T")) }
 
-            ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository(), labels)().test {
+            ObserveInbox(
+                messages,
+                FakeContactRepository(),
+                FakeBlockedSenderRepository(),
+                labels,
+                FakeConversationMetaRepository(),
+            )().test {
                 assertThat(awaitItem().single().category).isEqualTo(Category.PERSONAL)
 
                 labels.conversationCategories.value = mapOf(1L to Category.TRANSACTIONAL)
