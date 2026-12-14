@@ -3,6 +3,8 @@ package app.smsorganizer.feature.inbox
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -78,7 +80,14 @@ class InboxOrganiseScreenTest {
         showInbox(InboxUiState(conversations = listOf(row(1, pinned = true), row(2)), isLoading = false))
 
         compose.onAllNodesWithContentDescription("Pinned").assertCountEquals(1)
-        compose.onAllNodesWithTag(InboxTestTags.PIN_ICON, useUnmergedTree = true).assertCountEquals(1)
+        // On the pinned row and not on the other one: a count alone cannot tell which.
+        val pin = hasTestTag(InboxTestTags.PIN_ICON)
+        compose
+            .onAllNodes(pin and hasAnyAncestor(hasTestTag(InboxTestTags.conversationRow(1))), useUnmergedTree = true)
+            .assertCountEquals(1)
+        compose
+            .onAllNodes(pin and hasAnyAncestor(hasTestTag(InboxTestTags.conversationRow(2))), useUnmergedTree = true)
+            .assertCountEquals(0)
     }
 
     // ---- the selection bar: two scopes, labelled ----
@@ -160,6 +169,15 @@ class InboxOrganiseScreenTest {
         compose.waitForIdle()
 
         assertThat(events).containsExactly(InboxEvent.ArchiveRow(7))
+        // The state here never removes the row, as a write that failed would not: it must be back
+        // where it was and not left dragged across the screen.
+        compose.onNodeWithTag(InboxTestTags.conversationRow(7)).assertIsDisplayed()
+        assertThat(
+            compose
+                .onNodeWithTag(InboxTestTags.conversationRow(7))
+                .fetchSemanticsNode()
+                .boundsInRoot.left,
+        ).isEqualTo(0f)
     }
 
     @Test
