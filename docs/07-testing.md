@@ -2238,6 +2238,22 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-09 | Settings screenshot: light, dark, and font scale 2.0. Step **1.8**. The dark one is taken from the *setting* on a phone in light mode, which is TC-THEME-04 | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
+**A screenshot is captured only once something has been drawn (`captureWhenDrawn`, step "ci: screenshot first frame").** On 2026-12-14
+CI failed `scheduled_empty` on a tree that had passed on another run, byte for byte. The diff artifact showed why: the captured image
+was **one colour, (250, 250, 250), across all 150,400 pixels** (the window's background), where the baseline has 225 colours. It was a frame
+captured before the first draw, a harness race and not a rendering difference, so no comparison tolerance could be sized for it: one wide enough
+to accept it would accept a screen that draws nothing. The comparison is therefore **left exactly as strict as it was**, and the helper
+(in `core:designsystem` test fixtures, used by every screenshot test) waits for the compose idle, takes a throwaway capture, and hands the node to
+Roborazzi only when that has more than one colour; after 50 tries of 100 ms it **fails saying nothing was drawn**, which is also what a screen that
+really draws nothing deserves. Tests: a flat bitmap is flat and a two-colour one is not (both ends of the bitmap, so a check of only the first pixel
+fails); a screen with content goes through at once; a screen that draws nothing **fails with the file's name in the message**; and a screen that is blank for
+250 ms and then draws is waited for, which is the race itself. Eight mutants, all killed (G1 to G8; G5, "it never waits", is killed by the race test and by
+nothing else). **Not proven:** why the first frame was late. The log shows `HWUI: Using FreeType backend` about 18 s before the failure, which is
+first-use native initialisation in a fresh test JVM on the runner, and it cannot be reproduced on a fast machine (30+ local runs); that is a
+hypothesis. If the guard's own failure ("nothing was drawn ... single flat colour") ever appears in CI, the race is longer than five seconds and
+it is a different problem. The Gradle test logging now prints a failed test's full message in the log: the log had said only `AssertionError at
+File.kt:63` and the reason was in an artifact.
+
 **TC-UI-01 and TC-UI-03 run from step 1.2b**, on Robolectric, in
 `:feature:inbox` unit tests:
 
