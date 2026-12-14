@@ -20,12 +20,15 @@ import java.util.UUID
  * **Streaming**: an [XmlSerializer] over the output stream, one element at a time; nothing is accumulated.
  *
  * **XML 1.0 cannot carry every character an SMS can** (the controls other than tab, newline and carriage return, and a
- * lone surrogate). The serializer would throw and abandon the file, so those are replaced with U+FFFD before writing and
- * the message is counted in [sanitised]: a replaced character the user is told about, not a corrupt backup. A newline in a
+ * lone surrogate). The serializer would throw and abandon the file, so those are replaced with U+FFFD before writing
+ * and
+ * the message is counted in [sanitised]: a replaced character the user is told about, not a corrupt backup. A
+ * newline in a
  * body is kept (the serializer writes it as a character reference inside the attribute).
  *
  * `read`, `date_sent` and `sub_id` carry what the provider holds; the attributes this app has no value for (`protocol`,
- * `toa`, `sc_toa`, `service_center`, `status`, `locked`, `subject`) are written as SMS Backup & Restore writes an absent
+ * `toa`, `sc_toa`, `service_center`, `status`, `locked`, `subject`) are written as SMS Backup & Restore writes an
+ * absent
  * one, so a reader that expects the attribute finds it. `contact_name` is always `(Unknown)`: names live in the user's
  * contacts, not in this file.
  */
@@ -95,14 +98,23 @@ class SmsBackupXmlWriter(
     /** The provider's `type` column for a box: the same integers `MessageBox` was read from. */
     private fun type(box: MessageBox): Int? =
         when (box) {
-            MessageBox.INBOX -> 1
-            MessageBox.SENT -> 2
-            MessageBox.DRAFT -> 3
-            MessageBox.OUTBOX -> 4
-            MessageBox.FAILED -> 5
-            MessageBox.QUEUED -> 6
+            MessageBox.INBOX -> TYPE_INBOX
+            MessageBox.SENT -> TYPE_SENT
+            MessageBox.DRAFT -> TYPE_DRAFT
+            MessageBox.OUTBOX -> TYPE_OUTBOX
+            MessageBox.FAILED -> TYPE_FAILED
+            MessageBox.QUEUED -> TYPE_QUEUED
             MessageBox.UNKNOWN -> null
         }
+
+    private companion object {
+        const val TYPE_INBOX = 1
+        const val TYPE_SENT = 2
+        const val TYPE_DRAFT = 3
+        const val TYPE_OUTBOX = 4
+        const val TYPE_FAILED = 5
+        const val TYPE_QUEUED = 6
+    }
 }
 
 /** The factory the container hands to `ExportMessages`. */
@@ -125,25 +137,32 @@ internal fun xmlSafe(text: String): Pair<String, Boolean> {
     var out: StringBuilder? = null
     var i = 0
     while (i < text.length) {
-        val c = text[i]
-        val pair = Character.isHighSurrogate(c) && i + 1 < text.length && Character.isLowSurrogate(text[i + 1])
-        val ok =
-            when {
-                pair -> true
-                c == '\t' || c == '\n' || c == '\r' -> true
-                c.code in 0x20..0xD7FF -> true
-                c.code in 0xE000..0xFFFD -> true
-                else -> false
-            }
-        if (ok) {
-            out?.append(c)
+        val pair = isSurrogatePairAt(text, i)
+        if (pair || isXmlChar(text[i])) {
+            out?.append(text[i])
             if (pair) out?.append(text[i + 1])
             i += if (pair) 2 else 1
         } else {
             if (out == null) out = StringBuilder(text.length).append(text, 0, i)
-            out.append('�')
+            out.append(REPLACEMENT)
             i++
         }
     }
     return if (out == null) text to false else out.toString() to true
 }
+
+private fun isSurrogatePairAt(
+    text: String,
+    i: Int,
+): Boolean = Character.isHighSurrogate(text[i]) && i + 1 < text.length && Character.isLowSurrogate(text[i + 1])
+
+/** A BMP character XML 1.0 allows (surrogates are handled as pairs by the caller). */
+private fun isXmlChar(c: Char): Boolean =
+    c == '\t' || c == '\n' || c == '\r' || c.code in FIRST_PRINTABLE..LAST_BEFORE_SURROGATES ||
+        c.code in FIRST_AFTER_SURROGATES..LAST_ALLOWED
+
+private const val REPLACEMENT = '\uFFFD'
+private const val FIRST_PRINTABLE = 0x20
+private const val LAST_BEFORE_SURROGATES = 0xD7FF
+private const val FIRST_AFTER_SURROGATES = 0xE000
+private const val LAST_ALLOWED = 0xFFFD

@@ -12,7 +12,8 @@ import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 
 /**
- * The export use case (FR-B1, step 2.7a): it **streams** (a page at a time, never the list), it reports the header count,
+ * The export use case (FR-B1, step 2.7a): it **streams** (a page at a time, never the list), it reports the header
+ * count,
  * what it left out and what it replaced, and **a file that exists is a complete one**: any failure removes it.
  */
 class ExportMessagesTest {
@@ -31,7 +32,7 @@ class ExportMessagesTest {
         override var sanitised: Int = 0
 
         override fun write(message: Message): Boolean {
-            failAt?.let { if (written.size + 1 >= it) throw IllegalStateException("disk full") }
+            failAt?.let { if (written.size + 1 >= it) error("disk full") }
             if (unknownBoxes && message.box == MessageBox.UNKNOWN) return false
             written += message
             return true

@@ -27,6 +27,8 @@ import app.smsorganizer.feature.inbox.InboxRoute
 import app.smsorganizer.feature.inbox.InboxViewModel
 import app.smsorganizer.feature.search.SearchRoute
 import app.smsorganizer.feature.search.SearchViewModel
+import app.smsorganizer.feature.settings.BackupRoute
+import app.smsorganizer.feature.settings.BackupViewModel
 import app.smsorganizer.feature.settings.BlockedRoute
 import app.smsorganizer.feature.settings.BlockedViewModel
 import app.smsorganizer.feature.settings.SettingsRoute
@@ -141,6 +143,10 @@ internal data class Search(
 @Serializable
 internal data object Blocked
 
+/** The Backup screen (FR-B1, step 2.7a). */
+@Serializable
+internal data object Backup
+
 /**
  * Settings (step 1.8). No arguments, for the reason [Blocked] has none: it is
  * the whole screen and there is only ever one of it.
@@ -221,6 +227,7 @@ internal fun SmsOrganizerNavHost(
         blockedDestination(container, navController)
         archivedDestination(container, navController)
         settingsDestination(container, navController)
+        backupDestination(container, navController)
     }
 }
 
@@ -428,7 +435,19 @@ private fun NavGraphBuilder.settingsDestination(
     SettingsRoute(
         viewModel = viewModel,
         onBack = { navController.popBackStack() },
+        onOpenBackup = { navController.navigate(Backup) },
     )
+}
+
+/** Backup (FR-B1, step 2.7a): export the text messages to a file the user chooses. */
+private fun NavGraphBuilder.backupDestination(
+    container: AppContainer,
+    navController: NavHostController,
+) = composable<Backup> {
+    val viewModel: BackupViewModel =
+        viewModel(factory = viewModelFactory { initializer { BackupViewModel(container.exportMessages) } })
+
+    BackupRoute(viewModel = viewModel, onBack = { navController.popBackStack() })
 }
 
 /**

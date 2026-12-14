@@ -27,7 +27,8 @@ sealed interface ExportResult {
 /**
  * Exports every SMS to a file the user picked, in the format SMS Backup & Restore writes (FR-B1, step 2.7a, ADR-0005).
  *
- * **Streaming**: it reads the provider [PAGE_SIZE] messages at a time and hands each to the writer, so memory is one page
+ * **Streaming**: it reads the provider [PAGE_SIZE] messages at a time and hands each to the writer, so memory is one
+ * page
  * however long the history is. The count in the file's header comes from [MessageRepository.count], read first.
  *
  * **All or nothing**: a failure at any point (an unreadable provider, a full disk, a cancelled job) removes the file

@@ -21,7 +21,8 @@ interface BackupWriter {
     val sanitised: Int
 }
 
-/** Opens a [BackupWriter] over a stream: [count] is the number of messages that will follow (the file's header says so). */
+/** Opens a [BackupWriter] over a stream: [count] is the number of messages that will follow (the file's header says
+ * so). */
 fun interface BackupWriterFactory {
     fun open(
         out: OutputStream,

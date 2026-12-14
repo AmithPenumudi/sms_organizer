@@ -55,4 +55,37 @@
     <string name="settings_mask_otp">Hide one-time codes during a call</string>
     <string name="settings_mask_otp_explanation">While a call is in progress, codes are hidden in your messages until you tap them, and notifications stop offering Copy OTP. A notification\'s own text still shows the message.</string>
     <string name="settings_theme_explanation">Follow the system uses your phone\'s own light or dark setting, including its schedule.</string>
+
+    <!-- Backup (FR-B1, FR-B4, step 2.7a). -->
+    <string name="settings_backup">Backup</string>
+    <string name="settings_backup_open">Export your messages</string>
+    <string name="settings_backup_explanation">Save your text messages to a file you choose.</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_explanation">Save your text messages to a file. You choose where it goes, and nothing is sent anywhere by this app.</string>
+    <string name="backup_export">Export messages</string>
+    <!-- Names the risk in terms of where the file can go: the picker offers cloud accounts the app cannot see. -->
+    <string name="backup_warning_title">Export without a passphrase?</string>
+    <string name="backup_warning_body">This file will hold every message you export, including one-time codes, as plain text. Anything that can open it can read it. You choose where it is saved. If that is a cloud account such as Google Drive or OneDrive, that app uploads it, not this one, and your messages will then be in that account.</string>
+    <string name="backup_warning_accept">Export without one</string>
+    <string name="backup_warning_decline">Cancel</string>
+    <string name="backup_progress">%1$d of %2$d messages</string>
+    <plurals name="backup_done">
+        <item quantity="one">Exported %d message.</item>
+        <item quantity="other">Exported %d messages.</item>
+    </plurals>
+    <!-- Said every time there are any: a backup that quietly leaves some messages out is the failure a backup is for. -->
+    <plurals name="backup_mms_left_out">
+        <item quantity="one">%d picture or group message was not included. This version exports text messages only.</item>
+        <item quantity="other">%d picture or group messages were not included. This version exports text messages only.</item>
+    </plurals>
+    <plurals name="backup_skipped">
+        <item quantity="one">%d message could not be written to the file and was left out.</item>
+        <item quantity="other">%d messages could not be written to the file and were left out.</item>
+    </plurals>
+    <plurals name="backup_sanitised">
+        <item quantity="one">%d message had a character a backup file cannot hold. It was replaced with a placeholder.</item>
+        <item quantity="other">%d messages had a character a backup file cannot hold. It was replaced with a placeholder.</item>
+    </plurals>
+    <string name="backup_failed">The export did not finish, and no file was kept. Nothing was changed on your phone.</string>
+    <string name="backup_dismiss">Done</string>
 </resources>

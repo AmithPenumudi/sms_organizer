@@ -21,6 +21,7 @@ import java.time.ZoneId
 class SmsBackupXmlWriterTest {
     private val utc = ZoneId.of("UTC")
 
+    @Suppress("LongParameterList")
     private fun message(
         id: Long = 1,
         body: String = "hello",
