@@ -2849,7 +2849,7 @@ because the fire path and the Scheduled list are shared.
 | Step | Contents | Tests |
 |---|---|---|
 | **2.6a** | The engine: `scheduled_message` (migration 2→3), `ScheduleMessage` / `FireScheduledMessage` / `RearmScheduledMessages`, the `AlarmManager` implementation, the alarm and re-arm receivers, the `SCHEDULE_EXACT_ALARM` line with its ADR. **No UI**: a message can be scheduled from a test and fires. | TC-SCHED-01, 02, 03, and 04's domain half |
-| **2.6b** | The picker in the composer, the **Scheduled** screen from the inbox overflow (edit, cancel), the inexact-alarm notice with its button to the system page, the disabled state without the SMS role | TC-SCHED-04's UI half |
+| **2.6b** | The picker in the composer, the **Scheduled** screen from the inbox overflow (edit, cancel), the inexact-alarm notice with its button to the system page (the "disabled without the SMS role" state is not separate: see below) | TC-SCHED-04's UI half |
 | **2.6c** | Failure and overdue made visible: the notifications for failed, interrupted, missed and vanished, *Send now* / *Discard* for a missed one, Retry from the list | TC-SCHED-05, the overdue boundary, role-lost, the vanished row |
 
 What 2.6a settles (the reasons are ADR-0024's):
@@ -2870,6 +2870,33 @@ What 2.6a settles (the reasons are ADR-0024's):
 - **A radio failure after hand-off is the existing path**: the message is an ordinary outgoing message with a failed bubble
   and Retry. A gateway failure leaves *both* a failed bubble and a `FAILED` row; retrying both would send twice, which
   2.6c's Retry must not offer (recorded, not hidden).
+
+What 2.6b settles (each was a question the split left open, and each is a ruling or a decision recorded so a later reader
+does not undo it):
+
+- **The Scheduled screen lists `PENDING`, `FAILED` and `MISSED`; cancelled and sent are not listed.** They are tombstones with
+  no text (ADR-0024), so a row for them would be a row of nothing: **their only trace is that they disappear.** `FAILED` and
+  `MISSED` rows are shown, read-only, with a status line saying they did not go; what the user can do about them is 2.6c's.
+- **The empty state says "No scheduled messages" and nothing more. Do not "fix" it back to a warning.** After a lost Keystore key
+  the list is empty and cannot say why (docs/04 §4), and the honest-looking answer was a line about key loss on the empty
+  screen. It was **ruled out in review**: most people who see that screen have nothing scheduled, so the line is alarm with
+  no subject, and for the one person whose messages did vanish it still cannot say that anything was lost. The limit is
+  stated where it is true of something the user can see instead: **one quiet line under a non-empty list** ("kept in this
+  app's own database until they are sent") and **a line in Settings, Privacy** (kept in protected storage, lost with the
+  phone's security key for it). An unreadable store is a different state and says so ("could not be read just now"), because
+  a failure to read must never look like an empty list.
+- **A cancel is asked first and cannot be undone.** A cancelled message keeps its row and not its text, so there is nothing to put back
+  and no undo bar like the Archived folder's; the dialog says so, and names the person, never the number or the text.
+- **Edit changes text, time and SIM** of a `PENDING` message, saved only for non-blank text and a time that has not passed;
+  losing a race (the message sent or was cancelled while the dialog was open) says "already been sent or cancelled" and
+  changes nothing.
+- **The clock sits beside send**, enabled exactly when send is, and the picker is a day then a time (Material's two pickers). A
+  time that has passed (including this very minute) cannot be confirmed, and **the exact-alarm notice is in the picker, before the user commits**,
+  with the button to the system page; the Scheduled screen shows the same notice at the top and re-reads the grant every time
+  it is resumed, because nothing is delivered to a screen when the user grants it elsewhere.
+- **There is no separate "disabled without the SMS role" state.** The composer has no read-only mode: send is not gated on the role
+  and neither is schedule, so the clock behaves exactly like send. Losing the role between scheduling and firing is the fire
+  path's case (`FAILED`, ADR-0024) and is made visible in 2.6c.
 
 ### 2.7 Export and import (FR-B1..B4, ADR-0005)
 - Write and read the SMS Backup & Restore XML format through the Storage Access Framework, de-duplicating on (address, date, body) so importing the same file twice is harmless.
