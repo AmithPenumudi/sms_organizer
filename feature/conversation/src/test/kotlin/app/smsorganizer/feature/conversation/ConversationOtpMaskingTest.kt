@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -130,6 +131,25 @@ class ConversationOtpMaskingTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("482913", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** The scan has not reached this message, so it has no label and no chip, but its words hold a code. */
+    @Test
+    fun `an unlabelled message whose words hold a code is hidden too, and has no chip`() {
+        show(otps = emptyMap())
+
+        compose.onNodeWithText("$MASK is your OTP for HDFC Bank. Do not share.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("482913", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(ConversationTestTags.otpChip(MessageKind.SMS, 1)).assertDoesNotExist()
+    }
+
+    /** What TalkBack reads while masked must not say the code either. */
+    @Test
+    fun `the masked chip's description does not say the code`() {
+        show()
+
+        compose.onNodeWithContentDescription("482913", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show the code", substring = true, useUnmergedTree = true).assertExists()
     }
 
     @Test

@@ -1886,6 +1886,51 @@ earlier steps recorded for their one-line wiring. (3) **Masking the chip, and th
 call warning above it, are 2.3b**: this chip is shown plainly. (4) The chip's look is
 the baseline's (`conversation_otp_chip.png`, looked at), not an assertion.
 
+#### Step 2.3b, the call warning (TC-CALL-01..06; FR-S10, FR-S11)
+
+While the phone is in a call, every screen that can show a one-time code (the
+inbox, a conversation, search, the Blocked folder, the composer) shows a warning
+above it: no genuine bank, delivery service or company asks for a code on a call.
+"In a call" is `AudioManager.getMode()` (`MODE_IN_CALL`, `MODE_IN_COMMUNICATION`):
+no permission and app-based calls included. Optional and off by default (FR-S11,
+Settings): codes are masked until tapped, and the Copy OTP notification action is
+not offered (ADR-0020). **No polling (NFR-5)**: from API 31 the platform pushes
+changes; below it the mode is re-read on resume and on the user's own touch of the
+screen (`docs/06` §2.3 marker). Mutants as before (ids belong to this table; a kill
+needs the test green on unmutated code in the same run).
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| A quiet phone is no call; a cellular call and an app-based call are; ringing is not (TC-CALL-02, 04) | `AudioModeCallStateRepositoryTest` | K1 app-based not a call; K2 cellular not a call; K3 anything but normal; K7 no audio service reads as a call | killed |
+| **The end of a call is pushed from API 31 and noticed on refresh below it; nothing is re-read by itself, however long it waits (TC-CALL-03, NFR-5)** | `...below API 31 nothing is re-read until asked` (a minute of virtual time), `...from API 31 a call that ends is pushed...`, `...a call that ends is noticed on refresh` | K4 push not listened to; K5 refresh does nothing; **K6 a one-second poll** | killed |
+| A refresh that changes nothing says nothing | `...a refresh that changes nothing says nothing` | K8 | killed |
+| An audio service that fails is "no call" | `...an audio service that throws is not a call` | K9 | killed (**survived the first suite**; a seam for the failure was added) |
+| **The warning needs no permission (TC-CALL-06)**: through the app's own call state, with `READ_PHONE_STATE` actually denied | `CallStatePermissionTest` | P8 call state gated on that permission | killed |
+| The banner shows during a call and never on a quiet phone; its words are advice and accuse nobody | `CallWarningBannerTest` | B1 shown with no call; B2 accusing words; B3 no mention of banks | killed |
+| **Each screen shows it** (TC-CALL-01) | `InboxCallWarningTest`, `ConversationCallWarningTest`, `SearchCallWarningTest`, `BlockedCallWarningTest`, `ComposeCallWarningTest` (each both ways) | BA1-BA5 the banner dropped from that screen | killed |
+| The activity re-reads the mode on resume and on a touch (below API 31); the provider hands the call and the masking to every screen | `CallStateRefreshTest` | P3 touch does not re-read; P4 resume does not; P5 provider says no call; P6 never masking; P7 masking for a call alone | killed |
+| Masking is a call **and** the setting, each alone is no; it follows both as they change | `OtpMaskingTest` | L1 call alone; L2 setting alone; L3 either | killed |
+| What is hidden: the code, every occurrence, a fixed-length mask, not an amount | `OtpMaskingTest` | L4 first only; L5 leaks the length; L6 nothing hidden | killed |
+| **The bubble, the chip and what the bubble hands on are masked until a tap; the first tap shows and copies nothing; a reveal ends with the call; the bubble's Copy and Forward act on the masked words** (TC-CALL-05) | `ConversationOtpMaskingTest` (9 tests) | MK1 never hidden; MK2 bubble not masked; MK3 menu acts on the unmasked message; MK4 reveal outlives masking; MK6 masked tap copies; MK7 chip description names the code; MK8 chip shows the code; **MK13 hidden by the label only** | killed (MK7 and MK13 **survived the first suite**: a chip description that spoke the code, and a message the scan had not yet labelled) |
+| Inbox, search and Blocked previews are masked, and plain with masking off | `InboxOtpMaskingTest`, `SearchOtpMaskingTest`, `BlockedOtpMaskingTest` | MK9-MK11 not masked; MK12 masked always | killed |
+| The Copy OTP action is not offered while masked, and is when it is not (the same message, only the flag differs); the pipeline asks at the moment the message arrives; a tap on an older notification copies nothing during a call | `SystemNotifierTest`, `ProcessIncomingSmsTest`, `CopyOtpDuringCallTest` (each condition alone and together) | L7 always told yes; L8 flag ignored; P1 tap guard dropped; P2 inverted | killed |
+| The setting: off by default, stored, survives a restart, independent of the theme; the switch shows and asks for the opposite | `DataStoreSettingsRepositoryTest`, `SettingsMaskOtpTest` | S1 asks for the same state; S2 state ignores it; S3 not stored | killed |
+
+**One equivalent mutant, recorded and not claimed.** MK5 (hide every message while
+masking, labelled or not) changes nothing observable: hiding a body with no code
+leaves it as it was. It stays as the guard that a message holding a code is hidden
+even before the scan has labelled it.
+
+**Not claimed in 2.3b.** (1) **A notification's own text**: the system draws the
+message in the shade and on the lock screen, and an app cannot hide part of it
+(ADR-0020; FR-S11 and the Settings row say so). (2) **A VoIP call that does not set
+`MODE_IN_COMMUNICATION`** is invisible to this app; no permission-free signal exists
+(row 2.3-b). (3) The call state **below API 31 lingers until the next touch or
+resume** (the safe direction: it over-warns). (4) The drafted text in the composer
+is not masked, only warned above. (5) `ConversationRoute`'s and the nav graph's
+wiring of the settings switch are the one-line gap earlier steps recorded. (6) The
+banner's look is not baselined.
+
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
 
@@ -3158,6 +3203,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.2-d | **A move survives the app being killed, under SQLCipher** (TC-MOVE-01, device half; and its undo) | With scanned mail in two senders: Move one sender's conversation to Promotional from the selection bar, then `adb shell am force-stop app.smsorganizer.debug`, reopen: the conversation is in Promotional and not in its old tab. Move it again to Transactions, tap **Undo** before the bar goes: it is back in Promotional. Then open it and choose **Why this category?** in the overflow: it says "You moved this sender here". Check `adb logcat -s SmsOrg/Db` has no `failed` line | `SenderMovesUnencryptedTest` proves the three writes and their undo under Android's own SQLite and that a move is one transaction. That the same writes persist through an **encrypted** file across a process death is what only a phone shows |
 | 2.2-e | **Reconcile on a phone** (TC-DB-03, device half; ADR-0019) | With the scan complete and mail in two conversations: in another SMS app, or `adb shell content delete --uri content://sms --where "_id=<newest id of one conversation>"`, delete that conversation's newest message. Force-stop and reopen the app (reconcile is queued at process start). `adb logcat -s SmsOrg/Db` shows `reconcile DONE ... orphans=1 deleted=1`, and the conversation is in the tab its previous message was; open it and **Why this category?** names that message's reason. Then `adb shell appops set app.smsorganizer.debug READ_SMS ignore`, force-stop and reopen: the log says `reconcileDenied`, not a deletion, and no tab changes; restore with `appops set ... READ_SMS allow` | The JVM tests prove the logic and the refusals on Android's SQLite against a fake provider. That the real `ContentResolver` answers `existingIds` and `latestOf` as assumed (a null cursor, a `SecurityException` with the permission revoked), and that SQLCipher deletes and updates as unencrypted Room does, only a phone shows. The second half is the lying provider, which no JVM test can produce honestly |
 | 2.3-a | **Copy OTP and the OTP chip on a phone** (TC-RX-07, TC-OTPUI-01, device half) | Receive an SMS whose body holds a code from a DLT sender (or `adb emu sms send VM-HDFCBK-T "482913 is your OTP"` on an emulator). The notification shows **Copy OTP**; tap it, then paste into any text field: exactly `482913`. On Android 13+ the system's clipboard preview shows the code hidden (sensitive); below 13 a "Code copied" toast appears. Open the conversation: the message has a **Copy 482913** chip; tap it and paste: the same | The JVM tests prove the action carries the code and aims at its conversation, that the receiver hands exactly the code to the host, that the chip copies exactly the code with the sensitive extra on API 33, and the wiring in between. Whether a real notification shade delivers the `PendingIntent`, what a real clipboard UI hides, and the toast below 13 only a phone shows |
+| 2.3-b | **The call warning on a phone** (TC-CALL-01..05, device half; FR-S10, FR-S11) | Make a **cellular** call (or have someone ring you) and open the app mid-call: the banner is above the inbox, a conversation, search, the Blocked folder and a new message. Hang up and touch the screen: gone (Android 12+: gone without touching). Repeat with a **WhatsApp or Meet voice call** (app-based): same. In Settings turn on **Hide one-time codes during a call**, then receive a code SMS during a call: the notification has **no Copy OTP**, the conversation shows "Show code" and no digits (bubble, inbox row, search), one tap shows the code, a second copies it. Hang up: everything plain | Robolectric sets the audio mode itself. What a real call does to `AudioManager.getMode()` on this OEM (including a VoIP call that never sets `MODE_IN_COMMUNICATION`), when a real push arrives on API 31+, and that a heads-up notification's own text cannot be hidden, only a phone shows. **A VoIP app that does not set the mode is a call this app cannot see**: that is the known limit of the permission-free choice |
 
 ### 7.3 Already cleared, for the record
 
