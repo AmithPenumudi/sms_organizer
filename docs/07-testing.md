@@ -3089,6 +3089,25 @@ asserts neither reaches the notice.
 the notices look and sound on a real lock screen, and that a notification posted from a **receiver with no activity** is delivered after a reboot.
 The list's *Retry*, *Send now* and *Send again* buttons are step 2.6c-ii.
 
+#### Step 2.6c-ii, the list's Retry, Send now, Send again and Discard (TC-SCHED-05's UI half; FR-M21, ADR-0024 decision 8)
+
+**Tests:** in `feature:inbox`, `ScheduledViewModelTest` (every action, its lost race and its store failure), `ScheduledScreenTest` (which buttons
+each state has and **does not** have, both questions, and the long-text scroll) and `ScheduledRouteTest` (the real view model over the real use
+cases: a confirmed Send now sends once and leaves the list; a confirmed Discard deletes the row and its text).
+
+**Evidence (docs/10 §4.6): 24 mutants, ids belong to this table, 23 killed, one recorded.** The first run was on the version before the review
+ruling that Send now confirms with the whole text, so **the set was re-run on the final code**. **Both directions:** Retry offered for `FAILED`
+and **not** for `MISSED` or `INTERRUPTED`; Send now for `MISSED` and not `FAILED`; a pending row offers none; the questions are asked for Send
+now, Send again and Discard and **not** for Retry; the text is shown for the two that send and **not** for Discard; Keep it sends and deletes
+nothing; a stale tap changes nothing. A mutant that makes the question show the wrong text (W25) and one that removes its scrolling (W24) are
+both killed: the second needed a test that the question *has* a scroll action, because the text assertion alone passes either way.
+
+**Recorded equivalent:** **W18** (a direct action reports the state `FAILED` instead of the state the row was shown in) survives because the
+only action that is sent directly is Retry, and Retry is only offered on a `FAILED` row, so the two are the same value today. It is a guard
+for a future direct action, not behaviour; the questions' states are asserted (W1, W15, W16).
+
+**Not claimed:** how the buttons and the scrolling question look at font scale 2 (NFR-7) on a phone.
+
 ### 3.19 Export and import (TC-BAK) — step 2.7, ADR-0005
 
 | ID | Case | v1 |

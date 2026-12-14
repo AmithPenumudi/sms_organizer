@@ -2917,6 +2917,17 @@ What 2.6c-i settles (the design note was reviewed before the code, and the copy 
   default (private on a secure lock screen). A privacy-first SMS app has no stated lock-screen policy in docs/01 or docs/02; message
   notifications are where that belongs, not scheduled ones.
 
+What 2.6c-ii settles (the list's side of ADR-0024 decision 8):
+
+- **Which buttons a row has, by state.** `FAILED`: **Retry**, **Discard**. `MISSED`: **Send now**, **Discard**. `INTERRUPTED`: **Send again**,
+  **Discard**. A pending row has the cross and no button; a sent or cancelled row is not listed.
+- **Send now and Send again confirm with the whole text, and the confirmation scrolls.** The row shows two lines, so a tap on it would
+  send a long message partly unread. **This is where the overdue rule is actually honoured**: the user vouching for the exact words.
+  Do not fold it into the tap as a saved step. Retry needs no confirmation and no text: `FAILED` means it never reached the provider and the
+  content is what the user wrote. Discard asks first (it deletes the text, with no undo) and does not repeat the text.
+- A row that has since moved on (a notification's Discard got there first, or it already sent) says "already been dealt with" and
+  changes nothing, because every action names the state it was shown in.
+
 ### 2.7 Export and import (FR-B1..B4, ADR-0005)
 - Write and read the SMS Backup & Restore XML format through the Storage Access Framework, de-duplicating on (address, date, body) so importing the same file twice is harmless.
 - The warning before a plain export, and the passphrase-encrypted alternative (FR-B4).
