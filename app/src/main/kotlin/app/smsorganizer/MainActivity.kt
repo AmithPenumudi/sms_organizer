@@ -51,7 +51,8 @@ class MainActivity : ComponentActivity() {
      */
     private val pendingThread = mutableStateOf<Long?>(null)
 
-    /** A notification about a scheduled message asked for the Scheduled screen (step 2.6c). State for the reason [pendingThread] is. */
+    /** A notification about a scheduled message asked for the Scheduled screen (step 2.6c). State for the reason
+     * [pendingThread] is. */
     private val pendingScheduled = mutableStateOf(false)
 
     /**

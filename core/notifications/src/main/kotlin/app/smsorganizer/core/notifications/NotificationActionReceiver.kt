@@ -70,7 +70,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         reply(host, threadId = id, intent = intent)
                     }
 
-                    // The two actions on a scheduled message that did not go (step 2.6c). Retry is only ever offered for
+                    // The two actions on a scheduled message that did not go (step 2.6c). Retry is only ever offered
+                    // for
                     // `FAILED`, the one state where a blind retry cannot duplicate a send; Discard names the state the
                     // notification showed, so a stale tap on a row that has since moved does nothing.
                     ACTION_SCHEDULED_RETRY -> {

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
  * reports and tells the user, the re-arm path reports and tries again at the next start. A scheduled message that
  * silently was not there is the failure this whole step exists to avoid.
  */
+@Suppress("TooManyFunctions")
 interface ScheduledMessageRepository {
     /** Stores a new `PENDING` message and returns its id. */
     suspend fun add(
@@ -36,7 +37,8 @@ interface ScheduledMessageRepository {
     suspend fun pending(): List<ScheduledMessage>
 
     /**
-     * The messages the user can still act on -- `PENDING`, `FAILED`, `MISSED` and `INTERRUPTED` -- by the time they fire,
+     * The messages the user can still act on -- `PENDING`, `FAILED`, `MISSED` and `INTERRUPTED` -- by the time they
+     * fire,
      * re-emitted when
      * any changes (step 2.6b). Cancelled and sent rows are tombstones and are not listed (ADR-0024). **Fails** when the
      * database cannot be read, so the list can say so instead of looking empty.
