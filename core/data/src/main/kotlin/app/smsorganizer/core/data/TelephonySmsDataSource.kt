@@ -74,6 +74,13 @@ internal class TelephonySmsDataSource(
      * `ScanInbox`. The cap is applied while reading the cursor, not as a `LIMIT`
      * in the sort order (see [search]).
      */
+
+    /** The number of rows in the table; only `_id` is read, never a body. A null cursor throws: it is not "none". */
+    fun count(): Int =
+        checkNotNull(
+            contentResolver.query(Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID), null, null, null),
+        ) { "the provider returned no cursor" }.use { it.count }
+
     fun readPage(
         afterId: Long,
         limit: Int,

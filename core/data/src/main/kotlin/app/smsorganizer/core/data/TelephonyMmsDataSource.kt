@@ -1099,6 +1099,13 @@ internal class TelephonyMmsDataSource(
      * serve the query, and reading that as "none exist" would have reconcile
      * delete every label.
      */
+
+    /** The number of rows in the table; only `_id` is read. A null cursor throws: it is not "none". */
+    fun count(): Int =
+        checkNotNull(
+            contentResolver.query(Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms._ID), null, null, null),
+        ) { "the provider returned no cursor" }.use { it.count }
+
     fun existingIds(ids: List<Long>): Set<Long> {
         if (ids.isEmpty()) return emptySet()
         val cursor =

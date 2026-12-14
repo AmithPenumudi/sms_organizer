@@ -409,6 +409,14 @@ class FakeMessageRepository : MessageRepository {
     /** Set to make [existingIds] answer an empty set as a **lie**: a provider that cannot see its own rows. */
     var existenceLies = false
 
+    /** Set to make [count] throw, as a provider that cannot answer does. */
+    var countFailure: Throwable? = null
+
+    override suspend fun count(kind: MessageKind): Int {
+        countFailure?.let { throw it }
+        return pageable.count { it.kind == kind }
+    }
+
     override suspend fun existingIds(
         kind: MessageKind,
         ids: List<Long>,

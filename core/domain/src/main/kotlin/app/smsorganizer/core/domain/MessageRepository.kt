@@ -326,6 +326,13 @@ interface MessageRepository {
     ): List<Message>
 
     /**
+     * How many rows the provider's [kind] table holds (step 2.7: an export's header carries the count, and the
+     * progress it shows needs a total). Read without reading the rows' text. **Throws** when the provider cannot
+     * answer, so an unreadable table is never an empty one.
+     */
+    suspend fun count(kind: MessageKind): Int
+
+    /**
      * Which of [ids] are still in the provider's [kind] table, for reconcile
      * (ADR-0019). Asked about **named** rows and never "list everything", so a
      * provider that answers nothing cannot be mistaken for one that was emptied.
