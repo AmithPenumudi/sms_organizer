@@ -72,6 +72,7 @@ object InboxTestTags {
     ) = "scheduled:$kind:$id"
 
     const val SCHEDULED_CONFIRM = "scheduled:confirm"
+    const val SCHEDULED_CONFIRM_BODY = "scheduled:confirmBody"
 
     const val MUTE_ICON = "inbox:muteIcon"
     const val MUTE_SELECTED = "inbox:muteSelected"

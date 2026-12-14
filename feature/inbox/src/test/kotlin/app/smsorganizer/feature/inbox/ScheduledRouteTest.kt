@@ -95,6 +95,8 @@ class ScheduledRouteTest {
         show()
 
         compose.onNodeWithTag(InboxTestTags.scheduledAction(id, "sendNow")).performClick()
+        assertThat(messages.sent).isEmpty()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
         compose.waitForIdle()
 
         compose.onAllNodesWithTag(InboxTestTags.scheduledRow(id)).assertCountEquals(0)

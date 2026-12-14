@@ -134,7 +134,6 @@ fun ScheduledScreen(
             editing = NONE
             cancelling = NONE
             asking = null
-            askingId = NONE
         },
     )
 }

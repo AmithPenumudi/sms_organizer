@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -166,13 +167,42 @@ class ScheduledScreenTest {
     }
 
     @Test
-    fun `Retry and Send now go straight away, with the state the row was shown in`() {
-        show(listed(entry(1, ScheduledState.FAILED), entry(2, ScheduledState.MISSED)))
+    fun `Retry goes straight away, with the state the row was shown in, because nothing needs re-checking`() {
+        show(listed(entry(1, ScheduledState.FAILED)))
 
         action(1, "retry").performClick()
-        action(2, "sendNow").performClick()
 
-        assertThat(sends).containsExactly(1L to ScheduledState.FAILED, 2L to ScheduledState.MISSED).inOrder()
+        assertThat(sends).containsExactly(1L to ScheduledState.FAILED)
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_CONFIRM).assertCountEquals(0)
+    }
+
+    /**
+     * The row shows two lines of the text and the overdue rule wants the user to vouch for the message, so Send now
+     * asks
+     * with **all** of it in front of them -- a long message must not go partly unread.
+     */
+    @Test
+    fun `Send now asks first with the whole text, however long, and sends only when confirmed`() {
+        val long = "A message that runs on. ".repeat(40).trim()
+        show(listed(entry(1, ScheduledState.MISSED, body = long)))
+
+        action(1, "sendNow").performClick()
+
+        assertThat(sends).isEmpty()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM_BODY).assertTextEquals(long)
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
+        assertThat(sends).containsExactly(1L to ScheduledState.MISSED)
+    }
+
+    @Test
+    fun `backing out of Send now sends nothing`() {
+        show(listed(entry(1, ScheduledState.MISSED)))
+
+        action(1, "sendNow").performClick()
+        compose.onNodeWithText("Keep it").performClick()
+
+        assertThat(sends).isEmpty()
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_CONFIRM).assertCountEquals(0)
     }
 
     @Test
@@ -183,6 +213,7 @@ class ScheduledScreenTest {
 
         assertThat(sends).isEmpty()
         compose.onNodeWithText("may already have been sent", substring = true).assertExists()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM_BODY).assertTextEquals("text 1")
         compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
         assertThat(sends).containsExactly(1L to ScheduledState.INTERRUPTED)
     }
@@ -207,6 +238,8 @@ class ScheduledScreenTest {
         assertThat(discards).isEmpty()
         compose.onNodeWithText("Discard this message?").assertExists()
         compose.onNodeWithText("deleted, with its text", substring = true).assertExists()
+        // The text is being thrown away; showing it again here would only be noise.
+        compose.onAllNodesWithTag(InboxTestTags.SCHEDULED_CONFIRM_BODY).assertCountEquals(0)
         compose.onNodeWithTag(InboxTestTags.SCHEDULED_CONFIRM).performClick()
         assertThat(discards).containsExactly(1L to ScheduledState.MISSED)
     }
