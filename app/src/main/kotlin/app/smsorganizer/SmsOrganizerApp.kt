@@ -107,5 +107,8 @@ class SmsOrganizerApp :
         // Nightly, and once now if the scan has finished (ADR-0019). Process start only,
         // not every resume: it reads the whole label table.
         container.applicationScope.launch(Dispatchers.IO) { container.scheduleReconcile() }
+
+        // The daily clean-up exists only while a switch is on (FR-S8, ADR-0021).
+        container.scheduleAutoClean()
     }
 }

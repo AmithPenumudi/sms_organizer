@@ -3,6 +3,8 @@ package app.smsorganizer
 import android.app.Application
 import android.media.AudioManager
 import android.util.Log
+import app.smsorganizer.clean.AutoCleanWorker
+import app.smsorganizer.clean.keepAutoCleanScheduled
 import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.RoomBlockedSenderRepository
@@ -13,6 +15,7 @@ import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
+import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.CallStateRepository
@@ -68,6 +71,7 @@ import app.smsorganizer.scan.scheduleInboxScanIfNeeded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Manual dependency injection: one container, created once in
@@ -202,6 +206,14 @@ class AppContainer(
         AudioModeCallStateRepository(application.getSystemService(AudioManager::class.java))
     }
 
+    /**
+     * Auto-clean (FR-S8, ADR-0021). Deletes through [deleteMessages], so a message's labels
+     * go with it (ADR-0019), and asks the contacts provider so that a saved contact is never cleaned.
+     */
+    val autoClean: AutoClean by lazy {
+        AutoClean(messageRepository, labelRepository, contactRepository, deleteMessages, System::currentTimeMillis)
+    }
+
     /** Whether one-time codes are masked right now (FR-S11): a call, and the setting. */
     val otpMasking: OtpMasking by lazy { OtpMasking(callState, settingsRepository) }
 
@@ -227,6 +239,17 @@ class AppContainer(
      * the database. Nothing in the `benchmark` build: its messages are fabricated
      * and must not be labelled into a real database.
      */
+    fun scheduleAutoClean() {
+        if (overrides != null) return
+        applicationScope.launch(Dispatchers.IO) {
+            keepAutoCleanScheduled(
+                settings = settingsRepository.autoClean,
+                enqueue = { AutoCleanWorker.enqueue(application) },
+                cancel = { AutoCleanWorker.cancel(application) },
+            )
+        }
+    }
+
     suspend fun scheduleReconcile() {
         if (overrides != null) return
         scheduleReconcileIfScanned(

@@ -307,6 +307,40 @@ class RoomLabelRepositoryUnencryptedTest {
             assertThat(failures).containsExactly("observeConversationCategories", "observeSenderOverrides").inOrder()
         }
 
+    // ---- auto-clean's batched read (FR-S8, step 2.3c) ----
+
+    @Test
+    fun `classifications are read by message and table, in batches past SQLite's variable limit`() =
+        runBlocking<Unit> {
+            for (id in 1L..1_100L) {
+                saveWithCode(
+                    id,
+                    MessageKind.SMS,
+                    thread = 7,
+                    code = null,
+                    reason = Reason.DLT_SUFFIX,
+                )
+            }
+            saveWithCode(5, MessageKind.MMS, thread = 7, code = "483921")
+
+            val wanted =
+                (1L..1_100L).map { MessageRef(it, MessageKind.SMS) } +
+                    MessageRef(5, MessageKind.MMS) +
+                    MessageRef(9_999, MessageKind.SMS)
+            val found = repository.classificationsOf(wanted)
+
+            assertThat(found).hasSize(1_101)
+            assertThat(found[MessageRef(5, MessageKind.MMS)]?.otp).isEqualTo("483921")
+            assertThat(found[MessageRef(5, MessageKind.SMS)]?.otp).isNull()
+            assertThat(found).doesNotContainKey(MessageRef(9_999, MessageKind.SMS))
+        }
+
+    @Test
+    fun `asking about no messages asks nothing`() =
+        runBlocking<Unit> {
+            assertThat(repository.classificationsOf(emptyList())).isEmpty()
+        }
+
     /** FR-S4: a store that cannot be read draws no chips, and the conversation still draws (NFR-3). */
     @Test
     fun `a database that cannot be read draws no chips, and says so`() =

@@ -32,6 +32,25 @@
          effect is somewhere else on the phone. -->
     <!-- FR-S11. Off by default. The words say what happens and what does not: the
          notification itself cannot be masked, and says so. -->
+    <!-- FR-S8, ADR-0021: auto-clean deletes messages from the phone and cannot be undone,
+         so the words say what is and is not touched, and the dialog says how many. -->
+    <string name="settings_clean">Clean up</string>
+    <string name="settings_clean_otp">Delete old one-time codes</string>
+    <string name="settings_clean_otp_explanation">Only messages that are just a code: read, from a sender you have not saved, and older than the days you choose. A code that arrives with an amount or an account is kept.</string>
+    <string name="settings_clean_promo">Delete old promotions</string>
+    <string name="settings_clean_promo_explanation">Only messages filed as Promotions by the app, read, from a sender you have not saved and older than the days you choose. Senders you moved to Promotions yourself are never cleaned.</string>
+    <plurals name="settings_clean_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="settings_clean_check_failed">Could not check how many messages this would delete, so nothing was changed.</string>
+    <plurals name="settings_clean_confirm_title">
+        <item quantity="one">Delete %1$s message now?</item>
+        <item quantity="other">Delete %1$s messages now?</item>
+    </plurals>
+    <string name="settings_clean_confirm_body">They are deleted from your phone and cannot be brought back. Up to 1,000 of each kind go each day until none are left, and older messages are cleaned daily from then on.</string>
+    <string name="settings_clean_confirm_yes">Delete</string>
+    <string name="settings_clean_confirm_no">Cancel</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_mask_otp">Hide one-time codes during a call</string>
     <string name="settings_mask_otp_explanation">While a call is in progress, codes are hidden in your messages until you tap them, and notifications stop offering Copy OTP. A notification\'s own text still shows the message.</string>

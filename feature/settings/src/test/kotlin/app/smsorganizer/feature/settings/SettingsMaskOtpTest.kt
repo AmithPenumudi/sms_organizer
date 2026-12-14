@@ -47,13 +47,13 @@ class SettingsMaskOtpTest {
     @Test
     fun `masking is off until chosen`() =
         runTest {
-            assertThat(SettingsViewModel(settings).uiState.value.maskOtpDuringCall).isFalse()
+            assertThat(SettingsViewModel(settings, ::noPreview).uiState.value.maskOtpDuringCall).isFalse()
         }
 
     @Test
     fun `choosing it stores it and the screen is told`() =
         runTest {
-            val viewModel = SettingsViewModel(settings)
+            val viewModel = SettingsViewModel(settings, ::noPreview)
 
             viewModel.uiState.test {
                 assertThat(awaitItem().maskOtpDuringCall).isFalse()
@@ -67,7 +67,7 @@ class SettingsMaskOtpTest {
     @Test
     fun `choosing the theme leaves masking as it was, and the reverse`() =
         runTest {
-            val viewModel = SettingsViewModel(settings)
+            val viewModel = SettingsViewModel(settings, ::noPreview)
 
             viewModel.uiState.test {
                 awaitItem()
@@ -93,13 +93,13 @@ class SettingsMaskOtpTest {
     @Test
     fun `the switch shows the state it is given`() {
         show(SettingsUiState(maskOtpDuringCall = false))
-        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).assertIsOff()
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performScrollTo().assertIsOff()
     }
 
     @Test
     fun `the switch shows on when it is on`() {
         show(SettingsUiState(maskOtpDuringCall = true))
-        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).assertIsOn()
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performScrollTo().assertIsOn()
     }
 
     @Test
@@ -107,7 +107,7 @@ class SettingsMaskOtpTest {
         val events = mutableListOf<SettingsEvent>()
         show(SettingsUiState(maskOtpDuringCall = false), events)
 
-        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performClick()
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performScrollTo().performClick()
 
         assertThat(events).containsExactly(SettingsEvent.ChooseMaskOtp(true))
     }
@@ -117,7 +117,7 @@ class SettingsMaskOtpTest {
         val events = mutableListOf<SettingsEvent>()
         show(SettingsUiState(maskOtpDuringCall = true), events)
 
-        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performClick()
+        compose.onNodeWithTag(SettingsTestTags.MASK_OTP).performScrollTo().performClick()
 
         assertThat(events).containsExactly(SettingsEvent.ChooseMaskOtp(false))
     }

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.smsorganizer.core.domain.SettingsRepository
+import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -205,6 +206,124 @@ class DataStoreSettingsRepositoryTest {
             after.close()
         }
 
+    // ---- FR-S8: auto-clean (step 2.3c, ADR-0021) ----
+
+    @Test
+    fun `auto-clean is off, at its default days, until chosen`() =
+        runTest {
+            val store = open(file())
+
+            assertThat(store.repository.autoClean.first()).isEqualTo(AutoCleanSettings())
+            assertThat(AutoCleanSettings().anyEnabled).isFalse()
+
+            store.close()
+        }
+
+    @Test
+    fun `every field of auto-clean survives a restart`() =
+        runTest {
+            val chosen = AutoCleanSettings(otpEnabled = true, otpDays = 3, promoEnabled = true, promoDays = 60)
+            val file = file()
+            val before = open(file)
+            before.repository.setAutoClean(chosen)
+            before.close()
+
+            val after = open(file)
+
+            assertThat(after.repository.autoClean.first()).isEqualTo(chosen)
+            after.close()
+        }
+
+    /** Each switch alone, so a field written to the wrong key shows. */
+    @Test
+    fun `each switch is stored under its own key`() =
+        runTest {
+            val store = open(file())
+
+            store.repository.setAutoClean(AutoCleanSettings(otpEnabled = true, otpDays = 14))
+            assertThat(store.repository.autoClean.first())
+                .isEqualTo(AutoCleanSettings(otpEnabled = true, otpDays = 14, promoEnabled = false))
+
+            store.repository.setAutoClean(AutoCleanSettings(promoEnabled = true, promoDays = 90))
+            assertThat(store.repository.autoClean.first())
+                .isEqualTo(AutoCleanSettings(otpEnabled = false, promoEnabled = true, promoDays = 90))
+            store.close()
+        }
+
+    /** This is read by a worker that deletes messages: a stored 0 must never mean "older than now". */
+    @Test
+    fun `a stored N below its minimum is read as the minimum, whatever wrote it`() =
+        runTest {
+            val file = file()
+            val store = open(file)
+            store.writeRawAutoClean(otpDays = 0, promoDays = -3)
+
+            assertThat(
+                store.repository.autoClean
+                    .first()
+                    .otpDays,
+            ).isEqualTo(AutoCleanSettings.MIN_OTP_DAYS)
+            assertThat(
+                store.repository.autoClean
+                    .first()
+                    .promoDays,
+            ).isEqualTo(AutoCleanSettings.MIN_PROMO_DAYS)
+            store.close()
+        }
+
+    @Test
+    fun `writing an N below its minimum stores the minimum`() =
+        runTest {
+            val store = open(file())
+
+            store.repository.setAutoClean(
+                AutoCleanSettings(otpEnabled = true, otpDays = 0, promoEnabled = true, promoDays = 2),
+            )
+
+            assertThat(
+                store.repository.autoClean
+                    .first()
+                    .otpDays,
+            ).isEqualTo(1)
+            assertThat(
+                store.repository.autoClean
+                    .first()
+                    .promoDays,
+            ).isEqualTo(7)
+            store.close()
+        }
+
+    @Test
+    fun `auto-clean is independent of the theme and of masking`() =
+        runTest {
+            val store = open(file())
+
+            store.repository.setTheme(ThemePreference.DARK)
+            store.repository.setMaskOtpDuringCall(true)
+            store.repository.setAutoClean(AutoCleanSettings(otpEnabled = true))
+
+            assertThat(store.repository.theme.first()).isEqualTo(ThemePreference.DARK)
+            assertThat(store.repository.maskOtpDuringCall.first()).isTrue()
+            assertThat(
+                store.repository.autoClean
+                    .first()
+                    .otpEnabled,
+            ).isTrue()
+            store.close()
+        }
+
+    /** The unreadable file is off: it must not be a cleaner that turns itself on. */
+    @Test
+    fun `auto-clean is off when the file cannot be read, and anything else still comes out`() =
+        runTest {
+            val unreadable = DataStoreSettingsRepository(FailingDataStore(IOException("disk")))
+            assertThat(unreadable.autoClean.first().anyEnabled).isFalse()
+
+            val broken = DataStoreSettingsRepository(FailingDataStore(IllegalStateException("bug")))
+            val failure = runCatching { broken.autoClean.first() }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(IllegalStateException::class.java)
+        }
+
     // ---- FR-S11: mask one-time codes during a call (step 2.3b) ----
 
     @Test
@@ -290,6 +409,23 @@ class DataStoreSettingsRepositoryTest {
     ) {
         /** The raw string on disk under the key the repository writes. */
         suspend fun dataStoreValue(): String? = dataStore.data.first()[THEME]
+
+        /** Writes raw N values, as a damaged file or a later version might. */
+        suspend fun writeRawAutoClean(
+            otpDays: Int,
+            promoDays: Int,
+        ) {
+            dataStore.edit { preferences ->
+                preferences[
+                    androidx.datastore.preferences.core
+                        .intPreferencesKey("auto_clean_otp_days"),
+                ] = otpDays
+                preferences[
+                    androidx.datastore.preferences.core
+                        .intPreferencesKey("auto_clean_promo_days"),
+                ] = promoDays
+            }
+        }
 
         /** Writes [value] under that key, as a future version of the app might. */
         suspend fun writeRawTheme(value: String) {
