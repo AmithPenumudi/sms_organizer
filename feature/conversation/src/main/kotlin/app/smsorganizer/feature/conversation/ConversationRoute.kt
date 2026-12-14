@@ -3,7 +3,9 @@ package app.smsorganizer.feature.conversation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.smsorganizer.core.designsystem.openExactAlarmSettings
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.feature.conversation.components.ThreadOrganise
@@ -40,6 +42,7 @@ fun ConversationRoute(
     openAt: MessageRef? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     ConversationScreen(
         state = state,
@@ -66,10 +69,17 @@ fun ConversationRoute(
         onUndoDelete = viewModel.selection::undoDelete,
         onWhyThisCategory = viewModel::onWhyThisCategory,
         onDismissWhy = viewModel.why::dismiss,
+        // Only a thread the user can send in can schedule in (read-only mode disables both).
+        onSchedule = viewModel::onSchedule,
+        exactAllowed = viewModel.scheduling::canScheduleExact,
+        onOpenExactSettings = { openExactAlarmSettings(context) },
+        onDismissScheduleNotice = viewModel.scheduling::dismiss,
         organise =
             ThreadOrganise(
                 isPinned = state.isPinned,
                 onPin = { viewModel.organise.setPinned(!state.isPinned) },
+                isMuted = state.isMuted,
+                onMute = { viewModel.organise.setMuted(!state.isMuted) },
                 // The thread leaves the inbox, so the screen goes with it: the way back is the Archived folder.
                 onArchive = {
                     viewModel.organise.archive()

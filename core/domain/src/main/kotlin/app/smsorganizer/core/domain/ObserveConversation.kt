@@ -42,6 +42,7 @@ class ObserveConversation(
                 contactTarget = contacts.contactTargetFor(addresses),
                 otps = otps,
                 isPinned = organised[threadId]?.pinned == true,
+                isMuted = organised[threadId]?.muted == true,
             )
         }
 

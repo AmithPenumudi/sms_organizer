@@ -1,9 +1,13 @@
 package app.smsorganizer.feature.compose
 
+import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
+import app.smsorganizer.core.testing.FakeAlarmScheduler
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
@@ -32,6 +36,8 @@ class ComposeViewModelTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
     private val sims = FakeSimRepository()
+    private val scheduled = FakeScheduledMessageRepository()
+    private val alarms = FakeAlarmScheduler()
 
     @Before
     fun useTheTestDispatcher() {
@@ -281,12 +287,91 @@ class ComposeViewModelTest {
             assertThat(sims.reads).isEqualTo(1)
         }
 
+    @Test
+    fun `scheduling stores the message, arms it, clears the box and says when`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(address = "+919876500000", body = "happy birthday")
+            testScheduler.advanceUntilIdle()
+
+            viewModel.onSchedule(LATER)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(scheduled.rows.values.map { it.body }).containsExactly("happy birthday")
+            assertThat(alarms.armed.values).containsExactly(LATER)
+            assertThat(viewModel.uiState.value.draft).isEmpty()
+            assertThat(viewModel.uiState.value.scheduleNotice).isEqualTo(ScheduleNotice.Scheduled(LATER))
+            assertThat(gateway.sent).isEmpty()
+        }
+
+    @Test
+    fun `a schedule that could not be stored keeps the words and says so`() =
+        runTest(dispatcher) {
+            scheduled.failure = IllegalStateException("disk")
+            val viewModel = viewModel(address = "+919876500000", body = "happy birthday")
+            testScheduler.advanceUntilIdle()
+
+            viewModel.onSchedule(LATER)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.draft).isEqualTo("happy birthday")
+            assertThat(viewModel.uiState.value.scheduleNotice).isEqualTo(ScheduleNotice.Failed)
+        }
+
+    @Test
+    fun `a time that has passed schedules nothing and keeps the words`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(address = "+919876500000", body = "happy birthday")
+            testScheduler.advanceUntilIdle()
+
+            viewModel.onSchedule(NOW)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(scheduled.rows).isEmpty()
+            assertThat(viewModel.uiState.value.draft).isEqualTo("happy birthday")
+            assertThat(viewModel.uiState.value.scheduleNotice).isEqualTo(ScheduleNotice.Failed)
+        }
+
+    @Test
+    fun `scheduling with nothing to send does nothing at all`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            testScheduler.advanceUntilIdle()
+
+            viewModel.onSchedule(LATER)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(scheduled.rows).isEmpty()
+            assertThat(viewModel.uiState.value.scheduleNotice).isNull()
+        }
+
+    @Test
+    fun `the notice goes when it is dismissed`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(address = "+919876500000", body = "hi")
+            testScheduler.advanceUntilIdle()
+            viewModel.onSchedule(LATER)
+            testScheduler.advanceUntilIdle()
+
+            viewModel.onScheduleNoticeDismissed()
+
+            assertThat(viewModel.uiState.value.scheduleNotice).isNull()
+        }
+
+    @Test
+    fun `whether the alarm would be exact is the alarm scheduler's answer`() {
+        alarms.exact = false
+        assertThat(viewModel().canScheduleExact()).isFalse()
+        alarms.exact = true
+        assertThat(viewModel().canScheduleExact()).isTrue()
+    }
+
     private fun viewModel(
         address: String? = null,
         body: String? = null,
     ) = ComposeViewModel(
         sendMessage = SendMessage(messages, gateway) { NOW },
         simRepository = sims,
+        scheduleMessage = ScheduleMessage(scheduled, alarms, { NOW }) { _, _ -> },
         address = address,
         body = body,
     )
@@ -294,6 +379,7 @@ class ComposeViewModelTest {
     private companion object {
         /** 5 December 2026, 17:00 UTC. */
         const val NOW = 1_796_490_000_000L
+        const val LATER = NOW + 3_600_000L
 
         val JIO = Sim(subscriptionId = 3, displayName = "Jio", slotIndex = 0)
         val AIRTEL = Sim(subscriptionId = 8, displayName = "Airtel", slotIndex = 1)

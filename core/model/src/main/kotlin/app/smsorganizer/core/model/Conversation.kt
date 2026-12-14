@@ -16,4 +16,11 @@ data class Conversation(
     val isRead: Boolean,
     val recipientIds: List<Long> = emptyList(),
     val addresses: List<String> = emptyList(),
+    /**
+     * How many **received** messages in this thread are unread, SMS and MMS together
+     * (FR-M19, step 2.5b). The provider's own thread flag says only *whether* there is one
+     * ([isRead]); this says how many. 0 also when the count could not be read, and the row then
+     * falls back to the flag, so an unreadable count never hides an unread thread.
+     */
+    val unreadCount: Int = 0,
 )

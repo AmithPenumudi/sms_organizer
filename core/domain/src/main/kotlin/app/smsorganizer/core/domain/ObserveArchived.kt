@@ -26,6 +26,11 @@ class ObserveArchived(
         ) { conversations, blocked, organised ->
             conversations
                 .filter { organised[it.threadId]?.archived == true && it.blockedBy(blocked).isEmpty() }
-                .map { it.summarise(contacts).copy(isPinned = organised[it.threadId]?.pinned == true) }
+                .map {
+                    it.summarise(contacts).copy(
+                        isPinned = organised[it.threadId]?.pinned == true,
+                        isMuted = organised[it.threadId]?.muted == true,
+                    )
+                }
         }
 }

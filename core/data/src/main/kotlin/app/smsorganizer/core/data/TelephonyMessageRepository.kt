@@ -99,7 +99,16 @@ class TelephonyMessageRepository(
         }
 
     override fun observeConversations(): Flow<List<Conversation>> =
-        observe(Telephony.MmsSms.CONTENT_URI) { source.readConversations() }
+        observe(Telephony.MmsSms.CONTENT_URI) {
+            // One query per table, counted in memory (FR-M19): never one per thread.
+            // Added per thread, not `plus`ed as maps: that would keep one side's count for a
+            // thread that has unread SMS *and* unread MMS.
+            val unread = mutableMapOf<Long, Int>()
+            for (counts in listOf(source.unreadByThread(), mmsSource.unreadByThread())) {
+                counts.forEach { (thread, count) -> unread.merge(thread, count, Int::plus) }
+            }
+            source.readConversations().map { it.copy(unreadCount = unread[it.threadId] ?: 0) }
+        }
 
     /**
      * A thread is SMS *and* MMS, read separately and merged here (step 1.5a).

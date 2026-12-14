@@ -224,6 +224,8 @@ private fun ContactMenuItem(
 data class ThreadOrganise(
     val isPinned: Boolean,
     val onPin: () -> Unit,
+    val isMuted: Boolean,
+    val onMute: () -> Unit,
     val onArchive: () -> Unit,
 )
 
@@ -245,6 +247,18 @@ private fun ConversationGroup(
             organise.onPin()
         },
         modifier = Modifier.testTag(ConversationTestTags.PIN),
+    )
+    DropdownMenuItem(
+        text = {
+            Text(
+                stringResource(if (organise.isMuted) R.string.conversation_unmute else R.string.conversation_mute),
+            )
+        },
+        onClick = {
+            onChosen()
+            organise.onMute()
+        },
+        modifier = Modifier.testTag(ConversationTestTags.MUTE),
     )
     DropdownMenuItem(
         text = { Text(stringResource(R.string.conversation_archive)) },

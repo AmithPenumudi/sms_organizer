@@ -48,4 +48,8 @@ data class ConversationSummary(
     val sender: SenderBlockKey? = null,
     /** Pinned by the user (FR-M16): sorted above the rest of its tab, and drawn with a pin. */
     val isPinned: Boolean = false,
+    /** Muted (FR-M19): drawn with a mute mark, and its unread count is still shown. */
+    val isMuted: Boolean = false,
+    /** Unread received messages in the thread, SMS and MMS (FR-M19, step 2.5b); see `Conversation.unreadCount`. */
+    val unreadCount: Int = 0,
 )

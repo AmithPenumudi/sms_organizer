@@ -37,7 +37,7 @@ class MigrationUnencryptedTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `a version 1 database opens through the builder at version 2 with its rows`() =
+    fun `a version 1 database opens through the builder, all the way to the current version, with its rows`() =
         runBlocking<Unit> {
             helper.createDatabase(NAME, 1).apply {
                 execSQL(
@@ -75,7 +75,45 @@ class MigrationUnencryptedTest {
             }
         }
 
+    /**
+     * Step 2.6's migration, from a **version 2** database as `MigrationTestHelper` makes it from
+     * `schemas/2.json`, through the production builder: the old rows are still there and the new table exists and
+     * is usable.
+     */
+    @Test
+    fun `a version 2 database opens through the builder at version 3 with its rows and a scheduled table`() =
+        runBlocking<Unit> {
+            helper.createDatabase(NAME_V2, 2).apply {
+                execSQL("INSERT INTO sender_profile VALUES ('BRAND', 'HDFCBK', 'PROMOTIONAL', 1, 0, 9)")
+                execSQL("INSERT INTO conversation_meta (thread_id, pinned, pinned_at) VALUES (7, 1, 5)")
+                close()
+            }
+
+            val database = buildAppDatabase(context, NAME_V2, openHelperFactory = null)
+            try {
+                assertThat(database.senderProfiles().isBlocked("BRAND", "HDFCBK")).isTrue()
+                assertThat(database.conversationMeta().pinnedAmong(listOf(7))).containsExactly(7L)
+
+                val id =
+                    database.scheduledMessages().insert(
+                        ScheduledMessageEntity(
+                            address = "+919876500000",
+                            body = "hello",
+                            subId = 1,
+                            fireAt = 5,
+                            state = "PENDING",
+                            createdAt = 1,
+                        ),
+                    )
+                assertThat(database.scheduledMessages().find(id)?.body).isEqualTo("hello")
+                assertThat(database.scheduledMessages().find(id)?.claimedAt).isNull()
+            } finally {
+                database.close()
+            }
+        }
+
     private companion object {
         const val NAME = "migration-test.db"
+        const val NAME_V2 = "migration-test-v2.db"
     }
 }

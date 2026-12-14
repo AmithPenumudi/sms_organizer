@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -237,6 +238,104 @@ class InboxOrganiseScreenTest {
         compose.onNodeWithTag(InboxTestTags.ARCHIVED).performClick()
 
         assertThat(events).containsExactly(InboxEvent.OpenArchived)
+    }
+
+    @Test
+    fun `the overflow opens the Scheduled screen`() {
+        showInbox(InboxUiState(conversations = listOf(row(7)), isLoading = false))
+
+        compose.onNodeWithTag(InboxTestTags.MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.SCHEDULED).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.OpenScheduled)
+    }
+
+    // ---- the unread count and the mute mark (FR-M19, step 2.5b) ----
+
+    private fun counted(
+        count: Int,
+        muted: Boolean = false,
+        read: Boolean = false,
+    ) = row(7).copy(unreadCount = count, isMuted = muted, isRead = read)
+
+    @Test
+    fun `a row shows how many messages are unread, and TalkBack hears the same`() {
+        showInbox(InboxUiState(conversations = listOf(counted(3)), isLoading = false))
+
+        compose.onNodeWithText("3").assertExists()
+        compose.onNodeWithContentDescription("3 unread messages").assertExists()
+        compose.onAllNodesWithContentDescription("Unread").assertCountEquals(0)
+    }
+
+    @Test
+    fun `one unread message is singular`() {
+        showInbox(InboxUiState(conversations = listOf(counted(1)), isLoading = false))
+
+        compose.onNodeWithContentDescription("1 unread message").assertExists()
+    }
+
+    @Test
+    fun `a hundred unread shows 99 plus`() {
+        showInbox(InboxUiState(conversations = listOf(counted(250)), isLoading = false))
+
+        compose.onNodeWithText("99+").assertExists()
+        compose.onNodeWithContentDescription("250 unread messages").assertExists()
+    }
+
+    @Test
+    fun `ninety-nine unread is shown whole`() {
+        showInbox(InboxUiState(conversations = listOf(counted(99)), isLoading = false))
+
+        compose.onNodeWithText("99").assertExists()
+    }
+
+    @Test
+    fun `a thread the provider says is unread but whose count could not be read still looks unread`() {
+        showInbox(InboxUiState(conversations = listOf(counted(0, read = false)), isLoading = false))
+
+        compose.onNodeWithContentDescription("Unread").assertExists()
+        compose.onAllNodesWithTag(InboxTestTags.UNREAD_BADGE, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a read thread shows nothing`() {
+        showInbox(InboxUiState(conversations = listOf(counted(0, read = true)), isLoading = false))
+
+        compose.onAllNodesWithContentDescription("Unread").assertCountEquals(0)
+        compose.onAllNodesWithTag(InboxTestTags.UNREAD_BADGE, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a muted row is marked and still shows its count`() {
+        showInbox(InboxUiState(conversations = listOf(counted(5, muted = true)), isLoading = false))
+
+        compose.onNodeWithContentDescription("Muted").assertExists()
+        compose.onNodeWithContentDescription("5 unread messages").assertExists()
+    }
+
+    @Test
+    fun `an unmuted row has no mute mark`() {
+        showInbox(InboxUiState(conversations = listOf(counted(5)), isLoading = false))
+
+        compose.onAllNodesWithContentDescription("Muted").assertCountEquals(0)
+    }
+
+    @Test
+    fun `the selection menu offers Mute, or Unmute when everything selected is muted`() {
+        showInbox(selecting())
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithText("Mute").assertExists()
+        compose.onNodeWithTag(InboxTestTags.MUTE_SELECTED).performClick()
+        assertThat(events).containsExactly(InboxEvent.MuteSelected)
+    }
+
+    @Test
+    fun `an all-muted selection offers Unmute`() {
+        showInbox(selecting().copy(selectionMuted = true))
+
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+
+        compose.onNodeWithText("Unmute").assertExists()
     }
 
     private companion object {

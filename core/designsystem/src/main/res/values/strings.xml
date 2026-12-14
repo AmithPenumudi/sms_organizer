@@ -12,6 +12,23 @@
     <!-- A SIM with no name of its own, named by its slot. Counted from 1, the
          way the phone's own Settings counts it (FR-M4). -->
     <string name="sim_slot">SIM %1$d</string>
+    <!-- Scheduling a message for later (FR-M21, step 2.6b). -->
+    <string name="composer_schedule">Schedule</string>
+    <string name="schedule_pick_date">Pick a day</string>
+    <string name="schedule_pick_time">Pick a time</string>
+    <string name="schedule_next">Next</string>
+    <string name="schedule_confirm">Schedule</string>
+    <string name="schedule_cancel">Cancel</string>
+    <string name="schedule_back">Back</string>
+    <!-- The chosen time is not in the future; nothing is scheduled until it is. -->
+    <string name="schedule_in_the_past">Pick a time that has not passed.</string>
+    <!-- Exact alarms are not allowed (ADR-0024): the message is still scheduled, and the user is told how exact it is. -->
+    <string name="schedule_not_exact">Exact times are turned off for this app, so the message may arrive a few minutes after the time you pick.</string>
+    <string name="schedule_allow_exact">Allow exact times</string>
+    <string name="schedule_tomorrow">Tomorrow</string>
+    <!-- After Schedule: %1$s is the time, already formatted. The draft is cleared, and the Scheduled screen holds the message. -->
+    <string name="schedule_done">Scheduled for %1$s</string>
+    <string name="schedule_failed">Could not schedule this message. Your text is still here.</string>
     <!-- FR-S10: shown above anything that can show a one-time code while a call is in progress.
          Advice, never an accusation: the app knows a call is in progress, not who is on it. -->
     <string name="call_warning">You are on a call. Never read out or share a one-time code: no genuine bank, delivery service or company asks for one on a call.</string>

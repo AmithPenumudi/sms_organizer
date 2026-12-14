@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.smsorganizer.core.designsystem.openExactAlarmSettings
 
 /**
  * Wires [ComposeViewModel] to [ComposeScreen] (docs/03 §2).
@@ -24,6 +26,7 @@ fun ComposeRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sentThreadId by viewModel.sentThreadId.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     LaunchedEffect(sentThreadId) {
         sentThreadId?.let { threadId ->
@@ -45,6 +48,10 @@ fun ComposeRoute(
         onDraftChange = viewModel::onDraftChange,
         onSelectSim = viewModel::onSelectSim,
         onSend = viewModel::onSend,
+        onSchedule = viewModel::onSchedule,
+        exactAllowed = viewModel::canScheduleExact,
+        onOpenExactSettings = { openExactAlarmSettings(context) },
+        onDismissScheduleNotice = viewModel::onScheduleNoticeDismissed,
         modifier = modifier,
     )
 }

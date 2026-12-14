@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * What the user has done to their conversations to organise them: pinned, archived (FR-M15,
- * FR-M16; muted joins in 2.5b). The app's own record, never the provider's
+ * FR-M16, FR-M19). The app's own record, never the provider's
  * (`04-data-storage.md` §3).
  *
  * A port of its own, not more methods on [LabelRepository]: both are tables of one database but
@@ -45,6 +45,22 @@ interface ConversationMetaRepository {
         archived: Boolean,
         now: Long,
     )
+
+    /**
+     * Mutes or unmutes [threadIds] in one write (FR-M19). Per conversation: another thread of the
+     * same sender is not muted.
+     */
+    suspend fun setMuted(
+        threadIds: List<Long>,
+        muted: Boolean,
+    )
+
+    /**
+     * Whether [threadId] is muted. **Fails**, and the receive path reads that as "not muted"
+     * (ADR-0023): a mute that cannot be read must cost a notification nobody wanted, never a
+     * message nobody was told about.
+     */
+    suspend fun isMuted(threadId: Long): Boolean
 
     /**
      * Un-archives [threadId] if it is archived, and does nothing -- no row is created -- if it is

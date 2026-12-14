@@ -58,6 +58,31 @@ internal class TelephonySmsDataSource(
         }
     }
 
+    /**
+     * How many **received, unread** SMS each thread holds (FR-M19, step 2.5b): **one query**
+     * selecting the unread inbox rows with `thread_id` as the only column, counted here. Never one
+     * query per thread -- the N+1 [readConversations] is built to avoid -- and the set is small:
+     * unread rows are few in any normal inbox, and far fewer than the pages the scan reads.
+     *
+     * `type = inbox`, so a thread's unread drafts or failed sends do not add to a number the user
+     * could not explain. A provider that answers nothing is "no unread", and the row falls back
+     * to the thread's own flag.
+     */
+    fun unreadByThread(): Map<Long, Int> =
+        contentResolver
+            .query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms.THREAD_ID),
+                "${Telephony.Sms.READ} = ? AND ${Telephony.Sms.TYPE} = ?",
+                arrayOf(UNREAD, Telephony.Sms.MESSAGE_TYPE_INBOX.toString()),
+                null,
+            )?.use { cursor ->
+                val thread = cursor.getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
+                buildMap<Long, Int> {
+                    while (cursor.moveToNext()) merge(cursor.getLong(thread), 1, Int::plus)
+                }
+            }.orEmpty()
+
     fun readMessages(threadId: Long): List<Message> =
         contentResolver
             .query(

@@ -8,6 +8,7 @@ import app.smsorganizer.core.model.ThemePreference
  * nothing.
  */
 object SettingsTestTags {
+    const val SCHEDULED_STORAGE = "settings:scheduledStorage"
     const val BACK = "settings:back"
 
     /** FR-S8's switches, their day presets and the confirmation (step 2.3c, ADR-0021). */

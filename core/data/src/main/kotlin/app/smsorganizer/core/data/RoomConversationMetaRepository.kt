@@ -33,7 +33,8 @@ class RoomConversationMetaRepository(
         flow { emitAll(database().conversationMeta().observeOrganised()) }
             .map { rows ->
                 rows.associate {
-                    it.threadId to ConversationOrganisation(it.pinned, it.pinnedAt, it.archived, it.archivedAt)
+                    it.threadId to
+                        ConversationOrganisation(it.pinned, it.pinnedAt, it.archived, it.archivedAt, it.muted)
                 }
             }.catch { failure ->
                 reportFailure("observeOrganised", failure)
@@ -64,6 +65,15 @@ class RoomConversationMetaRepository(
             threadIds.chunked(BATCH).forEach { update(dao, it) }
         }
     }
+
+    override suspend fun setMuted(
+        threadIds: List<Long>,
+        muted: Boolean,
+    ) = write(threadIds) { dao, ids -> dao.setMuted(ids, muted) }
+
+    /** A thread nobody has organised has no row, and is not muted. */
+    override suspend fun isMuted(threadId: Long): Boolean =
+        withContext(io) { database().conversationMeta().isMuted(threadId) == true }
 
     override suspend fun unarchiveOnArrival(threadId: Long) =
         withContext(io) { database().conversationMeta().unarchive(threadId) }
