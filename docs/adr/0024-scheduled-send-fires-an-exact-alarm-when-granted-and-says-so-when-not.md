@@ -40,6 +40,13 @@ ordinary outgoing message and a *radio* failure afterwards is that message's (fa
 notification), not this row's. Terminal rows are kept 30 days and purged at process start: **a row that is absent
 is therefore never the result of a cancel or a send**, which is what makes decision 5 possible.
 
+**What is kept is a tombstone, not a message.** A row that becomes `CANCELLED` or `SENT` **loses its body in the same
+statement** (one conditional `UPDATE`, so no code path can forget): the user decided against a cancelled message, and a
+sent one is already in the provider, so its text would only be a second copy in a table the user cannot see or purge.
+The detection in decision 5 needs a row's *existence and state*, never its text. **`FAILED` and `MISSED` keep their
+body**, because 2.6c's *Retry* and *Send now* need it and those are rows the user still has an action on; discarding one
+there deletes the row with its text instead of waiting out the retention. `SENDING` keeps it until it is sent.
+
 **4. Fire is claimed, not assumed.** `PENDING` → `SENDING` is one conditional `UPDATE ... WHERE state = 'PENDING'`;
 only the caller that changed a row proceeds, so a double fire (alarm and a re-arm, two broadcasts) sends once
 (NFR-3: no duplicate). A process that dies between the claim and the hand-off leaves `SENDING`. **That is the
@@ -72,6 +79,7 @@ FR-M21 now says it out loud.
   **vanished** (decision 5). A radio failure after hand-off is an ordinary failed message.
 - No notification or log line carries a body or a full number (CLAUDE.md): "a scheduled message", a time, and the
   contact name only if saved.
+- No cancelled or sent message's text sits in the database: the retention keeps a tombstone (docs/01 NFR-2).
 - A scheduled message is lost with the database on a Keystore loss, which docs/04 §4 and FR-M21 now state. It
   can be **reported** (decision 5) but not **recovered**.
 

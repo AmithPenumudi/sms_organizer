@@ -84,9 +84,12 @@ class FakeScheduledMessageRepository : ScheduledMessageRepository {
         check()
         check(to != failTransitionTo) { "database unavailable" }
         val row = rows[id]?.takeIf { it.state == from } ?: return false
-        rows[id] = row.copy(state = to)
+        // The same rule as the statement: a cancelled or sent message keeps its row and loses its text.
+        rows[id] = row.copy(state = to, body = if (to.dropsText) "" else row.body)
         return true
     }
+
+    private val ScheduledState.dropsText get() = this == ScheduledState.CANCELLED || this == ScheduledState.SENT
 
     override suspend fun purgeFinalBefore(before: Long): Int {
         check()

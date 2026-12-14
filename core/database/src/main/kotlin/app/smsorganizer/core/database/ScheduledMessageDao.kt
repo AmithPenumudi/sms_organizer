@@ -33,8 +33,19 @@ interface ScheduledMessageDao {
         subId: Int,
     ): Int
 
-    /** The one conditional transition every other state change is a case of. */
-    @Query("UPDATE scheduled_message SET state = :to WHERE id = :id AND state = :from")
+    /**
+     * The one conditional transition every other state change is a case of.
+     *
+     * **A message that is cancelled or sent loses its text in the same statement** (ADR-0024, a tombstone and not
+     * a message): the row stays, so an absent row never means "sent", and the body goes, because the user decided
+     * against it or the provider already holds it. A message that failed or was missed keeps its text: there is
+     * still something the user can do with it.
+     */
+    @Query(
+        "UPDATE scheduled_message SET state = :to, " +
+            "body = CASE WHEN :to IN ('CANCELLED', 'SENT') THEN '' ELSE body END " +
+            "WHERE id = :id AND state = :from",
+    )
     suspend fun transition(
         id: Long,
         from: String,

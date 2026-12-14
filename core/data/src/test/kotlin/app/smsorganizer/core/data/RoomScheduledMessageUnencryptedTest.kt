@@ -90,7 +90,8 @@ class RoomScheduledMessageUnencryptedTest {
 
             repo.transition(id, ScheduledState.PENDING, ScheduledState.SENT)
             assertThat(repo.edit(id, "too late", 1, 1)).isFalse()
-            assertThat(repo.find(id)!!.body).isEqualTo("new")
+            // Not edited, and the text it had when it was sent is gone (a tombstone, ADR-0024).
+            assertThat(repo.find(id)!!.body).isEmpty()
         }
 
     @Test
@@ -129,6 +130,59 @@ class RoomScheduledMessageUnencryptedTest {
             assertThat(repo.transition(id, ScheduledState.PENDING, ScheduledState.CANCELLED)).isTrue()
             assertThat(repo.transition(id, ScheduledState.PENDING, ScheduledState.CANCELLED)).isFalse()
             assertThat(repo.transition(404, ScheduledState.PENDING, ScheduledState.CANCELLED)).isFalse()
+        }
+
+    @Test
+    fun `a cancelled or sent message keeps its row and loses its text in the same statement`() =
+        runBlocking<Unit> {
+            val cancelled = add(body = "secret one")
+            val sent = add(body = "secret two")
+            repo.transition(cancelled, ScheduledState.PENDING, ScheduledState.CANCELLED)
+            repo.claim(sent, 1)
+            repo.transition(sent, ScheduledState.SENDING, ScheduledState.SENT)
+
+            assertThat(repo.find(cancelled)!!.body).isEmpty()
+            assertThat(repo.find(sent)!!.body).isEmpty()
+            assertThat(repo.find(cancelled)!!.state).isEqualTo(ScheduledState.CANCELLED)
+            // The text is gone from the file, not only from the model.
+            val remaining =
+                database.openHelper.readableDatabase.query("SELECT body FROM scheduled_message").use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                }
+            assertThat(remaining).containsExactly("", "")
+        }
+
+    @Test
+    fun `a failed or missed message keeps its text`() =
+        runBlocking<Unit> {
+            val failed = add(body = "retry me")
+            repo.claim(failed, 1)
+            repo.transition(failed, ScheduledState.SENDING, ScheduledState.FAILED)
+            val missed = add(body = "send me now")
+            repo.transition(missed, ScheduledState.PENDING, ScheduledState.MISSED)
+
+            assertThat(repo.find(failed)!!.body).isEqualTo("retry me")
+            assertThat(repo.find(missed)!!.body).isEqualTo("send me now")
+        }
+
+    @Test
+    fun `a transition that does not happen clears nothing`() =
+        runBlocking<Unit> {
+            val id = add(body = "still pending")
+
+            assertThat(repo.transition(id, ScheduledState.SENDING, ScheduledState.SENT)).isFalse()
+
+            assertThat(repo.find(id)!!.body).isEqualTo("still pending")
+        }
+
+    @Test
+    fun `a message that is sending keeps its text until it is sent`() =
+        runBlocking<Unit> {
+            val id = add(body = "in flight")
+
+            repo.claim(id, 1)
+
+            assertThat(repo.find(id)!!.body).isEqualTo("in flight")
         }
 
     @Test
