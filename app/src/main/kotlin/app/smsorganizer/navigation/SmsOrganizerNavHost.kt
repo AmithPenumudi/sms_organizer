@@ -183,6 +183,8 @@ internal fun SmsOrganizerNavHost(
     container: AppContainer,
     openConversation: Long?,
     onConversationOpened: () -> Unit,
+    openScheduled: Boolean,
+    onScheduledOpened: () -> Unit,
     openCompose: ComposeRequest?,
     onComposeOpened: () -> Unit,
     modifier: Modifier = Modifier,
@@ -199,6 +201,17 @@ internal fun SmsOrganizerNavHost(
                 launchSingleTop = true
             }
             onComposeOpened()
+        }
+    }
+
+    LaunchedEffect(openScheduled) {
+        if (openScheduled) {
+            // A notification about a message that did not go: back leaves for the inbox, as the conversation does.
+            navController.navigate(Scheduled) {
+                popUpTo<Inbox>()
+                launchSingleTop = true
+            }
+            onScheduledOpened()
         }
     }
 

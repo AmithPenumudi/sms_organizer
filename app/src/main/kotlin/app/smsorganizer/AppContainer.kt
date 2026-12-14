@@ -27,6 +27,7 @@ import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.ConversationMetaRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
+import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.FireScheduledMessage
@@ -61,14 +62,18 @@ import app.smsorganizer.core.domain.ScanProgressSource
 import app.smsorganizer.core.domain.ScanStateRepository
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.ScheduledMessageRepository
+import app.smsorganizer.core.domain.ScheduledNotifier
+import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.Search
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SendScheduledNow
 import app.smsorganizer.core.domain.SettingsRepository
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.domain.UnblockSenders
 import app.smsorganizer.core.notifications.SystemNotifier
+import app.smsorganizer.core.notifications.SystemScheduledNotifier
 import app.smsorganizer.core.telephony.AlarmManagerScheduler
 import app.smsorganizer.core.telephony.AudioModeCallStateRepository
 import app.smsorganizer.core.telephony.PlatformDefaultSmsAppRepository
@@ -474,8 +479,33 @@ class AppContainer(
         )
     }
 
+    /** What the user is told when a scheduled message does not go (step 2.6c), on the `send_failed` channel. */
+    val scheduledNotifier: ScheduledNotifier by lazy {
+        SystemScheduledNotifier(application) { MainActivity.scheduledIntent(application) }
+    }
+
+    private val scheduledProblems: ScheduledProblems by lazy {
+        ScheduledProblems(scheduledNotifier, notifier, contactRepository, reportFailure)
+    }
+
     val fireScheduledMessage: FireScheduledMessage by lazy {
-        FireScheduledMessage(scheduledMessages, sendMessage, alarmScheduler, System::currentTimeMillis, reportFailure)
+        FireScheduledMessage(
+            scheduledMessages,
+            sendMessage,
+            alarmScheduler,
+            scheduledProblems,
+            System::currentTimeMillis,
+            reportFailure,
+        )
+    }
+
+    /** Retry, Send now and Send again (step 2.6c). */
+    val sendScheduledNow: SendScheduledNow by lazy {
+        SendScheduledNow(scheduledMessages, fireScheduledMessage, scheduledProblems, System::currentTimeMillis)
+    }
+
+    val discardScheduled: DiscardScheduled by lazy {
+        DiscardScheduled(scheduledMessages, alarmScheduler, scheduledProblems, reportFailure)
     }
 
     val rearmScheduledMessages: RearmScheduledMessages by lazy {
@@ -483,6 +513,7 @@ class AppContainer(
             scheduledMessages,
             alarmScheduler,
             fireScheduledMessage,
+            scheduledProblems,
             System::currentTimeMillis,
             reportFailure,
         )

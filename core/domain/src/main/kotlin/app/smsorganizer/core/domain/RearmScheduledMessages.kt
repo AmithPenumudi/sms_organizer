@@ -22,7 +22,7 @@ data class RearmResult(
  *
  * In order:
  * 1. final rows past their retention are dropped (a row that is absent must never mean "sent");
- * 2. a `SENDING` row **older than [STALE_CLAIM_MS]** is `FAILED`: a process died after the claim, and the message
+ * 2. a `SENDING` row **older than [STALE_CLAIM_MS]** is `INTERRUPTED`: a process died after the claim, and the message
  *    may or may not have gone. A claim younger than that is a send in flight in *this* process and is left alone;
  * 3. each `PENDING` row is armed if its time is ahead, **fired now if it is overdue by at most an hour**, and
  *    `MISSED` if more (never auto-sent). The boundary is [FireScheduledMessage.OVERDUE_LIMIT_MS].
@@ -33,6 +33,7 @@ class RearmScheduledMessages(
     private val messages: ScheduledMessageRepository,
     private val alarms: AlarmScheduler,
     private val fire: FireScheduledMessage,
+    private val problems: ScheduledProblems,
     private val now: () -> Long,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
@@ -50,7 +51,10 @@ class RearmScheduledMessages(
             guarded("rearmScheduled") {
                 when {
                     late > FireScheduledMessage.OVERDUE_LIMIT_MS -> {
-                        if (messages.transition(row.id, ScheduledState.PENDING, ScheduledState.MISSED)) missed++
+                        if (messages.transition(row.id, ScheduledState.PENDING, ScheduledState.MISSED)) {
+                            missed++
+                            problems.notSent(row, ScheduledProblem.MISSED)
+                        }
                     }
 
                     late >= 0 -> {
@@ -87,9 +91,10 @@ class RearmScheduledMessages(
             for (row in messages.sending()) {
                 val claimed = row.claimedAt ?: 0L
                 if (now() - claimed > STALE_CLAIM_MS &&
-                    messages.transition(row.id, ScheduledState.SENDING, ScheduledState.FAILED)
+                    messages.transition(row.id, ScheduledState.SENDING, ScheduledState.INTERRUPTED)
                 ) {
                     count++
+                    problems.notSent(row, ScheduledProblem.INTERRUPTED)
                 }
             }
         }

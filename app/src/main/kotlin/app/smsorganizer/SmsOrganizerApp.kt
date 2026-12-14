@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import app.smsorganizer.core.designsystem.copyToClipboard
+import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.ProcessIncomingMms
@@ -16,6 +17,7 @@ import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.domain.SendScheduledNow
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.notifications.MessageChannel
 import app.smsorganizer.core.notifications.NotificationActionHost
@@ -64,6 +66,10 @@ class SmsOrganizerApp :
     override val replyToConversation: ReplyToConversation get() = container.replyToConversation
 
     override val retrySend: RetrySend get() = container.retrySend
+
+    override val sendScheduledNow: SendScheduledNow get() = container.sendScheduledNow
+
+    override val discardScheduled: DiscardScheduled get() = container.discardScheduled
 
     /**
      * Copy OTP (FR-S4): the clipboard is a `Context`, and the one function that

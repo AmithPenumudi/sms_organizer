@@ -3,8 +3,11 @@ package app.smsorganizer.core.domain
 import app.smsorganizer.core.model.ScheduledMessage
 import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.testing.FakeAlarmScheduler
+import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
+import app.smsorganizer.core.testing.FakeScheduledNotifier
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -21,12 +24,14 @@ class RearmScheduledMessagesTest {
     private val messages = FakeMessageRepository()
     private val failures = mutableListOf<String>()
     private var now = NOW
+    private val scheduledNotifier = FakeScheduledNotifier()
+    private val problems =
+        ScheduledProblems(scheduledNotifier, FakeNotifier(), FakeContactRepository()) { s, _ -> failures += s }
     private val fire =
-        FireScheduledMessage(repo, SendMessage(messages, FakeSmsGateway()) { now }, alarms, { now }) { s, _ ->
-            failures +=
-                s
+        FireScheduledMessage(repo, SendMessage(messages, FakeSmsGateway()) { now }, alarms, problems, { now }) { s, _ ->
+            failures += s
         }
-    private val rearm = RearmScheduledMessages(repo, alarms, fire, { now }) { stage, _ -> failures += stage }
+    private val rearm = RearmScheduledMessages(repo, alarms, fire, problems, { now }) { stage, _ -> failures += stage }
 
     private fun row(
         id: Long,
@@ -122,7 +127,7 @@ class RearmScheduledMessagesTest {
 
             val result = rearm()
 
-            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.FAILED)
+            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.INTERRUPTED)
             assertThat(result.interrupted).isEqualTo(1)
             assertThat(messages.sent).isEmpty()
         }
@@ -144,7 +149,7 @@ class RearmScheduledMessagesTest {
 
             rearm()
 
-            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.FAILED)
+            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.INTERRUPTED)
         }
 
     @Test
@@ -155,7 +160,7 @@ class RearmScheduledMessagesTest {
 
             rearm()
 
-            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.FAILED)
+            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.INTERRUPTED)
             assertThat(repo.rows.getValue(2).state).isEqualTo(ScheduledState.SENDING)
         }
 
@@ -202,7 +207,7 @@ class RearmScheduledMessagesTest {
                         fireAt: Long,
                     ): Boolean = if (calls++ == 0) throw SecurityException("refused") else alarms.arm(id, fireAt)
                 }
-            val partial = RearmScheduledMessages(repo, flaky, fire, { now }) { stage, _ -> failures += stage }
+            val partial = RearmScheduledMessages(repo, flaky, fire, problems, { now }) { stage, _ -> failures += stage }
 
             val result = partial()
 
@@ -220,6 +225,51 @@ class RearmScheduledMessagesTest {
 
             assertThat(failures).contains("readScheduled")
             assertThat(result).isEqualTo(RearmResult(0, 0, 0, 0))
+        }
+
+    // ---- what the user is told (step 2.6c) ----
+
+    @Test
+    fun `an overdue message found at start is told as missed, once`() =
+        runTest {
+            row(1, fireAt = NOW - 61 * 60_000)
+
+            rearm()
+            rearm()
+
+            assertThat(scheduledNotifier.told.map { it.problem }).containsExactly(ScheduledProblem.MISSED)
+        }
+
+    @Test
+    fun `a message 59 minutes late is sent and told nothing`() =
+        runTest {
+            row(1, fireAt = NOW - 59 * 60_000)
+
+            rearm()
+
+            assertThat(messages.sent).hasSize(1)
+            assertThat(scheduledNotifier.told).isEmpty()
+        }
+
+    @Test
+    fun `an interrupted send is told as interrupted, with words that do not say it failed`() =
+        runTest {
+            row(1, ScheduledState.SENDING, claimedAt = NOW - 3 * 60_000)
+
+            rearm()
+
+            assertThat(scheduledNotifier.told.map { it.problem }).containsExactly(ScheduledProblem.INTERRUPTED)
+            assertThat(repo.rows.getValue(1).state).isEqualTo(ScheduledState.INTERRUPTED)
+        }
+
+    @Test
+    fun `a send still in flight is told nothing`() =
+        runTest {
+            row(1, ScheduledState.SENDING, claimedAt = NOW - 60_000)
+
+            rearm()
+
+            assertThat(scheduledNotifier.told).isEmpty()
         }
 
     private companion object {

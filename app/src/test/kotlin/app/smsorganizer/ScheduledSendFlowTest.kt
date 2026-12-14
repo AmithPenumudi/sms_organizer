@@ -12,12 +12,16 @@ import app.smsorganizer.core.database.buildAppDatabase
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.RearmScheduledMessages
 import app.smsorganizer.core.domain.ScheduleMessage
+import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.telephony.ScheduledRearmReceiver
 import app.smsorganizer.core.telephony.ScheduledSendReceiver
 import app.smsorganizer.core.testing.FakeAlarmScheduler
+import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeScheduledNotifier
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
@@ -60,11 +64,13 @@ class ScheduledSendFlowTest {
         val repo = RoomScheduledMessageRepository({ database }, Dispatchers.Unconfined)
         val alarms = FakeAlarmScheduler()
         val report = { stage: String, failure: Throwable -> throw AssertionError("$stage failed", failure) }
-        val fire = FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, { now }, report)
+        val problems = ScheduledProblems(FakeScheduledNotifier(), FakeNotifier(), FakeContactRepository(), report)
+        val fire =
+            FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, problems, { now }, report)
         return Stack(
             ScheduleMessage(repo, alarms, { now }, report),
             fire,
-            RearmScheduledMessages(repo, alarms, fire, { now }, report),
+            RearmScheduledMessages(repo, alarms, fire, problems, { now }, report),
             alarms,
         )
     }

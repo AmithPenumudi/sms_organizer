@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
      */
     private val pendingThread = mutableStateOf<Long?>(null)
 
+    /** A notification about a scheduled message asked for the Scheduled screen (step 2.6c). State for the reason [pendingThread] is. */
+    private val pendingScheduled = mutableStateOf(false)
+
     /**
      * The message another app asked us to write, until the nav graph has opened
      * the composer for it. State for the same reason [pendingThread] is: with
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
         Log.i(TAG, "started with action=${intent?.action} scheme=${intent?.data?.scheme}")
 
         pendingThread.value = threadToOpen(intent)
+        pendingScheduled.value = scheduledRequested(intent)
         pendingCompose.value = composeToOpen(intent)
 
         val container = (application as SmsOrganizerApp).container
@@ -140,6 +144,8 @@ class MainActivity : ComponentActivity() {
                                 container = container,
                                 openConversation = pendingThread.value,
                                 onConversationOpened = ::conversationOpened,
+                                openScheduled = pendingScheduled.value,
+                                onScheduledOpened = ::scheduledOpened,
                                 openCompose = pendingCompose.value,
                                 onComposeOpened = ::composeOpened,
                             )
@@ -165,6 +171,7 @@ class MainActivity : ComponentActivity() {
         // current: a configuration change re-runs onCreate against it.
         setIntent(intent)
         pendingThread.value = threadToOpen(intent)
+        pendingScheduled.value = scheduledRequested(intent)
         pendingCompose.value = composeToOpen(intent)
     }
 
@@ -176,6 +183,11 @@ class MainActivity : ComponentActivity() {
     private fun conversationOpened() {
         pendingThread.value = null
         intent?.removeExtra(EXTRA_THREAD_ID)
+    }
+
+    private fun scheduledOpened() {
+        pendingScheduled.value = false
+        intent?.removeExtra(EXTRA_OPEN_SCHEDULED)
     }
 
     /**
@@ -194,6 +206,7 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "SmsOrg/Ui"
 
         private const val EXTRA_THREAD_ID = "app.smsorganizer.extra.THREAD_ID"
+        private const val EXTRA_OPEN_SCHEDULED = "app.smsorganizer.extra.OPEN_SCHEDULED"
 
         /** Nothing a thread id can be, so a missing extra is distinguishable. */
         private const val NO_THREAD = -1L
@@ -209,6 +222,13 @@ class MainActivity : ComponentActivity() {
         ): Intent =
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_THREAD_ID, threadId)
+
+        /** What a notification about a scheduled message that did not go opens (step 2.6c). */
+        fun scheduledIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN_SCHEDULED, true)
+
+        fun scheduledRequested(intent: Intent?): Boolean = intent?.getBooleanExtra(EXTRA_OPEN_SCHEDULED, false) == true
 
         /**
          * The message a `SENDTO`, a `SEND` or a shared text asked us to write
