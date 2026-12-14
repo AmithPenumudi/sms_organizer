@@ -19,15 +19,18 @@ import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.RetrySend
+import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.testing.FakeAlarmScheduler
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import app.smsorganizer.core.testing.forgetNothing
@@ -79,6 +82,12 @@ class ConversationOrganiseTest {
             simRepository = FakeSimRepository(),
             explainCategory = ExplainCategory(labels),
             pinConversation = PinConversation(meta) { 5L },
+            scheduleMessage =
+                ScheduleMessage(
+                    FakeScheduledMessageRepository(),
+                    FakeAlarmScheduler(),
+                    { 5L },
+                ) { _, _ -> },
             muteConversation = MuteConversation(meta),
             archiveConversation = ArchiveConversation(meta) { 6L },
             threadId = 7,
