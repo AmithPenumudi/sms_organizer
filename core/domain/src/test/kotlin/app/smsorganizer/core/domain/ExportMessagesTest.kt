@@ -229,6 +229,12 @@ class ExportMessagesTest {
             assertThat(made!!.dataAtWrite.single()).containsExactly(13L)
         }
 
+    /** ADR-0028 says 24 MB, and the number is the claim: a different one would be a different decision. */
+    @Test
+    fun `the bound on one attachment is twenty-four mebibytes`() {
+        assertThat(ExportMessages.MAX_PART_BYTES).isEqualTo(24 * 1024 * 1024)
+    }
+
     @Test
     fun `a part the phone has lost is counted the same way and does not stop the export`() =
         runTest {
