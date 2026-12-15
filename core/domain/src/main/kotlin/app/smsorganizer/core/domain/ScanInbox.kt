@@ -71,8 +71,7 @@ class ScanInbox(
 
         val total = estimateTotal()
         var processed = 0
-        val overrides = HashMap<SenderBlockKey, Category?>()
-        val contactAddresses = HashMap<String, Boolean>()
+        val labeller = MessageLabeller(contacts, classify, labels, now, reportFailure)
 
         for (kind in MessageKind.entries) {
             // The cursor is a local that only ever grows, not a field read back
@@ -87,7 +86,7 @@ class ScanInbox(
                 // only answer that ends.
                 check(page.last().id > after) { "A page of $kind did not move past id $after" }
                 val writes =
-                    page.mapNotNull { message -> labelOf(message, overrides, contactAddresses) }
+                    page.mapNotNull { message -> labeller.labelOf(message) }
                 if (writes.isNotEmpty()) labels.saveAll(writes)
                 after = page.last().id
                 state = state.advanced(kind, after)
@@ -103,49 +102,6 @@ class ScanInbox(
         runCatching { messages.observeConversations().first().sumOf { it.messageCount } }
             .onFailure { reportFailure("scanTotal", it) }
             .getOrDefault(0)
-
-    private suspend fun labelOf(
-        message: Message,
-        overrides: MutableMap<SenderBlockKey, Category?>,
-        contactAddresses: MutableMap<String, Boolean>,
-    ): LabelWrite? {
-        val skipped = message.box != MessageBox.INBOX || message.waiting != null
-        return if (skipped) null else classified(message, overrides, contactAddresses)
-    }
-
-    private suspend fun classified(
-        message: Message,
-        overrides: MutableMap<SenderBlockKey, Category?>,
-        contactAddresses: MutableMap<String, Boolean>,
-    ): LabelWrite? {
-        val sender = SenderParser.blockKey(message.address)
-        // `getOrPut` would remember a null override as "not asked yet".
-        val override =
-            if (sender in overrides) {
-                overrides.getValue(sender)
-            } else {
-                labels.senderOverride(sender).also { overrides[sender] = it }
-            }
-        val isContact = contactAddresses.getOrPut(message.address) { contacts.lookup(message.address) != null }
-        val verdict =
-            runCatching { classify(SmsInput(message.address, message.body, isContact, override)) }
-                .onFailure { reportFailure("classify", it) }
-                .getOrNull()
-        return verdict?.let {
-            LabelWrite(
-                label =
-                    MessageLabel(
-                        message = message.ref,
-                        threadId = message.threadId,
-                        sender = sender,
-                        classification = it,
-                        classifierVersion = CLASSIFIER_VERSION,
-                        classifiedAt = now(),
-                    ),
-                messageDate = message.timestamp,
-            )
-        }
-    }
 
     private fun freshState() =
         ScanState(lastSmsId = 0, lastMmsId = 0, classifierVersion = CLASSIFIER_VERSION, completedAt = null)

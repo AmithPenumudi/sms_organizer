@@ -3,8 +3,12 @@ package app.smsorganizer.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.BackupDestination
+import app.smsorganizer.core.domain.BackupSource
 import app.smsorganizer.core.domain.ExportMessages
 import app.smsorganizer.core.domain.ExportResult
+import app.smsorganizer.core.domain.ImportMessages
+import app.smsorganizer.core.domain.ImportProgress
+import app.smsorganizer.core.domain.ImportResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +35,19 @@ sealed interface BackupPhase {
     data class Finished(
         val result: ExportResult,
     ) : BackupPhase
+
+    /** Import was asked for and the app holds the role: the screen should open the file picker (step 2.7b). */
+    data object ChoosingImportFile : BackupPhase
+
+    data class Importing(
+        val progress: ImportProgress,
+    ) : BackupPhase
+
+    /** [autoCleanOn]: so the result can say that old promotional messages will be cleaned again (ADR-0025). */
+    data class ImportFinished(
+        val result: ImportResult,
+        val autoCleanOn: Boolean,
+    ) : BackupPhase
 }
 
 data class BackupUiState(
@@ -44,8 +61,12 @@ data class BackupUiState(
  * (`ExportMessages` discards on cancellation). A backup that quietly goes on in the background after the user has
  * left, and that they cannot see fail, is worse than one they have to wait for.
  */
+@Suppress("TooManyFunctions")
 class BackupViewModel(
     private val exportMessages: ExportMessages,
+    private val importMessages: ImportMessages,
+    private val isDefaultSmsApp: () -> Boolean,
+    private val autoCleanOn: suspend () -> Boolean,
 ) : ViewModel() {
     private val state = MutableStateFlow(BackupUiState())
     val uiState: StateFlow<BackupUiState> = state.asStateFlow()
@@ -53,7 +74,7 @@ class BackupViewModel(
 
     /** Export was asked for: say what the file will be before any file exists. */
     fun onExportRequested() {
-        if (state.value.phase is BackupPhase.Exporting) return
+        if (busy()) return
         state.value = BackupUiState(BackupPhase.Warning)
     }
 
@@ -94,6 +115,45 @@ class BackupViewModel(
     }
 
     fun onDismissed() {
-        if (state.value.phase is BackupPhase.Finished) state.value = BackupUiState(BackupPhase.Idle)
+        val phase = state.value.phase
+        if (phase is BackupPhase.Finished ||
+            phase is BackupPhase.ImportFinished
+        ) {
+            state.value = BackupUiState(BackupPhase.Idle)
+        }
     }
+
+    /**
+     * Import was asked for. **Without the role nothing is opened**: the answer is the plain explanation, before a
+     * file is even chosen (FR-M13, TC-BAK-05).
+     */
+    fun onImportRequested() {
+        if (busy()) return
+        state.value =
+            if (isDefaultSmsApp()) {
+                BackupUiState(BackupPhase.ChoosingImportFile)
+            } else {
+                BackupUiState(BackupPhase.ImportFinished(ImportResult.NotDefaultApp, autoCleanOn = false))
+            }
+    }
+
+    /** The screen has opened the import picker; cleared at once for the reason [onPickerOpened] gives. */
+    fun onImportPickerOpened() {
+        if (state.value.phase is BackupPhase.ChoosingImportFile) state.value = BackupUiState(BackupPhase.Idle)
+    }
+
+    /** The user chose the file to import. */
+    fun onImportFileChosen(source: BackupSource) {
+        if (job?.isActive == true) return
+        state.value = BackupUiState(BackupPhase.Importing(ImportProgress.Validating))
+        job =
+            viewModelScope.launch {
+                val result =
+                    importMessages(source) { progress -> state.value = BackupUiState(BackupPhase.Importing(progress)) }
+                val cleaning = result is ImportResult.Done && autoCleanOn()
+                state.value = BackupUiState(BackupPhase.ImportFinished(result, cleaning))
+            }
+    }
+
+    private fun busy() = state.value.phase.let { it is BackupPhase.Exporting || it is BackupPhase.Importing }
 }

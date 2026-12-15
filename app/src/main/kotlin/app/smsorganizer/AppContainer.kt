@@ -13,6 +13,7 @@ import app.smsorganizer.core.data.RoomLabelMaintenance
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.RoomScanStateRepository
 import app.smsorganizer.core.data.RoomScheduledMessageRepository
+import app.smsorganizer.core.data.SmsBackupXmlReader
 import app.smsorganizer.core.data.SmsBackupXmlWriterFactory
 import app.smsorganizer.core.data.TelephonyMessageRepository
 import app.smsorganizer.core.database.AppDatabase
@@ -34,11 +35,13 @@ import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.ExportMessages
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ForgetLabels
+import app.smsorganizer.core.domain.ImportMessages
 import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MessageLabeller
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
@@ -390,6 +393,26 @@ class AppContainer(
      * Restore's XML. */
     val exportMessages: ExportMessages by lazy {
         ExportMessages(messageRepository, SmsBackupXmlWriterFactory(), System::currentTimeMillis, reportFailure)
+    }
+
+    /** Import (step 2.7b, FR-B2, ADR-0025): the role gate, two passes, de-duplication, and labelling what it writes. */
+    val importMessages: ImportMessages by lazy {
+        ImportMessages(
+            defaultSmsApp = defaultSmsApp,
+            reader = SmsBackupXmlReader(),
+            messages = messageRepository,
+            labels = labelRepository,
+            newLabeller = {
+                MessageLabeller(
+                    contactRepository,
+                    classifier::classify,
+                    labelRepository,
+                    System::currentTimeMillis,
+                    reportFailure,
+                )
+            },
+            reportFailure = reportFailure,
+        )
     }
 
     val markConversationRead: MarkConversationRead by lazy {

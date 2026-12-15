@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Telephony
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingSms
@@ -70,6 +71,9 @@ class TelephonyMessageRepository(
                 MessageKind.MMS -> mmsSource.readPage(afterId, limit)
             }
         }
+
+    override suspend fun importSms(batch: List<ImportedSms>): List<Message> =
+        withContext(io) { source.readMessages(source.insertBatch(batch)) }
 
     override suspend fun count(kind: MessageKind): Int =
         withContext(io) {

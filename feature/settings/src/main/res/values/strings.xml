@@ -92,4 +92,34 @@
     </plurals>
     <string name="backup_failed">The export did not finish, and no file was kept. Nothing was changed on your phone.</string>
     <string name="backup_dismiss">Done</string>
+
+    <!-- Import (FR-B2, step 2.7b). Nothing here quotes the file: a body or a number must not be on a screen or in a log. -->
+    <string name="backup_import">Import messages</string>
+    <string name="backup_import_checking_file">Checking the file. Nothing has been added yet.</string>
+    <string name="backup_import_checking_phone">Looking at the messages already on your phone</string>
+    <string name="backup_import_writing">Adding messages</string>
+    <plurals name="backup_imported">
+        <item quantity="one">Imported %d message.</item>
+        <item quantity="other">Imported %d messages.</item>
+    </plurals>
+    <plurals name="backup_import_duplicates">
+        <item quantity="one">%d message was already on your phone and was not added again.</item>
+        <item quantity="other">%d messages were already on your phone and were not added again.</item>
+    </plurals>
+    <!-- Said every time there are any: a restore that quietly skips some messages is the failure a backup is for. -->
+    <plurals name="backup_import_mms">
+        <item quantity="one">%d picture or group message in the file was not imported. This version imports text messages only.</item>
+        <item quantity="other">%d picture or group messages in the file were not imported. This version imports text messages only.</item>
+    </plurals>
+    <plurals name="backup_import_unsupported">
+        <item quantity="one">%d message of a kind this version does not know was skipped.</item>
+        <item quantity="other">%d messages of a kind this version does not know were skipped.</item>
+    </plurals>
+    <string name="backup_import_auto_clean">Auto-clean is on, so old promotional messages that were just imported will be cleaned up again at its next run.</string>
+    <string name="backup_import_not_default">Only the default SMS app can add messages to your phone. Make this app your default SMS app, then import again. Nothing was changed.</string>
+    <string name="backup_import_unreadable">This file could not be imported, and nothing was changed on your phone.</string>
+    <plurals name="backup_import_stopped">
+        <item quantity="one">The import stopped after %d message. Nothing is lost: import the same file again and it adds only what is missing.</item>
+        <item quantity="other">The import stopped after %d messages. Nothing is lost: import the same file again and it adds only what is missing.</item>
+    </plurals>
 </resources>
