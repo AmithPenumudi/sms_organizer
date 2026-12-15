@@ -32,4 +32,5 @@ without that requirement eats `_foodstuffs_agent`. The cost is that an agent who
 - An agent's debit alert is Transactional, its promotion Promotional, its OTP Transactional with a copy chip; the same words from a phone number stay Personal.
 - The earlier owner decision to leave these threads out of counts is void: they are classified like any business sender.
 - `ContactNaming` asks the parser for a name only after the contact lookup; the lookup path itself is not changed (an agent id with digits may already be treated as a possible number by `couldBeAPhoneNumber` and go to the contacts provider; this decision neither adds nor removes that).
+- **Two agent ids of one brand are two senders** (a bank's transactional agent and its promotional agent are different addresses), so "Move to..." and "Block" act on one route and not on the brand, unlike a DLT header. Not breaking a stored override beats tidiness, so the key stays; this rests on having seen **one** id, and there is no evidence yet that a brand runs two.
 - Not established: whether new agent messages arrive while this app holds the role (docs/07 row 2.8b-a).
