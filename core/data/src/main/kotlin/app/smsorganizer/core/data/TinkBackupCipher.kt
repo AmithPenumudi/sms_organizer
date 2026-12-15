@@ -106,7 +106,8 @@ class TinkBackupCipher(
                 if (n < 0) break
                 read += n
             }
-            read == MAGIC.size && first.contentEquals(MAGIC)
+            // A short file leaves the rest of the buffer zero, which is not the magic.
+            first.contentEquals(MAGIC)
         }
 
     /** Derives the key, builds the cipher, and **zeroes the passphrase and the key**: Tink keeps its own copy. */
