@@ -151,7 +151,9 @@ class LockSettingsTest {
             }
         }
 
-    /** The route asks again when the screen is back in front: the user may have been to Android's settings meanwhile. */
+    /**
+     * The route asks again when the screen is back in front: the user may have been to Android's settings meanwhile.
+     */
     @Test
     fun `the route re-reads whether the phone can ask when the screen is shown`() {
         capability = DeviceLockCapability.NEEDS_SCREEN_LOCK
