@@ -196,7 +196,7 @@ class PhoneLookupContactRepositoryTest {
         }
 
     /**
-     * `READ_CONTACTS` is requested after the role is granted (docs/02 §5), and
+     * `READ_CONTACTS` is requested after launch, once the role is held (docs/02 §4.3), and
      * can be revoked at any time, so a lookup has to survive losing it. The
      * refusal is not cached: the answer changes the moment the user grants it.
      */
@@ -326,6 +326,88 @@ class PhoneLookupContactRepositoryTest {
             assertThat(provider.queriedUris).hasSize(4)
         }
 
+    // ---- the startup crash (docs/08 §7): the observer is registered by the platform, which refuses without
+    // READ_CONTACTS ----
+
+    /** A fresh install: the user has not been asked for `READ_CONTACTS` yet, and the repository is built at launch. */
+    @Test
+    fun `building the repository while the platform refuses the observer does not throw`() =
+        runTest {
+            val registration = Registration(refused = true)
+
+            repository(registration) // the line that killed the app on launch
+
+            assertThat(registration.registered).isEqualTo(0)
+        }
+
+    @Test
+    fun `a lookup the platform refuses answers nothing, asks the provider nothing, and is not cached`() =
+        runTest {
+            provider.contacts = mapOf("+919876500000" to saved())
+            val registration = Registration(refused = true)
+            val repository = repository(registration)
+
+            assertThat(repository.lookup("+919876500000")).isNull()
+            assertThat(repository.lookup("+919876500000")).isNull()
+
+            assertThat(provider.queriedUris).isEmpty()
+            // Tried again each time, because the answer changes the moment the permission is granted.
+            assertThat(registration.attempts).isEqualTo(2)
+        }
+
+    /** The cost of not registering up front would be here if there were one: it must not be. */
+    @Test
+    fun `granting the permission later registers the observer and the names come through, with no restart`() =
+        runTest {
+            val registration = Registration(refused = true)
+            val repository = repository(registration)
+            assertThat(repository.lookup("+919876500000")).isNull()
+
+            registration.refused = false
+            provider.contacts = mapOf("+919876500000" to saved())
+
+            assertThat(repository.lookup("+919876500000")?.name).isEqualTo("Sakura")
+            assertThat(registration.registered).isEqualTo(1)
+        }
+
+    /** The staleness a skipped registration would leave: a contact saved after the grant must still be seen. */
+    @Test
+    fun `a contact saved after the permission was granted still invalidates the cache`() =
+        runTest {
+            val registration = Registration(refused = true)
+            val repository = repository(registration)
+            assertThat(repository.lookup("+919876500000")).isNull()
+            registration.refused = false
+            assertThat(repository.lookup("+919876500000")).isNull() // cached miss, observer now registered
+
+            provider.contacts = mapOf("+919876500000" to saved())
+            contentResolver().notifyChange(ContactsContract.Contacts.CONTENT_URI, null)
+
+            assertThat(repository.lookup("+919876500000")?.name).isEqualTo("Sakura")
+        }
+
+    @Test
+    fun `however many lookups are made the observer is registered once`() =
+        runTest {
+            val registration = Registration()
+            val repository = repository(registration)
+
+            repeat(times = 5) { index -> repository.lookup("+9198765000$index") }
+
+            assertThat(registration.registered).isEqualTo(1)
+            assertThat(registration.attempts).isEqualTo(1)
+        }
+
+    /** A name search is uncached, so it needs no observer and must not wait for one. */
+    @Test
+    fun `a name search does not depend on the observer`() =
+        runTest {
+            provider.numbersByName = mapOf("Sakura" to listOf("+919876500000"))
+            val registration = Registration(refused = true)
+
+            assertThat(repository(registration).numbersNamed("Sakura")).containsExactly("+919876500000")
+        }
+
     private fun saved(
         name: String = "Sakura",
         photoUri: String? = null,
@@ -333,8 +415,25 @@ class PhoneLookupContactRepositoryTest {
         contactId: Long = 7,
     ) = SavedContact(name = name, photoUri = photoUri, lookupKey = lookupKey, contactId = contactId)
 
-    private fun TestScope.repository() =
-        PhoneLookupContactRepository(contentResolver(), StandardTestDispatcher(testScheduler))
+    private fun TestScope.repository(registration: Registration = Registration()) =
+        PhoneLookupContactRepository(contentResolver(), StandardTestDispatcher(testScheduler)) { observer ->
+            registration.attempts++
+            if (registration.refused) {
+                throw SecurityException(
+                    "Permission Denial: opening provider ContactsProvider2 requires READ_CONTACTS",
+                )
+            }
+            registration.registered++
+            contentResolver().registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer)
+        }
+
+    /** A phone's answer to registering the contacts observer: refused until `READ_CONTACTS` is granted. */
+    private class Registration(
+        var refused: Boolean = false,
+    ) {
+        var attempts = 0
+        var registered = 0
+    }
 
     private fun contentResolver() = ApplicationProvider.getApplicationContext<Context>().contentResolver
 }
