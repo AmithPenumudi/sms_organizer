@@ -85,6 +85,10 @@ class ScreenshotCaptureTest {
 
         assertThat(thrown).isInstanceOf(IllegalStateException::class.java)
         assertThat(thrown).hasMessageThat().contains("nothing was drawn")
+        // What was tried, not how long: time is not the cause (docs/08 §7), and "after N ms" invites raising it.
+        assertThat(thrown).hasMessageThat().contains("3 attempts")
+        assertThat(thrown).hasMessageThat().contains("redraw request")
+        assertThat(thrown).hasMessageThat().doesNotContain(" ms")
         assertThat(thrown).hasMessageThat().contains("blank.png")
     }
 
