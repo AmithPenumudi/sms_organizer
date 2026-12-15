@@ -1,8 +1,11 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.ConversationSummary
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * The inbox: conversations from the provider, with their recipients resolved to
@@ -33,6 +36,8 @@ class ObserveInbox(
     private val blockedSenders: BlockedSenderRepository,
     private val labels: LabelRepository,
     private val meta: ConversationMetaRepository,
+    /** Where the lists are built: **never the collector's thread**, which is Main for a screen (docs/10 §4). */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     operator fun invoke(): Flow<List<ConversationSummary>> =
         combine(
@@ -52,5 +57,5 @@ class ObserveInbox(
                         isMuted = organised[it.threadId]?.muted == true,
                     )
                 }.pinnedFirst(organised)
-        }
+        }.flowOn(dispatcher)
 }

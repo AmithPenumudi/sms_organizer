@@ -1,8 +1,11 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.ConversationSummary
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * The Archived folder (FR-M15, step 2.5a): the conversations [ObserveInbox] leaves out because
@@ -17,6 +20,8 @@ class ObserveArchived(
     private val contacts: ContactRepository,
     private val blockedSenders: BlockedSenderRepository,
     private val meta: ConversationMetaRepository,
+    /** Where the lists are built: **never the collector's thread**, which is Main for a screen (docs/10 §4). */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     operator fun invoke(): Flow<List<ConversationSummary>> =
         combine(
@@ -32,5 +37,5 @@ class ObserveArchived(
                         isMuted = organised[it.threadId]?.muted == true,
                     )
                 }
-        }
+        }.flowOn(dispatcher)
 }
