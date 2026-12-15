@@ -62,6 +62,8 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    must not move a brand with those digits, *and* a brand's must not move a short
    code), and step 2.2b's C7 survived until the second was written. Seven
    instances across steps 1.x to 2.2.
+   **A cache is not exercised by a test that builds a new object for each read:** the inbox-preview cache's "a failed read is not remembered" test first
+   called the flow through two repositories, so it never touched the cache and the mutant that remembered a failure (P12) survived. One instance, two reads.
    **A fixture whose values coincide cannot distinguish a mutant that swaps or
    drops them: give distinct fields distinct values, and include the empty case.**
    Step 2.7d's counts of downloaded and waiting messages were both 2, so swapping them

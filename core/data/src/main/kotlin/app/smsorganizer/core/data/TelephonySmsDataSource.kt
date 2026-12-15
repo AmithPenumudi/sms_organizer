@@ -17,6 +17,14 @@ import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
 
 /**
+ * How many ids go in one `IN (...)` of a preview query (docs/04 §2). SQLite binds at most 999 variables per statement,
+ * which is the ceiling on Android's older platform builds; 500 stays well under it, matches the batch the Room
+ * repositories already use, and keeps a statement small. 175 blank threads is one chunk, 501 is two: the last, short
+ * chunk is a real query and must not be dropped.
+ */
+internal const val PREVIEW_CHUNK = 500
+
+/**
  * All reads and writes of `content://sms` and `content://mms-sms/conversations`,
  * and the only class that knows their column names (`02-architecture.md` §3.3).
  *
@@ -748,6 +756,55 @@ internal class TelephonySmsDataSource(
         return cursor.use {
             if (it.moveToFirst()) it.getLong(0) to it.getLong(1) * 1L else null
         }
+    }
+
+    /**
+     * For each of [threadIds], the newest message as (`_id`, date), in as many queries as there are chunks of
+     * [PREVIEW_CHUNK] ids -- never one per thread. **No body is selected**: only the thread, the row and the date, so
+     * nothing large is held and no text is read that the preview will not use. Rows come `date DESC` and the first one
+     * seen for a thread wins. A thread with no row here is absent from the map. A null cursor throws, as above.
+     */
+    fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> {
+        val newest = mutableMapOf<Long, Pair<Long, Long>>()
+        for (chunk in threadIds.chunked(PREVIEW_CHUNK)) {
+            val cursor =
+                checkNotNull(
+                    contentResolver.query(
+                        Telephony.Sms.CONTENT_URI,
+                        arrayOf(Telephony.Sms.THREAD_ID, Telephony.Sms._ID, Telephony.Sms.DATE),
+                        "${Telephony.Sms.THREAD_ID} IN (${chunk.placeholders()})",
+                        chunk.asArguments(),
+                        "${Telephony.Sms.DATE} DESC",
+                    ),
+                ) { "the provider returned no cursor" }
+            cursor.use {
+                while (it.moveToNext()) newest.putIfAbsent(it.getLong(0), it.getLong(1) to it.getLong(2))
+            }
+        }
+        return newest
+    }
+
+    /**
+     * The text of exactly these messages, for previews: one query per chunk of [PREVIEW_CHUNK] ids, matched on the
+     * **row id** (so an older message of the same thread can never be read). A row that is gone is absent. A null
+     * cursor throws.
+     */
+    fun bodiesOf(ids: List<Long>): Map<Long, String> {
+        val bodies = mutableMapOf<Long, String>()
+        for (chunk in ids.chunked(PREVIEW_CHUNK)) {
+            val cursor =
+                checkNotNull(
+                    contentResolver.query(
+                        Telephony.Sms.CONTENT_URI,
+                        arrayOf(Telephony.Sms._ID, Telephony.Sms.BODY),
+                        "${Telephony.Sms._ID} IN (${chunk.placeholders()})",
+                        chunk.asArguments(),
+                        null,
+                    ),
+                ) { "the provider returned no cursor" }
+            cursor.use { while (it.moveToNext()) bodies[it.getLong(0)] = it.getString(1).orEmpty() }
+        }
+        return bodies
     }
 
     private fun List<Long>.placeholders() = joinToString(separator = ",") { "?" }
