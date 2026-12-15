@@ -659,6 +659,7 @@ class InboxViewModelTest {
                     FakeBlockedSenderRepository(),
                     labels,
                     meta,
+                    UnconfinedTestDispatcher(),
                 ),
             deleteConversation = DeleteConversation(messages, notifier, forgetNothing(messages), meta) { _, _ -> },
             markConversationRead = MarkConversationRead(messages, notifier),

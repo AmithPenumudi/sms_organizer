@@ -138,9 +138,9 @@ class MmsDownloadedReceiverTest {
 
     /**
      * `onReceive` runs on the main thread, so the PDU must be read and decoded **inside the application scope**,
-     * not before it (docs/10 §4). The proof is the order: the broadcast is delivered, the scope has not run yet, the
-     * file is taken away, and only then does the scope run. A receiver that had read the file in `onReceive` would
-     * already hold the message and store it.
+     * not before it (docs/10 §6 rule 6). The proof is the order: the broadcast is delivered, the scope has not run
+     * yet, the file is taken away, and only then does the scope run. A receiver that had read the file in
+     * `onReceive` would already hold the message and store it.
      */
     @Test
     fun `the PDU is read in the background scope, not in onReceive`() =

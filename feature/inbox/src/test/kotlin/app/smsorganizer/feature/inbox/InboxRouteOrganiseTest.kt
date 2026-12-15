@@ -73,6 +73,7 @@ class InboxRouteOrganiseTest {
                         FakeBlockedSenderRepository(),
                         labels,
                         meta,
+                        UnconfinedTestDispatcher(),
                     ),
                 deleteConversation =
                     DeleteConversation(

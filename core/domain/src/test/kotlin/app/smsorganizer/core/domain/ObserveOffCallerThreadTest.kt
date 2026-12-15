@@ -9,14 +9,20 @@ import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 
 /**
  * The lists a screen shows are **built on the dispatcher the use case names**, not on whoever collects them
- * (docs/10 §4, the main-thread rule). A repository does its own `withContext`, but the `combine` that filters and
- * maps every conversation is work of the use case's, and a screen collects on Main: measured at 87 ms for 10,000
- * conversations on a build machine, per emission, and an emission arrives with every message.
+ * (docs/10 §6 rule 6). A repository does its own `withContext`, but the `combine` that filters and maps every
+ * conversation is work of the use case's, and a screen collects on Main. The JVM figure is in docs/10; the phone's is
+ * not measured.
  *
  * Each case hands the use case a dispatcher that counts what it is given and asserts that it was used, and the
  * mutant for each is the `flowOn` removed.
@@ -87,4 +93,28 @@ class ObserveOffCallerThreadTest {
 
             assertThat(io.dispatched).isGreaterThan(0)
         }
+
+    /**
+     * Moving the work to another dispatcher must not change **how long the provider query lives** (the
+     * `ContentObserver` behind `observeConversations`): subscribed while someone collects, released when they stop.
+     * Run on the real default dispatcher, where a hop could leak a subscription. The screen-level rule
+     * (`WhileSubscribed`, the rotation grace) is `InboxUpstreamLifetimeTest`'s and is unchanged.
+     */
+    @Test
+    fun `the provider query is held while the list is collected and released when it is not`() =
+        runBlocking {
+            val inbox = ObserveInbox(messages, FakeContactRepository(), blocked, FakeLabelRepository(), organised)
+            val upstream = messages.conversations
+            assertThat(upstream.subscriptionCount.value).isEqualTo(0)
+
+            val collecting = launch(Dispatchers.Default) { inbox().collect { } }
+            withTimeout(WAIT_MS) { upstream.subscriptionCount.first { it == 1 } }
+            collecting.cancelAndJoin()
+
+            withTimeout(WAIT_MS) { upstream.subscriptionCount.first { it == 0 } }
+        }
+
+    private companion object {
+        const val WAIT_MS = 5_000L
+    }
 }
