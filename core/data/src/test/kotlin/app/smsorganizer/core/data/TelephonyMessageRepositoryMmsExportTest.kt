@@ -157,6 +157,28 @@ class TelephonyMessageRepositoryMmsExportTest {
             assertThat(parts[1].charset).isEqualTo(106)
         }
 
+    /**
+     * ADR-0031: the conversation screen no longer lists the RCS bot message part as an attachment, but a backup is
+     * faithful to the
+     * provider, so it still carries it. The exclusion is a screen decision and not an export one.
+     */
+    @Test
+    fun `the RCS bot message part is still exported though a screen no longer lists it`() =
+        runTest {
+            provider.mmsMessages = listOf(message(1))
+            provider.mmsParts =
+                listOf(
+                    part(11, 1, 0, "application/vnd.gsma.botmessage.v1.0+json", text = """{"card":"synthetic"}"""),
+                    part(12, 1, 1, "image/jpeg"),
+                )
+
+            val parts = repository().exportableMmsPage(0, 10).single().parts
+
+            assertThat(parts.map { it.contentType })
+                .containsExactly("application/vnd.gsma.botmessage.v1.0+json", "image/jpeg")
+                .inOrder()
+        }
+
     @Test
     fun `every address comes back with its type`() =
         runTest {
