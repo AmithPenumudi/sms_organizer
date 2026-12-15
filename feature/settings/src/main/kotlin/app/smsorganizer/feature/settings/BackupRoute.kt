@@ -38,6 +38,11 @@ fun BackupRoute(
             if (uri == null) viewModel.onPickerCancelled() else viewModel.onFileChosen(UriDestination(resolver, uri))
         }
 
+    val encryptedPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ENCRYPTED_MIME_TYPE)) { uri ->
+            if (uri == null) viewModel.onPickerCancelled() else viewModel.onFileChosen(UriDestination(resolver, uri))
+        }
+
     val importPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) viewModel.onPickerCancelled() else viewModel.onImportFileChosen(UriSource(resolver, uri))
@@ -47,6 +52,10 @@ fun BackupRoute(
         if (state.phase is BackupPhase.ChoosingImportFile) {
             viewModel.onImportPickerOpened()
             importPicker.launch(IMPORT_MIME_TYPES)
+        }
+        if (state.phase is BackupPhase.ChoosingEncryptedFile) {
+            viewModel.onEncryptedPickerOpened()
+            encryptedPicker.launch(suggestedEncryptedName())
         }
         if (state.phase is BackupPhase.ChoosingFile) {
             viewModel.onPickerOpened()
@@ -60,6 +69,11 @@ fun BackupRoute(
         onImport = viewModel::onImportRequested,
         onWarningAccepted = viewModel::onWarningAccepted,
         onWarningDeclined = viewModel::onWarningDeclined,
+        onUsePassphrase = viewModel::onUsePassphrase,
+        onPassphraseSubmitted = viewModel::onPassphraseSubmitted,
+        onPassphraseCancelled = viewModel::onPassphraseCancelled,
+        onImportPassphrase = viewModel::onImportPassphrase,
+        onImportPassphraseCancelled = viewModel::onImportPassphraseCancelled,
         onDismissResult = viewModel::onDismissed,
         onBack = onBack,
         modifier = modifier,
@@ -69,7 +83,13 @@ fun BackupRoute(
 /** `sms-2026-12-14.xml`: a name that says what it is and when, and nothing about who it belongs to. */
 private fun suggestedName(): String = "sms-${LocalDate.now()}.xml"
 
+/** `sms-2026-12-14.smsorg`: the extension `.gitignore` blocks (ADR-0026), so it is not committed by accident. */
+private fun suggestedEncryptedName(): String = "sms-${LocalDate.now()}.smsorg"
+
 private const val MIME_TYPE = "text/xml"
+
+/** An encrypted file is not XML, and a picker that thinks it is may offer to open it in a text viewer. */
+private const val ENCRYPTED_MIME_TYPE = "application/octet-stream"
 
 /** Any file: a backup from another app may be typed `text/xml`, `application/xml` or `application/octet-stream`. */
 private val IMPORT_MIME_TYPES = arrayOf("*/*")

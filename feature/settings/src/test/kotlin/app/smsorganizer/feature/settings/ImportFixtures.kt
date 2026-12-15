@@ -1,5 +1,7 @@
 package app.smsorganizer.feature.settings
 
+import app.smsorganizer.core.domain.BackupCipher
+import app.smsorganizer.core.domain.BackupDestination
 import app.smsorganizer.core.domain.BackupFormatException
 import app.smsorganizer.core.domain.BackupParse
 import app.smsorganizer.core.domain.BackupReader
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.OutputStream
 
 /** What the Backup screen's tests need to import without a file or a provider (step 2.7b). */
 internal class ImportFixtures(
@@ -76,4 +79,37 @@ internal class ImportFixtures(
         )
 
     fun sms(i: Int) = ImportedSms("+919876500000", "synthetic $i", 1_000L + i, null, MessageBox.INBOX, true)
+}
+
+/** A cipher that does nothing but remember what it was given, so a test can see who got which passphrase. */
+internal class FakeBackupCipher : BackupCipher {
+    val encryptedWith = mutableListOf<String>()
+    val decryptedWith = mutableListOf<String>()
+    var thisFileIsEncrypted = false
+    var wrappedOpened = 0
+
+    override fun encrypting(
+        destination: BackupDestination,
+        passphrase: CharArray,
+    ): BackupDestination {
+        encryptedWith += String(passphrase)
+        return object : BackupDestination {
+            override fun open(): OutputStream {
+                wrappedOpened++
+                return destination.open()
+            }
+
+            override suspend fun discard() = destination.discard()
+        }
+    }
+
+    override fun decrypting(
+        source: BackupSource,
+        passphrase: CharArray,
+    ): BackupSource {
+        decryptedWith += String(passphrase)
+        return source
+    }
+
+    override fun isEncrypted(source: BackupSource) = thisFileIsEncrypted
 }

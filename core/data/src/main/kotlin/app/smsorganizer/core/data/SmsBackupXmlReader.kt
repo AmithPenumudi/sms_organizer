@@ -63,12 +63,19 @@ class SmsBackupXmlReader : BackupReader {
                         )
                     }
                 } catch (malformed: XmlPullParserException) {
-                    throw BackupFormatException(
+                    // The parser wraps what its stream threw: a decrypting stream's own reason (a wrong
+                    // passphrase) is the truth, and "not well-formed XML" would send the user looking for the
+                    // wrong problem.
+                    throw underlying(malformed) ?: BackupFormatException(
                         "the file is not well-formed XML (near line ${parser.lineNumber})",
                         malformed,
                     )
                 }
             }
+
+        private fun underlying(failure: XmlPullParserException): BackupFormatException? =
+            generateSequence<Throwable>(failure) { it.cause ?: (it as? XmlPullParserException)?.detail }
+                .firstNotNullOfOrNull { it as? BackupFormatException }
 
         private fun expectRoot(parser: XmlPullParser) {
             while (parser.eventType != XmlPullParser.START_TAG) {

@@ -2,6 +2,7 @@ package app.smsorganizer.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.BackupCipher
 import app.smsorganizer.core.domain.BackupDestination
 import app.smsorganizer.core.domain.BackupSource
 import app.smsorganizer.core.domain.ExportMessages
@@ -9,6 +10,8 @@ import app.smsorganizer.core.domain.ExportResult
 import app.smsorganizer.core.domain.ImportMessages
 import app.smsorganizer.core.domain.ImportProgress
 import app.smsorganizer.core.domain.ImportResult
+import app.smsorganizer.core.domain.PassphrasePolicy
+import app.smsorganizer.core.domain.PassphraseProblem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +32,19 @@ sealed interface BackupPhase {
     /** The warning was accepted and the screen should open the file picker. Cleared by
      * [BackupViewModel.onPickerOpened]. */
     data object ChoosingFile : BackupPhase
+
+    /** The passphrase dialog for an encrypted export is on screen; [problem] is why the last entry was refused. */
+    data class ExportPassphrase(
+        val problem: PassphraseProblem?,
+    ) : BackupPhase
+
+    /** The passphrase was accepted: the screen should open the picker for an encrypted file (ADR-0026). */
+    data object ChoosingEncryptedFile : BackupPhase
+
+    /** The chosen file is encrypted: the screen asks for its passphrase. [source] is the file to import. */
+    data class ImportPassphrase(
+        val source: BackupSource,
+    ) : BackupPhase
 
     data class Exporting(
         val done: Int,
@@ -70,12 +86,16 @@ class BackupViewModel(
     private val importMessages: ImportMessages,
     private val isDefaultSmsApp: () -> Boolean,
     private val autoCleanOn: suspend () -> Boolean,
+    private val cipher: BackupCipher,
     /** Where the file is read, parsed and written: **never the main thread** (see [onFileChosen]). */
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val state = MutableStateFlow(BackupUiState())
     val uiState: StateFlow<BackupUiState> = state.asStateFlow()
     private var job: Job? = null
+
+    /** The passphrase for the export being set up: held from the dialog to the picker, **zeroed once it is used**. */
+    private var pendingPassphrase: CharArray? = null
 
     /** Export was asked for: say what the file will be before any file exists. */
     fun onExportRequested() {
@@ -92,6 +112,52 @@ class BackupViewModel(
         state.value = BackupUiState(BackupPhase.Idle)
     }
 
+    /** The warning's other answer: protect the file with a passphrase instead (FR-B4). */
+    fun onUsePassphrase() {
+        if (state.value.phase is BackupPhase.Warning) state.value = BackupUiState(BackupPhase.ExportPassphrase(null))
+    }
+
+    /**
+     * Both entries of the new passphrase. **Both arrays are the caller's to hand over**: they are zeroed here, the
+     * first one after it has been used (or refused). A refused entry leaves the dialog up with the reason.
+     */
+    fun onPassphraseSubmitted(
+        first: CharArray,
+        second: CharArray,
+    ) {
+        val problem = PassphrasePolicy.check(first, second)
+        second.fill(NUL)
+        if (state.value.phase !is BackupPhase.ExportPassphrase || problem != null) {
+            first.fill(NUL)
+            if (state.value.phase is BackupPhase.ExportPassphrase) {
+                state.value = BackupUiState(BackupPhase.ExportPassphrase(problem))
+            }
+            return
+        }
+        wipePendingPassphrase()
+        pendingPassphrase = first
+        state.value = BackupUiState(BackupPhase.ChoosingEncryptedFile)
+    }
+
+    fun onPassphraseCancelled() {
+        wipePendingPassphrase()
+        state.value = BackupUiState(BackupPhase.Idle)
+    }
+
+    /** As [onPickerOpened], for the encrypted file's picker. */
+    fun onEncryptedPickerOpened() {
+        if (state.value.phase is BackupPhase.ChoosingEncryptedFile) state.value = BackupUiState(BackupPhase.Idle)
+    }
+
+    private fun wipePendingPassphrase() {
+        pendingPassphrase?.fill(NUL)
+        pendingPassphrase = null
+    }
+
+    override fun onCleared() {
+        wipePendingPassphrase()
+    }
+
     /**
      * The screen has opened the picker. **Cleared at once**, so that a rotation while the picker is up does not find
      * the phase still `ChoosingFile` and open a second picker on top of the first.
@@ -102,6 +168,7 @@ class BackupViewModel(
 
     /** The picker returned without a file. */
     fun onPickerCancelled() {
+        wipePendingPassphrase()
         state.value = BackupUiState(BackupPhase.Idle)
     }
 
@@ -111,12 +178,15 @@ class BackupViewModel(
      */
     fun onFileChosen(destination: BackupDestination) {
         if (job?.isActive == true) return
+        val passphrase = pendingPassphrase
+        pendingPassphrase = null
+        val target = if (passphrase == null) destination else cipher.encrypting(destination, passphrase)
         state.value = BackupUiState(BackupPhase.Exporting(0, 0))
         job =
             viewModelScope.launch {
                 val result =
                     withContext(io) {
-                        exportMessages(destination) { done, total ->
+                        exportMessages(target) { done, total ->
                             state.update { BackupUiState(BackupPhase.Exporting(done, total)) }
                         }
                     }
@@ -152,22 +222,53 @@ class BackupViewModel(
         if (state.value.phase is BackupPhase.ChoosingImportFile) state.value = BackupUiState(BackupPhase.Idle)
     }
 
-    /** The user chose the file to import. */
+    /**
+     * The user chose the file to import. A file that starts with the encrypted format's magic is asked for its
+     * passphrase first; **any other file goes to the XML reader as it always did**, so a plain file is never offered
+     * one.
+     */
     fun onImportFileChosen(source: BackupSource) {
         if (job?.isActive == true) return
         state.value = BackupUiState(BackupPhase.Importing(ImportProgress.Validating))
         job =
             viewModelScope.launch {
-                val result =
-                    withContext(io) {
-                        importMessages(source) { progress ->
-                            state.value = BackupUiState(BackupPhase.Importing(progress))
-                        }
-                    }
-                val cleaning = result is ImportResult.Done && autoCleanOn()
-                state.value = BackupUiState(BackupPhase.ImportFinished(result, cleaning))
+                // A file that cannot be opened is not "encrypted": the import reports why it cannot be read.
+                val encrypted = withContext(io) { runCatching { cipher.isEncrypted(source) }.getOrDefault(false) }
+                if (encrypted) {
+                    state.value = BackupUiState(BackupPhase.ImportPassphrase(source))
+                } else {
+                    runImport(source)
+                }
             }
     }
 
+    /** The passphrase for the encrypted file the user chose. Handed over: zeroed once the key is derived. */
+    fun onImportPassphrase(passphrase: CharArray) {
+        val phase = state.value.phase
+        if (phase !is BackupPhase.ImportPassphrase || job?.isActive == true) {
+            passphrase.fill(NUL)
+            return
+        }
+        state.value = BackupUiState(BackupPhase.Importing(ImportProgress.Validating))
+        job = viewModelScope.launch { runImport(cipher.decrypting(phase.source, passphrase)) }
+    }
+
+    fun onImportPassphraseCancelled() {
+        if (state.value.phase is BackupPhase.ImportPassphrase) state.value = BackupUiState(BackupPhase.Idle)
+    }
+
+    private suspend fun runImport(source: BackupSource) {
+        val result =
+            withContext(io) {
+                importMessages(source) { progress -> state.value = BackupUiState(BackupPhase.Importing(progress)) }
+            }
+        val cleaning = result is ImportResult.Done && autoCleanOn()
+        state.value = BackupUiState(BackupPhase.ImportFinished(result, cleaning))
+    }
+
     private fun busy() = state.value.phase.let { it is BackupPhase.Exporting || it is BackupPhase.Importing }
+
+    private companion object {
+        const val NUL = '\u0000'
+    }
 }
