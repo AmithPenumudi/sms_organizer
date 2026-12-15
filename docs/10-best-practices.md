@@ -158,6 +158,16 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     (`content://sms` with `body=''` returned no rows). The guard also stopped a genuinely empty-bodied SMS row from ever being marked read. The query was available the whole time and was
     asked for after the claim was written down, not before.
 
+12. **A device-test row or an evidence paragraph says what was observed by its property, never by a name that identifies the repository owner.** This
+    repository is public, and a device row is test data: `CLAUDE.md` says test data is synthetic or anonymised, and a row naming the bank, the broker, the
+    shop, the contact or the place whose threads sit on the owner's own phone is a fact about a **person**, not about the software -- it states which
+    institutions someone holds accounts with. An illustrative fixture is not this: `AX-HDFCBK-T` throughout `docs/01` and `docs/05` stands for any brand and
+    ties to nobody. Write the property instead -- "a thread the list shows as *Attachment* whose messages open with readable text" tests exactly the same
+    thing and names no one. **Fixing the document does not unpublish the name:** the commit that carried it stays reachable on a public remote through its
+    pull request after the branch is gone, so this has to be caught before the push, not after. Instance: the inbox-preview step's device row (2.8-e,
+    `docs/07` section 7.2) named the bank and the broker whose threads were on the owner's phone; it was rewritten by property at review, and the names
+    remain in that branch's earlier commits, which the owner chose to leave.
+
 ## 5. UI and accessibility
 
 1. Material 3, dynamic colour on Android 12+, dark theme.
