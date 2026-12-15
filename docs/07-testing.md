@@ -2495,7 +2495,6 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-SEL-01 | Select three conversations, delete: all three go, one undo restores all three | ✓ |
 | TC-SEL-02 | Select several messages in a thread, mark read: unread count drops by that many | ✓ |
 | TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
-| TC-SEL-03b | Mark everything read **leaves a row with no text (an empty or NULL body) untouched**, read and seen both: it is another app's RCS placeholder and its flag is that app's own; a one-character body and a whitespace one are still swept; the picture-message sweep is unchanged | ✓ |
 | TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
@@ -2984,17 +2983,17 @@ pin *and* pin keeps the archive.
   `organised` argument does not compile (no default), which is the evidence, and the rest is row 2.5-a.
   `SmsOrganizerNavHost`'s `Archived` destination and the overflow's way into it likewise.
 
-#### Bug fix: *Mark everything read* no longer touches another app's placeholder rows (TC-SEL-03b, FR-M18)
+#### Test-fake correction: `FakeTelephonyProvider` treated NULL as different from `''` (not SQL)
 
-On a phone whose banks and shops have moved to RCS, Google Messages leaves a placeholder in the SMS table for each such thread: the right time and unread flag, the sender's
-id as the address, **no body**. `markAllRead` swept every `read = 0` row, so one tap on *Mark everything read* rewrote **another app's state**, and that flag is the only
-reason its unread counts are accurate. It needs no decoding and no device answer: a row with no text is not one this app can show, so the sweep now selects
-`read = 0 AND body != ''`, which is also false for a NULL body (SQL). `FakeTelephonyProvider` evaluated `NULL != ''` as **true**, which is not SQL and would have made a test of this
-rule pass for the wrong rows; it now treats a comparison with NULL as not true (all 365 `:core:data` tests pass). Five new cases in `TelephonyMessageRepositoryBulkActionsTest`.
-**Six mutants, all killed (S1-S6):** S1 the body condition dropped (the original), S2 `!=` inverted, S3 the literal `" "` for `""`, S4 the condition put on the picture-message
-statement (which has no body column, so nothing would be swept), S5 the arguments swapped, S6 `seen` swept for `read`. **Not proven:** that the placeholders are in the `sms`
-table and not `mms` (the owner's Q1 says), so the picture-message sweep is deliberately unchanged; **not covered:** marking a placeholder's *thread* read by selecting it
-(that is the step this is split from).
+`FakeTelephonyProvider` evaluated `body != ''` as **true** for a row whose body is NULL; SQLite says a comparison with NULL is NULL, and NULL is not true. A test of any rule that depends on how a
+missing value compares would have passed for the wrong rows. It now treats a comparison with NULL as not true, for every operator and for `IN`. `FakeTelephonyProviderNullSemanticsTest`
+(5 cases) pins it, including the case that separates "NULL is read as empty" from "NULL matches nothing" (`!= 'x'` must still skip a NULL row). **Four mutants, all killed (F1-F4):** F1 NULL
+read as `''` in a comparison, F2 the same inside `IN`, F3 the **original bug rebuilt** (a NULL is "not equal"), F4 NULL matches everything. All 365 `:core:data` tests pass with the corrected fake.
+This is the second fake found to be more permissive than the platform it stands for (the first: Robolectric does not enforce a provider's permission on an observer registration, docs/08 §7).
+
+**A guard in `markAllRead` was merged (#79) and reverted here.** It was `read = 0 AND body != ''`, written to spare empty-body placeholder rows another app was assumed to leave in the SMS table. A
+read-only query on the owner's phone found **no empty-body SMS rows**, and the guard had a cost nobody had measured: a genuinely empty-bodied SMS row could no longer be marked read, leaving an unread
+badge the user could not clear. `markAllRead` is the unconditional `read = 0` sweep again (docs/10 §4 rule 11).
 
 #### Step 2.5b, mute and the unread count (TC-MUTE-01..02, TC-SEL-03; FR-M19, FR-S2, ADR-0023)
 
