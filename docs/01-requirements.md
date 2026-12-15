@@ -88,7 +88,7 @@ requirements exist so this app never puts a user in that position.
 | ID | Requirement |
 |---|---|
 | FR-B1 | Export every message to a file the user picks, in the XML format SMS Backup & Restore uses, so other apps can read it. **Picture and group messages are included with their attachments** (step 2.7d, ADR-0028); an attachment over 6 MiB is left out and the result says so, and a picture message still waiting at the carrier has nothing on the phone to save and is counted. |
-| FR-B2 | Import that same format, writing messages into the system provider. An import never duplicates a message that is already there. |
+| FR-B2 | Import that same format, writing messages into the system provider. An import never duplicates a message that is already there. **Picture and group messages are imported with their attachments** (step 2.7d); an attachment the backup left out is replaced, in the message, by a line saying so, and the result counts them. |
 | FR-B3 | Export and import are local: a file on the device, no account, no network. The app still has no `INTERNET` permission (NFR-1). |
 | FR-B4 | A plain export is readable by anything that can open the file, so the app says so before writing one, and offers a passphrase-encrypted export instead. **An encrypted export is this app's own format: only this app can read it, not SMS Backup & Restore.** Only the plain export keeps FR-B1's promise that other apps can read what this one writes. |
 
