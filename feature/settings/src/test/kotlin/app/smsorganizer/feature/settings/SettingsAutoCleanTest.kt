@@ -43,10 +43,14 @@ class SettingsAutoCleanTest {
         AutoCleanSettings,
     ) -> AutoClean.Count = { AutoClean.Count(otps = 12, promotions = 30) }
     private val viewModel by lazy {
-        SettingsViewModel(settings) { requested ->
-            asked += requested
-            preview(requested)
-        }
+        SettingsViewModel(
+            settings,
+            previewAutoClean = { requested ->
+                asked += requested
+                preview(requested)
+            },
+            lockCapability = ::available,
+        )
     }
 
     @Before

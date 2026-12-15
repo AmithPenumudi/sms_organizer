@@ -101,6 +101,7 @@ fun SettingsScreen(
             )
             BackupEntry(onOpen = { onEvent(SettingsEvent.OpenBackup) })
             PrivacySection(maskOtp = state.maskOtpDuringCall, onEvent = onEvent)
+            LockSection(state = state, onEvent = onEvent)
         }
     }
 }
