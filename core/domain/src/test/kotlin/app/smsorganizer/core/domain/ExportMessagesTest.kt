@@ -1,8 +1,11 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.testing.CountingDispatcher
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CancellationException
@@ -35,6 +38,22 @@ class ExportMessagesTest {
             failAt?.let { if (written.size + 1 >= it) error("disk full") }
             if (unknownBoxes && message.box == MessageBox.UNKNOWN) return false
             written += message
+            return true
+        }
+
+        val mmsWritten = mutableListOf<ExportableMms>()
+        val dataAtWrite = mutableListOf<Set<Long>>()
+        var mmsFailAt: Int? = null
+        var unwritableMms = false
+
+        override fun writeMms(
+            mms: ExportableMms,
+            data: Map<Long, ByteArray>,
+        ): Boolean {
+            mmsFailAt?.let { if (mmsWritten.size + 1 >= it) error("disk full") }
+            if (unwritableMms) return false
+            mmsWritten += mms
+            dataAtWrite += data.keys
             return true
         }
 
@@ -78,14 +97,13 @@ class ExportMessagesTest {
             }
         }
     private var configure: (RecordingWriter) -> Unit = {}
-    private val export = ExportMessages(repo, factory, { NOW }) { stage, _ -> failures += stage }
+    private val counting = CountingDispatcher()
+    private val export = ExportMessages(repo, factory, { NOW }, counting) { stage, _ -> failures += stage }
 
     private fun sms(
         id: Long,
         box: MessageBox = MessageBox.INBOX,
     ) = Message(id, 1, "+919876500000", "text $id", NOW - id, box = box, isRead = true)
-
-    private fun mms(id: Long) = sms(id).copy(kind = MessageKind.MMS)
 
     @Test
     fun `every sms is written in id order, and the header is told how many to expect`() =
@@ -99,7 +117,7 @@ class ExportMessagesTest {
             assertThat(made!!.backupDate).isEqualTo(NOW)
             assertThat(made!!.written.map { it.id }).isEqualTo((1L..1_200L).toList())
             assertThat(made!!.finished).isEqualTo(1)
-            assertThat(result).isEqualTo(ExportResult.Done(written = 1_200, skipped = 0, sanitised = 0, mmsLeftOut = 0))
+            assertThat(result).isEqualTo(ExportResult.Done(written = 1_200, skipped = 0, sanitised = 0))
         }
 
     /** The structural proof of streaming: the provider is asked for a page, never for everything. */
@@ -129,16 +147,158 @@ class ExportMessagesTest {
             assertThat(seen).containsExactly(0 to 1_100, 500 to 1_100, 1_000 to 1_100, 1_100 to 1_100).inOrder()
         }
 
+    private fun part(
+        id: Long,
+        type: String = "image/jpeg",
+        text: String? = null,
+    ) = ExportablePart(id, 0, type, "p$id", null, null, 106, text)
+
+    private fun picture(
+        id: Long,
+        parts: List<ExportablePart> = listOf(part(id * 10)),
+    ) = ExportableMms(
+        id,
+        NOW - id,
+        null,
+        1,
+        "m$id",
+        "application/vnd.wap.multipart.related",
+        132,
+        true,
+        true,
+        -1,
+        null,
+        emptyList(),
+        parts,
+    )
+
     @Test
-    fun `picture messages are not in the file, and the result says how many were left out`() =
+    fun `picture messages are written after the texts, in id order, and the header counts both`() =
         runTest {
-            repo.pageable += listOf(sms(1), sms(2), mms(1), mms(2), mms(3))
+            repo.pageable += listOf(sms(1), sms(2))
+            repo.exportableMms += (1L..25L).map { picture(it) }
+            (1L..25L).forEach { repo.partBytes[it * 10] = ByteArray(8) }
 
             val result = export(Destination()) as ExportResult.Done
 
+            assertThat(made!!.count).isEqualTo(27)
+            assertThat(made!!.written.map { it.id }).containsExactly(1L, 2L).inOrder()
+            assertThat(made!!.mmsWritten.map { it.id }).isEqualTo((1L..25L).toList())
+            assertThat(result.mmsWritten).isEqualTo(25)
             assertThat(result.written).isEqualTo(2)
-            assertThat(result.mmsLeftOut).isEqualTo(3)
-            assertThat(made!!.written.map { it.kind }.distinct()).containsExactly(MessageKind.SMS)
+        }
+
+    @Test
+    fun `picture messages are read ten at a time, not five hundred`() =
+        runTest {
+            repo.exportableMms += (1L..25L).map { picture(it) }
+
+            export(Destination())
+
+            assertThat(repo.mmsPageSizes).isNotEmpty()
+            assertThat(repo.mmsPageSizes.toSet()).containsExactly(MMS_EXPORT_PAGE)
+            assertThat(repo.mmsPageSizes).hasSize(4)
+        }
+
+    /** The memory shape: bytes are read for one message when it is written, not for a page up front. */
+    @Test
+    fun `a part's bytes are read only when its message is written, and text parts are never read`() =
+        runTest {
+            val withText = picture(1, listOf(part(11, "text/plain", "hello"), part(12)))
+            repo.exportableMms += listOf(withText, picture(2))
+            repo.partBytes[12] = ByteArray(4)
+            repo.partBytes[20] = ByteArray(4)
+
+            export(Destination())
+
+            assertThat(repo.partsRead).containsExactly(12L, 20L).inOrder()
+            assertThat(made!!.dataAtWrite).containsExactly(setOf(12L), setOf(20L)).inOrder()
+        }
+
+    @Test
+    fun `a part over the bound is left out and counted, and its message is still written`() =
+        runTest {
+            repo.exportableMms += picture(1, listOf(part(11, "text/plain", "caption"), part(12), part(13)))
+            repo.partBytes[12] = ByteArray(ExportMessages.MAX_PART_BYTES + 1)
+            repo.partBytes[13] = ByteArray(ExportMessages.MAX_PART_BYTES)
+
+            val result = export(Destination()) as ExportResult.Done
+
+            assertThat(result.partsLeftOut).isEqualTo(1)
+            assertThat(result.mmsWritten).isEqualTo(1)
+            assertThat(made!!.dataAtWrite.single()).containsExactly(13L)
+        }
+
+    @Test
+    fun `a part the phone has lost is counted the same way and does not stop the export`() =
+        runTest {
+            repo.exportableMms += listOf(picture(1), picture(2))
+            repo.partBytes[20] = ByteArray(3)
+
+            val result = export(Destination()) as ExportResult.Done
+
+            assertThat(result.partsLeftOut).isEqualTo(1)
+            assertThat(result.mmsWritten).isEqualTo(2)
+        }
+
+    @Test
+    fun `a message still waiting at the carrier is counted and not written`() =
+        runTest {
+            repo.exportableMms += picture(1)
+            repo.waitingMms = 3
+
+            val result = export(Destination()) as ExportResult.Done
+
+            assertThat(result.mmsWaiting).isEqualTo(3)
+            assertThat(result.mmsWritten).isEqualTo(1)
+            assertThat(made!!.count).isEqualTo(1)
+        }
+
+    @Test
+    fun `a picture message the file cannot represent is skipped and counted`() =
+        runTest {
+            repo.exportableMms += listOf(picture(1), picture(2))
+            configure = { it.unwritableMms = true }
+
+            val result = export(Destination()) as ExportResult.Done
+
+            assertThat(result.mmsWritten).isEqualTo(0)
+            assertThat(result.skipped).isEqualTo(2)
+        }
+
+    @Test
+    fun `the export runs on the dispatcher it was given`() =
+        runTest {
+            repo.pageable += sms(1)
+
+            export(Destination())
+
+            assertThat(counting.dispatched).isAtLeast(1)
+        }
+
+    @Test
+    fun `a failure while writing a picture message removes the file`() =
+        runTest {
+            repo.exportableMms += (1L..5L).map { picture(it) }
+            configure = { it.mmsFailAt = 3 }
+            val destination = Destination()
+
+            val result = export(destination)
+
+            assertThat(result).isEqualTo(ExportResult.Failed)
+            assertThat(destination.discarded).isEqualTo(1)
+        }
+
+    @Test
+    fun `progress counts picture messages in the total`() =
+        runTest {
+            repo.pageable += sms(1)
+            repo.exportableMms += picture(1)
+            val seen = mutableListOf<Pair<Int, Int>>()
+
+            export(Destination()) { done, total -> seen += done to total }
+
+            assertThat(seen).containsExactly(0 to 2, 1 to 2, 2 to 2).inOrder()
         }
 
     @Test

@@ -6,7 +6,10 @@ import android.database.ContentObserver
 import android.net.Uri
 import android.provider.Telephony
 import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.domain.MmsCounts
+import app.smsorganizer.core.domain.PartRead
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ExportableMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
@@ -74,6 +77,18 @@ class TelephonyMessageRepository(
 
     override suspend fun importSms(batch: List<ImportedSms>): List<Message> =
         withContext(io) { source.readMessages(source.insertBatch(batch)) }
+
+    override suspend fun exportableMmsPage(
+        afterId: Long,
+        limit: Int,
+    ): List<ExportableMms> = withContext(io) { mmsSource.exportablePage(afterId, limit) }
+
+    override suspend fun countMms(): MmsCounts = withContext(io) { mmsSource.counts() }
+
+    override suspend fun readPart(
+        partId: Long,
+        maxBytes: Int,
+    ): PartRead = withContext(io) { mmsSource.readPart(partId, maxBytes) }
 
     override suspend fun count(kind: MessageKind): Int =
         withContext(io) {

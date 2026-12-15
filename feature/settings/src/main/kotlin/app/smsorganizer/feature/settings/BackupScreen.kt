@@ -191,10 +191,19 @@ private fun Result(
                     pluralStringResource(R.plurals.backup_done, result.written, result.written),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (result.mmsLeftOut > 0) {
+                if (result.mmsWritten > 0) {
+                    Text(pluralStringResource(R.plurals.backup_mms_in_file, result.mmsWritten, result.mmsWritten))
+                }
+                if (result.mmsWaiting > 0) {
                     Text(
-                        pluralStringResource(R.plurals.backup_mms_left_out, result.mmsLeftOut, result.mmsLeftOut),
+                        pluralStringResource(R.plurals.backup_mms_left_out, result.mmsWaiting, result.mmsWaiting),
                         modifier = Modifier.testTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT),
+                    )
+                }
+                if (result.partsLeftOut > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.backup_parts_left_out, result.partsLeftOut, result.partsLeftOut),
+                        modifier = Modifier.testTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT),
                     )
                 }
                 if (result.skipped > 0) {
