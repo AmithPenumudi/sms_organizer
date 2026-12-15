@@ -1174,15 +1174,48 @@ internal class TelephonyMmsDataSource(
     }
 
     /**
-     * The text parts of one message joined, the way a thread reads them: empty for a message with no text (a picture
-     * alone).
+     * For each of [threadIds], the newest message as (`_id`, date in milliseconds), one query per chunk of
+     * [PREVIEW_CHUNK] -- never one per thread. Only the thread, the row and the date are selected: no part and no text
+     * is read here. `date DESC`, first seen per thread wins; a thread with no row is absent. A null cursor throws.
      */
-    fun textOf(id: Long): String =
-        readParts(listOf(id))[id]
-            .orEmpty()
-            .filter { it.isText }
-            .mapNotNull { it.text }
-            .joinToString(separator = "\n")
+    fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> {
+        val newest = mutableMapOf<Long, Pair<Long, Long>>()
+        for (chunk in threadIds.chunked(PREVIEW_CHUNK)) {
+            val cursor =
+                checkNotNull(
+                    contentResolver.query(
+                        Telephony.Mms.CONTENT_URI,
+                        arrayOf(Telephony.Mms.THREAD_ID, Telephony.Mms._ID, Telephony.Mms.DATE),
+                        "${Telephony.Mms.THREAD_ID} IN (${chunk.placeholders()})",
+                        chunk.asArguments(),
+                        "${Telephony.Mms.DATE} DESC",
+                    ),
+                ) { "the provider returned no cursor" }
+            cursor.use {
+                while (it.moveToNext()) {
+                    newest.putIfAbsent(it.getLong(0), it.getLong(1) to it.getLong(2) * MILLIS_PER_SECOND)
+                }
+            }
+        }
+        return newest
+    }
+
+    /**
+     * The text parts of exactly these messages joined, the way a thread reads them (empty for a message with no text,
+     * a picture alone): one parts query per chunk of [PREVIEW_CHUNK] message ids, matched on the **message id**.
+     */
+    fun textsOf(ids: List<Long>): Map<Long, String> =
+        ids.chunked(PREVIEW_CHUNK).fold(emptyMap()) { texts, chunk ->
+            val parts = readParts(chunk)
+            texts +
+                chunk.associateWith { id ->
+                    parts[id]
+                        .orEmpty()
+                        .filter { it.isText }
+                        .mapNotNull { it.text }
+                        .joinToString(separator = "\n")
+                }
+        }
 
     private fun List<Long>.placeholders() = joinToString(separator = ",") { "?" }
 
