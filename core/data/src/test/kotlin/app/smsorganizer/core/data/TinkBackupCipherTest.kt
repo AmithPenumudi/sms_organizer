@@ -302,6 +302,35 @@ class TinkBackupCipherTest {
     }
 
     @Test
+    fun `the array handed to the key derivation is cleared as well`() {
+        var handed: CharArray? = null
+        val spy =
+            TinkBackupCipher(SecureRandom(), FAST) { chars, salt, count ->
+                handed = chars
+                TinkBackupCipher.pbkdf2(chars, salt, count)
+            }
+
+        spy.encrypting(Sink(), PASS.toCharArray()).open().use { it.write(plain) }
+
+        assertThat(handed!!.all { it == '\u0000' }).isTrue()
+    }
+
+    /**
+     * A file made by version 1 of this format, kept as a resource (synthetic text, a made-up passphrase). **It must
+     * open in every later version**: the segment size, the HKDF hash, the key size, the header layout and the key
+     * derivation are all in it, and a change to any of them that a round trip through the same code would not notice
+     * fails here.
+     */
+    @Test
+    fun `a file written by version one still opens`() {
+        val file = checkNotNull(javaClass.getResourceAsStream("/encrypted-v1.bin")).use { it.readBytes() }
+
+        val text = String(decrypt(file, "golden passphrase v1"), Charsets.UTF_8)
+
+        assertThat(text).isEqualTo("synthetic golden plaintext 0123456789\n".repeat(200))
+    }
+
+    @Test
     fun `an encrypting destination opens once`() {
         val destination = cipher.encrypting(Sink(), PASS.toCharArray())
         destination.open().close()
