@@ -23,7 +23,7 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
 5. **Never log bodies or full numbers in release**; mask numbers as `+91******3210`.
 6. **Clipboard:** mark copied OTPs as sensitive (`ClipDescription.EXTRA_IS_SENSITIVE`, Android 13+) so they don't show in clipboard previews.
 7. **Exported components** only the four the role needs, each behind its system permission.
-8. **Real SMS never in git.** Corpus files stay on Naruto's machine; `.gitignore` blocks `*.xml` exports and `corpus/real/`.
+8. **Real SMS never in git.** Corpus files stay on Naruto's machine; `.gitignore` blocks `*.xml` exports and `corpus/real/`. **The list is per format and grows with each export format**: an encrypted export (`*.smsorg`, ADR-0026) is still real SMS data and none of the XML patterns match its name, so the extension is added in the same change that introduces the format. A new export format that is not in `.gitignore` is not finished.
 9. **Future rule pack** (phase 4): signed (Ed25519), version-checked, download-only.
 
 ## 3. Architecture and code
