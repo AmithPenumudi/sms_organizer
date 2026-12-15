@@ -3371,7 +3371,7 @@ jobs were, so that they fail independently and in parallel.
 |---|---|---|
 | `build` | every push / PR | `assembleDebug`; then **`:benchmark:assembleBenchmark :app:assembleBenchmark`**; then `:benchmark:connectedBenchmarkAndroidTest --dry-run` (resolves `benchmarkTestedApks`, which assembling does not); then `apksigner` on both benchmark APKs |
 | `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
-| `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
+| `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
 | `instrumented` | **not built.** Nightly Gradle Managed Devices are still the plan; §7 is the queue that stands in for them | |
 | `release` | **not built.** Arrives with the first tag | |
 
@@ -3392,7 +3392,10 @@ before pushing, run what CI runs:
 ./gradlew test verifyRoborazziDebug
 ./gradlew ktlintCheck detekt lint
 python3 tools/check-module-boundaries.py && python3 -I tools/corpus/test_anonymise.py
+python3 -I tools/test_check_adr_index.py && python3 -I tools/check-adr-index.py
 ```
+
+`tools/check-adr-index.py` reads `docs/adr/` and fails when an ADR has no row in `docs/adr/README.md`, when a number is used twice, or when a number is skipped. It exists because ADR-0025 merged with no row and nothing noticed for a step, and because two sessions reached for the same number at once. **It also means a branch that holds ADR *N+1* while another unmerged branch holds *N* fails the check until that one merges**: that is the check working (a gap is how a collision shows), and the way through is to merge in order or to take the next number and say so.
 
 Adding a method to a repository interface is the change most likely to land
 here, because `RepositoryOverrides` (ADR-0006) gives every one of them a second
