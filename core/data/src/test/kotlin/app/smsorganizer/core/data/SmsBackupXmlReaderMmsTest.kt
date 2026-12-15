@@ -244,4 +244,18 @@ class SmsBackupXmlReaderMmsTest {
                 .text,
         ).isEqualTo(words)
     }
+
+    @Test
+    fun `a message with no read attribute is read, and one that says 0 is not`() {
+        val none = pictures(file(mms(attributes = """date="1" msg_box="1" """))).single()
+        val unread = pictures(file(mms(attributes = """date="1" msg_box="1" read="0" seen="0" """))).single()
+        val read = pictures(file(mms(attributes = """date="1" msg_box="1" read="1" seen="1" """))).single()
+
+        // A restore must not light up every badge: absent means read and seen, as for a text message.
+        assertThat(none.isRead).isTrue()
+        assertThat(none.isSeen).isTrue()
+        assertThat(unread.isRead).isFalse()
+        assertThat(unread.isSeen).isFalse()
+        assertThat(read.isRead).isTrue()
+    }
 }
