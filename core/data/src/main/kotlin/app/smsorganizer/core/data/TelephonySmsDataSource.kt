@@ -692,9 +692,19 @@ internal class TelephonySmsDataSource(
      * Marks every unread SMS read and seen -- *Mark everything read* (TC-SEL-03).
      *
      * No thread in the selection, so this is the one write here that is not
-     * about a thread or a row: `read = 0` is the whole of it. One statement
+     * about a thread or a row: `read = 0` and **a body** are the whole of it. One statement
      * rather than one per thread, so there is no list for a message arriving
      * mid-sweep to be missing from.
+     *
+     * **Rows with no text are left alone.** Another messaging app writes a placeholder row into this table for a
+     * conversation
+     * whose content it keeps privately (an RCS thread: the right time and unread flag, the sender's id as the address,
+     * **no body**). Its `read` flag is that app's own and is the only reason its unread count is accurate, so sweeping
+     * it would be
+     * this app changing another app's state on one tap. A message with no text cannot be one the user would read here
+     * anyway, so
+     * sparing it costs nothing. `body != ''` is also false for a NULL body (SQL), so both spellings of "no text" are
+     * spared.
      */
     fun markAllRead(): Int {
         val values =
@@ -705,8 +715,8 @@ internal class TelephonySmsDataSource(
         return contentResolver.update(
             Telephony.Sms.CONTENT_URI,
             values,
-            "${Telephony.Sms.READ} = ?",
-            arrayOf(UNREAD),
+            "${Telephony.Sms.READ} = ? AND ${Telephony.Sms.BODY} != ?",
+            arrayOf(UNREAD, ""),
         )
     }
 
