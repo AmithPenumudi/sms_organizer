@@ -123,6 +123,27 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    gets skipped, so this is a rule with an edge. If a sweep is large enough that compiling it is slow, that is an argument for
    not doing it as a sweep.
 
+9. **A text splice over `docs/` is not committed until its anchor has been shown to occur exactly once, and the result has been
+   diffed against `main` with the insertion and deletion counts read.** Rule 8's compile gate catches a bad sweep over Kotlin;
+   `docs/` has no compiler, and a script that replaces everything between two phrases is only as good as the phrases. Check the
+   anchor with `grep -c` (a phrase that wraps across two lines needs `\s+`, `docs/07` §7.4), then run `git diff main --numstat --
+   docs/` and read the **deletions**: reading the edited section is not a check, because the damage is in the lines that are gone,
+   and they are not where you are looking. A step that adds documentation should show insertions and, at most, the one-line
+   rewrites it meant to make. One instance: on `claude/2.8-app-lock` a splice from the phrase "66 mutants", which already appeared
+   in the step 2.6 evidence paragraph, to a later bullet deleted about 125 lines of step 2.6 and 2.7 documentation and the author's
+   own §3.20, and was pushed for two commits; it was found only because a review asked for an edit to a row that was no longer
+   there. The deletion count (`-125`) was the one number that would have stopped it.
+
+10. **A flaky test is not reproduced by running it alone.** Load and the rest of the module are part of the failing condition, so
+    `--tests` on the suspect class can confirm that a bug is **absent** and never that it is. Reproduce in the module and under
+    contention (`--rerun` so Gradle does not restore the last result, a loop of at least twenty, the CPUs kept busy), and record the
+    failure rate **with the conditions attached**: a rate without them is not believable and cannot be re-measured. Then instrument
+    the failing run rather than reasoning about it. Instance: `ScheduledScreenshotTest.emptyScheduled` gave **0 failures in 20 runs
+    alone**, **1 in 12** with the full `feature:inbox` module and four CPU burners, and failed on the **first** run with six. The
+    fix before it had been written from a theory (the capture races the first frame, so wait longer), shipped and merged, and turned
+    a silent flat baseline into a hard failure; what the instrumented failing run showed (a complete semantics tree, a healthy
+    window, no frame drawn) refuted two plausible readings of it and named the one remedy that works.
+
 ## 5. UI and accessibility
 
 1. Material 3, dynamic colour on Android 12+, dark theme.

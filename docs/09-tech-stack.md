@@ -66,6 +66,7 @@ in the phase that first needs it. Robolectric and Roborazzi arrived in step
 | DB encryption | **SQLCipher for Android** `net.zetetic:sqlcipher-android` + `androidx.sqlite` | Maintained artifact (4.18 adds Room 3 support); AES-256 |
 | Key storage | Android Keystore (platform) | Hardware-backed where available |
 | Settings | Jetpack DataStore | Replaces SharedPreferences, async |
+| App lock | `androidx.biometric` **1.4.0** | `BiometricPrompt` with a device-credential fallback (FR-P1, step 2.8, ADR-0027). Chosen by building: 1.4.0 compiles against Kotlin 2.2.10 / AGP 9.5.3 with `compileSdk` 37. Needs a `FragmentActivity`, so `MainActivity` extends it. Merges `USE_BIOMETRIC` and `USE_FINGERPRINT` (no `maxSdkVersion`) into the manifest; both are declared and pinned by `ManifestPermissionsTest`, `USE_FINGERPRINT` capped at 28 by the app. |
 | Background | WorkManager | Survives process death and reboot; respects Doze |
 | ML (phase 2b) | MediaPipe Tasks Text (`com.google.mediapipe:tasks-text`) on LiteRT | Simple text-classifier API; model trained with Model Maker |
 | Images in MMS | Coil 3, pinned to **3.4.0** | Small, Compose-native. Added in step 1.5b, which first draws one. Pinned, not latest: Coil 3.5+ depends on `kotlin-stdlib` 2.4.x, whose metadata the Kotlin 2.2.10 compiler (AGP 9.5.3's built-in, see §2.1) cannot read -- the same wall kotlinx-serialization hit below. Revisit when AGP ships Kotlin 2.4. `coil-test` serves a flat colour in place of a decoded image so a screenshot baseline does not depend on a real photo. |

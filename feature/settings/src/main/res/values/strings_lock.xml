@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FR-P1, step 2.8 (ADR-0027). Its own file so this step edits no string another step owns. -->
+    <string name="settings_lock">App lock</string>
+    <string name="settings_lock_title">Ask for my fingerprint, face or screen lock</string>
+    <string name="settings_lock_grace_0">Every time</string>
+    <string name="settings_lock_grace_30">After 30 seconds</string>
+    <string name="settings_lock_grace_60">After 1 minute</string>
+    <string name="settings_lock_grace_300">After 5 minutes</string>
+    <string name="settings_lock_grace_900">After 15 minutes</string>
+    <string name="settings_lock_needs_screen_lock">Set a screen lock in Android\'s settings to use the app lock.</string>
+    <string name="settings_lock_unavailable">Your phone cannot check your screen lock right now. Try again in a moment.</string>
+    <string name="settings_lock_explanation">When it is on, the app asks before it opens, and again after you have been away for the time you choose. Screenshots and the recent-apps preview are blocked while it is on. New messages still arrive, and their notifications still show on your lock screen.</string>
+</resources>

@@ -86,6 +86,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    // The app lock's prompt (FR-P1, step 2.8). Needs a FragmentActivity, which MainActivity now is.
+    implementation(libs.androidx.biometric)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
