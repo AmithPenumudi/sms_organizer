@@ -42,6 +42,5 @@ Date: YYYY-MM-DD · Status: Proposed | Accepted | Superseded by NNNN
 ## Consequences
 ## Alternatives considered
 ```
-| [0025](0025-import-writes-a-file-the-user-chose-into-the-provider-and-labels-what-it-writes.md) | Import checks the role first, validates the whole file before it writes, de-duplicates on address key, exact date, exact body and box, and labels what it writes | Accepted |
 | [0026](0026-an-encrypted-export-is-this-apps-own-format-keyed-by-a-passphrase-it-never-stores.md) | An encrypted export is this app's own format (PBKDF2 into AES-GCM/HKDF streaming, header authenticated), keyed by a passphrase of at least 12 characters that the app never stores | Accepted |
 | [0028](0028-mms-in-a-backup-is-the-same-xml-with-lazily-read-parts-and-a-bound-on-one-part.md) | MMS in a backup is the same XML, with parts read one message at a time, a 6 MiB ceiling on one part derived from a stated memory budget, and a part left out is still written without its bytes | Accepted |
