@@ -8,8 +8,12 @@ index, and two sessions reached for the same number):
 * no number is used by two files;
 * no number is skipped (the numbers run 0001 to the highest without a gap).
 
+**The first three fail, always. A gap only warns**, because parallel branches each holding a
+different number is the plan and not drift (0027 on one branch, 0028 on another); a duplicate is the
+case that must stay red. `--strict` makes a gap fail too, and is what the job on `main` passes.
+
 Standard library only. Exit code 0 = consistent, 1 = problems found. Run from the repository
-root, or pass the root as the one argument (to check another checkout).
+root, or pass the root as an argument (to check another checkout).
 """
 
 from __future__ import annotations
@@ -22,9 +26,11 @@ FILE = re.compile(r"^(\d{4})-.+\.md$")
 ROW = re.compile(r"^\|\s*\[(\d{4})\]\(([^)]+\.md)\)")
 
 
-def problems(root: Path) -> list[str]:
+def problems(root: Path) -> tuple[list[str], list[str]]:
+    """The failures, and the gaps (which only fail under `--strict`)."""
     adr = root / "docs" / "adr"
     found: list[str] = []
+    gaps: list[str] = []
     by_number: dict[str, list[str]] = {}
     for path in sorted(adr.glob("*.md")):
         match = FILE.match(path.name)
@@ -49,18 +55,22 @@ def problems(root: Path) -> list[str]:
         highest = max(int(n) for n in by_number)
         for wanted in range(1, highest + 1):
             if f"{wanted:04d}" not in by_number:
-                found.append(f"number {wanted:04d} is skipped (the highest is {highest:04d})")
-    return found
+                gaps.append(f"number {wanted:04d} is skipped (the highest is {highest:04d})")
+    return found, gaps
 
 
 def main() -> int:
-    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
-    found = problems(root)
+    arguments = [a for a in sys.argv[1:] if a != "--strict"]
+    strict = "--strict" in sys.argv[1:]
+    root = Path(arguments[0]) if arguments else Path(".")
+    found, gaps = problems(root)
     for line in found:
         print(f"ADR index: {line}")
-    if not found:
+    for line in gaps:
+        print(f"ADR index: {'ERROR' if strict else 'warning'}: {line}")
+    if not found and not gaps:
         print("ADR index OK")
-    return 1 if found else 0
+    return 1 if found or (strict and gaps) else 0
 
 
 if __name__ == "__main__":
