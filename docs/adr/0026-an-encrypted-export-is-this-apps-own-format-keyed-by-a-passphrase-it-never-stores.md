@@ -26,8 +26,10 @@ how long 600,000 iterations take there is device row 2.7-c).
 | 13..28 | salt, 16 random bytes (`SecureRandom`) |
 | 29.. | `AesGcmHkdfStreaming` ciphertext, 4,096-byte segments, **the 29 header bytes as associated data** |
 
-Because the header is associated data, **lowering the iteration count or swapping the salt does not make the file open
-with a weaker key: it makes it fail**. The reader refuses an iteration count outside 100,000..10,000,000 before it
+**Lowering the iteration count or swapping the salt makes the file fail**, because both are inputs to the key and the
+derived key then differs. The header is **also** associated data, so any change to any header byte fails; today that is
+defence in depth, since every byte is either checked by the reader or an input to the key. Mutation testing showed it:
+removing the binding at both ends is caught only by the version-one file kept as a test resource, which is what pins it. The reader refuses an iteration count outside 100,000..10,000,000 before it
 derives anything, so a crafted file cannot ask a phone for hours of work.
 
 **2. The cipher.** AES-256-GCM with HKDF, in 4 KiB segments, each authenticated, **the last one marked**. A file cut short
