@@ -62,6 +62,12 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    must not move a brand with those digits, *and* a brand's must not move a short
    code), and step 2.2b's C7 survived until the second was written. Seven
    instances across steps 1.x to 2.2.
+   **A fixture whose values coincide cannot distinguish a mutant that swaps or
+   drops them: give distinct fields distinct values, and include the empty case.**
+   Step 2.7d's counts of downloaded and waiting messages were both 2, so swapping them
+   was invisible (D6); no carrier id was blank, so keeping a blank one was invisible
+   (D8); a character set the fixture already set to the value the code writes made
+   forgetting to write it invisible (D9). Advice about test data, not a gate.
    **Think of the mutants before writing the tests, not after.** Tests written
    from the implementation's shape pass the implementation: 2.2b's C7 and D1,
    2.2c's M3 and M7, and the four of steps 1.7d and 1.8, were all
