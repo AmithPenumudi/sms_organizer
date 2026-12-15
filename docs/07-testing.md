@@ -3052,17 +3052,163 @@ cancel and an edit); `ScheduledViewModelTest` (12), `ScheduledScreenTest` (24), 
 and **resume re-reads the exact-alarm grant**) and `ScheduledScreenshotTest` (4 baselines) in `feature:inbox`; the overflow's
 Scheduled entry in `InboxOrganiseScreenTest` and `InboxRouteOrganiseTest`; the Privacy line in `SettingsScreenTest`.
 
-**Evidence (docs/10 §4.6): 61 mutants, ids belong to this table.** Each was one textual change, restored in a `finally`, with the same tests green on unmutated code in the same run (the harness refuses to run a mutant if the baseline is red, and did once, which is how a missing allowlist entry was found). **58 were killed by a test (the last, **MP1**, removes `maxSdkVersion` from `USE_FINGERPRINT`: killed by `and not above it`). Three survived the behavioural tests**, each dealt with below; three more were rejected on first run for an ambiguous anchor (M13, M14, M14b) and re-run on a unique one, all killed.
+**Evidence (docs/10 §4.6): 66 mutants, ids belong to this table, all killed.** (U52, "the empty state loses the key-loss line", was retired when the ruling removed that line; U65 is its reverse.) All were **re-run after the long composables were split for detekt**, since the refactor moved the code they sit in. A mutant counted only if its test was green on
+unmutated code in the same run. The first pass killed 55 of 63; the 8 survivors were uncovered behaviours, each given a test and
+re-run (U22 to U58 below), and four more mutants (U64 to U67) were added for the copy that a review ruling changed. **Both
+directions** of each two-sided rule: a past time is refused *and* a future one confirms, *and* so is exactly now; a past day cannot be picked *and*
+today and a later day can; the exact notice shows when exact alarms are off *and* is absent when on; cancel is offered for
+pending *and* not for failed or missed; the footer is on a list *and* not on an empty or unreadable one.
+
+| Finding | Test that now covers it | Result |
+|---|---|---|
+| **U22 survived:** the composer read "exact allowed" once instead of when the picker opens | both answers through the screen's own lambda | killed |
+| **U29, U30 survived:** nothing clicked a day, so *which days are selectable* was untested (the initial selection is not validated by `selectableDates`) | the picker tests click the 13th (gone: the choice stays), the 14th (today: taken) and the 17th | killed |
+| **U35 survived:** "today" in the time formatter was read in UTC | 23:00 UTC is already the next morning in India, so 10:00 there is *today*, not *Tomorrow* | killed |
+| **U50 survived:** an edit whose time had passed could be saved | a pending row already due cannot be saved | killed |
+| **U56, U58 survived:** the edit tests never changed the time, so reporting the old one passed | the edit picks another day and the saved time is that day with the same clock time | killed |
+| **U57 survived:** the edit tests never changed the SIM | choose the other SIM, save, assert the id | killed |
+| **U66 survived:** the footer was asserted by tag only, and the unreadable state does not use the tag | the text is asserted absent on the empty and the unreadable states | killed |
+
+**Rulings that changed the copy (reviewed, not decided here):** the empty state says nothing beyond "No scheduled messages" (the
+key-loss line is under a non-empty list and in Settings, Privacy) and the NFR-2 sentence is the short one without auto-clean.
+`ScheduledScreenTest` asserts that an empty screen contains neither "security key" nor "lost", so the warning cannot drift back.
+
+**Not claimed:** that the system page for exact alarms opens (it is a no-op below API 31 and the platform's above), how the pickers look on a
+phone with a large font, and the notification half of FR-M21 (2.6c). Row 2.6-a is now runnable: the UI exists.
+
+#### Step 2.6c-i, what the user is told when a scheduled message does not go (TC-SCHED-05; FR-M21, ADR-0024 decisions 7 and 8)
+
+**Tests:** `FireScheduledMessageTest` (29) and `RearmScheduledMessagesTest` (17) for what is told and when; `SendScheduledNowTest` (8) and
+`DiscardScheduledTest` (6); `RoomScheduledMessageUnencryptedTest` for revive, discard, the listing of `INTERRUPTED` and its purge, on
+**unencrypted** Room; `SystemScheduledNotifierTest` (19, read back out of the shade) and the scheduled cases in
+`NotificationActionReceiverTest` (21); `ScheduledSendFlowTest` (11, real Room: TC-SCHED-05 end to end, a message found two hours late, the
+radio refusing after the hand-off, an interrupted send and its discard); `ConversationIntentTest` for the Scheduled intent.
+
+**Evidence (docs/10 §4.6): 54 mutants, ids belong to this table, all killed** (3 survived the first pass and were given tests; one anchor did not
+match after formatting and was re-run with the right text). **The invariant tested in both directions:** a refusal *before* the row is stored is a
+`FAILED` row, no bubble and one scheduled notice; a refusal *after* it is a `SENT` row, one failed bubble, the ordinary failure notification
+and **no** scheduled notice, and a second Retry is refused. A message 61 minutes late is told as missed and 59 is sent and told nothing, both at
+fire and at start. A saved name is in the words and an unsaved number never is. Retry works from `FAILED` and **not** from `MISSED`; Discard
+works from the state it was shown in and from no other; a double tap sends once. **Every fail-open guard had its failure injected**: a
+notifier that throws, an alarm that will not cancel, a notification that will not come down. **The privacy claim is tested at the type
+level and at the shade**: `ScheduledNotifier` has no body or address parameter, and a test that gives the fire path a body and a number
+asserts neither reaches the notice.
+
+| Finding | Test that now covers it | Result |
+|---|---|---|
+| **V32 survived:** the revive tests started from a row that was never claimed, so keeping the stale claim stamp passed | a row that was claimed, interrupted and revived has no claim | killed |
+| **V44 survived:** a vanished notice was only ever given no time, so a defensive branch had no test | a vanished notice handed a name and a time is still the lost one and names nobody | killed |
+| **A notification must not offer Send now** (the decision, not a finding) | no action on any notice contains "Send"; missed and interrupted carry Open and Discard only; Retry on a notice cannot send a missed message | killed (V37, V38, V48) |
+
+**Not claimed, and why:** that the **Open** action lands on the Scheduled screen from a cold start and from a running app
+(`MainActivity.onNewIntent` and the nav graph are wiring a JVM test does not drive; the intent's shape is tested, row 2.6-b is the phone), how
+the notices look and sound on a real lock screen, and that a notification posted from a **receiver with no activity** is delivered after a reboot.
+The list's *Retry*, *Send now* and *Send again* buttons are step 2.6c-ii.
+
+#### Step 2.6c-ii, the list's Retry, Send now, Send again and Discard (TC-SCHED-05's UI half; FR-M21, ADR-0024 decision 8)
+
+**Tests:** in `feature:inbox`, `ScheduledViewModelTest` (every action, its lost race and its store failure), `ScheduledScreenTest` (which buttons
+each state has and **does not** have, both questions, and the long-text scroll) and `ScheduledRouteTest` (the real view model over the real use
+cases: a confirmed Send now sends once and leaves the list; a confirmed Discard deletes the row and its text).
+
+**Evidence (docs/10 §4.6): 24 mutants, ids belong to this table, 23 killed, one recorded.** The first run was on the version before the review
+ruling that Send now confirms with the whole text, so **the set was re-run on the final code**. **Both directions:** Retry offered for `FAILED`
+and **not** for `MISSED` or `INTERRUPTED`; Send now for `MISSED` and not `FAILED`; a pending row offers none; the questions are asked for Send
+now, Send again and Discard and **not** for Retry; the text is shown for the two that send and **not** for Discard; Keep it sends and deletes
+nothing; a stale tap changes nothing. A mutant that makes the question show the wrong text (W25) and one that removes its scrolling (W24) are
+both killed: the second needed a test that the question *has* a scroll action, because the text assertion alone passes either way.
+
+**Recorded equivalent:** **W18** (a direct action reports the state `FAILED` instead of the state the row was shown in) survives because the
+only action that is sent directly is Retry, and Retry is only offered on a `FAILED` row, so the two are the same value today. It is a guard
+for a future direct action, not behaviour; the questions' states are asserted (W1, W15, W16).
+
+**Not claimed:** how the buttons and the scrolling question look at font scale 2 (NFR-7) on a phone.
+
+### 3.19 Export and import (TC-BAK) — step 2.7, ADR-0005
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-BAK-01 | Export 10,000 messages, import into an empty provider, every message comes back with its address, body, date and box | ✓ |
+| TC-BAK-02 | Importing the same file twice adds nothing the second time (de-duplicated on address, date, body) | ✓ |
+| TC-BAK-03 | A file written by SMS Backup & Restore itself imports correctly — the point of using its format | ✓ |
+| TC-BAK-04 | A plain export warns before writing; the encrypted export cannot be read without the passphrase | ✓ |
+| TC-BAK-05 | Import is refused with an explanation when the app is not the default SMS app | ✓ |
+| TC-BAK-06 | A truncated or corrupt file fails with a message, imports nothing, and leaves the provider as it was | ✓ |
+
+#### Step 2.7a, the plain SMS export (TC-BAK-01's export half and TC-BAK-04's warning; FR-B1, FR-B4, ADR-0005)
+
+**Tests:** `ExportMessagesTest` (core:domain: paging, header count, progress, MMS left out, an unknown box skipped, and every failure path removing
+the file); `SmsBackupXmlWriterTest` (core:data: the document read back with a real XML parser, every box, escaping, control characters,
+lone surrogates, a streaming check and ten thousand messages); `ExportFlowTest` (`:app`: the real use case and the real writer, 10,000
+synthetic messages and 25 MMS in, a parsed document out, and a provider that stops answering leaves no file); in `feature:settings`,
+`BackupViewModelTest`, `BackupScreenTest`, `BackupRouteTest` (a recording `ActivityResultRegistry`: the picker opens only after the warning is
+accepted, once, with a dated name) and `UriDestinationTest` (a fake document provider: a failed export deletes the document, and that clean-up
+never throws); and the Backup entry in `SettingsRouteTest`.
+
+**Evidence (docs/10 §4.6): 50 mutants, ids belong to this table.** 47 were killed on the first run and the three survivors were closed:
+**Y17** (the writer's own `flush`) was **redundant, not uncovered**: `XmlSerializer.endDocument` flushes by contract, the line was removed, and a
+comment says why; **Z4** (a second file exported while one runs) needed a test that counts writers opened; **Z11** (the picker opened while the
+warning is still up) was killed once the route test existed (the first run did not name that test in its filter, which is itself the lesson: a
+mutant's filter must include every test of the file it mutates). **Both directions:** the picker opens after Accept and **not** after Cancel or
+while the warning shows; a second export cannot start while one runs; MMS are counted as left out and **not** written; a bad character is replaced and
+**a valid emoji pair is not**; tab and newline are kept and the other controls are not.
+
+**Streaming is proved structurally, not by a heap figure** (heap size is flaky and proves little): the provider is asked for pages of 500 and
+never more, each page starting where the last ended; and the writer's output stream has received most of the document **before** the document is
+finished. A heap measurement would not be more honest, only less stable.
+
+**Not claimed:** that **SMS Backup & Restore itself** opens what this writes. The attributes are the ones that format documents and the writer's
+output is parsed by a real XML parser, but a file this app wrote has never been opened by that app. That is the owner's row 2.7-a. **Import and
+TC-BAK-01's round trip are step 2.7b.** FR-B4's second half (the passphrase) is step 2.7c, and picture and group messages are step 2.7d: the screen says
+so, with a count, every time any exist.
+
+#### Step 2.7b, import (TC-BAK-01's round trip, 02, 05, 06; FR-B2, FR-M13, ADR-0025)
+
+**Tests:** `BackupDedupTest` (core:domain: the address key for a formatted number, a brand sender, a short code and a name, **the seven-digit threshold from both sides**, every part of the key, and two independent hashes); `ImportMessagesTest` (core:domain: the role gate, an unreadable file writing nothing, a file bad after message 300 writing none, batches of 100, de-duplication across number formats, a millisecond, the box and a within-file duplicate, what is labelled and what is not, a provider with more than one page, an interrupted import finished by running it again, cancellation, progress); `SmsBackupXmlReaderTest` (core:data: synthetic files, truncation mid-element and between elements, every box, defaults, `<mms>` counted and skipped, reasons that never quote the file, and a round trip with the writer including 10,000); `ImportFlowTest` (`:app`: the real writer, reader and use case: 10,000 exported and imported, a second import adding nothing, half already there, no role, a cut-off file, a file that is not a backup); in `feature:settings`, `BackupViewModelTest`, `BackupScreenTest` and `BackupRouteTest` (the import picker opens only with the role, once, for any file type).
+
+**TC-BAK-01..06 mapping.** 01 export and import round trip: `ImportFlowTest`. 02 a second import adds nothing: `ImportFlowTest` and `ImportMessagesTest`. 03 a file written by SMS Backup & Restore itself: **not claimed here**, the reader is written to the attributes that format documents and tested on synthetic files; it is the owner's row 2.7-b. 05 refused without the role, nothing opened: `ImportMessagesTest`, `ImportFlowTest`, `BackupViewModelTest`, `BackupRouteTest`. 06 a truncated or corrupt file: `SmsBackupXmlReaderTest`, `ImportMessagesTest` (nothing written) and `ImportFlowTest`.
+
+**Evidence (docs/10 §4.6): 63 mutants, ids belong to this table.** 55 were killed on the first run, with a baseline mutant per module green in the same run. The survivors, each closed: **D6** (six digits treated as a number) needed a test on **both sides** of the seven-digit line with separators only a number ignores (`12 34 56` is not `123456`, `123 45 67` is `1234567`): the suite had tested a five-digit code and a full number and nothing next to the line; **I14** (the next provider page starts at the first id) needed a provider with more than one page; **I7** (every received message labelled, in the file or not) needed a message the provider has and the file does not; **V4** (the picker clearing any phase) and **V9** (unsupported always mentioned) needed their other direction. **I6** (a sent message labelled as well) was a **redundant guard, not an uncovered one**: `MessageLabeller` itself leaves anything but a received message alone, so the test of the box in the import was removed and a comment says why. **V5** was rejected for its anchor (a reformat had moved it) and re-run on the new text. The mutants that sit in code the second round changed were run again on the final code. **Both directions:** a number in four spellings is one sender and two different short codes are two; a message a millisecond off, or sent instead of received, is **not** a duplicate; a message in the file is labelled and one the file does not hold is **not**; one that has a label is left alone.
+
+**Not claimed:** that **SMS Backup & Restore's own file** imports (row 2.7-b), that a **real provider** accepts a batch of 100 (`applyBatch` is exercised only against a fake; the provider's behaviour, including its refusal to write when the app is not the default, is row 2.7-b), and that the de-duplication holds across a **time-zone or locale** difference in how another app wrote dates (the key is the exact epoch value in the file). **Pictures and group messages are left out and counted every time (step 2.7d).**
+
+### 3.20 App lock (TC-LOCK) — step 2.8
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-LOCK-01 | Off by default: a fresh install never asks for biometrics | ✓ |
+| TC-LOCK-02 | With the lock on, leaving for longer than the grace period requires biometric or device credential | ✓ |
+| TC-LOCK-03 | A device with no biometrics enrolled falls back to the device credential rather than locking the user out | ✓ |
+| TC-LOCK-04 | While locked, the recents screenshot does not show the inbox (`FLAG_SECURE`) | ✓ |
+| TC-LOCK-05 | An incoming message still arrives and is stored while locked; only reading it needs the unlock (NFR-3) | ✓ |
+
+**What stands behind each row** (step 2.8, ADR-0027; test classes in `core:domain`, `core:datastore`, `:app`, `feature:settings`):
+
+| ID | Case | Tests |
+|---|---|---|
+| TC-LOCK-01a | Off by default, and nothing is ever asked | `AppLockSettingsTest` (default), `AppLockSettingsStoreTest` (a fresh store), `AppLockTest` (off never locks), `AppLockGateTest` (off: content, no prompt), `AppLockActivityUiTest` (real activity), `LockSettingsTest` |
+| TC-LOCK-01c | An **unreadable** settings file reads as ON (failure injected); non-IO failures still surface | `AppLockSettingsStoreTest` |
+| TC-LOCK-02a-g | The grace line **both sides** (29 / 30 / 30.001 / 31 s; 59 / 61; every time at 0 s and 1 s), measured from the first departure, a late unlock does not forgive it, a rotation is not leaving, cold start is locked | `AppLockTest`, `AppLockSettingsTest`, `AppLockActivityTest` (the real activity lifecycle on a clock the test advances; no test sleeps) |
+| TC-LOCK-02h | The offered values and what a stored value nobody offered comes to | `AppLockSettingsTest`, `AppLockSettingsStoreTest` |
+| TC-LOCK-03 | A weak biometric **or** the screen lock is accepted; no screen lock means closed, no prompt, and the remedy is named; the message never suggests clearing data; the switch cannot be turned on there but can be turned off | `AppAuthenticatorTest`, `AppLockGateTest`, `LockSettingsTest` |
+| TC-LOCK-03b | `USE_BIOMETRIC` is requested, and `USE_FINGERPRINT` only up to API 28 (`maxSdkVersion` in the merged manifest; the closed permission set otherwise unchanged) | `ManifestPermissionsTest` |
+| TC-LOCK-04a-c | `FLAG_SECURE` on while the lock is on, off when off, live both ways; while locked no screen of the app is composed | `AppLockActivityTest`, `AppLockActivityUiTest`, `AppLockGateTest` |
+| TC-LOCK-05c | **Nothing that runs without a screen may consult the lock**: a closed list of the files that may mention it. **What it is not: it checks source text against a closed allowlist of files, not a call graph.** It catches a **new file** that mentions the lock; it does **not** catch a lock check reached indirectly through a file that is **already on the allowlist** (`AppContainer.kt` and `MainActivity.kt` are on it, and the composition root builds every use case) | `LockIsolationTest` |
+| TC-LOCK-05a/b | Receive, store, classify, notify, a scheduled fire, auto-clean, re-arm, a notification action and import still work: **the existing behavioural tests of those paths, unchanged**, are what the gating mutants below are run against | `SmsDeliverReceiverTest`, `ProcessIncomingSms*`/`Arrival*`, `FireScheduled*`, `NotificationActionReceiverTest`, `ImportMessages*` |
+
+**Evidence (docs/10 §4.6): 61 mutants, ids belong to this table.** Each was one textual change, restored in a `finally`, with the same tests green on unmutated code in the same run (the harness refuses to run a mutant if the baseline is red, and did once, which is how a missing allowlist entry was found). **58 were killed by a test. Three survived the behavioural tests**, each dealt with below; three more were rejected on first run for an ambiguous anchor (M13, M14, M14b) and re-run on a unique one, all killed. The 58th, **MP1**, removes `maxSdkVersion` from `USE_FINGERPRINT`: killed by `and not above it`.
 
 - **M7 (`unlock()` also cleared the departure time) survived, and the line was removed.** It was redundant -- no sequence reaches it with a departure pending except a *late or duplicate* prompt callback, and there it was a **hazard**: it forgave an absence. `unlock()` now touches nothing but the state, and `an unlock that arrives after leaving does not forgive the absence` fails if the line is put back.
 - **MI (the window made secure in `onCreate`, before the settings are read) survives and is recorded as a limit.** The interval between `onCreate` and the first settings emission is too short for a JVM test to observe, and the real DataStore cannot be held back. The claim "secure from the first frame" is by construction and a device row (2.8-a); the JVM tests prove it is secure **once settings are read**.
-- **M22i (the gating mutant on `AutoCleanWorker.doWork`) survived the behavioural tests** and is killed only by `LockIsolationTest` (all nine gating mutants were also run against it alone, and all nine were killed): **no test runs `doWork` itself** (the worker's tests exercise `runAutoClean`, its extracted body), which was true before this step. Not closed here.
+- **M22i (the gating mutant on `AutoCleanWorker.doWork`) survived the behavioural tests** and is killed only by `LockIsolationTest` (all nine gating mutants were also run against it alone, and all nine were killed): **no test runs `doWork` itself**. That is a pattern and not a quirk, named below.
 
 Killed, by group -- unit (M1-M20): **M1** `>=` for `>`, **M2** `<`, **M3** departure time ignored, **M5** cold start open, **M6** second departure extends, **M8** enabling locks the current screen, **M9a/b** enabled ignored / inverted, **M10** unreadable file reads off, **M11** unknown grace is 0, **M12** unknown grace is huge, **M13** every-time clause removed, **M15** unlock before settings are known, **M16** grace stored as an index, **M17** not coerced on write, **M18** not coerced on read, **M19** every exception swallowed, **M20** default on. App and settings: **M13/M14/M14b** the authenticators (drop the credential / drop the biometric / strong in place of weak), **M15/M16/M16b** an error or a wrong finger treated as a success or an ending, **MC1-3** the platform's answers (no biometric enrolled read as go, an unknown answer read as go, no hardware as retryable), **M17/M18/M19** `FLAG_SECURE` not set, always set, not cleared, **MA4/MA5** it follows the setting, **M20a/b** content composed before the settings are read / behind the lock screen, **MG** the gate fed a lock that is never locked, **M25a-c** unlock not wired, any result unlocks, prompt asked where nothing can answer, **MA1/MA2** `onStart`/`onStop` not reaching the lock, **MA3** a rotation counted as leaving, **M28** settings never fed to the lock, **M4** the wall clock in place of the monotonic one (killed: the shadow clock moves elapsed time and not the wall clock), **M26/M27** the switch writes the opposite, the grace chip writes an index, **MS1-4** the switch enabled without a screen lock, the on-guard removed, the guard applied to turning off, no re-check on resume. **Gating mutants** (`if (AppLock { 0 }.state != OPEN) return`, which compiles because the type is in `core:domain`): **M22a** `ProcessIncomingSms`, **M22b** `SmsDeliverReceiver`, **M23** `ClassifyAndNotify`, **M24** `NotificationActionReceiver`, **M22f** `FireScheduledMessage`, **M22g** `ScheduledSendReceiver`, **M22h** `RearmScheduledMessages`, **M22j** `ImportMessages` -- each killed by the behavioural tests of that path **and** by `LockIsolationTest`; **M22i** as above.
 
 **Both directions:** exactly on the line is open and a millisecond past is locked; "every time" locks on 0 s; a grace above zero does not lock on 0 s; a lock turned on mid-session does not lock the screen in use and one turned off opens a locked app; no screen lock refuses *on* and never refuses *off*.
 
-**Not claimed:** that a **real `BiometricPrompt`** appears, is answered, or falls back to the screen lock (Robolectric cannot show one: `PromptOutcomes` and the authenticator flags are tested, the platform dialog is row 2.8-a); that **the recents preview is blank** (the flag is proven set, not what the system does with it); that the **receive path works while locked on a real phone** (proved by construction and by the unchanged tests, not by receiving a message on a locked app); that **a corrupt settings file fails closed** (it fails open, `AppLockSettingsStoreTest`); that **`AutoCleanWorker.doWork`** is tested; and that the **locked screen** looks right (no baseline: `:app` has no screenshot tooling). `LockIsolationTest` reads **source text, not a call graph**.
+**Coverage boundary, named (found by M22i and generalised):** the `doWork` wrapper of **every** `CoroutineWorker` in the app -- `AutoCleanWorker`, `InboxScanWorker` and `ReconcileWorker`, the only three on this branch -- is **untested by construction**. Each is the same shape: read the container, call an extracted `run...` function (`runAutoClean`, `runInboxScan`, `runReconcile`, which **are** tested), map its outcome to `success`/`retry`/`failure`. No test calls `doWork` on any of them. What that leaves unproven is the wrapper itself: that it builds the arguments from the right container members, and that the mapping to a `Result` is right. For the lock it means a gate placed in any worker's `doWork` is caught only by `LockIsolationTest`, never by behaviour. There are no export or import workers on this branch (import is a use case); if the 2.7 chain adds one, check whether it shares the shape.
+
+**Not claimed:** that a **real `BiometricPrompt`** appears, is answered, or falls back to the screen lock (Robolectric cannot show one: `PromptOutcomes` and the authenticator flags are tested, the platform dialog is row 2.8-a); that **the recents preview is blank** (the flag is proven set, not what the system does with it); that the **receive path works while locked on a real phone** (proved by construction and by the unchanged tests, not by receiving a message on a locked app); that **a corrupt settings file fails closed** (it fails open: **if that file is ever corrupted the lock is silently off at the next start and the user is told nothing**, `AppLockSettingsStoreTest`; the handler is shared by every setting and is a repo-wide decision, not changed here); and that the **locked screen** looks right (no baseline: `:app` has no screenshot tooling). `LockIsolationTest` reads **source text, not a call graph**, as TC-LOCK-05c says.
 
 ### 3.21 Call-aware OTP warning (TC-CALL) — step 2.3
 
@@ -3410,8 +3556,8 @@ places that could disagree about which step owns a row is one too many.
 | 2.7-a | **The plain export on a phone** (TC-BAK-01's export half, TC-BAK-04's warning; ADR-0005) | Settings, Backup, Export. The warning appears **before** any file picker. Choose Downloads and look at the file with a text viewer: messages, in order, and a count at the top. Open it in **SMS Backup & Restore** (Restore) if you have it, and see that it reads it. Export once to a Drive folder and confirm the warning's words match what happened (the file is in your account). Start an export of a large inbox and press Back: **no file is left behind**. Revoke the SMS permission and export: it fails, and no file is left | The JVM tests prove the writer against a real XML parser, the streaming, the all-or-nothing file and the warning's order. Only a phone shows that SMS Backup & Restore reads the file this writes, what the real picker offers, that Back deletes the document the real picker created, and how long a real inbox takes |
 | 2.7-b | **Import on a phone** (TC-BAK-01's round trip, 02, 03, 05; FR-B2, ADR-0025) | Take a backup file **SMS Backup & Restore** wrote (not a file this app wrote), on a phone where this app is **not** the default: Settings, Backup, Import messages explains that the app must be the default and opens no picker. Make it the default and import the file: the count it reports matches the file's, messages are in the right conversations, in the right boxes, with the right dates, and received ones are in the right category. **Import the same file again: nothing is added.** Import a file this app exported on the same phone: all duplicates. Choose a file that is not a backup, and a copy cut short: both fail with a message and nothing is added. Start a large import and leave the screen: what was written stays, and importing the same file finishes it. Confirm no notification is raised for any imported message | The JVM tests prove the reader, the key, the passes and the labelling against fakes. Only a phone shows that the provider accepts `applyBatch` from the default app and keeps every date, that another app's real file parses, and how long a real inbox takes |
 | 2.8-a | **The real prompt, the recents preview and the grace period** (TC-LOCK-02, 03, 04; FR-P1, ADR-0027) | Settings, App lock on. Leave and return after 20 s (opens) and after 70 s (asks). A wrong finger, then the right one; cancel the prompt and tap **Unlock**. On a phone with a PIN and **no** biometric enrolled the PIN prompt must open. Open recents with the lock on: the app must be blank. `adb exec-out screencap -p` must come back black. Repeat on an API 26-28 emulator (fingerprint through `USE_FINGERPRINT`) and once on a Xiaomi/Oppo-type skin. Cold-start the app with the lock on and check **no frame of the inbox** appears before the prompt (the one thing M-I could not prove) | Robolectric cannot show a `BiometricPrompt`, and what recents and a screencap do with `FLAG_SECURE` is the system's |
-| 2.8-b | **Receiving while locked, and a phone with no screen lock** (TC-LOCK-03, 05; NFR-3) | Lock on, app closed. Send an SMS from another phone: it must notify, and after the unlock be in its thread **once**. Schedule a message two minutes ahead, lock the phone, leave the app: it must go on time. Reply and Mark read from the shade without unlocking. Then remove the phone's PIN: the app must stay closed, name **Set a screen lock in Android's settings**, and say nothing about clearing data; a new SMS must still arrive; set a PIN and tap **Try again** | The JVM proves no background class names the lock, not what a real broadcast does on a locked app |
-| 2.8-c | **What the lock costs** (ADR-0027 decision 3) | Open a conversation, type half a message, leave beyond the grace period, unlock: you are at the inbox and the draft is gone (expected). Tap a notification while locked: after the unlock that thread opens. With **Every time**, rotate the phone: no prompt | The navigation state and the draft are lost by design; whether that is acceptable is the owner's |
+| 2.8-b | **Receiving while locked, and a phone with no screen lock** (TC-LOCK-03, 05; NFR-3) | Lock on, app closed. Send an SMS from another phone: it must notify, and after the unlock be in its thread **once**. Schedule a message two minutes ahead, lock the phone, leave the app: it must go on time. Reply and Mark read from the shade without unlocking. Then remove the phone's PIN: the app must stay closed, name **Set a screen lock in Android's settings**, and say nothing about clearing data; a new SMS must still arrive; set a PIN and tap **Try again** | The JVM proves no new file names the lock, not what a real broadcast does on a locked app |
+| 2.8-c | **Returning through the lock: a cold start, or a live process re-gated?** (ADR-0027 decision 3) | Open a conversation, leave beyond the grace period, unlock, and see where you land. Do it once with the process alive and once after `adb shell am kill app.smsorganizer.debug`. The question: does coming back through the lock behave like a **cold start** (activity torn down, ViewModels gone, navigation back at the inbox) or does it **re-gate a live process with the ViewModels intact**? Those are different costs and only a phone says which ships. Tap a notification while locked: after the unlock that thread must open. With **Every time**, rotate the phone: no prompt. **Draft loss is pre-existing and not caused by the lock** (`ComposeViewModel` keeps its draft in a plain `MutableStateFlow`, nothing writes the provider's draft box, no document requires persistence): do not look for a regression there | Whether the gate leaves ViewModels alive is a lifecycle fact a JVM test does not settle |
 
 ### 7.3 Already cleared, for the record
 
