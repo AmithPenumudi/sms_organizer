@@ -58,10 +58,18 @@ class FakeTelephonyProvider : ContentProvider() {
      */
     val queries = mutableListOf<Query>()
 
+    /**
+     * Thrown by any read of **one thread's messages** (a selection naming `thread_id`) and by nothing else, so the
+     * conversation list
+     * still answers while the preview derived from the newest message cannot (the inbox must still draw, docs/04 §2).
+     */
+    var failThreadMessageReads: Throwable? = null
+
     data class Query(
         val uri: Uri,
         val selection: String?,
         val sortOrder: String?,
+        val projection: List<String> = emptyList(),
     )
 
     /** Every query's uri, in order, so a test can count re-queries. */
@@ -149,7 +157,15 @@ class FakeTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
-        queries += Query(uri = uri, selection = selection, sortOrder = sortOrder)
+        queries +=
+            Query(uri = uri, selection = selection, sortOrder = sortOrder, projection = projection?.toList().orEmpty())
+        failThreadMessageReads?.let { failure ->
+            if (selection?.contains(Telephony.Sms.THREAD_ID) ==
+                true
+            ) {
+                throw failure
+            }
+        }
         // A provider that cannot serve a query answers null; reconcile must not read it as "no rows" (ADR-0019).
         if (returnsNoCursor) return null
         return when {
