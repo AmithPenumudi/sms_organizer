@@ -143,10 +143,13 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    after it, or the `combine` that filters and maps every conversation after it, and all of those inherit the caller: **Main**, for
    a `viewModelScope`, a `stateIn` and a broadcast receiver's `onReceive`. Three instances were found, none by a test, because
    every individual call was innocent: the backup export and import (#67), a downloaded MMS read and decoded in `onReceive`, and
-   the four `Observe*` lists (87 ms per emission for 10,000 conversations on a build machine). A use case that does work takes a
-   `CoroutineDispatcher` parameter (default `Dispatchers.Default`) and uses it; a receiver does its reading inside the
-   `goAsync` scope; a test hands the use case a `CountingDispatcher` (`core:testing`) and asserts it was used, and the mutant is the
-   `withContext` or `flowOn` removed.
+   the four `Observe*` lists. A use case that does work takes a `CoroutineDispatcher` parameter (default `Dispatchers.Default`) and
+   uses it; a receiver does its reading inside the `goAsync` scope; a test hands the use case a `CountingDispatcher`
+   (`core:testing`) and asserts it was used, and the mutant is the `withContext` or `flowOn` removed. **What that proves is that the
+   work does not run on the caller's thread, not that a frame is saved.** The numbers behind it are from a JVM on a build
+   machine, warm, and are a floor: the inbox's mapping cost the collecting thread about 10 ms of CPU per emission at 1,000
+   conversations, 16 ms at 3,000 and 25 ms at 10,000, and about 1 ms after the change. The phone figure is **not measured**
+   (docs/07 §7.2 row perf-inbox). The case that matters is the low thousands of conversations, not the tens of thousands.
 
 ## 7. Git and project hygiene
 

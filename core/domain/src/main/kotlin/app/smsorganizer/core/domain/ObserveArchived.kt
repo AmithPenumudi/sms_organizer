@@ -20,7 +20,7 @@ class ObserveArchived(
     private val contacts: ContactRepository,
     private val blockedSenders: BlockedSenderRepository,
     private val meta: ConversationMetaRepository,
-    /** Where the lists are built: **never the collector's thread**, which is Main for a screen (docs/10 §4). */
+    /** Where the lists are built: **never the collector's thread**, which is Main for a screen (docs/10 §6 rule 6). */
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     operator fun invoke(): Flow<List<ConversationSummary>> =
