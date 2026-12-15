@@ -169,6 +169,14 @@ not read the part table, so it cannot tell a photo from a video from a vCard
 either: the inbox draws a neutral "Attachment" in place of a blank line (step
 1.5b) rather than guessing at "Photo".
 
+**A blank `snippet` is not always a picture.** Whichever app holds the default SMS role owns the `threads` table and may leave `snippet` empty over a thread whose
+messages are perfectly readable (observed on a phone where Google Messages is the default app: its threads open with readable text in this app, and the row said "Attachment").
+So when the provider's snippet is **blank** (empty or whitespace), `TelephonyMessageRepository.observeConversations` fills it from the thread's **newest message**, either table, sent or
+received: the text of an SMS, or the joined `text/plain` parts of an MMS (never its SMIL layout part). A snippet the provider did fill is **never replaced**. When the newest message has no
+text (a picture alone), the snippet stays blank and the row says "Attachment" as before -- an older message's words never stand in for it. It **fails open**: a message that cannot be read
+leaves the snippet blank and is not remembered, so the next emission tries again. The result is remembered per thread against the thread's `date` and `message_count`, so a blank-snippet
+thread costs its extra reads once per change and not once per emission. It goes in the same `snippet` field the screens already read, so OTP masking during a call (FR-S11) applies to it unchanged.
+
 ### 2.1 What deleting a conversation touches (step 1.6c)
 
 A conversation is not one delete, for the same reason reading one is not one

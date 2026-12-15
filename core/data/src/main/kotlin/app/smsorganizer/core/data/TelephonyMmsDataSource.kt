@@ -1159,6 +1159,17 @@ internal class TelephonyMmsDataSource(
         }
     }
 
+    /**
+     * The text parts of one message joined, the way a thread reads them: empty for a message with no text (a picture
+     * alone).
+     */
+    fun textOf(id: Long): String =
+        readParts(listOf(id))[id]
+            .orEmpty()
+            .filter { it.isText }
+            .mapNotNull { it.text }
+            .joinToString(separator = "\n")
+
     private fun List<Long>.placeholders() = joinToString(separator = ",") { "?" }
 
     private fun List<Long>.asArguments() = map { it.toString() }.toTypedArray()

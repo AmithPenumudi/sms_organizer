@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
 import android.provider.Telephony
+import android.util.Log
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.ImportedSms
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The facade over the Telephony data source (`02-architecture.md` §3.3): it adds
@@ -119,8 +121,92 @@ class TelephonyMessageRepository(
             for (counts in listOf(source.unreadByThread(), mmsSource.unreadByThread())) {
                 counts.forEach { (thread, count) -> unread.merge(thread, count, Int::plus) }
             }
-            source.readConversations().map { it.copy(unreadCount = unread[it.threadId] ?: 0) }
+            source.readConversations().map { it.copy(unreadCount = unread[it.threadId] ?: 0) }.withPreviews()
         }
+
+    /**
+     * What a thread's last message said, remembered against the thread's own date and message count: a new message
+     * moves
+     * both, so the entry goes stale exactly when the preview would. Only threads whose provider snippet is blank are
+     * here.
+     */
+    private data class Preview(
+        val timestamp: Long,
+        val messageCount: Int,
+        val text: String,
+    )
+
+    private val previews = ConcurrentHashMap<Long, Preview>()
+
+    /**
+     * Fills a **blank** provider snippet from the thread's newest message (docs/04 §2).
+     *
+     * Another app that holds the default SMS role owns the `threads` table and may leave `snippet` empty over a thread
+     * whose messages are
+     * perfectly readable; the row then said "Attachment". A snippet the provider did fill is never touched. The text
+     * goes into the same
+     * `snippet` field the screens already read, so the OTP masking of a call (FR-S11) and every list that shows a
+     * snippet apply to it
+     * unchanged. Nothing here logs a body.
+     *
+     * Remembered per thread (see [Preview]) so a blank-snippet thread costs its extra reads once per change, not once
+     * per emission,
+     * and entries for threads that are no longer blank are dropped.
+     */
+    private fun List<Conversation>.withPreviews(): List<Conversation> {
+        val blank = filter { it.snippet.isBlank() }
+        previews.keys.retainAll(blank.map { it.threadId }.toSet())
+        if (blank.isEmpty()) return this
+        return map { conversation ->
+            if (conversation.snippet.isBlank()) conversation.copy(snippet = previewOf(conversation)) else conversation
+        }
+    }
+
+    /**
+     * Blank when the newest message has no text, **and when it cannot be read**: the row then says what it said before.
+     */
+    private fun previewOf(conversation: Conversation): String {
+        val remembered =
+            previews[conversation.threadId]
+                ?.takeIf { it.timestamp == conversation.timestamp && it.messageCount == conversation.messageCount }
+        return remembered?.text ?: derivePreview(conversation)
+    }
+
+    private fun derivePreview(conversation: Conversation): String =
+        try {
+            newestText(conversation.threadId).also { text ->
+                previews[conversation.threadId] = Preview(conversation.timestamp, conversation.messageCount, text)
+            }
+        } catch (denied: SecurityException) {
+            failedPreview(conversation.threadId, denied)
+        } catch (noCursor: IllegalStateException) {
+            failedPreview(conversation.threadId, noCursor)
+        }
+
+    /**
+     * Not remembered, so the next emission tries again; the thread id and the exception's type are all that is logged.
+     */
+    private fun failedPreview(
+        threadId: Long,
+        failure: Exception,
+    ): String {
+        Log.w(TAG, "no preview for thread $threadId: ${failure.javaClass.simpleName}")
+        return ""
+    }
+
+    /**
+     * The text of the thread's newest message, either table, sent or received; on one date the SMS wins, as in
+     * [latestOf].
+     */
+    private fun newestText(threadId: Long): String {
+        val sms = source.latestStamp(threadId)
+        val mms = mmsSource.latestStamp(threadId)
+        return when {
+            mms != null && (sms == null || mms.second > sms.second) -> mmsSource.textOf(mms.first).trim()
+            sms != null -> source.bodyOf(sms.first).orEmpty().trim()
+            else -> ""
+        }
+    }
 
     /**
      * A thread is SMS *and* MMS, read separately and merged here (step 1.5a).
@@ -384,6 +470,8 @@ class TelephonyMessageRepository(
             .flowOn(io)
 
     private companion object {
+        const val TAG = "SmsOrg/Db"
+
         /** `03-code-structure.md` §3.3: a single incoming SMS fires the observer several times. */
         const val REQUERY_DEBOUNCE_MS = 150L
 

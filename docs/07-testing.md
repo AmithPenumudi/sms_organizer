@@ -235,6 +235,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-03 | Contact name shown for a saved number | ✓ |
 | TC-READ-04 | New row inserted by test → list updates within 1 s (ContentObserver) | ✓ |
 | TC-READ-05 | MMS `date` in seconds and SMS `date` in ms sort correctly together | ✓ |
+| TC-READ-07 | A conversation whose provider snippet is **blank** shows the text of its newest message (SMS or MMS, sent or received); a snippet the provider filled is never replaced; a newest message with no text stays blank ("Attachment"); an unreadable message leaves it blank and is not remembered | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
 these on an emulator with a seeded provider, which is where TC-READ-01..04 end
@@ -249,6 +250,19 @@ so they fail in CI on every push rather than only on a nightly emulator run:
 | TC-READ-03 | `:core:data` unit tests | `PhoneLookupContactRepositoryTest`, 9 cases |
 | TC-READ-04 | `:core:data` unit tests | `a provider change re-emits`, plus the debounce case |
 | TC-READ-05 | `:core:data` unit tests | `an MMS date in seconds sorts correctly against an SMS date in milliseconds`, step 1.5a |
+
+**TC-READ-07, the blank thread snippet (step "inbox preview").** On the owner's phone Google Messages is the default SMS app and leaves the `threads` snippet blank over threads that
+open with readable text here (an MMS with `m_type=132` and a readable `text/plain` part), so the inbox said "Attachment" over real messages. `TelephonyConversationPreviewTest` (13 cases in `:core:data`):
+a blank snippet over an SMS, over an MMS's text parts, the newest across both tables (seconds against milliseconds), a message the user sent; **never** replacing a snippet the provider filled; blank
+means empty *and* whitespace and a one-character snippet is kept; a newest message with no text stays blank whatever an older one said; no messages stays blank; a SMIL layout part is not preview text;
+**an unreadable message leaves it blank and the inbox still draws** (injected `SecurityException`), and **is not remembered** (one repository across two emissions); a new message changes the preview
+and an unchanged thread is not read again; each table is asked for `date DESC` (`FakeTelephonyProvider` records the sort clause and does not apply it, so the clause is what is asserted).
+**Mutants listed before the tests, 12 run on the final code, all killed:** P1 fallback never applied; P2 applied over a provider snippet; P3 oldest instead of newest across tables; P4 MMS text ignored; P5 an older
+message's text standing in for a newest with none; P6 cache keyed by thread only (stale after a new message); P7a/P7b either exception not caught; P8 whitespace read as non-blank; P9 sent messages excluded;
+P12 a failed read remembered (**it survived the first test set**, which called the flow through two different repositories and so never tested the cache; the test now uses one repository across
+two emissions); P14 the SMIL part counted as text (its first anchor missed after a reformat and was rejected, then re-run). **Not mutated:** the OTP masking of a derived preview (P10 in the design note):
+the text goes into the same `snippet` field the screens already mask, so there is no second path to mutate, and the existing masking tests cover that field; the cache's `retainAll` (a memory bound, not behaviour).
+**Not claimed:** that Google Messages' threads behave like the fake on a real phone (device row below), and that the extra reads are cheap at 10,000 threads with blank snippets (one pair of one-row queries per thread, once per change; unmeasured).
 
 The repository-level TC-READ-03 goes further than the catalog line: the cache is
 load-bearing (one IPC round trip per name, for every row the inbox draws), so
@@ -3639,6 +3653,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.8-b | **Receiving while locked, and a phone with no screen lock** (TC-LOCK-03, 05; NFR-3) | Lock on, app closed. Send an SMS from another phone: it must notify, and after the unlock be in its thread **once**. Schedule a message two minutes ahead, lock the phone, leave the app: it must go on time. Reply and Mark read from the shade without unlocking. Then remove the phone's PIN: the app must stay closed, name **Set a screen lock in Android's settings**, and say nothing about clearing data; a new SMS must still arrive; set a PIN and tap **Try again** | The JVM proves no new file names the lock, not what a real broadcast does on a locked app |
 | 2.8-c | **Returning through the lock: a cold start, or a live process re-gated?** (ADR-0027 decision 3) | Open a conversation, leave beyond the grace period, unlock, and see where you land. Do it once with the process alive and once after `adb shell am kill app.smsorganizer.debug`. The question: does coming back through the lock behave like a **cold start** (activity torn down, ViewModels gone, navigation back at the inbox) or does it **re-gate a live process with the ViewModels intact**? Those are different costs and only a phone says which ships. Tap a notification while locked: after the unlock that thread must open. With **Every time**, rotate the phone: no prompt. **Draft loss is pre-existing and not caused by the lock** (`ComposeViewModel` keeps its draft in a plain `MutableStateFlow`, nothing writes the provider's draft box, no document requires persistence): do not look for a regression there | Whether the gate leaves ViewModels alive is a lifecycle fact a JVM test does not settle |
 | 2.8-d | **A fresh install launches** (the contacts-observer start-up crash; docs/08 §7) | Uninstall the app. Install a debug build. **Do not grant anything.** `adb shell pm revoke app.smsorganizer.debug android.permission.READ_CONTACTS` (and `READ_PHONE_STATE`, `POST_NOTIFICATIONS`) if the image grants any, then `adb shell am start -n app.smsorganizer.debug/app.smsorganizer.MainActivity` and `adb logcat -b crash`: the app must reach the onboarding screen and the crash buffer must be empty. Then make it the default SMS app and grant contacts when asked: a saved contact's name must appear in the inbox **without restarting the app**, and saving a new contact must update a name already shown | A refusal to open a provider is the platform's, and a JVM test cannot cause one (Robolectric does not enforce it); the lazy registration after a grant is the part that needs a real permission dialog |
+| 2.8-e | **The inbox preview on the owner's phone** (TC-READ-07) | With Google Messages as the default app, open this app: the HDFC, Motilal Oswal and other mirrored threads must show the text of their newest message in the list, not "Attachment"; open one and compare with the preview. A picture-only thread must still say "Attachment". Receive a new message in one of them: the preview must change without restarting the app | A fake provider cannot say what Google Messages writes into the threads table or when it updates it |
 
 ### 7.3 Already cleared, for the record
 
