@@ -188,6 +188,9 @@ class TelephonyMessageRepositoryMmsImportTest {
             val parts = provider.mmsParts
             assertThat(parts.map { it[Telephony.Mms.Part.SEQ] }).containsExactly(-1, 0, 1).inOrder()
             assertThat(parts[1][Telephony.Mms.Part.TEXT]).isEqualTo("a caption")
+            // Words are stored as UTF-8 whatever the file said; a photo keeps the character set it came with.
+            assertThat(parts[1][Telephony.Mms.Part.CHARSET]).isEqualTo(106)
+            assertThat(parts[2][Telephony.Mms.Part.CHARSET]).isEqualTo(0)
             assertThat(parts[2][Telephony.Mms.Part.CONTENT_TYPE]).isEqualTo("image/jpeg")
             assertThat(parts[2][Telephony.Mms.Part.NAME]).isEqualTo("p.jpg")
             assertThat(parts[2][Telephony.Mms.Part.CONTENT_ID]).isEqualTo("<p>")
