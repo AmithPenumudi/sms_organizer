@@ -2941,7 +2941,8 @@ What 2.6c-ii settles (the list's side of ADR-0024 decision 8):
 | **2.7a** | Plain **SMS export**: the streaming writer, `ExportMessages`, Settings → Backup, the warning before the picker, the all-or-nothing file | TC-BAK-01's export half, the warning half of TC-BAK-04 |
 | **2.7b** | **Import**: the two-pass reader (validate, then write), de-duplication, the role gate, labelling what it writes | TC-BAK-01's round trip, 02, 03, 05, 06 |
 | **2.7c** | The **passphrase-encrypted** variant, both directions, with its ADR | TC-BAK-04's second half |
-| **2.7d** | **MMS** in the file, both directions | TC-BAK-01..03 for pictures and group messages |
+| **2.7d-i** | **MMS export**: the `<mms>` element, lazily read parts, the bound on one part, the counts the screen says | TC-BAK-01's export half for pictures and groups |
+| **2.7d-ii** | **MMS import**: the reader, the de-duplication key on `m_id`, the provider write, labelling | TC-BAK-01..03 for pictures and group messages |
 
 What 2.7a settles:
 
@@ -2983,6 +2984,16 @@ What 2.7c settles (ADR-0026):
 - **A version-one file is kept as a test resource** (synthetic text): it must open in every later version of the app.
 - **Found on the way:** with an encrypted file the parser reported a wrong passphrase as "not well-formed XML", because it wraps what its stream throws. It now reports the stream's own reason.
 - **Not built:** changing the passphrase of an existing file, a hint, remembering the passphrase, and encrypted MMS (2.7d adds MMS to both formats).
+
+What 2.7d-i settles (ADR-0028):
+
+- **A picture message is exported with its parts, base64, and every address, in SMS Backup & Restore's `<mms>` shape**, after the texts, counted in the header.
+- **One message in memory at a time.** A page is ten messages and holds no bytes; a part's bytes are read when its message is written and dropped with it. The peak is about 2.7 times the largest part, because `XmlSerializer` takes an attribute as a `String`.
+- **A part over 6 MiB (derived from a 32 MiB allocation budget, ADR-0028), or one the phone has lost, is left out of the bytes and counted; it is still written, without its bytes and marked, and its message is in the file.** The alternative, failing the whole export for one video, loses every message. The result says "N attachments were too large to include, or their files were missing", every time there are any.
+- **A picture message still waiting at the carrier is not a message** (nothing is on the phone to save), is not exported, and is counted and said.
+- **Base64 runs on the use case's own dispatcher** (docs/10 §6 rule 6), and a test names it.
+- **Not built:** import of `<mms>` (2.7d-ii); sending; restoring drafts or the outbox as sendable.
+- **Not claimed:** that SMS Backup & Restore reads what this writes. The attribute names are the format's documented ones and the writer's output is parsed by a real XML parser, but no file from that app was available to compare with: the owner's row 2.7-d.
 
 ### 2.8 App lock (FR-P1)
 - `BiometricPrompt` with device-credential fallback, a grace period, and the setting in the screen 1.8 built. Off by default.

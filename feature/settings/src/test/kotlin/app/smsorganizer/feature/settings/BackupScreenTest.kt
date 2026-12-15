@@ -148,17 +148,33 @@ class BackupScreenTest {
 
     /** A backup that quietly leaves some messages out is the failure a backup exists to prevent. */
     @Test
-    fun `picture and group messages that are not in the file are said, every time`() {
-        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0, mmsLeftOut = 3)))
+    fun `picture messages still waiting at the carrier are said, every time`() {
+        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0, mmsWritten = 4, mmsWaiting = 3)))
 
         compose.onNodeWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertExists()
-        compose.onNodeWithText("3 picture or group messages were not included", substring = true).assertExists()
-        compose.onNodeWithText("text messages only", substring = true).assertExists()
+        compose.onNodeWithText("3 picture messages are still waiting to download", substring = true).assertExists()
+        compose.onNodeWithText("4 of them are picture or group messages", substring = true).assertExists()
+    }
+
+    @Test
+    fun `attachments left out are said, and a clean export says neither`() {
+        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0, mmsWritten = 2, partsLeftOut = 1)))
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertExists()
+        compose.onNodeWithText("1 attachment was too large to include", substring = true).assertExists()
+    }
+
+    @Test
+    fun `an export with no pictures says nothing about pictures`() {
+        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0)))
+
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithText("picture", substring = true).assertCountEquals(0)
     }
 
     @Test
     fun `messages skipped or having a character replaced are said and nothing else is`() {
-        show(BackupPhase.Finished(ExportResult.Done(10, skipped = 2, sanitised = 1, mmsLeftOut = 0)))
+        show(BackupPhase.Finished(ExportResult.Done(10, skipped = 2, sanitised = 1)))
 
         compose.onNodeWithText("2 messages could not be written", substring = true).assertExists()
         compose.onNodeWithText("1 message had a character a backup file cannot hold", substring = true).assertExists()
