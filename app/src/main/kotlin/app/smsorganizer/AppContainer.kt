@@ -16,6 +16,7 @@ import app.smsorganizer.core.data.RoomScheduledMessageRepository
 import app.smsorganizer.core.data.SmsBackupXmlReader
 import app.smsorganizer.core.data.SmsBackupXmlWriterFactory
 import app.smsorganizer.core.data.TelephonyMessageRepository
+import app.smsorganizer.core.data.TinkBackupCipher
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
@@ -23,6 +24,7 @@ import app.smsorganizer.core.domain.AlarmScheduler
 import app.smsorganizer.core.domain.AppLock
 import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.AutoClean
+import app.smsorganizer.core.domain.BackupCipher
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.CallStateRepository
@@ -409,6 +411,8 @@ class AppContainer(
     }
 
     /** Import (step 2.7b, FR-B2, ADR-0025): the role gate, two passes, de-duplication, and labelling what it writes. */
+    val backupCipher: BackupCipher by lazy { TinkBackupCipher() }
+
     val importMessages: ImportMessages by lazy {
         ImportMessages(
             defaultSmsApp = defaultSmsApp,

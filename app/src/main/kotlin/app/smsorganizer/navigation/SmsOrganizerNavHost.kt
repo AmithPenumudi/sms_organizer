@@ -518,6 +518,7 @@ private fun NavGraphBuilder.backupDestination(
                                     .first()
                                     .anyEnabled
                             },
+                            cipher = container.backupCipher,
                         )
                     }
                 },

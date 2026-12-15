@@ -1,12 +1,18 @@
 package app.smsorganizer.feature.settings
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
+import app.smsorganizer.core.domain.BackupCipher
 import app.smsorganizer.core.domain.BackupDestination
+import app.smsorganizer.core.domain.BackupSource
 import app.smsorganizer.core.domain.BackupWriter
 import app.smsorganizer.core.domain.BackupWriterFactory
 import app.smsorganizer.core.domain.ExportMessages
 import app.smsorganizer.core.domain.ExportResult
 import app.smsorganizer.core.domain.ImportResult
+import app.smsorganizer.core.domain.PassphraseProblem
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.testing.FakeMessageRepository
@@ -53,6 +59,7 @@ class BackupViewModelTest {
 
     private var writersOpened = 0
     private val imports = ImportFixtures(repo)
+    private val cipher = FakeBackupCipher()
     private var autoClean = false
     private val viewModel =
         BackupViewModel(
@@ -70,6 +77,7 @@ class BackupViewModelTest {
             imports.importMessages(),
             { imports.isDefault },
             { autoClean },
+            cipher,
             dispatcher,
         )
 
@@ -328,6 +336,7 @@ class BackupViewModelTest {
             imports.importMessages(),
             { true },
             { false },
+            cipher,
             io,
         )
 
@@ -355,5 +364,259 @@ class BackupViewModelTest {
 
             assertThat(io.dispatched).isGreaterThan(0)
             assertThat(onIo.uiState.value.phase).isInstanceOf(BackupPhase.ImportFinished::class.java)
+        }
+
+    // ---- a passphrase (step 2.7c) ----
+
+    private fun warn() {
+        viewModel.onExportRequested()
+    }
+
+    private fun chars(text: String) = text.toCharArray()
+
+    @Test
+    fun `the warning offers a passphrase instead, and only the warning does`() =
+        runTest(dispatcher) {
+            viewModel.onUsePassphrase()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+
+            warn()
+            viewModel.onUsePassphrase()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.ExportPassphrase(null))
+        }
+
+    @Test
+    fun `a passphrase that is too short or entered differently is refused with the reason, and cleared`() =
+        runTest(dispatcher) {
+            warn()
+            viewModel.onUsePassphrase()
+            val short = chars("short")
+            viewModel.onPassphraseSubmitted(short, chars("short"))
+            assertThat(viewModel.uiState.value.phase)
+                .isEqualTo(BackupPhase.ExportPassphrase(PassphraseProblem.TOO_SHORT))
+            assertThat(short.all { it == '\u0000' }).isTrue()
+
+            val first = chars("a long enough one")
+            viewModel.onPassphraseSubmitted(first, chars("a long enough two"))
+            assertThat(viewModel.uiState.value.phase)
+                .isEqualTo(BackupPhase.ExportPassphrase(PassphraseProblem.MISMATCH))
+            assertThat(first.all { it == '\u0000' }).isTrue()
+        }
+
+    @Test
+    fun `an accepted passphrase asks for the encrypted picker, once, and clears the second entry`() =
+        runTest(dispatcher) {
+            warn()
+            viewModel.onUsePassphrase()
+            val second = chars("a long enough one")
+
+            viewModel.onPassphraseSubmitted(chars("a long enough one"), second)
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.ChoosingEncryptedFile)
+            assertThat(second.all { it == '\u0000' }).isTrue()
+            viewModel.onEncryptedPickerOpened()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+        }
+
+    @Test
+    fun `the encrypted picker opening clears only the phase that asked for it`() =
+        runTest(dispatcher) {
+            warn()
+
+            viewModel.onEncryptedPickerOpened()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Warning)
+        }
+
+    @Test
+    fun `the file chosen after a passphrase is exported through the cipher with that passphrase`() =
+        runTest(dispatcher) {
+            repo.pageable += listOf(sms(1))
+            val destination = Destination()
+            warn()
+            viewModel.onUsePassphrase()
+            viewModel.onPassphraseSubmitted(chars("a long enough one"), chars("a long enough one"))
+
+            viewModel.onFileChosen(destination)
+            advanceUntilIdle()
+
+            assertThat(cipher.encryptedWith).containsExactly("a long enough one")
+            assertThat(cipher.wrappedOpened).isEqualTo(1)
+            assertThat(viewModel.uiState.value.phase).isInstanceOf(BackupPhase.Finished::class.java)
+        }
+
+    @Test
+    fun `a plain export never touches the cipher, and the passphrase of one export is not used by the next`() =
+        runTest(dispatcher) {
+            viewModel.onFileChosen(Destination())
+            advanceUntilIdle()
+            assertThat(cipher.encryptedWith).isEmpty()
+
+            warn()
+            viewModel.onUsePassphrase()
+            viewModel.onPassphraseSubmitted(chars("a long enough one"), chars("a long enough one"))
+            viewModel.onFileChosen(Destination())
+            advanceUntilIdle()
+            viewModel.onFileChosen(Destination())
+            advanceUntilIdle()
+
+            assertThat(cipher.encryptedWith).hasSize(1)
+        }
+
+    @Test
+    fun `a picker that returns nothing clears the passphrase`() =
+        runTest(dispatcher) {
+            warn()
+            viewModel.onUsePassphrase()
+            viewModel.onPassphraseSubmitted(chars("a long enough one"), chars("a long enough one"))
+
+            viewModel.onPickerCancelled()
+            viewModel.onFileChosen(Destination())
+            advanceUntilIdle()
+
+            assertThat(cipher.encryptedWith).isEmpty()
+        }
+
+    @Test
+    fun `cancelling the passphrase dialog goes back to nothing and keeps nothing`() =
+        runTest(dispatcher) {
+            warn()
+            viewModel.onUsePassphrase()
+
+            viewModel.onPassphraseCancelled()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+        }
+
+    @Test
+    fun `leaving the screen clears a passphrase that was never used`() =
+        runTest(dispatcher) {
+            val store = ViewModelStore()
+            val held = chars("a long enough one")
+            val owned =
+                ViewModelProvider(
+                    store,
+                    object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T = viewModelOn(dispatcher) as T
+                    },
+                )[BackupViewModel::class.java]
+            owned.onExportRequested()
+            owned.onUsePassphrase()
+            owned.onPassphraseSubmitted(held, chars("a long enough one"))
+
+            store.clear()
+
+            assertThat(held.all { it == '\u0000' }).isTrue()
+        }
+
+    @Test
+    fun `a passphrase submitted when no dialog is up is cleared and starts nothing`() =
+        runTest(dispatcher) {
+            val stray = chars("a long enough one")
+
+            viewModel.onPassphraseSubmitted(stray, chars("a long enough one"))
+
+            assertThat(stray.all { it == '\u0000' }).isTrue()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+        }
+
+    // ---- importing an encrypted file ----
+
+    @Test
+    fun `an encrypted file asks for its passphrase before anything is read`() =
+        runTest(dispatcher) {
+            cipher.thisFileIsEncrypted = true
+
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.ImportPassphrase(imports.source))
+            assertThat(imports.sourcesOpened).isEqualTo(0)
+        }
+
+    @Test
+    fun `a plain file is never offered a passphrase`() =
+        runTest(dispatcher) {
+            imports.messagesInFile = listOf(imports.sms(1))
+
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.phase).isInstanceOf(BackupPhase.ImportFinished::class.java)
+            assertThat(cipher.decryptedWith).isEmpty()
+        }
+
+    @Test
+    fun `the passphrase decrypts the file that was chosen and the import runs`() =
+        runTest(dispatcher) {
+            cipher.thisFileIsEncrypted = true
+            imports.messagesInFile = listOf(imports.sms(1), imports.sms(2))
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            viewModel.onImportPassphrase(chars("the right words"))
+            advanceUntilIdle()
+
+            assertThat(cipher.decryptedWith).containsExactly("the right words")
+            assertThat(viewModel.uiState.value.phase)
+                .isEqualTo(BackupPhase.ImportFinished(ImportResult.Done(2, 0, 2, 0, 0), autoCleanOn = false))
+        }
+
+    @Test
+    fun `a wrong passphrase is a file that could not be read, and says nothing was changed`() =
+        runTest(dispatcher) {
+            cipher.thisFileIsEncrypted = true
+            imports.badFile = "the passphrase is wrong, or the file is damaged"
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            viewModel.onImportPassphrase(chars("not the words"))
+            advanceUntilIdle()
+
+            val phase = viewModel.uiState.value.phase as BackupPhase.ImportFinished
+            assertThat((phase.result as ImportResult.Unreadable).reason).contains("passphrase is wrong")
+            assertThat(imports.repo.pageable).isEmpty()
+        }
+
+    @Test
+    fun `cancelling the import passphrase goes back to nothing, and a stray one is cleared`() =
+        runTest(dispatcher) {
+            cipher.thisFileIsEncrypted = true
+            viewModel.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+            viewModel.onImportPassphraseCancelled()
+            assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+
+            val stray = chars("not asked for")
+            viewModel.onImportPassphrase(stray)
+
+            assertThat(stray.all { it == '\u0000' }).isTrue()
+            assertThat(cipher.decryptedWith).isEmpty()
+        }
+
+    @Test
+    fun `a file that cannot even be opened is not called encrypted`() =
+        runTest(dispatcher) {
+            val failing = BackupSource { throw java.io.IOException("gone") }
+            cipher.thisFileIsEncrypted = true
+            val throwing =
+                object : BackupCipher by cipher {
+                    override fun isEncrypted(source: BackupSource): Boolean = throw java.io.IOException("gone")
+                }
+            val onThrowing =
+                BackupViewModel(
+                    ExportMessages(repo, BackupWriterFactory { _, _, _ -> CountingWriter() }, { 0L }) { _, _ -> },
+                    imports.importMessages(),
+                    { true },
+                    { false },
+                    throwing,
+                    dispatcher,
+                )
+
+            onThrowing.onImportFileChosen(failing)
+            advanceUntilIdle()
+
+            assertThat(onThrowing.uiState.value.phase).isInstanceOf(BackupPhase.ImportFinished::class.java)
         }
 }

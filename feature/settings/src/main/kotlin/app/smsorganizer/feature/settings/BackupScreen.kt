@@ -49,6 +49,11 @@ fun BackupScreen(
     onImport: () -> Unit,
     onWarningAccepted: () -> Unit,
     onWarningDeclined: () -> Unit,
+    onUsePassphrase: () -> Unit,
+    onPassphraseSubmitted: (CharArray, CharArray) -> Unit,
+    onPassphraseCancelled: () -> Unit,
+    onImportPassphrase: (CharArray) -> Unit,
+    onImportPassphraseCancelled: () -> Unit,
     onDismissResult: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -96,27 +101,50 @@ fun BackupScreen(
             }
         }
     }
-    if (state.phase is BackupPhase.Warning) PlainExportWarning(onWarningAccepted, onWarningDeclined)
+    when (val phase = state.phase) {
+        is BackupPhase.Warning -> {
+            PlainExportWarning(onWarningAccepted, onUsePassphrase, onWarningDeclined)
+        }
+
+        is BackupPhase.ExportPassphrase -> {
+            ExportPassphraseDialog(phase.problem, onPassphraseSubmitted, onPassphraseCancelled)
+        }
+
+        is BackupPhase.ImportPassphrase -> {
+            ImportPassphraseDialog(onImportPassphrase, onImportPassphraseCancelled)
+        }
+
+        else -> {
+            Unit
+        }
+    }
 }
 
 /** Said before any file exists, and naming the cloud: a picker destination can be an account this app cannot see. */
 @Composable
 private fun PlainExportWarning(
     onAccept: () -> Unit,
+    onUsePassphrase: () -> Unit,
     onDecline: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDecline,
         title = { Text(stringResource(R.string.backup_warning_title)) },
         text = {
-            Text(
-                stringResource(R.string.backup_warning_body),
-                modifier = Modifier.testTag(SettingsTestTags.BACKUP_WARNING),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(R.string.backup_warning_body),
+                    modifier = Modifier.testTag(SettingsTestTags.BACKUP_WARNING),
+                )
+                Text(stringResource(R.string.backup_warning_encrypted_note), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onAccept, modifier = Modifier.testTag(SettingsTestTags.BACKUP_WARNING_ACCEPT)) {
+                    Text(stringResource(R.string.backup_warning_accept))
+                }
+            }
         },
         confirmButton = {
-            TextButton(onClick = onAccept, modifier = Modifier.testTag(SettingsTestTags.BACKUP_WARNING_ACCEPT)) {
-                Text(stringResource(R.string.backup_warning_accept))
+            TextButton(onClick = onUsePassphrase, modifier = Modifier.testTag(SettingsTestTags.BACKUP_USE_PASSPHRASE)) {
+                Text(stringResource(R.string.backup_warning_use_passphrase))
             }
         },
         dismissButton = {

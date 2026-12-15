@@ -9,15 +9,19 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.domain.ExportResult
 import app.smsorganizer.core.domain.ImportProgress
 import app.smsorganizer.core.domain.ImportResult
+import app.smsorganizer.core.domain.PassphrasePolicy
+import app.smsorganizer.core.domain.PassphraseProblem
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.ByteArrayInputStream
 
 /**
  * The Backup screen (FR-B1, FR-B4, step 2.7a): the warning that comes before any file, the progress, and a result that
@@ -30,6 +34,11 @@ class BackupScreenTest {
 
     private var exports = 0
     private var imports = 0
+    private var usePassphrase = 0
+    private var passphraseCancelled = 0
+    private var importCancelled = 0
+    private val submitted = mutableListOf<Pair<String, String>>()
+    private val importPassphrases = mutableListOf<String>()
     private var accepted = 0
     private var declined = 0
     private var dismissed = 0
@@ -44,6 +53,11 @@ class BackupScreenTest {
                     onImport = { imports++ },
                     onWarningAccepted = { accepted++ },
                     onWarningDeclined = { declined++ },
+                    onUsePassphrase = { usePassphrase++ },
+                    onPassphraseSubmitted = { a, b -> submitted += String(a) to String(b) },
+                    onPassphraseCancelled = { passphraseCancelled++ },
+                    onImportPassphrase = { importPassphrases += String(it) },
+                    onImportPassphraseCancelled = { importCancelled++ },
                     onDismissResult = { dismissed++ },
                     onBack = { back++ },
                 )
@@ -92,11 +106,13 @@ class BackupScreenTest {
     }
 
     @Test
-    fun `this version offers no encrypted export and does not pretend to`() {
+    fun `the warning's two answers are both on offer, and the plain one still says it is plain`() {
         show(BackupPhase.Warning)
 
-        compose.onAllNodesWithText("passphrase", substring = true, ignoreCase = true).assertCountEquals(1)
-        compose.onAllNodesWithText("Export with a passphrase").assertCountEquals(0)
+        compose.onNodeWithText("Use a passphrase").assertExists()
+        compose.onNodeWithText("Export without one").assertExists().performClick()
+        assertThat(accepted).isEqualTo(1)
+        assertThat(usePassphrase).isEqualTo(0)
     }
 
     @Test
@@ -238,5 +254,95 @@ class BackupScreenTest {
 
         compose.onNodeWithText("stopped after 300 messages", substring = true).assertExists()
         compose.onNodeWithText("import the same file again", substring = true).assertExists()
+    }
+
+    // ---- a passphrase (step 2.7c) ----
+
+    @Test
+    fun `the warning offers a passphrase, and says the file then opens only in this app`() {
+        show(BackupPhase.Warning)
+
+        compose.onNodeWithText("only by this app", substring = true).assertExists()
+        compose.onNodeWithText("SMS Backup & Restore", substring = true).assertExists()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_USE_PASSPHRASE).performClick()
+        assertThat(usePassphrase).isEqualTo(1)
+    }
+
+    @Test
+    fun `the passphrase dialog says a forgotten passphrase cannot be recovered by anyone`() {
+        show(BackupPhase.ExportPassphrase(null))
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_BODY).assertExists()
+        compose.onNodeWithText("nobody can open this file", substring = true).assertExists()
+        compose.onNodeWithText("at least 12 characters", substring = true).assertExists()
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_PASSPHRASE_PROBLEM).assertCountEquals(0)
+    }
+
+    @Test
+    fun `both entries are handed over exactly as typed`() {
+        show(BackupPhase.ExportPassphrase(null))
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_FIRST).performTextInput("first words here")
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_SECOND).performTextInput("second words here")
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_SUBMIT).performClick()
+
+        assertThat(submitted).containsExactly("first words here" to "second words here")
+    }
+
+    @Test
+    fun `a refused passphrase says why, in the words for that reason`() {
+        show(BackupPhase.ExportPassphrase(PassphraseProblem.TOO_SHORT))
+        compose.onNodeWithText("Use at least 12 characters.").assertExists()
+    }
+
+    @Test
+    fun `two entries that differ say so`() {
+        show(BackupPhase.ExportPassphrase(PassphraseProblem.MISMATCH))
+        compose.onNodeWithText("The two entries are not the same.").assertExists()
+        compose.onAllNodesWithText("Use at least", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `cancelling the passphrase dialog is reported`() {
+        show(BackupPhase.ExportPassphrase(null))
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_CANCEL).performClick()
+
+        assertThat(passphraseCancelled).isEqualTo(1)
+    }
+
+    @Test
+    fun `the import passphrase dialog asks once and hands the words over`() {
+        show(BackupPhase.ImportPassphrase { ByteArrayInputStream(ByteArray(0)) })
+
+        compose.onNodeWithText("This file is protected").assertExists()
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_PASSPHRASE_SECOND).assertCountEquals(0)
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_FIRST).performTextInput("the words")
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_SUBMIT).performClick()
+
+        assertThat(importPassphrases).containsExactly("the words")
+    }
+
+    @Test
+    fun `cancelling the import passphrase is reported`() {
+        show(BackupPhase.ImportPassphrase { ByteArrayInputStream(ByteArray(0)) })
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_CANCEL).performClick()
+
+        assertThat(importCancelled).isEqualTo(1)
+    }
+
+    @Test
+    fun `no dialog is shown when nothing asks for one`() {
+        show()
+
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_PASSPHRASE_SUBMIT).assertCountEquals(0)
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_USE_PASSPHRASE).assertCountEquals(0)
+    }
+
+    /** The copy says twelve in words, so the policy it describes must be twelve. */
+    @Test
+    fun `the number in the copy is the number the policy enforces`() {
+        assertThat(PassphrasePolicy.MIN_LENGTH).isEqualTo(12)
     }
 }

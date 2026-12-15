@@ -25,6 +25,8 @@ tools/corpus/real/
 corpus/real/
 *sms*backup*.xml
 *.sms.xml
+# An encrypted export (ADR-0026) is still real SMS data, and none of the XML patterns above match its name.
+*.smsorg
 # An anonymised or labelled corpus is still derived from real messages, so it
 # stays outside git too (tools/corpus/README.md). The committed synthetic corpus
 # lives in core/classifier/src/test/resources/corpus/, which these patterns do

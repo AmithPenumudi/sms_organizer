@@ -400,4 +400,45 @@ class SmsBackupXmlReaderTest {
         assertThat(first.mmsSkipped).isEqualTo(1)
         assertThat(first.unsupportedSkipped).isEqualTo(1)
     }
+
+    /**
+     * A stream that fails with the file format's own reason (a decrypting stream does, for a wrong passphrase): the
+     * parser wraps what its stream threw, and the user must be told the stream's reason, not "not well-formed XML".
+     */
+    @Test
+    fun `a stream's own reason is the one reported, not a guess about the XML`() {
+        val first = "<?xml version='1.0'?><smses count='1'><sms address='a' date='1' type='1' body='b'/>"
+        val input =
+            object : java.io.InputStream() {
+                private val head = ByteArrayInputStream(first.toByteArray())
+
+                override fun read(): Int =
+                    head.read().takeIf { it >= 0 } ?: throw BackupFormatException("the stream's reason")
+            }
+
+        val failure = runCatching { reader.read(input).messages.toList() }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(BackupFormatException::class.java)
+        assertThat((failure as BackupFormatException).reason).isEqualTo("the stream's reason")
+    }
+
+    /** The wrong-passphrase case as it happens: the very first read fails, before the parser has seen a byte. */
+    @Test
+    fun `a stream that fails on its first read reports its own reason`() {
+        val input =
+            object : java.io.InputStream() {
+                override fun read(): Int = throw BackupFormatException("the first read's reason")
+
+                override fun read(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ): Int = throw BackupFormatException("the first read's reason")
+            }
+
+        val failure = runCatching { reader.read(input).messages.toList() }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(BackupFormatException::class.java)
+        assertThat((failure as BackupFormatException).reason).isEqualTo("the first read's reason")
+    }
 }
