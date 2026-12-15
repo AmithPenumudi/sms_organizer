@@ -112,6 +112,12 @@ not see `core:domain`, so it never learns that a *preference* is a thing that is
 stored anywhere -- `SmsOrganizerTheme` still takes a `Boolean`, and who resolves
 it is `:app`'s `SmsOrganizerAppTheme`.
 
+**The app lock (step 2.8, ADR-0027) needed no new module and no new rule.** `AppLock` (the state machine) and `LockCapability` (the
+port that asks the platform whether a screen lock exists) are in `core:domain`, the platform answer is in `:app`
+(`PlatformLockCapability`, over `androidx.biometric`), and `feature:settings` draws its section from the port, so no feature sees the
+biometric library. **No module that runs without a screen may name any of them** -- `core:telephony`, `core:notifications`,
+`core:data`, the use cases, the workers and `SmsOrganizerApp` -- and `LockIsolationTest` fails the build if one does.
+
 `core:designsystem` gained its `core:model` rule in step 1.4e, when the message
 composer moved there: two features draw one now, and a feature may not import
 another feature, so the component is shared. It takes a `Sim` rather than a
