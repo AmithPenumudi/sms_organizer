@@ -723,4 +723,15 @@ class ImportMessagesTest {
             assertThat(seen).contains(ImportProgress.Importing(2, 2))
             assertThat(seen.filterIsInstance<ImportProgress.Checking>().last().total).isEqualTo(1)
         }
+
+    @Test
+    fun `a picture message the provider refuses stops the import with what was written so far`() =
+        runTest {
+            repo.importMmsRefused = true
+
+            val result = run(FakeReader(listOf(picture())))
+
+            assertThat(result).isEqualTo(ImportResult.Failed(0))
+            assertThat(failures).contains("importMessages")
+        }
 }

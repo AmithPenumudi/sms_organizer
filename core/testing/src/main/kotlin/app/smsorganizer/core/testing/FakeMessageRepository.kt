@@ -440,9 +440,11 @@ class FakeMessageRepository : MessageRepository {
 
     val importedMms = mutableListOf<ImportedMms>()
     var importMmsFailureAfterCalls: Int? = null
+    var importMmsRefused = false
 
     override suspend fun importMms(mms: ImportedMms): Message? {
         importMmsFailureAfterCalls?.let { if (importedMms.size >= it) error("the provider stopped answering") }
+        if (importMmsRefused) return null
         importedMms += mms
         val id = nextImportedId++
         val stored =
