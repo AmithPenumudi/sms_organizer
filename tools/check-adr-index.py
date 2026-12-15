@@ -4,7 +4,8 @@
 Three things, because each has drifted or nearly drifted (ADR-0025 merged with no row in the
 index, and two sessions reached for the same number):
 
-* every `docs/adr/NNNN-*.md` has a row in the index, and every row names a file that exists;
+* every `docs/adr/NNNN-*.md` has a row **in the index table** (a row anywhere else in the file does not count, and
+  is itself reported), and every row names a file that exists;
 * no number is used by two files;
 * no number is skipped (the numbers run 0001 to the highest without a gap).
 
@@ -26,6 +27,33 @@ from pathlib import Path
 
 FILE = re.compile(r"^(\d{4})-.+\.md$")
 ROW = re.compile(r"^\|\s*\[(\d{4})\]\(([^)]+\.md)\)")
+HEADER = re.compile(r"^\|\s*ADR\s*\|")
+
+
+def table_rows(lines: list[str]) -> tuple[dict[str, str], list[str]]:
+    """The rows of **the index table** (the header, its rule, then lines that start with `|`), and the rows found anywhere else.
+
+    A row below the template block, or in any other paragraph, is not in the index: a reader of the
+    table does not see it. It used to be found anyway (a number anywhere in the file counted), which
+    let an index that listed nothing pass.
+    """
+    indexed: dict[str, str] = {}
+    stray: list[str] = []
+    in_table = False
+    seen_table = False
+    for line in lines:
+        if HEADER.match(line) and not seen_table:
+            in_table = seen_table = True
+            continue
+        match = ROW.match(line)
+        if in_table and line.startswith("|"):
+            if match:
+                indexed[match.group(1)] = match.group(2)
+            continue
+        in_table = False
+        if match:
+            stray.append(match.group(1))
+    return indexed, stray
 
 
 def problems(root: Path) -> tuple[list[str], list[str]]:
@@ -39,11 +67,9 @@ def problems(root: Path) -> tuple[list[str], list[str]]:
         if match:
             by_number.setdefault(match.group(1), []).append(path.name)
 
-    indexed = {}
-    for line in (adr / "README.md").read_text(encoding="utf-8").splitlines():
-        match = ROW.match(line)
-        if match:
-            indexed[match.group(1)] = match.group(2)
+    indexed, stray = table_rows((adr / "README.md").read_text(encoding="utf-8").splitlines())
+    for number in stray:
+        found.append(f"the row for {number} is outside the index table (below it, or in another paragraph)")
 
     for number, names in sorted(by_number.items()):
         if len(names) > 1:
