@@ -96,7 +96,7 @@ requirements exist so this app never puts a user in that position.
 
 | ID | Requirement |
 |---|---|
-| FR-P1 | Optional app lock, off by default, in Settings: biometric or device credential, with a configurable grace period after leaving the app. |
+| FR-P1 | Optional app lock, off by default, in Settings: biometric or device credential, with a configurable grace period after leaving the app (every time, 30 seconds, **1 minute by default**, 5 or 15 minutes). **The lock requires a device screen lock: it cannot be turned on without one, and if the screen lock is removed afterwards the app stays closed, saying so, until one is set again** (a deliberate lockout: the phone is then open to anyone holding it, which is the state this user asked to leave; turning the lock off in Settings is never blocked). While it is on, screenshots and the recent-apps preview are blocked, and **new messages still arrive and are stored, classified and notified: the lock covers the screens, not the receiving** (NFR-3). A notification's own text is drawn by the system and is not covered (FR-P2). ADR-0027. |
 | FR-P2 | Optional hidden conversations (needs FR-P1): a thread can be moved behind the lock. No notification preview, not in search while locked. |
 | FR-U1 | Theme: Light, Dark, or follow the system (the default). The choice persists across restarts. |
 
