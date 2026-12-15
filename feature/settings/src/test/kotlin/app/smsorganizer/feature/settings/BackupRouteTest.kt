@@ -19,6 +19,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +70,7 @@ class BackupRouteTest {
                 imports.importMessages(),
                 { imports.isDefault },
                 { false },
+                Dispatchers.Unconfined,
             )
         val owner =
             object : ActivityResultRegistryOwner {
