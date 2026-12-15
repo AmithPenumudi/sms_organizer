@@ -110,7 +110,8 @@ class ScreenshotCaptureTest {
         assertThat(ready).isTrue()
     }
 
-    // ---- the retry loop, with the platform taken out (docs/08 §7: a frame that was never drawn is asked for, not waited for) ----
+    // ---- the retry loop, with the platform taken out (docs/08 §7: a frame that was never drawn is asked for, not
+    // waited for) ----
 
     private val flat get() = bitmap(Color.WHITE, Color.WHITE)
     private val drawn get() = bitmap(Color.WHITE, Color.BLACK)
@@ -220,8 +221,10 @@ class ScreenshotCaptureTest {
     }
 
     /**
-     * The wiring (R9): `captureWhenDrawn` must hand the redraw to the real view. A screen that never draws gives it nothing to
-     * wait for, and every extra frame the window draws while it gives up is a redraw it asked for -- an idle window draws none.
+     * The wiring (R9): `captureWhenDrawn` must hand the redraw to the real view. A screen that never draws gives it
+     * nothing to
+     * wait for, and every extra frame the window draws while it gives up is a redraw it asked for -- an idle window
+     * draws none.
      */
     @Test
     fun `a flat capture makes the real window draw again, once per attempt`() {
