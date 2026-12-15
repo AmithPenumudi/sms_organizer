@@ -837,7 +837,14 @@ class ConversationViewModelTest {
         threadId: Long = 7,
         saved: Map<String, Contact> = emptyMap(),
     ) = ConversationViewModel(
-        observeConversation = ObserveConversation(messages, FakeContactRepository(saved), labels, meta),
+        observeConversation =
+            ObserveConversation(
+                messages,
+                FakeContactRepository(saved),
+                labels,
+                meta,
+                UnconfinedTestDispatcher(),
+            ),
         sendMessage = SendMessage(messages, gateway) { NOW },
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },

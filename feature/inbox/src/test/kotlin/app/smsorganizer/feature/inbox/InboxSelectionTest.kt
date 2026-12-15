@@ -363,7 +363,15 @@ class InboxSelectionTest {
 
     private fun viewModel() =
         InboxViewModel(
-            observeInbox = ObserveInbox(messages, FakeContactRepository(), FakeBlockedSenderRepository(), labels, meta),
+            observeInbox =
+                ObserveInbox(
+                    messages,
+                    FakeContactRepository(),
+                    FakeBlockedSenderRepository(),
+                    labels,
+                    meta,
+                    UnconfinedTestDispatcher(),
+                ),
             deleteConversation = DeleteConversation(messages, notifier, forgetNothing(messages), meta) { _, _ -> },
             markConversationRead = MarkConversationRead(messages, notifier),
             markAllRead = MarkAllRead(messages, notifier),

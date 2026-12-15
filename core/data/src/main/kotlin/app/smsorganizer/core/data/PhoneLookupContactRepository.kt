@@ -5,6 +5,7 @@ import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
 import android.provider.ContactsContract
+import android.util.Log
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.model.Contact
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,6 +34,16 @@ import java.util.concurrent.ConcurrentHashMap
 class PhoneLookupContactRepository(
     private val contentResolver: ContentResolver,
     private val io: CoroutineDispatcher,
+    /**
+     * How the observer below is registered. A parameter so a test can stand in for a phone that has not granted
+     * `READ_CONTACTS`:
+     * the platform refuses the registration itself, on a provider this app does not own, and nothing a JVM test can
+     * grant or revoke
+     * makes `ContentResolver` do that (docs/08 §7).
+     */
+    private val observeContacts: (ContentObserver) -> Unit = { observer ->
+        contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer)
+    },
 ) : ContactRepository {
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -44,14 +55,53 @@ class PhoneLookupContactRepository(
      * No handler, so the clear happens on the binder thread -- hopping to the
      * main looper to write one map would be pure overhead. Never unregistered,
      * because this repository lives as long as the process (ADR-0003).
+     *
+     * **Registered by [startObserving], on the first lookup the platform allows, and not when this class is built.** It
+     * was in
+     * `init`, and registering an observer on the contacts uri opens the contacts provider, which needs `READ_CONTACTS`:
+     * the
+     * repository is built from `Application.onCreate` (through the first scan), before the user has been asked for the
+     * permission, so on a fresh install the app died at launch with a `SecurityException` and no screen (docs/08 §7).
      */
     private val contactsChanged =
         object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) = cache.clear()
         }
 
-    init {
-        contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, contactsChanged)
+    private var observing = false
+    private var refusalLogged = false
+
+    /**
+     * Registers [contactsChanged] once, and says whether it is registered. **A refusal is not an error and is not
+     * remembered**:
+     * `READ_CONTACTS` is granted after launch and can be revoked, so the next lookup tries again, and the first one
+     * after a grant
+     * registers it with no restart.
+     *
+     * **Nothing is lost by waiting.** The cache holds only answers to lookups that were allowed, and a lookup is
+     * allowed only once
+     * this has succeeded, so before the first registration there is nothing to invalidate: the staleness a skipped
+     * registration
+     * would leave (a name that never updates after the user later grants the permission) cannot occur. It is registered
+     * **before**
+     * the query it serves, so a contact saved between the two is not missed.
+     *
+     * Logged once at debug level, with no number and no name in it (CLAUDE.md).
+     */
+    @Synchronized
+    private fun startObserving(): Boolean {
+        if (observing) return true
+        return try {
+            observeContacts(contactsChanged)
+            observing = true
+            true
+        } catch (denied: SecurityException) {
+            if (!refusalLogged) {
+                refusalLogged = true
+                Log.d(TAG, "contacts lookups wait for READ_CONTACTS: ${denied.javaClass.simpleName}")
+            }
+            false
+        }
     }
 
     override suspend fun lookup(address: String): Contact? {
@@ -146,7 +196,11 @@ class PhoneLookupContactRepository(
 
     /** Null when the lookup was refused, so that the refusal is not cached. */
     @Suppress("SwallowedException")
-    private fun queryPhoneLookup(address: String): Cached? =
+    private fun queryPhoneLookup(address: String): Cached? = if (!startObserving()) null else queryRegistered(address)
+
+    /** The query itself, once the observer that keeps its answers fresh is in place. */
+    @Suppress("SwallowedException")
+    private fun queryRegistered(address: String): Cached? =
         try {
             Cached(
                 contentResolver
@@ -154,7 +208,7 @@ class PhoneLookupContactRepository(
                     ?.use { cursor -> if (cursor.moveToFirst()) cursor.toContact() else null },
             )
         } catch (denied: SecurityException) {
-            // READ_CONTACTS is granted after the role (docs/02 §5) and can be
+            // READ_CONTACTS is asked for after launch, once the role is held (docs/02 §4.3), and can be
             // revoked at any time. There is no logger in this module yet (the
             // one decision docs/06 §1.1 defers to 1.3), and a name we cannot
             // read is not an error the user needs: the row shows the number.
@@ -212,6 +266,8 @@ class PhoneLookupContactRepository(
     )
 
     private companion object {
+        const val TAG = "SmsOrg/Contacts"
+
         /**
          * Four columns and not two since step 1.7c: what to call the contact,
          * its photo, and the pair that addresses it (`lookupUri`). All four come
