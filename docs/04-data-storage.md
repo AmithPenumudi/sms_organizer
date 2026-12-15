@@ -382,7 +382,7 @@ DARK`), `appLockEnabled` and `appLockGraceSeconds` (FR-P1, step 2.8), and the au
 settings of FR-S8. **The app lock's *state* is not stored anywhere** (process memory, so a dead
 process comes back locked); only its two settings are, and an unreadable settings file reads as lock
 **on**, where every other preference reads its default. A file that is present but corrupt is
-replaced by the store's corruption handler and reads as **off** (ADR-0027).
+replaced by the store's corruption handler and reads as **off** (ADR-0027). **What a user would observe: if that file is ever corrupted, the lock is silently off the next time the app opens, and the user is told nothing.** The handler is shared by every setting and is not changed for the lock; that is a repo-wide storage decision, so this is a recorded limit.
 
 ## 4. Encryption and keys
 
