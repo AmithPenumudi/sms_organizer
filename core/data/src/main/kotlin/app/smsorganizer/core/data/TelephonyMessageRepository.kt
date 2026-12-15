@@ -10,6 +10,7 @@ import app.smsorganizer.core.domain.MmsCounts
 import app.smsorganizer.core.domain.PartRead
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ImportedMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
@@ -62,6 +63,7 @@ class TelephonyMessageRepository(
     private val contentResolver: ContentResolver = context.contentResolver
     private val source = TelephonySmsDataSource(contentResolver)
     private val mmsSource = TelephonyMmsDataSource(context)
+    private val backupSource = MmsBackupDataSource(context, mmsSource)
 
     override suspend fun page(
         kind: MessageKind,
@@ -81,14 +83,16 @@ class TelephonyMessageRepository(
     override suspend fun exportableMmsPage(
         afterId: Long,
         limit: Int,
-    ): List<ExportableMms> = withContext(io) { mmsSource.exportablePage(afterId, limit) }
+    ): List<ExportableMms> = withContext(io) { backupSource.exportablePage(afterId, limit) }
 
-    override suspend fun countMms(): MmsCounts = withContext(io) { mmsSource.counts() }
+    override suspend fun importMms(mms: ImportedMms): Message? = withContext(io) { backupSource.importMms(mms) }
+
+    override suspend fun countMms(): MmsCounts = withContext(io) { backupSource.counts() }
 
     override suspend fun readPart(
         partId: Long,
         maxBytes: Int,
-    ): PartRead = withContext(io) { mmsSource.readPart(partId, maxBytes) }
+    ): PartRead = withContext(io) { backupSource.readPart(partId, maxBytes) }
 
     override suspend fun count(kind: MessageKind): Int =
         withContext(io) {

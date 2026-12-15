@@ -1,6 +1,6 @@
 package app.smsorganizer.core.domain
 
-import app.smsorganizer.core.model.ImportedSms
+import app.smsorganizer.core.model.ImportedMessage
 import java.io.InputStream
 
 /** Opens the file the user chose, once per pass: import reads it twice (step 2.7b, ADR-0025). */
@@ -21,7 +21,6 @@ class BackupFormatException(
 /** What was in the file that is not an SMS this version writes. Valid once [BackupParse.messages] has been read to
  * the end. */
 data class ReadReport(
-    val mmsSkipped: Int = 0,
     val unsupportedSkipped: Int = 0,
 )
 
@@ -31,7 +30,7 @@ data class ReadReport(
  * once before it writes anything.
  */
 interface BackupParse {
-    val messages: Sequence<ImportedSms>
+    val messages: Sequence<ImportedMessage>
 
     val report: ReadReport
 }
