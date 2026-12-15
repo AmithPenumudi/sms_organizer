@@ -25,6 +25,7 @@ assumed:** `ReplaceFileCorruptionHandler { emptyPreferences() }` is installed on
 file that is *present but corrupt* is replaced by an empty one and reads as **off**. That fails **open**, and only a file
 that cannot be *read* fails closed (`AppLockSettingsStoreTest`). Making the handler return "lock on" instead was rejected: it would
 turn the lock on for a phone that never had it, and for a phone with no screen lock that is a lockout (decision 5).
+**What a user would observe: if that file is ever corrupted, the lock is silently off the next time the app opens, and the user is told nothing.** Changing the handler is a repo-wide storage decision that touches every setting in the app, not an app-lock one, so it is **not** changed in step 2.8 (the coordinating session ruled so); it is a known limit, not a decision that the behaviour is right.
 
 **3. The gate is in front of every screen the activity draws, and the screens behind it are not composed.** `AppLockGate`
 wraps `MainActivity`'s content. While not `OPEN`, `content` is not in the composition at all -- no screen is composed and no
@@ -32,8 +33,11 @@ ViewModel starts -- which is stronger than a cover over screens still running un
 conversation, search, Blocked, Archived, Scheduled, Settings, Backup (export and import), compose and the contact picker. The
 onboarding screen is behind it too, only because it is in the same content; it shows no message. A notification tap or a shared
 text is activity state outside the content, so it survives the gate and opens after the unlock. **What does not survive is where
-the user was inside the app**: navigation state is part of the content, so after an unlock the app starts at the inbox, and an
-unsent draft is lost with it. That is a cost, not an accident (docs/07 §7.2, row 2.8-c).
+the user was inside the app**: navigation state is part of the content, so after an unlock the app may start at the inbox. Whether
+the lock behaves like a cold start (activity torn down, ViewModels gone) or re-gates a live process with its ViewModels intact is
+**not known until a phone says** (docs/07 §7.2, row 2.8-c). **An unsent draft is not a cost of the lock**: the composer's draft is a
+plain `MutableStateFlow` in `ComposeViewModel` with no `SavedStateHandle`, nothing writes the provider's draft box, and no document
+requires a draft to persist, so a draft is already gone whenever Android kills the process, which the lock did not introduce.
 
 **4. `FLAG_SECURE` is set whenever the lock is enabled, not only while it is locked.** The recents preview is taken as the app
 leaves, before the grace period has run out, so "locked at that instant" is the wrong test for an image read later. The window
@@ -80,7 +84,7 @@ inside minSdk and the library does not cap it. `MainActivity` now extends `Fragm
   message's sender and body. That is FR-P2 and the open lock-screen-visibility question already recorded in docs/06 §2.6c, not
   a second one opened here.
 - A cold start after the process is killed asks for the credential even inside the grace period.
-- A corrupt settings file fails open (decision 2).
+- A corrupt settings file fails open (decision 2): the lock is silently off at the next start and the user is told nothing.
 
 ## Alternatives considered
 - **Persist "locked since"** in DataStore or the database: rejected (decision 1).
