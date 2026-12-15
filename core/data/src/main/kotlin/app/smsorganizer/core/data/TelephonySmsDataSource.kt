@@ -760,6 +760,23 @@ internal class TelephonySmsDataSource(
         }
     }
 
+    /**
+     * The text of one message, for a preview (null when the row is gone). A null cursor throws: it is not "no text".
+     */
+    fun bodyOf(id: Long): String? {
+        val cursor =
+            checkNotNull(
+                contentResolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    arrayOf(Telephony.Sms.BODY),
+                    "${Telephony.Sms._ID} = ?",
+                    arrayOf(id.toString()),
+                    null,
+                ),
+            ) { "the provider returned no cursor" }
+        return cursor.use { if (it.moveToFirst()) it.getString(0) else null }
+    }
+
     private fun List<Long>.placeholders() = joinToString(separator = ",") { "?" }
 
     private fun List<Long>.asArguments() = map { it.toString() }.toTypedArray()
