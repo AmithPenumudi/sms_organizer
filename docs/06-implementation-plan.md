@@ -2989,6 +2989,21 @@ What 2.7c settles (ADR-0026):
 - Hidden conversations (FR-P2) are deliberately **not** here: they are only worth building on a lock that has been lived with, so they sit in phase 5.
 - **Done when:** TC-LOCK-* pass, including that the inbox is not in the recents screenshot while locked.
 
+What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
+
+- **Where the lock state lives:** process memory only, on a monotonic clock, so a dead process comes back **locked**. Not in the encrypted
+  database (it is recreated when the Keystore key is lost, which would reset the lock to off) and not as a persisted timestamp.
+  The two settings are in DataStore; an unreadable file reads as **enabled**. **A corrupt file reads as off**, because the store's
+  corruption handler replaces it: stated, tested, not hidden. **A user would observe the lock silently off at the next start, told nothing**; the handler is a repo-wide storage decision and was not changed here.
+- **What is behind it:** everything `MainActivity` draws, by not composing it. A notification's text is **not** covered, and Reply, Mark
+  read, Copy OTP and Retry keep working from the shade: nothing without a screen consults the lock. The lock-screen visibility of a
+  message notification is the open question recorded under 2.6c, not a second one: it belongs with FR-P2.
+- **Grace period:** every time, 30 s, **1 min (default)**, 5 min, 15 min, in seconds in DataStore; locked iff away *longer* than it.
+- **No screen lock on the phone:** the lock cannot be turned on, and one already on stays closed, naming the remedy and never suggesting
+  clearing the app's data (a deliberate lockout, FR-P1 and ADR-0027 say so).
+- **Deviations from the plan as written:** `MainActivity` extends `FragmentActivity` (the prompt needs it); `USE_BIOMETRIC` and
+  `USE_FINGERPRINT` join the closed permission set; returning through the lock may start the app at the inbox (device row 2.8-c measures whether it is a cold start or a re-gated live process; a lost draft is pre-existing and not the lock's).
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

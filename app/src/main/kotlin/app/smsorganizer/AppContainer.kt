@@ -21,6 +21,7 @@ import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.openEncryptedDatabase
 import app.smsorganizer.core.datastore.preferencesSettingsRepository
 import app.smsorganizer.core.domain.AlarmScheduler
+import app.smsorganizer.core.domain.AppLock
 import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BackupCipher
@@ -40,6 +41,7 @@ import app.smsorganizer.core.domain.ForgetLabels
 import app.smsorganizer.core.domain.ImportMessages
 import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
+import app.smsorganizer.core.domain.LockCapability
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
@@ -360,6 +362,17 @@ class AppContainer(
     val settingsRepository: SettingsRepository by lazy {
         preferencesSettingsRepository(application)
     }
+
+    /**
+     * The app lock's state (FR-P1, ADR-0027): in this process's memory and nowhere else, on a monotonic clock. Read by
+     * [MainActivity] and the Settings screen's gate and by **nothing that runs without a screen** -- no receiver,
+     * worker,
+     * alarm or use case is given it (TC-LOCK-05).
+     */
+    val appLock: AppLock by lazy { AppLock(now = ::monotonicNowMillis) }
+
+    /** Whether the phone can ask for a credential, asked each time (TC-LOCK-03). */
+    val lockCapability: LockCapability by lazy { PlatformLockCapability(application) }
 
     /**
      * The SIMs the phone can send on (FR-M4). Not private, because the
