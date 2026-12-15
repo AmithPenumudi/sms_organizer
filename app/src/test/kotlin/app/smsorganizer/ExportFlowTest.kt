@@ -126,9 +126,13 @@ class ExportFlowTest {
             assertThat(mmsAttrs["address"]).isEqualTo("+919876500000~+919876500001~+919876500002")
             assertThat(mmsAttrs["msg_box"]).isEqualTo("1")
             assertThat(addrs.map { it["address"] }).hasSize(3)
-            assertThat(parts.map { it["ct"] }).containsExactly("text/plain", "image/jpeg").inOrder()
+            assertThat(parts.map { it["ct"] }).containsExactly("text/plain", "image/jpeg", "video/mp4").inOrder()
             assertThat(parts[0]["text"]).isEqualTo("a caption <&> \"quoted\"")
             assertThat(Base64.getDecoder().decode(parts[1].getValue("data"))).isEqualTo(photo)
+            // The oversize video is still there, without its bytes and marked, so a restore can say so.
+            assertThat(parts[2]["data"]).isNull()
+            assertThat(parts[2]["x_omitted"]).isEqualTo("1")
+            assertThat(parts[2]["name"]).isEqualTo("huge.mp4")
         }
 
     @Test

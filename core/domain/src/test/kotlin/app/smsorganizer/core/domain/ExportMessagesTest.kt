@@ -229,10 +229,14 @@ class ExportMessagesTest {
             assertThat(made!!.dataAtWrite.single()).containsExactly(13L)
         }
 
-    /** ADR-0028 says 24 MB, and the number is the claim: a different one would be a different decision. */
+    /**
+     * ADR-0028 derives 6 MiB from a 32 MiB budget and a worst case of five live copies, and the number is the claim:
+     * a different one would be a different decision, and five times it must stay within the budget.
+     */
     @Test
-    fun `the bound on one attachment is twenty-four mebibytes`() {
-        assertThat(ExportMessages.MAX_PART_BYTES).isEqualTo(24 * 1024 * 1024)
+    fun `the bound on one attachment is six mebibytes, and five copies of it fit the budget`() {
+        assertThat(ExportMessages.MAX_PART_BYTES).isEqualTo(6 * 1024 * 1024)
+        assertThat(ExportMessages.MAX_PART_BYTES * 5).isAtMost(32 * 1024 * 1024)
     }
 
     @Test

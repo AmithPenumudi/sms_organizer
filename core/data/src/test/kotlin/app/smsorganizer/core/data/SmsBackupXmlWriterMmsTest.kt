@@ -156,11 +156,24 @@ class SmsBackupXmlWriterMmsTest {
     }
 
     @Test
-    fun `a part with no bytes is left out and the message is still written`() {
+    fun `a part with no bytes is still written, without data and marked, so a restore can say it was here`() {
         val (doc, _, accepted) = write(message(listOf(text(1, "caption"), photo(2))), emptyMap())
 
         assertThat(accepted).isTrue()
-        assertThat(doc.parts.map { it["ct"] }).containsExactly("text/plain")
+        assertThat(doc.parts.map { it["ct"] }).containsExactly("text/plain", "image/jpeg").inOrder()
+        val omitted = doc.parts[1]
+        assertThat(omitted["data"]).isNull()
+        assertThat(omitted["x_omitted"]).isEqualTo("1")
+        assertThat(omitted["name"]).isEqualTo("p.jpg")
+        assertThat(omitted["cid"]).isEqualTo("<p>")
+        assertThat(doc.parts[0]["x_omitted"]).isNull()
+    }
+
+    @Test
+    fun `a part that has its bytes is not marked`() {
+        val (doc, _, _) = write(message(listOf(photo(2))), mapOf(2L to ByteArray(3)))
+
+        assertThat(doc.parts.single()["x_omitted"]).isNull()
     }
 
     @Test
