@@ -93,7 +93,7 @@ class SettingsRouteTest {
         onBack: () -> Unit = {},
         onOpenBackup: () -> Unit = {},
     ) {
-        val viewModel = SettingsViewModel(settings, ::noPreview)
+        val viewModel = SettingsViewModel(settings, ::noPreview, ::available)
 
         compose.setContent {
             SmsOrganizerTheme(dynamicColor = false) {
