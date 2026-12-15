@@ -2259,7 +2259,7 @@ PR, in the module's full run: **the race is not "longer than five seconds", it i
 recovers. Reproduced locally, **never on the class alone (0 in 20), 1 in 12 on the full `feature:inbox` module with four CPU burners**; the failing
 run's tree was complete and the window healthy, and `invalidate()` on the compose view recovered the capture on the next attempt. `captureWhenDrawn` now
 asks for a redraw after each flat capture (the retry loop is `firstDrawnAttempt`, tested with no platform: `ScreenshotCaptureTest`, 14 tests,
-mutants R1-R9 killed; R10 changes only the log condition and survives, and two mutants that did not compile were rejected). Same load, 8 burners, 20
+mutants R1-R9 killed, and **R12** (the old time-based wording `after N ms` put back in the failure message) killed by `a screen that draws nothing fails, saying so`; R10 changes only the log condition and survives, and two mutants that did not compile were rejected). Same load, 8 burners, 20
 full-module runs: **with the fix 0 failures, the flat capture occurring three times and recovered each time**; **the original helper under the same load also gave 0 failures in 20, so that before/after comparison proves nothing** and the three recovered captures are the direct evidence. **Not explained:** why the draw is not
 scheduled. **Not proven:** that the rate is zero (0 in 20 is about 88% likely to be seen at a rate of one in ten even if the fix did nothing; the three
 recovered captures are the direct evidence).

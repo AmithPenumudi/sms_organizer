@@ -48,7 +48,10 @@ fun ComposeTestRule.captureWhenDrawn(
             requestRedraw = { composeView(node)?.redraw() },
         )
     if (drawnAt == null) {
-        error("nothing was drawn into $path after ${attempts * pauseMillis} ms: the capture was a single flat colour")
+        error(
+            "nothing was drawn into $path: the capture was a single flat colour on each of $attempts attempts, " +
+                "every one followed by a redraw request. Waiting longer is not the fix (docs/08 section 7)",
+        )
     }
     // A capture that needed a redraw is worth seeing in a log: it is the race this exists for, happening.
     if (drawnAt > 0) System.err.println("captureWhenDrawn: $path needed a redraw request (drawn at attempt $drawnAt)")
