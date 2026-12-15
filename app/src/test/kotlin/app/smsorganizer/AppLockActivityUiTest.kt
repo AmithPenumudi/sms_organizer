@@ -13,8 +13,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * **TC-LOCK-04c** (docs/07 §3.20) through the real activity: with the lock on, what is drawn is the lock screen and **none of
- * the app** -- the screen the app would otherwise show (here the onboarding's read-only banner, because a test phone does not hold the SMS role)
+ * **TC-LOCK-04c** (docs/07 §3.20) through the real activity: with the lock on, what is drawn is the lock screen and
+ * **none of
+ * the app** -- the screen the app would otherwise show (here the onboarding's read-only banner, because a test phone
+ * does not hold the SMS role)
  * is not in the composition at all. With the lock off it is, and the lock screen is not.
  */
 @RunWith(RobolectricTestRunner::class)

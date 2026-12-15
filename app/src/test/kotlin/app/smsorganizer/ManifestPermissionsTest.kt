@@ -6,6 +6,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
  * The whole permission list, as a closed set (NFR-1, docs/10 §2.3).
@@ -44,11 +45,38 @@ class ManifestPermissionsTest {
                 "android.permission.RECEIVE_BOOT_COMPLETED",
                 // Exact alarms for a scheduled send (FR-M21, ADR-0024). Not USE_EXACT_ALARM.
                 "android.permission.SCHEDULE_EXACT_ALARM",
-                // The app lock's prompt (FR-P1, ADR-0027). Normal permissions; USE_FINGERPRINT is capped at 28 below.
+                // The app lock's prompt (FR-P1, ADR-0027). USE_FINGERPRINT is capped at maxSdk 28 and so is absent
+                // here.
                 "android.permission.USE_BIOMETRIC",
-                "android.permission.USE_FINGERPRINT",
                 // The app's own, for receivers it registers at runtime.
                 "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
             )
+    }
+
+    /**
+     * The app lock's fingerprint permission is capped at Android 9 (`maxSdkVersion` 28, ADR-0027): present on API 28,
+     * which the
+     * library's `FingerprintManager` path needs, and absent above it, where the platform prompt needs only
+     * `USE_BIOMETRIC`.
+     */
+    @Test
+    @Config(sdk = [28])
+    fun `the fingerprint permission is requested on API 28`() {
+        assertThat(requested()).contains("android.permission.USE_FINGERPRINT")
+        assertThat(requested()).contains("android.permission.USE_BIOMETRIC")
+    }
+
+    @Test
+    fun `and not above it`() {
+        assertThat(requested()).doesNotContain("android.permission.USE_FINGERPRINT")
+    }
+
+    private fun requested(): List<String> {
+        val context = RuntimeEnvironment.getApplication()
+        return context.packageManager
+            .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions
+            .orEmpty()
+            .toList()
     }
 }
