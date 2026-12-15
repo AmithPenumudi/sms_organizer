@@ -487,13 +487,13 @@ class FakeTelephonyProvider : ContentProvider() {
 
     private fun Clause.holdsFor(row: Map<String, Any?>): Boolean =
         when (operator) {
-            "IN" -> arguments.any { argument -> row[column].satisfies("=", argument) }
+            "IN" -> arguments.any { argument -> row[column]?.satisfies("=", argument) == true }
 
             // `NULL LIKE x` is NULL in SQLite, and NULL is not true: a message
             // with no body is not a message whose body matched.
             "LIKE" -> row[column]?.toString()?.matches(likeRegex(arguments.single(), escape)) == true
 
-            else -> row[column].satisfies(operator, arguments.single())
+            else -> row[column]?.satisfies(operator, arguments.single()) == true
         }
 
     /**
@@ -538,17 +538,24 @@ class FakeTelephonyProvider : ContentProvider() {
         return Regex(expression.toString(), setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     }
 
-    private fun Any?.satisfies(
+    /**
+     * SQL: a comparison with NULL is NULL, and NULL is not true, so `body != ''` does not match a row whose body is
+     * NULL. The callers
+     * read the column with `?.` and treat a missing value as not matching: the fake used to say a NULL differed from
+     * `''`, which would
+     * have made a test of a "spare rows with no text" rule pass for the wrong rows.
+     */
+    private fun Any.satisfies(
         operator: String,
         argument: String,
     ): Boolean {
-        val mine = (this as? Number)?.toLong() ?: this?.toString()?.toLongOrNull()
+        val mine = (this as? Number)?.toLong() ?: this.toString().toLongOrNull()
         val theirs = argument.toLongOrNull()
         if (mine == null || theirs == null) {
             // Not a number on at least one side, so only equality is meaningful.
             return when (operator) {
-                "=" -> this?.toString() == argument
-                "!=" -> this?.toString() != argument
+                "=" -> this.toString() == argument
+                "!=" -> this.toString() != argument
                 else -> false
             }
         }
