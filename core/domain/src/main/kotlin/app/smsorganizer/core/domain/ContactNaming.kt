@@ -1,5 +1,7 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.classifier.SenderParser
+
 /**
  * The one rule for what a conversation is called: contact names where the
  * recipients are saved, the addresses they arrived from otherwise.
@@ -23,7 +25,14 @@ internal suspend fun ContactRepository.nameFor(addresses: List<String>): String 
 internal suspend fun ContactRepository.namesFor(addresses: List<String>): Map<String, String> =
     // map, then associate: associateWith's transform is not inline, so a lookup
     // cannot be suspended inside it.
-    addresses.distinct().map { address -> address to (lookup(address)?.name ?: address) }.toMap()
+    addresses
+        .distinct()
+        .map { address ->
+            address to (lookup(address)?.name ?: agentNameOrNull(address) ?: address)
+        }.toMap()
+
+/** An RBM agent is named from its address (ADR-0029); anything else has no name to give. */
+private fun agentNameOrNull(address: String): String? = SenderParser.parse(address).displayName
 
 /**
  * Those names joined into a title, in the order the addresses were given and
