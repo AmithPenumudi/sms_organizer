@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.domain.ExportResult
+import app.smsorganizer.core.domain.ImportProgress
+import app.smsorganizer.core.domain.ImportResult
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -27,6 +29,7 @@ class BackupScreenTest {
     val compose = createComposeRule()
 
     private var exports = 0
+    private var imports = 0
     private var accepted = 0
     private var declined = 0
     private var dismissed = 0
@@ -38,6 +41,7 @@ class BackupScreenTest {
                 BackupScreen(
                     state = BackupUiState(phase),
                     onExport = { exports++ },
+                    onImport = { imports++ },
                     onWarningAccepted = { accepted++ },
                     onWarningDeclined = { declined++ },
                     onDismissResult = { dismissed++ },
@@ -169,5 +173,70 @@ class BackupScreenTest {
         compose.onNodeWithTag(SettingsTestTags.BACKUP_BACK).performClick()
 
         assertThat(back).isEqualTo(1)
+    }
+
+    @Test
+    fun `the import button asks for an import`() {
+        show()
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_IMPORT).assertIsEnabled().performClick()
+
+        assertThat(imports).isEqualTo(1)
+    }
+
+    @Test
+    fun `both buttons are off while an import runs`() {
+        show(BackupPhase.Importing(ImportProgress.Validating))
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_IMPORT).assertIsNotEnabled()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_EXPORT).assertIsNotEnabled()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PROGRESS).assertExists()
+    }
+
+    @Test
+    fun `a finished import says what it added, what was already there and what it left out`() {
+        show(BackupPhase.ImportFinished(ImportResult.Done(1200, 40, 1200, 3, 2), autoCleanOn = true))
+
+        compose.onNodeWithText("Imported 1200 messages.").assertExists()
+        compose.onNodeWithText("40 messages were already on your phone", substring = true).assertExists()
+        compose
+            .onNodeWithText(
+                "3 picture or group messages in the file were not imported",
+                substring = true,
+            ).assertExists()
+        compose.onNodeWithText("2 messages of a kind", substring = true).assertExists()
+        compose.onNodeWithText("Auto-clean is on", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a clean import says nothing about what it left out`() {
+        show(BackupPhase.ImportFinished(ImportResult.Done(1, 0, 1, 0, 0), autoCleanOn = false))
+
+        compose.onNodeWithText("Imported 1 message.").assertExists()
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithText("already on your phone", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Auto-clean", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("a kind this version does not know", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `an unreadable file says nothing was changed and gives the reason`() {
+        show(
+            BackupPhase.ImportFinished(
+                ImportResult.Unreadable("a message on line 4 has no \"date\""),
+                autoCleanOn = false,
+            ),
+        )
+
+        compose.onNodeWithText("nothing was changed on your phone", substring = true).assertExists()
+        compose.onNodeWithText("line 4", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a stopped import says the same file finishes it`() {
+        show(BackupPhase.ImportFinished(ImportResult.Failed(300), autoCleanOn = false))
+
+        compose.onNodeWithText("stopped after 300 messages", substring = true).assertExists()
+        compose.onNodeWithText("import the same file again", substring = true).assertExists()
     }
 }

@@ -2956,6 +2956,23 @@ What 2.7a settles:
   reached the stream half way), not with a heap figure.
 - **Not mine, still open:** recovery after a restore from another app (docs/04). 2.7b's import labels what it writes; it does not close that.
 
+What 2.7b settles (ADR-0025):
+
+- **Import checks the role before it opens the file**, and says so in words, not with a disabled button: only the default SMS app may write
+  messages (FR-M13).
+- **Two passes. Pass 1 reads the whole file and writes nothing**, so a truncated or corrupt file changes nothing and says what is wrong
+  (a line number, never the file's text). Pass 2 writes in batches of 100. A provider that stops answering part way leaves a partial import
+  that **running the same file again completes**, because what is already there is skipped.
+- **The key is address, exact date, exact body and box.** A phone number is compared by its last ten digits so `+91...` and `0...` are one
+  sender; anything else (a DLT header, a short code, a name) is compared as the exact trimmed, case-folded string. It is held as two 64-bit
+  hashes in a compact set: half a million messages is tens of megabytes, not hundreds.
+- **What import writes, it labels, and never announces.** It also labels a message that was already there, is in the file and has no label.
+  This is load-bearing: after a restore from another app every label is orphaned (docs/04), and an import that left its messages unlabelled
+  would leave the inbox in Personal with nothing to correct it.
+- **Left out, said every time there are any:** picture and group messages (2.7d) and messages in a box this version does not know. Archive,
+  pin and mute are this app's own and are not in the file, so they are not restored.
+- **Not claimed:** that a file written by **SMS Backup & Restore itself** imports; that is the owner's row 2.7-b, with an anonymised file.
+
 ### 2.8 App lock (FR-P1)
 - `BiometricPrompt` with device-credential fallback, a grace period, and the setting in the screen 1.8 built. Off by default.
 - Hidden conversations (FR-P2) are deliberately **not** here: they are only worth building on a lock that has been lived with, so they sit in phase 5.

@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +28,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.domain.ExportResult
+import app.smsorganizer.core.domain.ImportProgress
+import app.smsorganizer.core.domain.ImportResult
 
 /**
  * Backup (FR-B1, FR-B4, step 2.7a): export the text messages to a file the user chooses.
@@ -43,6 +46,7 @@ import app.smsorganizer.core.domain.ExportResult
 fun BackupScreen(
     state: BackupUiState,
     onExport: () -> Unit,
+    onImport: () -> Unit,
     onWarningAccepted: () -> Unit,
     onWarningDeclined: () -> Unit,
     onDismissResult: () -> Unit,
@@ -72,15 +76,22 @@ fun BackupScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.backup_explanation), style = MaterialTheme.typography.bodyMedium)
-            val busy = state.phase is BackupPhase.Exporting
+            val busy = state.phase is BackupPhase.Exporting || state.phase is BackupPhase.Importing
             Button(
                 onClick = onExport,
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth().testTag(SettingsTestTags.BACKUP_EXPORT),
             ) { Text(stringResource(R.string.backup_export)) }
+            OutlinedButton(
+                onClick = onImport,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().testTag(SettingsTestTags.BACKUP_IMPORT),
+            ) { Text(stringResource(R.string.backup_import)) }
             when (val phase = state.phase) {
                 is BackupPhase.Exporting -> Progress(phase)
                 is BackupPhase.Finished -> Result(phase.result, onDismissResult)
+                is BackupPhase.Importing -> ImportProgressBar(phase.progress)
+                is BackupPhase.ImportFinished -> ImportResultCard(phase, onDismissResult)
                 else -> Unit
             }
         }

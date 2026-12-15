@@ -38,6 +38,7 @@ class BackupRouteTest {
     private val launches = mutableListOf<Any?>()
     private var requestCode = -1
     private val repo = FakeMessageRepository()
+    private val imports = ImportFixtures(repo)
 
     private val registry =
         object : ActivityResultRegistry() {
@@ -63,7 +64,12 @@ class BackupRouteTest {
     private fun show(): BackupViewModel {
         repo.pageable += Message(1, 1, "+919876500000", "text", 1, box = MessageBox.INBOX, isRead = true)
         val viewModel =
-            BackupViewModel(ExportMessages(repo, BackupWriterFactory { _, _, _ -> NoopWriter() }, { 0L }) { _, _ -> })
+            BackupViewModel(
+                ExportMessages(repo, BackupWriterFactory { _, _, _ -> NoopWriter() }, { 0L }) { _, _ -> },
+                imports.importMessages(),
+                { imports.isDefault },
+                { false },
+            )
         val owner =
             object : ActivityResultRegistryOwner {
                 override val activityResultRegistry = registry
@@ -141,5 +147,28 @@ class BackupRouteTest {
         compose.waitForIdle()
 
         assertThat(viewModel.uiState.value.phase).isNotEqualTo(BackupPhase.Idle)
+    }
+
+    @Test
+    fun `an import without the role launches no picker`() {
+        imports.isDefault = false
+        show()
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_IMPORT).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_IMPORT_NOT_DEFAULT).assertExists()
+        assertThat(launches).isEmpty()
+    }
+
+    @Test
+    fun `an import with the role opens the file picker for any file type, once`() {
+        show()
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_IMPORT).performClick()
+        compose.waitForIdle()
+
+        assertThat(launches).hasSize(1)
+        assertThat(launches.single() as Array<*>).asList().containsExactly("*/*")
     }
 }

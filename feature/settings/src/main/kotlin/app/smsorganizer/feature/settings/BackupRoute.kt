@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.smsorganizer.core.domain.BackupDestination
+import app.smsorganizer.core.domain.BackupSource
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDate
 
@@ -36,7 +38,16 @@ fun BackupRoute(
             if (uri == null) viewModel.onPickerCancelled() else viewModel.onFileChosen(UriDestination(resolver, uri))
         }
 
+    val importPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) viewModel.onPickerCancelled() else viewModel.onImportFileChosen(UriSource(resolver, uri))
+        }
+
     LaunchedEffect(state.phase) {
+        if (state.phase is BackupPhase.ChoosingImportFile) {
+            viewModel.onImportPickerOpened()
+            importPicker.launch(IMPORT_MIME_TYPES)
+        }
         if (state.phase is BackupPhase.ChoosingFile) {
             viewModel.onPickerOpened()
             picker.launch(suggestedName())
@@ -46,6 +57,7 @@ fun BackupRoute(
     BackupScreen(
         state = state,
         onExport = viewModel::onExportRequested,
+        onImport = viewModel::onImportRequested,
         onWarningAccepted = viewModel::onWarningAccepted,
         onWarningDeclined = viewModel::onWarningDeclined,
         onDismissResult = viewModel::onDismissed,
@@ -58,6 +70,9 @@ fun BackupRoute(
 private fun suggestedName(): String = "sms-${LocalDate.now()}.xml"
 
 private const val MIME_TYPE = "text/xml"
+
+/** Any file: a backup from another app may be typed `text/xml`, `application/xml` or `application/octet-stream`. */
+private val IMPORT_MIME_TYPES = arrayOf("*/*")
 
 /**
  * A file the user chose through the picker. [discard] deletes the document the picker created, so that a failed export
@@ -83,4 +98,13 @@ internal class UriDestination(
     private companion object {
         const val TAG = "SmsOrg/Backup"
     }
+}
+
+/** The file the user chose to import. Read twice, so it is opened each time it is asked for (step 2.7b). */
+internal class UriSource(
+    private val resolver: ContentResolver,
+    private val uri: Uri,
+) : BackupSource {
+    override fun open(): InputStream =
+        resolver.openInputStream(uri) ?: throw IOException("no stream for the chosen file")
 }
