@@ -78,7 +78,14 @@ class ConversationRouteOrganiseTest {
         val labels = FakeLabelRepository()
         val viewModel =
             ConversationViewModel(
-                observeConversation = ObserveConversation(messages, FakeContactRepository(), labels, meta),
+                observeConversation =
+                    ObserveConversation(
+                        messages,
+                        FakeContactRepository(),
+                        labels,
+                        meta,
+                        UnconfinedTestDispatcher(),
+                    ),
                 sendMessage = SendMessage(messages, FakeSmsGateway()) { 0L },
                 retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier()),
                 downloadWaitingMms = DownloadWaitingMms(messages, {}) { 0L },

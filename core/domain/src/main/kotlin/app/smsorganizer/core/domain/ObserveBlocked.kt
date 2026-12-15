@@ -1,8 +1,11 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.BlockedConversation
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * The Blocked folder (FR-M12, step 1.6d): the conversations [ObserveInbox]
@@ -21,6 +24,8 @@ class ObserveBlocked(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
     private val blockedSenders: BlockedSenderRepository,
+    /** Where the lists are built: **never the collector's thread**, which is Main for a screen (docs/10 §6 rule 6). */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     operator fun invoke(): Flow<List<BlockedConversation>> =
         combine(
@@ -38,5 +43,5 @@ class ObserveBlocked(
                         )
                     }
             }
-        }
+        }.flowOn(dispatcher)
 }
