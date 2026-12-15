@@ -407,7 +407,12 @@ class AppContainer(
     /** The plain SMS export (step 2.7a, FR-B1): the provider's messages, a page at a time, into SMS Backup &
      * Restore's XML. */
     val exportMessages: ExportMessages by lazy {
-        ExportMessages(messageRepository, SmsBackupXmlWriterFactory(), System::currentTimeMillis, reportFailure)
+        ExportMessages(
+            messageRepository,
+            SmsBackupXmlWriterFactory(),
+            System::currentTimeMillis,
+            reportFailure = reportFailure,
+        )
     }
 
     /** Import (step 2.7b, FR-B2, ADR-0025): the role gate, two passes, de-duplication, and labelling what it writes. */

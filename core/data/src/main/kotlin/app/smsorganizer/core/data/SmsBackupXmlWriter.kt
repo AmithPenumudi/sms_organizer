@@ -3,6 +3,8 @@ package app.smsorganizer.core.data
 import android.util.Xml
 import app.smsorganizer.core.domain.BackupWriter
 import app.smsorganizer.core.domain.BackupWriterFactory
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import org.xmlpull.v1.XmlSerializer
@@ -10,6 +12,7 @@ import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Base64
 import java.util.UUID
 
 /**
@@ -88,6 +91,95 @@ class SmsBackupXmlWriter(
         return true
     }
 
+    override fun writeMms(
+        mms: ExportableMms,
+        data: Map<Long, ByteArray>,
+    ): Boolean {
+        if (mms.box !in MMS_BOXES) return false
+        var changed = false
+
+        fun safe(text: String): String {
+            val (clean, replaced) = xmlSafe(text)
+            changed = changed || replaced
+            return clean
+        }
+
+        fun orNull(text: String?): String = text?.let(::safe) ?: "null"
+
+        val content = mms.parts.filterNot { it.contentType == TEXT_PLAIN || it.contentType == APPLICATION_SMIL }
+        xml.text("\n  ")
+        xml.startTag(null, "mms")
+        xml.attribute(null, "date", mms.date.toString())
+        xml.attribute(null, "date_sent", (mms.dateSent ?: 0L).toString())
+        xml.attribute(null, "msg_box", mms.box.toString())
+        xml.attribute(null, "m_id", orNull(mms.messageId))
+        xml.attribute(null, "ct_t", safe(mms.contentType))
+        xml.attribute(null, "m_type", mms.messageType.toString())
+        xml.attribute(null, "read", if (mms.isRead) "1" else "0")
+        xml.attribute(null, "seen", if (mms.isSeen) "1" else "0")
+        xml.attribute(null, "sub", orNull(mms.subject))
+        xml.attribute(null, "sub_id", mms.subscriptionId.toString())
+        xml.attribute(null, "address", safe(mms.addresses.joinToString("~") { it.address }))
+        xml.attribute(null, "text_only", if (content.isEmpty()) "1" else "0")
+        xml.attribute(null, "readable_date", readable.format(Instant.ofEpochMilli(mms.date)))
+        xml.attribute(null, "contact_name", "(Unknown)")
+        xml.text("\n    ")
+        xml.startTag(null, "parts")
+        for (part in mms.parts) writePart(part, data[part.id], ::safe, ::orNull)
+        xml.text("\n    ")
+        xml.endTag(null, "parts")
+        xml.text("\n    ")
+        xml.startTag(null, "addrs")
+        for (address in mms.addresses) {
+            xml.text("\n      ")
+            xml.startTag(null, "addr")
+            xml.attribute(null, "address", safe(address.address))
+            xml.attribute(null, "type", address.type.toString())
+            xml.attribute(null, "charset", address.charset.toString())
+            xml.endTag(null, "addr")
+        }
+        xml.text("\n    ")
+        xml.endTag(null, "addrs")
+        xml.text("\n  ")
+        xml.endTag(null, "mms")
+        if (changed) sanitised++
+        return true
+    }
+
+    /**
+     * A text part carries its words, anything else carries its bytes as base64. **A part with no bytes (too large, or
+     * the phone lost its file) is still written, without `data` and with `x_omitted="1"`** (ADR-0028 §4), so a restore
+     * can say an attachment was here and was not included.
+     */
+    private fun writePart(
+        part: ExportablePart,
+        bytes: ByteArray?,
+        safe: (String) -> String,
+        orNull: (String?) -> String,
+    ) {
+        xml.text("\n      ")
+        xml.startTag(null, "part")
+        xml.attribute(null, "seq", part.sequence.toString())
+        xml.attribute(null, "ct", safe(part.contentType))
+        xml.attribute(null, "name", orNull(part.name))
+        xml.attribute(null, "chset", part.charset.toString())
+        xml.attribute(null, "cd", "null")
+        xml.attribute(null, "fn", "null")
+        xml.attribute(null, "cid", orNull(part.contentId))
+        xml.attribute(null, "cl", orNull(part.contentLocation))
+        xml.attribute(null, "ctt_s", "null")
+        xml.attribute(null, "ctt_t", "null")
+        val words = part.text
+        if (words != null) {
+            xml.attribute(null, "text", safe(words))
+        } else if (bytes != null) {
+            xml.attribute(null, "data", Base64.getEncoder().encodeToString(bytes))
+        } else {
+            xml.attribute(null, "x_omitted", "1")
+        }
+        xml.endTag(null, "part")
+    }
+
     override fun finish() {
         xml.text("\n")
         xml.endTag(null, "smses")
@@ -114,6 +206,11 @@ class SmsBackupXmlWriter(
         const val TYPE_OUTBOX = 4
         const val TYPE_FAILED = 5
         const val TYPE_QUEUED = 6
+        const val TEXT_PLAIN = "text/plain"
+        const val APPLICATION_SMIL = "application/smil"
+
+        /** The provider's `msg_box`: inbox, sent, drafts, outbox. */
+        val MMS_BOXES = 1..4
     }
 }
 

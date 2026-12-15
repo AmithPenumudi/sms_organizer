@@ -13,8 +13,11 @@ import app.smsorganizer.core.domain.ImportResult
 import app.smsorganizer.core.domain.MessageLabeller
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MmsAddress
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
@@ -31,6 +34,7 @@ import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.security.SecureRandom
 import java.time.ZoneId
+import java.util.Base64
 
 /**
  * TC-BAK-04's second half (FR-B4, step 2.7c, ADR-0026) through the **real** export, writer, cipher, reader and
@@ -162,6 +166,48 @@ class EncryptedFlowTest {
                 assertThat(reason(result)).isEqualTo(TinkBackupCipher.WRONG_OR_DAMAGED)
             }
             assertThat(target.pageable).isEmpty()
+        }
+
+    /** The encrypted format wraps the same XML, so a photo in a protected file is the photo, and no readable text. */
+    @Test
+    fun `a picture message in an encrypted export comes back byte for byte and shows nothing readable`() =
+        runBlocking<Unit> {
+            val photo = ByteArray(200_000) { (it % 251).toByte() }
+            source.exportableMms +=
+                ExportableMms(
+                    id = 1,
+                    date = 1_700_000_000_000L,
+                    dateSent = null,
+                    box = 1,
+                    messageId = "m-1",
+                    contentType = "application/vnd.wap.multipart.related",
+                    messageType = 132,
+                    isRead = true,
+                    isSeen = true,
+                    subscriptionId = 1,
+                    subject = "SECRET-SUBJECT",
+                    addresses = listOf(MmsAddress("+919876500000", 137, 106)),
+                    parts =
+                        listOf(
+                            ExportablePart(1, 0, "text/plain", null, null, null, 106, "SECRET-CAPTION"),
+                            ExportablePart(2, 1, "image/jpeg", "p.jpg", null, null, 0, null),
+                        ),
+                )
+            source.partBytes[2] = photo
+            val file = export(0, "a long enough passphrase")
+
+            assertThat(String(file, Charsets.ISO_8859_1)).doesNotContain("SECRET")
+            val plain =
+                cipher
+                    .decrypting(
+                        fileOf(file),
+                        "a long enough passphrase".toCharArray(),
+                    ).open()
+                    .use { it.readBytes() }
+            val xml = String(plain, Charsets.UTF_8)
+            assertThat(xml).contains("SECRET-CAPTION")
+            val data = Regex("data=\"([^\"]+)\"").find(xml)!!.groupValues[1]
+            assertThat(Base64.getDecoder().decode(data)).isEqualTo(photo)
         }
 
     @Test

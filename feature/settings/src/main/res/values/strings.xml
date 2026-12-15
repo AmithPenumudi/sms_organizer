@@ -92,9 +92,17 @@
         <item quantity="other">Exported %d messages.</item>
     </plurals>
     <!-- Said every time there are any: a backup that quietly leaves some messages out is the failure a backup is for. -->
+    <plurals name="backup_mms_in_file">
+        <item quantity="one">%d of them is a picture or group message.</item>
+        <item quantity="other">%d of them are picture or group messages.</item>
+    </plurals>
     <plurals name="backup_mms_left_out">
-        <item quantity="one">%d picture or group message was not included. This version exports text messages only.</item>
-        <item quantity="other">%d picture or group messages were not included. This version exports text messages only.</item>
+        <item quantity="one">%d picture message is still waiting to download, so there is nothing of it on your phone to save. It is not in the file.</item>
+        <item quantity="other">%d picture messages are still waiting to download, so there is nothing of them on your phone to save. They are not in the file.</item>
+    </plurals>
+    <plurals name="backup_parts_left_out">
+        <item quantity="one">%d attachment was too large to include, or its file was missing from your phone. Its message is in the file without it.</item>
+        <item quantity="other">%d attachments were too large to include, or their files were missing from your phone. Their messages are in the file without them.</item>
     </plurals>
     <plurals name="backup_skipped">
         <item quantity="one">%d message could not be written to the file and was left out.</item>

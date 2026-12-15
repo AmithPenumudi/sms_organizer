@@ -16,6 +16,7 @@ import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.domain.BackupWriter
 import app.smsorganizer.core.domain.BackupWriterFactory
 import app.smsorganizer.core.domain.ExportMessages
+import app.smsorganizer.core.model.ExportableMms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.testing.FakeMessageRepository
@@ -61,6 +62,11 @@ class BackupRouteTest {
 
         override fun write(message: Message) = true
 
+        override fun writeMms(
+            mms: ExportableMms,
+            data: Map<Long, ByteArray>,
+        ) = true
+
         override fun finish() = Unit
     }
 
@@ -68,7 +74,18 @@ class BackupRouteTest {
         repo.pageable += Message(1, 1, "+919876500000", "text", 1, box = MessageBox.INBOX, isRead = true)
         val viewModel =
             BackupViewModel(
-                ExportMessages(repo, BackupWriterFactory { _, _, _ -> NoopWriter() }, { 0L }) { _, _ -> },
+                ExportMessages(
+                    repo,
+                    BackupWriterFactory {
+                        _,
+                        _,
+                        _,
+                        ->
+                        NoopWriter()
+                    },
+                    { 0L },
+                    Dispatchers.Unconfined,
+                ) { _, _ -> },
                 imports.importMessages(),
                 { imports.isDefault },
                 { false },

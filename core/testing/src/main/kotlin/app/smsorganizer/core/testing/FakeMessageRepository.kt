@@ -1,7 +1,10 @@
 package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.domain.MmsCounts
+import app.smsorganizer.core.domain.PartRead
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ExportableMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
@@ -431,6 +434,32 @@ class FakeMessageRepository : MessageRepository {
                 subscriptionId = it.subscriptionId,
             ).also { stored -> pageable += stored }
         }
+    }
+
+    /** The downloaded MMS a backup reads, in id order, and what is still waiting at the carrier. */
+    val exportableMms = mutableListOf<ExportableMms>()
+    var waitingMms = 0
+    val partBytes = mutableMapOf<Long, ByteArray>()
+    val partsRead = mutableListOf<Long>()
+    val mmsPageSizes = mutableListOf<Int>()
+
+    override suspend fun exportableMmsPage(
+        afterId: Long,
+        limit: Int,
+    ): List<ExportableMms> {
+        mmsPageSizes += limit
+        return exportableMms.filter { it.id > afterId }.sortedBy { it.id }.take(limit)
+    }
+
+    override suspend fun countMms() = MmsCounts(downloaded = exportableMms.size, waiting = waitingMms)
+
+    override suspend fun readPart(
+        partId: Long,
+        maxBytes: Int,
+    ): PartRead {
+        partsRead += partId
+        val bytes = partBytes[partId] ?: return PartRead.Missing
+        return if (bytes.size > maxBytes) PartRead.TooLarge else PartRead.Bytes(bytes)
     }
 
     /** Set to make [count] throw, as a provider that cannot answer does. */
