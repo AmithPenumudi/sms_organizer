@@ -56,10 +56,14 @@ message with a photo survives the round trip through it.
 set of addresses, the box, the text and the list of `(content type, name)` of its non-text parts; in a different hash domain from
 SMS.** The date is to the second because the provider keeps seconds. **A digest of the parts' bytes was considered and rejected**:
 to compare, the import would have to read every part of every MMS already on the phone, which is the whole of its picture history,
-to guard a case that needs no `m_id`. What the key can still collapse: two attachments with the same type and the same name,
-sent to the same people in the same second with the same text and **no carrier id**. A received MMS always has an `m_id`, so this
-is a locally inserted message from an app that names two files alike, and the cost is one of two near-identical messages not
-imported; it is written down here so that nobody assumes the MMS key matches the SMS one in strength.
+to guard a case that needs no `m_id`. What the key can still collapse: two attachments with the same type and the same name (or, for most camera
+attachments, no name at all), sent to or from the same people in the same second with the same text and **no carrier id**. **This rests on an assumption, not a fact: that a received MMS carries the carrier's `Message-ID`.** The MMSC assigns one in
+the retrieve-conf, so it is nearly always true, but an MMSC can omit it and the app's own parser must have recorded it. If it
+is ever absent on a received message, the fallback key decides, and the collapse is **wider than "a locally inserted
+message"**: most camera attachments carry no `name` at all, so "same name" is null equals null, and **two photos received in the
+same second from one sender with no text and the same content type match on every field, and the second can be skipped.** The
+bound is still accepted, because the alternative reads the phone's whole picture history on every import; it is stated so that
+nobody assumes the MMS key matches the SMS one in strength, and so that a user who reports a missing second photo has an answer.
 
 ## Consequences
 - `MessageRepository` gains an MMS page read that carries the fields an SMS-shaped `Message` does not (m_id, subject, every
