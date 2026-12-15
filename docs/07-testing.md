@@ -2259,7 +2259,7 @@ PR, in the module's full run: **the race is not "longer than five seconds", it i
 recovers. Reproduced locally, **never on the class alone (0 in 20), 1 in 12 on the full `feature:inbox` module with four CPU burners**; the failing
 run's tree was complete and the window healthy, and `invalidate()` on the compose view recovered the capture on the next attempt. `captureWhenDrawn` now
 asks for a redraw after each flat capture (the retry loop is `firstDrawnAttempt`, tested with no platform: `ScreenshotCaptureTest`, 14 tests,
-mutants R1-R9 killed; R10 changes only the log condition and survives, and two mutants that did not compile were rejected). Same load, 8 burners, 20
+mutants R1-R9 killed, and **R12** (the old time-based wording `after N ms` put back in the failure message) killed by `a screen that draws nothing fails, saying so`; R10 changes only the log condition and survives, and two mutants that did not compile were rejected). Same load, 8 burners, 20
 full-module runs: **with the fix 0 failures, the flat capture occurring three times and recovered each time**; **the original helper under the same load also gave 0 failures in 20, so that before/after comparison proves nothing** and the three recovered captures are the direct evidence. **Not explained:** why the draw is not
 scheduled. **Not proven:** that the rate is zero (0 in 20 is about 88% likely to be seen at a rate of one in ten even if the fix did nothing; the three
 recovered captures are the direct evidence).
@@ -3438,6 +3438,10 @@ python3 -I tools/test_check_adr_index.py && python3 -I tools/check-adr-index.py
 Adding a method to a repository interface is the change most likely to land
 here, because `RepositoryOverrides` (ADR-0006) gives every one of them a second
 implementation that only the `benchmark` variant can see.
+
+**Which of these a change needs.** The eight steps are the gate for a change that touches Kotlin or resources the app ships. A change confined
+to docs and test-only text gates on `ktlintCheck detekt lint` plus the modules it touches (with `verifyRoborazziDebug` where a screenshot is in
+them), **and must say which it ran**: a gate claim narrower than it sounds is the same defect as a stale result file.
 
 ## 6. Manual release checklist (real phone, before each install)
 
