@@ -4,7 +4,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.AutoClean
+import app.smsorganizer.core.domain.DeviceLockCapability
+import app.smsorganizer.core.domain.LockCapability
 import app.smsorganizer.core.domain.SettingsRepository
+import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.CancellationException
@@ -37,7 +40,13 @@ class SettingsViewModel(
     private val settings: SettingsRepository,
     /** The count a change would delete now (`AutoClean.preview`), asked before one that enlarges the set is made. */
     private val previewAutoClean: suspend (AutoCleanSettings) -> AutoClean.Count,
+    /**
+     * FR-P1: whether the phone can ask for a credential, asked when the lock is switched on and when the screen
+     * returns.
+     */
+    private val lockCapability: LockCapability,
 ) : ViewModel() {
+    private val capability = MutableStateFlow(lockCapability.check())
     private val confirming = MutableStateFlow<AutoCleanConfirmation?>(null)
     private val checkFailed = MutableStateFlow(false)
 
@@ -47,13 +56,16 @@ class SettingsViewModel(
             settings.maskOtpDuringCall,
             settings.autoClean,
             combine(confirming, checkFailed, ::Pair),
-        ) { theme, mask, clean, (asking, failed) ->
+            combine(settings.appLock, capability, ::Pair),
+        ) { theme, mask, clean, (asking, failed), (lock, canLock) ->
             SettingsUiState(
                 theme = theme,
                 maskOtpDuringCall = mask,
                 autoClean = clean,
                 confirming = asking,
                 autoCleanCheckFailed = failed,
+                appLock = lock,
+                lockCapability = canLock,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -109,6 +121,25 @@ class SettingsViewModel(
     /** Remembers the FR-S11 switch. */
     fun onChooseMaskOtp(enabled: Boolean) {
         viewModelScope.launch { settings.setMaskOtpDuringCall(enabled) }
+    }
+
+    /** Re-reads whether the phone has a screen lock: the user may have been to set one. */
+    fun onRefreshLockCapability() {
+        capability.value = lockCapability.check()
+    }
+
+    /**
+     * FR-P1 (ADR-0027). Turning the lock **on** is refused while the phone cannot ask for a credential:
+     * a lock nobody can answer is a lockout. Everything else, off and a new grace period included, is stored.
+     */
+    fun onChooseAppLock(next: AppLockSettings) {
+        viewModelScope.launch {
+            val now = lockCapability.check()
+            capability.value = now
+            val turningOn = next.enabled && !settings.appLock.first().enabled
+            if (turningOn && now != DeviceLockCapability.AVAILABLE) return@launch
+            settings.setAppLock(next)
+        }
     }
 
     private companion object {

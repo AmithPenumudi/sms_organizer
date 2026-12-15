@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FR-P1, step 2.8 (ADR-0027): the screen shown while the app is locked, and the prompt's title. -->
+    <string name="lock_title">SMS Organizer is locked</string>
+    <string name="lock_prompt_title">Unlock SMS Organizer</string>
+    <string name="lock_unlock">Unlock</string>
+    <!-- Names the one remedy. It must never suggest clearing the app's data: that deletes labels, overrides, pins and scheduled messages (docs/04 §4). -->
+    <string name="lock_needs_screen_lock">Set a screen lock in Android\'s settings to open this app.</string>
+    <string name="lock_unavailable">Your phone cannot check your screen lock right now. Try again in a moment.</string>
+    <string name="lock_try_again">Try again</string>
+</resources>
