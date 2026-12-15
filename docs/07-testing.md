@@ -3439,6 +3439,10 @@ Adding a method to a repository interface is the change most likely to land
 here, because `RepositoryOverrides` (ADR-0006) gives every one of them a second
 implementation that only the `benchmark` variant can see.
 
+**Which of these a change needs.** The eight steps are the gate for a change that touches Kotlin or resources the app ships. A change confined
+to docs and test-only text gates on `ktlintCheck detekt lint` plus the modules it touches (with `verifyRoborazziDebug` where a screenshot is in
+them), **and must say which it ran**: a gate claim narrower than it sounds is the same defect as a stale result file.
+
 ## 6. Manual release checklist (real phone, before each install)
 
 - [ ] Install over previous version; existing labels and overrides kept.
