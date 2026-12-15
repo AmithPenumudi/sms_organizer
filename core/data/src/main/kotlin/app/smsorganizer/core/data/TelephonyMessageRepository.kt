@@ -176,55 +176,103 @@ class TelephonyMessageRepository(
         val blank = filter { it.snippet.isBlank() }
         previews.keys.retainAll(blank.map { it.threadId }.toSet())
         if (blank.isEmpty()) return this
+        val missing =
+            blank.filterNot { conversation ->
+                previews[conversation.threadId]?.isCurrentFor(conversation) == true
+            }
+        val derived = if (missing.isEmpty()) emptyMap() else derivePreviews(missing)
         return map { conversation ->
-            if (conversation.snippet.isBlank()) conversation.copy(snippet = previewOf(conversation)) else conversation
+            when {
+                conversation.snippet.isNotBlank() -> {
+                    conversation
+                }
+
+                else -> {
+                    conversation.copy(
+                        snippet =
+                            previews[conversation.threadId]?.takeIf { it.isCurrentFor(conversation) }?.text
+                                ?: derived[conversation.threadId].orEmpty(),
+                    )
+                }
+            }
         }
     }
 
-    /**
-     * Blank when the newest message has no text, **and when it cannot be read**: the row then says what it said before.
-     */
-    private fun previewOf(conversation: Conversation): String {
-        val remembered =
-            previews[conversation.threadId]
-                ?.takeIf { it.timestamp == conversation.timestamp && it.messageCount == conversation.messageCount }
-        return remembered?.text ?: derivePreview(conversation)
-    }
+    private fun Preview.isCurrentFor(conversation: Conversation) =
+        timestamp == conversation.timestamp && messageCount == conversation.messageCount
 
-    private fun derivePreview(conversation: Conversation): String =
+    /**
+     * The newest text of every one of [missing], **in four queries however many there are** (two per table, per chunk
+     * of [PREVIEW_CHUNK] ids): the newest row of each thread in each table without any text, then the text of exactly
+     * the winning rows. Remembered per thread; a thread with no message, or a newest with no text, is remembered as
+     * blank. **Fails open and is not remembered** when the provider refuses or answers no cursor: every row stays blank
+     * and the next emission tries again; the number of threads and the exception's type are all that is logged.
+     */
+    private fun derivePreviews(missing: List<Conversation>): Map<Long, String> =
         try {
-            newestText(conversation.threadId).also { text ->
+            val threadIds = missing.map { it.threadId }
+            val newestSms = source.newestByThread(threadIds)
+            val newestMms = mmsSource.newestByThread(threadIds)
+            // Per thread, the newer of the two tables; on one date the SMS wins, as in [latestOf].
+            val winners =
+                threadIds.associateWith { thread ->
+                    val sms = newestSms[thread]
+                    val mms = newestMms[thread]
+                    when {
+                        mms != null && (sms == null || mms.second > sms.second) -> {
+                            MessageRef(
+                                mms.first,
+                                MessageKind.MMS,
+                            )
+                        }
+
+                        sms != null -> {
+                            MessageRef(sms.first, MessageKind.SMS)
+                        }
+
+                        else -> {
+                            null
+                        }
+                    }
+                }
+            val bodies =
+                source.bodiesOf(
+                    winners.values
+                        .filterNotNull()
+                        .filter { it.kind == MessageKind.SMS }
+                        .map { it.id },
+                )
+            val texts =
+                mmsSource.textsOf(
+                    winners.values
+                        .filterNotNull()
+                        .filter { it.kind == MessageKind.MMS }
+                        .map { it.id },
+                )
+            missing.associate { conversation ->
+                val winner = winners[conversation.threadId]
+                val text =
+                    when (winner?.kind) {
+                        MessageKind.SMS -> bodies[winner.id].orEmpty().trim()
+                        MessageKind.MMS -> texts[winner.id].orEmpty().trim()
+                        null -> ""
+                    }
                 previews[conversation.threadId] = Preview(conversation.timestamp, conversation.messageCount, text)
+                conversation.threadId to text
             }
         } catch (denied: SecurityException) {
-            failedPreview(conversation.threadId, denied)
+            failedPreviews(missing.size, denied)
         } catch (noCursor: IllegalStateException) {
-            failedPreview(conversation.threadId, noCursor)
+            failedPreviews(missing.size, noCursor)
         }
 
-    /**
-     * Not remembered, so the next emission tries again; the thread id and the exception's type are all that is logged.
-     */
-    private fun failedPreview(
-        threadId: Long,
+    /** Not remembered, so the next emission tries again; a count and the exception's type are all that is logged. */
+    private fun failedPreviews(
+        threads: Int,
         failure: Exception,
-    ): String {
-        Log.w(TAG, "no preview for thread $threadId: ${failure.javaClass.simpleName}")
-        return ""
-    }
-
-    /**
-     * The text of the thread's newest message, either table, sent or received; on one date the SMS wins, as in
-     * [latestOf].
-     */
-    private fun newestText(threadId: Long): String {
-        val sms = source.latestStamp(threadId)
-        val mms = mmsSource.latestStamp(threadId)
-        return when {
-            mms != null && (sms == null || mms.second > sms.second) -> mmsSource.textOf(mms.first).trim()
-            sms != null -> source.bodyOf(sms.first).orEmpty().trim()
-            else -> ""
-        }
+    ): Map<Long, String> {
+        Log.w(TAG, "no preview for $threads threads: ${failure.javaClass.simpleName}")
+        return emptyMap()
     }
 
     /**

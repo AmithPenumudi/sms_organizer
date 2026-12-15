@@ -69,6 +69,7 @@ class FakeTelephonyProvider : ContentProvider() {
         val uri: Uri,
         val selection: String?,
         val sortOrder: String?,
+        val projection: List<String> = emptyList(),
     )
 
     /** Every query's uri, in order, so a test can count re-queries. */
@@ -156,7 +157,8 @@ class FakeTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
-        queries += Query(uri = uri, selection = selection, sortOrder = sortOrder)
+        queries +=
+            Query(uri = uri, selection = selection, sortOrder = sortOrder, projection = projection?.toList().orEmpty())
         failThreadMessageReads?.let { failure ->
             if (selection?.contains(Telephony.Sms.THREAD_ID) ==
                 true
