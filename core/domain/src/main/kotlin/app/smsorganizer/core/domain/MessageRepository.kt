@@ -1,6 +1,8 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ImportedMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
@@ -338,6 +340,36 @@ interface MessageRepository {
     suspend fun importSms(batch: List<ImportedSms>): List<Message>
 
     /**
+     * Up to [limit] **downloaded** multimedia messages with `_id` above [afterId], lowest first, with everything a
+     * backup writes except the bytes of their parts (step 2.7d, ADR-0028). A waiting notification is not a message and
+     * is not here. The page is small by design: callers ask for [MMS_EXPORT_PAGE] at a time.
+     */
+    suspend fun exportableMmsPage(
+        afterId: Long,
+        limit: Int,
+    ): List<ExportableMms>
+
+    /** How many rows [exportableMmsPage] will return in all, and how many MMS are still waiting at the carrier. */
+    suspend fun countMms(): MmsCounts
+
+    /**
+     * The bytes of one part, read **now** and only if they fit in [maxBytes] (ADR-0028): [PartRead.TooLarge] when they
+     * do not, without having read them all, and [PartRead.Missing] when the provider has no file for it.
+     */
+    suspend fun readPart(
+        partId: Long,
+        maxBytes: Int,
+    ): PartRead
+
+    /**
+     * Writes one picture or group message into the provider **as it is** (step 2.7d, ADR-0028): its box, dates, read
+     * state, every address, every part. Returns the stored message, or null when the provider refused the row. **A
+     * failure after the row was written removes the row again**, so a re-run is not fooled by half a message into
+     * believing it is already there. No notification and no classification: the caller labels.
+     */
+    suspend fun importMms(mms: ImportedMms): Message?
+
+    /**
      * How many rows the provider's [kind] table holds (step 2.7: an export's header carries the count, and the
      * progress it shows needs a total). Read without reading the rows' text. **Throws** when the provider cannot
      * answer, so an unreadable table is never an empty one.
@@ -366,3 +398,26 @@ interface MessageRepository {
      */
     suspend fun latestOf(threadId: Long): MessageStamp?
 }
+
+/** What a backup needs to know about the MMS table before it starts. */
+data class MmsCounts(
+    val downloaded: Int,
+    val waiting: Int,
+)
+
+/** The outcome of reading one part's bytes. */
+sealed interface PartRead {
+    /** The bytes, whole. Not a data class: it holds an array, and a generated `equals` would compare identities. */
+    class Bytes(
+        val data: ByteArray,
+    ) : PartRead {
+        override fun toString(): String = "Bytes(${data.size})"
+    }
+
+    data object TooLarge : PartRead
+
+    data object Missing : PartRead
+}
+
+/** Messages per page of an MMS export: each can be megabytes, so a page is not 500 (ADR-0028). */
+const val MMS_EXPORT_PAGE = 10

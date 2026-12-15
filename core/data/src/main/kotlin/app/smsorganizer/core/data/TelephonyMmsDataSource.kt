@@ -7,15 +7,25 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony
+import app.smsorganizer.core.domain.MmsCounts
+import app.smsorganizer.core.domain.PartRead
 import app.smsorganizer.core.model.Attachment
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
+import app.smsorganizer.core.model.ImportedMms
+import app.smsorganizer.core.model.ImportedPart
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingMmsPart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MmsAddress
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.MmsWaiting
+import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
+import java.io.InputStream
 
 /**
  * All reads of `content://mms` and the two tables under it, and the only class
@@ -800,7 +810,7 @@ internal class TelephonyMmsDataSource(
             else -> MessageBox.UNKNOWN
         }
 
-    private companion object {
+    internal companion object {
         /**
          * Both uris are built here rather than taken from the platform's own
          * constants, which are newer than this app's floor: `Mms.Part.CONTENT_URI`
@@ -876,6 +886,9 @@ internal class TelephonyMmsDataSource(
          * column left empty is a string the next app to read it has to guess at.
          */
         const val CHARSET_UTF_8 = 106
+
+        /** The literal the platform writes as the sender of a message this phone sent itself. */
+        const val ADDRESS_TOKEN = "insert-address-token"
 
         /**
          * `seq` for the SMIL layout part. -1 and not 0: it is the document that
@@ -1051,10 +1064,11 @@ internal class TelephonyMmsDataSource(
         fun addressValues(
             address: String,
             type: Int,
+            charset: Int = CHARSET_UTF_8,
         ) = ContentValues().apply {
             put(Telephony.Mms.Addr.ADDRESS, address)
             put(Telephony.Mms.Addr.TYPE, type)
-            put(Telephony.Mms.Addr.CHARSET, CHARSET_UTF_8)
+            put(Telephony.Mms.Addr.CHARSET, charset)
         }
 
         /**
