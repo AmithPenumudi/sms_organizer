@@ -256,6 +256,24 @@ there are tests for a hit, a cached miss, invalidation on a contacts change, the
 skipped lookup for a DLT sender with no digits, and a revoked `READ_CONTACTS`
 returning no contact without poisoning the cache.
 
+**TC-READ-03's start-up half (follow-up to step 2.8): the repository is built before `READ_CONTACTS` can have been asked for.** It registered its
+`ContentObserver` in `init`, and registering one opens the contacts provider, which needs the permission: on a fresh install the app died in
+`Application.onCreate`'s first scan with a `SecurityException` and no screen (docs/08 §7). The nine cases above all passed, because **Robolectric does not
+enforce a provider's permission on an observer registration**, so nothing in the suite could have made it throw. The registration is now **lazy**, on
+the first lookup the platform allows, with the refusal a quiet `null` that is neither cached nor remembered; it is a constructor parameter so a test
+can stand in for the refusal. Six new cases in `PhoneLookupContactRepositoryTest` (25 in all): building the repository with the registration refused
+does not throw; a refused lookup answers nothing, asks the provider nothing and is tried again; granting later registers it and the name comes
+through with no restart; **a contact saved after the grant still invalidates the cache** (the staleness a merely-skipped registration would leave);
+the observer is registered once however many lookups; a name search does not wait for it. **Choice for the staleness question, with its cost:** register
+on the first successful lookup rather than skip, re-attempt after a grant, or accept staleness. Nothing is lost by waiting, because the cache holds only
+answers to lookups that were allowed and a lookup is allowed only once the registration has succeeded, so before it there is nothing to invalidate;
+the cost is one extra synchronised check on the first lookups, and the one `Log.d` line on the first refusal (no number, no name). **Seven mutants, all
+killed** (C0-C6): C0 the original eager registration put back (killed by six tests, headed by `building the repository while the platform refuses the
+observer does not throw`), C1 the guard catching the wrong exception, C2 a refusal that latches so a later grant never registers, C3 no registration at all,
+C4 a refused lookup cached as a miss, C5 registering on every lookup, C6 reporting a successful registration as failed. **Not proven:** that a real phone
+accepts the lazy registration the first time the permission is granted (row 2.8-d), and **ordering**: that registering *before* the query, so a contact
+saved in between is not missed, is the right order cannot be shown by a mutant, because the window is a few microseconds.
+
 #### Step 1.3a: the provider write path (Robolectric)
 
 Storing a received message is tested at the same level and for the same reason as
@@ -2477,7 +2495,7 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-SEL-01 | Select three conversations, delete: all three go, one undo restores all three | ✓ |
 | TC-SEL-02 | Select several messages in a thread, mark read: unread count drops by that many | ✓ |
 | TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
-| TC-SEL-03b | Mark everything read **leaves an SMS row with no text (an empty or NULL body) untouched**, read and seen both (a defence: no such row has been seen on a real phone); a one-character body and a whitespace one are still swept; the picture-message sweep is unchanged | ✓ |
+| TC-SEL-03b | Mark everything read **leaves a row with no text (an empty or NULL body) untouched**, read and seen both: it is another app's RCS placeholder and its flag is that app's own; a one-character body and a whitespace one are still swept; the picture-message sweep is unchanged | ✓ |
 | TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
@@ -2966,19 +2984,17 @@ pin *and* pin keeps the archive.
   `organised` argument does not compile (no default), which is the evidence, and the rest is row 2.5-a.
   `SmsOrganizerNavHost`'s `Archived` destination and the overflow's way into it likewise.
 
-#### Defensive fix: *Mark everything read* leaves SMS rows with no text alone (TC-SEL-03b, FR-M18)
+#### Bug fix: *Mark everything read* no longer touches another app's placeholder rows (TC-SEL-03b, FR-M18)
 
-**Correction, and what is actually known.** This was written on the theory that a messaging app which keeps a conversation privately (RCS) leaves an **empty-body placeholder in the
-SMS table**, and that `markAllRead`, which swept every `read = 0` row, would rewrite its flag. **The owner's phone says otherwise**: a read-only query of `content://sms` with
-`body=''` returned **no rows at all**, and the RCS-mirrored threads turned out to be **fully retrieved MMS rows** (`m_type=132`, `creator` Google Messages) whose text is readable
-(the thread opens with readable text in this app). So **no instance of the shape this guards against has been found**, and this change is a **defence, not a fix for an observed
-fault**. It is kept because it is correct whatever such a row turns out to be, costs nothing (a row with no text is not one this app can show), and carries a real find with it below.
-The sweep selects `read = 0 AND body != ''`, which is also false for a NULL body (SQL). The picture-message sweep is unchanged: those rows have no body column.
-
-**The find that is real: a fake that was more permissive than the platform.** `FakeTelephonyProvider` evaluated `NULL != ''` as **true**, which is not SQL, so a test of any
-rule like this would have passed for the wrong rows. It now treats a comparison with NULL as not true; all 365 `:core:data` tests pass with it. Five new cases in
-`TelephonyMessageRepositoryBulkActionsTest`. **Six mutants, all killed (S1-S6):** S1 the body condition dropped (the original), S2 `!=` inverted, S3 the literal `" "` for `""`, S4 the
-condition put on the picture-message statement (which has no body column, so nothing would be swept), S5 the arguments swapped, S6 `seen` swept for `read`.
+On a phone whose banks and shops have moved to RCS, Google Messages leaves a placeholder in the SMS table for each such thread: the right time and unread flag, the sender's
+id as the address, **no body**. `markAllRead` swept every `read = 0` row, so one tap on *Mark everything read* rewrote **another app's state**, and that flag is the only
+reason its unread counts are accurate. It needs no decoding and no device answer: a row with no text is not one this app can show, so the sweep now selects
+`read = 0 AND body != ''`, which is also false for a NULL body (SQL). `FakeTelephonyProvider` evaluated `NULL != ''` as **true**, which is not SQL and would have made a test of this
+rule pass for the wrong rows; it now treats a comparison with NULL as not true (all 365 `:core:data` tests pass). Five new cases in `TelephonyMessageRepositoryBulkActionsTest`.
+**Six mutants, all killed (S1-S6):** S1 the body condition dropped (the original), S2 `!=` inverted, S3 the literal `" "` for `""`, S4 the condition put on the picture-message
+statement (which has no body column, so nothing would be swept), S5 the arguments swapped, S6 `seen` swept for `read`. **Not proven:** that the placeholders are in the `sms`
+table and not `mms` (the owner's Q1 says), so the picture-message sweep is deliberately unchanged; **not covered:** marking a placeholder's *thread* read by selecting it
+(that is the step this is split from).
 
 #### Step 2.5b, mute and the unread count (TC-MUTE-01..02, TC-SEL-03; FR-M19, FR-S2, ADR-0023)
 
@@ -3428,6 +3444,7 @@ jobs were, so that they fail independently and in parallel.
 | `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
 | `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
 | `instrumented` | **not built.** Nightly Gradle Managed Devices are still the plan; §7 is the queue that stands in for them | |
+| `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `release` | **not built.** Arrives with the first tag | |
 
 **A local gate that is not this list is not a gate.** Step 1.4c added
@@ -3459,6 +3476,25 @@ implementation that only the `benchmark` variant can see.
 **Which of these a change needs.** The eight steps are the gate for a change that touches Kotlin or resources the app ships. A change confined
 to docs and test-only text gates on `ktlintCheck detekt lint` plus the modules it touches (with `verifyRoborazziDebug` where a screenshot is in
 them), **and must say which it ran**: a gate claim narrower than it sounds is the same defect as a stale result file.
+
+**A gap this gate cannot see: no step installs the app on anything.** `assembleDebug` builds an APK and the JVM and Robolectric tests exercise code, but nothing
+launches the app as a freshly installed one with no runtime permission granted, which is the state of every first run. A launch crash on that path passed every step
+above: the contacts repository's `init` threw a `SecurityException` that Robolectric cannot raise (docs/08 §7). **What now catches it, built and report-only: the `launch` job above.** It installs the debug APK on a clean API 34 emulator with nothing granted,
+launches `MainActivity`, waits ten seconds, and fails if the process is gone or `adb logcat -b crash` names the app. It would also catch the next launch crash, whatever its cause.
+
+**It was made to prove itself before it gates anything (a green light never seen to turn red is not evidence).** Two scratch branches, three runs each: **`smoke/bad-no-fix`**
+(`main` before the contacts fix, plus the workflow) and **`smoke/good-with-fix`** (the same plus the fix). **The known-bad build went red 3 times out of 3**, and on **all three the
+crash buffer held the owner's crash**: `SecurityException: Permission Denial: opening provider ContactsProvider2 ... requires READ_CONTACTS`, from
+`PhoneLookupContactRepository.<init>` (`PhoneLookupContactRepository.kt:54`, `AppContainer.kt:143`), on a `DefaultDispatcher` worker, within a second of launch. **The known-good build
+passed 3 times out of 3** with the process alive and the crash buffer empty. Runs (GitHub Actions run ids): bad 49593538739, 49594930960, 49595746310; good 49593545123, 49594937655,
+49595752781. Run time about three and a half minutes each. The script's own logic was tested first against a fake `adb`, and that test **caught a bug of mine**: the first version
+failed on *any* process's `FATAL EXCEPTION`, which would have turned another app's crash on the emulator image into a red job.
+
+**What this does not show.** Three runs a side is **not a flakiness measurement**: it shows the job is not flapping at that rate, not that it never will. It ran on **one image (API 34,
+`google_apis`, x86_64)**, not the owner's Android 17, and the crash it was proved on is the one *known* crash. It checks only that the app **launches and survives ten seconds with nothing
+granted**: it does not grant a permission, reach a screen, or run a worker to completion, so it says nothing about what happens after the user grants contacts (row 2.8-d). **It is not
+promoted to a gate** and nothing requires it: that is a decision for after it has run on `main` for a while and not flapped. If it does flap, the honest outcome is to say so here and leave this
+as a documented gap, not to leave it red and ignored.
 
 ## 6. Manual release checklist (real phone, before each install)
 
@@ -3593,6 +3629,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.8-a | **The real prompt, the recents preview and the grace period** (TC-LOCK-02, 03, 04; FR-P1, ADR-0027) | Settings, App lock on. Leave and return after 20 s (opens) and after 70 s (asks). A wrong finger, then the right one; cancel the prompt and tap **Unlock**. On a phone with a PIN and **no** biometric enrolled the PIN prompt must open. Open recents with the lock on: the app must be blank. `adb exec-out screencap -p` must come back black. Repeat on an API 26-28 emulator (fingerprint through `USE_FINGERPRINT`) and once on a Xiaomi/Oppo-type skin. Cold-start the app with the lock on and check **no frame of the inbox** appears before the prompt (the one thing M-I could not prove) | Robolectric cannot show a `BiometricPrompt`, and what recents and a screencap do with `FLAG_SECURE` is the system's |
 | 2.8-b | **Receiving while locked, and a phone with no screen lock** (TC-LOCK-03, 05; NFR-3) | Lock on, app closed. Send an SMS from another phone: it must notify, and after the unlock be in its thread **once**. Schedule a message two minutes ahead, lock the phone, leave the app: it must go on time. Reply and Mark read from the shade without unlocking. Then remove the phone's PIN: the app must stay closed, name **Set a screen lock in Android's settings**, and say nothing about clearing data; a new SMS must still arrive; set a PIN and tap **Try again** | The JVM proves no new file names the lock, not what a real broadcast does on a locked app |
 | 2.8-c | **Returning through the lock: a cold start, or a live process re-gated?** (ADR-0027 decision 3) | Open a conversation, leave beyond the grace period, unlock, and see where you land. Do it once with the process alive and once after `adb shell am kill app.smsorganizer.debug`. The question: does coming back through the lock behave like a **cold start** (activity torn down, ViewModels gone, navigation back at the inbox) or does it **re-gate a live process with the ViewModels intact**? Those are different costs and only a phone says which ships. Tap a notification while locked: after the unlock that thread must open. With **Every time**, rotate the phone: no prompt. **Draft loss is pre-existing and not caused by the lock** (`ComposeViewModel` keeps its draft in a plain `MutableStateFlow`, nothing writes the provider's draft box, no document requires persistence): do not look for a regression there | Whether the gate leaves ViewModels alive is a lifecycle fact a JVM test does not settle |
+| 2.8-d | **A fresh install launches** (the contacts-observer start-up crash; docs/08 §7) | Uninstall the app. Install a debug build. **Do not grant anything.** `adb shell pm revoke app.smsorganizer.debug android.permission.READ_CONTACTS` (and `READ_PHONE_STATE`, `POST_NOTIFICATIONS`) if the image grants any, then `adb shell am start -n app.smsorganizer.debug/app.smsorganizer.MainActivity` and `adb logcat -b crash`: the app must reach the onboarding screen and the crash buffer must be empty. Then make it the default SMS app and grant contacts when asked: a saved contact's name must appear in the inbox **without restarting the app**, and saving a new contact must update a name already shown | A refusal to open a provider is the platform's, and a JVM test cannot cause one (Robolectric does not enforce it); the lazy registration after a grant is the part that needs a real permission dialog |
 
 ### 7.3 Already cleared, for the record
 
