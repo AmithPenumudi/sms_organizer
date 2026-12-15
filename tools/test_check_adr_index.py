@@ -82,6 +82,35 @@ class CheckAdrIndex(unittest.TestCase):
         finally:
             sys.argv = old
 
+    def test_a_row_below_the_template_block_is_not_in_the_index(self) -> None:
+        """The case the check used to pass: the rows were all there, and none of them in the table."""
+        root = tree(["0001-a.md", "0002-b.md"], ["0001-a.md"])
+        readme = root / "docs" / "adr" / "README.md"
+        readme.write_text(
+            readme.read_text(encoding="utf-8")
+            + "\nTemplate:\n\n```markdown\n# NNNN. Title\n```\n"
+            + "| [0002](0002-b.md) | parked after the template | Accepted |\n",
+            encoding="utf-8",
+        )
+
+        problems, _ = checker.problems(root)
+
+        self.assertTrue(any("0002-b.md has no row" in p for p in problems), problems)
+        self.assertTrue(any("row for 0002 is outside the index table" in p for p in problems), problems)
+
+    def test_an_index_that_lists_nothing_fails(self) -> None:
+        names = ["0001-a.md", "0002-b.md"]
+        root = tree(names, [])
+        readme = root / "docs" / "adr" / "README.md"
+        readme.write_text(
+            readme.read_text(encoding="utf-8") + "\n```\nexample\n```\n" + "".join(f"| [{n[:4]}]({n}) | x | y |\n" for n in names),
+            encoding="utf-8",
+        )
+
+        problems, _ = checker.problems(root)
+
+        self.assertEqual(len([p for p in problems if "has no row" in p]), 2)
+
     def test_files_that_are_not_numbered_are_not_adrs(self) -> None:
         root = tree(["0001-a.md"], ["0001-a.md"])
         (root / "docs" / "adr" / "notes.md").write_text("not an ADR", encoding="utf-8")
