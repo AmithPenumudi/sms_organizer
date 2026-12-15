@@ -11,6 +11,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -23,6 +24,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
+import kotlin.coroutines.CoroutineContext
 
 /** The Backup screen's state machine (FR-B1, FR-B4, step 2.7a): warn first, then choose, then export, then say what
  * happened. */
@@ -68,6 +70,7 @@ class BackupViewModelTest {
             imports.importMessages(),
             { imports.isDefault },
             { autoClean },
+            dispatcher,
         )
 
     @Before
@@ -302,5 +305,55 @@ class BackupViewModelTest {
             viewModel.onDismissed()
 
             assertThat(viewModel.uiState.value.phase).isEqualTo(BackupPhase.Idle)
+        }
+
+    // ---- off the main thread ----
+
+    /** Runs what it is given at once and counts it: proof that the work was handed to the dispatcher it was given. */
+    private class CountingDispatcher : CoroutineDispatcher() {
+        var dispatched = 0
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            dispatched++
+            block.run()
+        }
+    }
+
+    private fun viewModelOn(io: CoroutineDispatcher) =
+        BackupViewModel(
+            ExportMessages(repo, BackupWriterFactory { _, _, _ -> CountingWriter() }, { 0L }) { _, _ -> },
+            imports.importMessages(),
+            { true },
+            { false },
+            io,
+        )
+
+    @Test
+    fun `an export runs on the dispatcher it was given, not on the main one`() =
+        runTest(dispatcher) {
+            val io = CountingDispatcher()
+            val onIo = viewModelOn(io)
+
+            onIo.onFileChosen(Destination())
+            advanceUntilIdle()
+
+            assertThat(io.dispatched).isGreaterThan(0)
+            assertThat(onIo.uiState.value.phase).isInstanceOf(BackupPhase.Finished::class.java)
+        }
+
+    @Test
+    fun `an import runs on the dispatcher it was given, not on the main one`() =
+        runTest(dispatcher) {
+            val io = CountingDispatcher()
+            val onIo = viewModelOn(io)
+
+            onIo.onImportFileChosen(imports.source)
+            advanceUntilIdle()
+
+            assertThat(io.dispatched).isGreaterThan(0)
+            assertThat(onIo.uiState.value.phase).isInstanceOf(BackupPhase.ImportFinished::class.java)
         }
 }
