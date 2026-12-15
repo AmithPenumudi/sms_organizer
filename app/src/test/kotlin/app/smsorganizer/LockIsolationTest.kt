@@ -45,6 +45,8 @@ class LockIsolationTest {
                 "the preference's fake",
             "feature/settings/src/main/kotlin/app/smsorganizer/feature/settings/LockSection.kt" to
                 "the Settings section",
+            "feature/settings/src/main/kotlin/app/smsorganizer/feature/settings/LockTestTags.kt" to
+                "the Settings section's tags",
             "feature/settings/src/main/kotlin/app/smsorganizer/feature/settings/SettingsUiState.kt" to
                 "the Settings state",
             "feature/settings/src/main/kotlin/app/smsorganizer/feature/settings/SettingsViewModel.kt" to

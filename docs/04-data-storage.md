@@ -378,8 +378,11 @@ Provider ids can be reused after deletion on some devices, so labels also store 
 Preferences are not message data and do not belong behind SQLCipher's key: if
 the keystore key is ever lost, the user should lose their theme, not be unable
 to start the app. `core:datastore` holds `theme` (FR-U1: `SYSTEM | LIGHT |
-DARK`), `appLockEnabled` and `appLockGraceSeconds` (FR-P1), and the auto-clean
-settings of FR-S8.
+DARK`), `appLockEnabled` and `appLockGraceSeconds` (FR-P1, step 2.8), and the auto-clean
+settings of FR-S8. **The app lock's *state* is not stored anywhere** (process memory, so a dead
+process comes back locked); only its two settings are, and an unreadable settings file reads as lock
+**on**, where every other preference reads its default. A file that is present but corrupt is
+replaced by the store's corruption handler and reads as **off** (ADR-0027).
 
 ## 4. Encryption and keys
 
