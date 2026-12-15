@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.BackupFormatException
 import app.smsorganizer.core.domain.BackupParse
 import app.smsorganizer.core.domain.BackupReader
 import app.smsorganizer.core.domain.ReadReport
+import app.smsorganizer.core.model.ImportedMessage
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -34,12 +35,12 @@ class SmsBackupXmlReader : BackupReader {
     private class Parse(
         private val input: InputStream,
     ) : BackupParse {
-        private var mms = 0
+        private val mms = MmsElementReader()
         private var unsupported = 0
 
-        override val report: ReadReport get() = ReadReport(mms, unsupported)
+        override val report: ReadReport get() = ReadReport(unsupported)
 
-        override val messages: Sequence<ImportedSms> =
+        override val messages: Sequence<ImportedMessage> =
             sequence {
                 val parser = Xml.newPullParser()
                 try {
@@ -51,7 +52,7 @@ class SmsBackupXmlReader : BackupReader {
                         if (parser.eventType != XmlPullParser.START_TAG) continue
                         when (parser.name) {
                             "sms" -> toMessage(parser)?.let { yield(it) }
-                            "mms" -> mmsSkipped(parser)
+                            "mms" -> mms.read(parser)?.let { yield(it) } ?: run { unsupported++ }
                             else -> parser.skipElement()
                         }
                     }
@@ -86,11 +87,6 @@ class SmsBackupXmlReader : BackupReader {
             ) {
                 throw BackupFormatException("the file is not an SMS backup (it has no <$ROOT> element)")
             }
-        }
-
-        private fun mmsSkipped(parser: XmlPullParser) {
-            mms++
-            parser.skipElement()
         }
 
         private fun toMessage(parser: XmlPullParser): ImportedSms? {

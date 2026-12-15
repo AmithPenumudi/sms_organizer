@@ -1,5 +1,8 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ImportedMms
+import app.smsorganizer.core.model.ImportedPart
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -24,6 +27,95 @@ object BackupDedup {
     }
 
     fun key(sms: ImportedSms): Key = key(sms.address, sms.date, sms.body, sms.box)
+
+    /**
+     * What identifies a picture or group message (step 2.7d, ADR-0028 §6): the carrier's `Message-ID` when it has one,
+     * and otherwise the date **to the second** (the provider keeps seconds), the set of addresses, the box, the text
+     * and the
+     * `(content type, name)` of the attachments. **No bytes**: comparing them would mean reading every picture the
+     * phone
+     * holds on every import. What that can collapse is written in the ADR, and it is not the SMS key's strength.
+     */
+    class MmsIdentity(
+        val messageId: String?,
+        val dateMillis: Long,
+        val addresses: List<String>,
+        val box: Int,
+        val text: String,
+        val attachments: List<Pair<String, String?>>,
+    )
+
+    fun identityOf(mms: ImportedMms): MmsIdentity =
+        MmsIdentity(
+            messageId = mms.messageId,
+            dateMillis = mms.date,
+            addresses = mms.addresses.map { it.address },
+            box = mms.box,
+            text =
+                mms.parts
+                    .filter {
+                        it.contentType == TEXT_PLAIN
+                    }.sortedBy { it.sequence }
+                    .mapNotNull { it.text }
+                    .joinToString("\n"),
+            attachments = mms.parts.filterNot { it.isBodyOrLayout() }.map { it.contentType to it.name },
+        )
+
+    fun identityOf(mms: ExportableMms): MmsIdentity =
+        MmsIdentity(
+            messageId = mms.messageId,
+            dateMillis = mms.date,
+            addresses = mms.addresses.map { it.address },
+            box = mms.box,
+            text =
+                mms.parts
+                    .filter {
+                        it.contentType == TEXT_PLAIN
+                    }.sortedBy { it.sequence }
+                    .mapNotNull { it.text }
+                    .joinToString("\n"),
+            attachments =
+                mms.parts.filterNot { it.contentType == TEXT_PLAIN || it.contentType == APPLICATION_SMIL }.map {
+                    it.contentType to
+                        it.name
+                },
+        )
+
+    private fun ImportedPart.isBodyOrLayout() = contentType == TEXT_PLAIN || contentType == APPLICATION_SMIL
+
+    fun key(identity: MmsIdentity): Key {
+        val canonical =
+            if (identity.messageId != null) {
+                "M\u0000${identity.messageId}"
+            } else {
+                val seconds = identity.dateMillis / MILLIS_PER_SECOND
+                val addresses =
+                    identity.addresses
+                        .map(::addressKey)
+                        .distinct()
+                        .sorted()
+                        .joinToString("\u0001")
+                val attachments =
+                    identity.attachments
+                        .map { "${it.first}\u0002${it.second.orEmpty()}" }
+                        .sorted()
+                        .joinToString(
+                            "\u0001",
+                        )
+                "F\u0000$seconds\u0000$addresses\u0000${identity.box}\u0000${identity.text}\u0000$attachments"
+            }
+        return Key(hashText(canonical, FIRST_SEED, FIRST_PRIME), hashText(canonical, SECOND_SEED, SECOND_PRIME))
+    }
+
+    private fun hashText(
+        text: String,
+        seed: Long,
+        prime: Long,
+    ): Long {
+        var h = seed
+        for (c in text) h = (h xor c.code.toLong()) * prime
+        return h
+    }
 
     fun key(message: Message): Key = key(message.address, message.timestamp, message.body, message.box)
 
@@ -71,6 +163,9 @@ object BackupDedup {
         return h
     }
 
+    private const val TEXT_PLAIN = "text/plain"
+    private const val APPLICATION_SMIL = "application/smil"
+    private const val MILLIS_PER_SECOND = 1_000L
     private const val MIN_PHONE_DIGITS = 7
     private const val KEY_DIGITS = 10
     private const val SEPARATORS = " -.()"

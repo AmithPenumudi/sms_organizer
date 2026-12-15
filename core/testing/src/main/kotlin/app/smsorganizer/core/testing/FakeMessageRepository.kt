@@ -1,7 +1,12 @@
 package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.MessageRepository
+import app.smsorganizer.core.domain.MmsCounts
+import app.smsorganizer.core.domain.PartRead
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
+import app.smsorganizer.core.model.ImportedMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
@@ -431,6 +436,92 @@ class FakeMessageRepository : MessageRepository {
                 subscriptionId = it.subscriptionId,
             ).also { stored -> pageable += stored }
         }
+    }
+
+    val importedMms = mutableListOf<ImportedMms>()
+    var importMmsFailureAfterCalls: Int? = null
+    var importMmsRefused = false
+
+    override suspend fun importMms(mms: ImportedMms): Message? {
+        importMmsFailureAfterCalls?.let { if (importedMms.size >= it) error("the provider stopped answering") }
+        if (importMmsRefused) return null
+        importedMms += mms
+        val id = nextImportedId++
+        val stored =
+            Message(
+                id = id,
+                threadId = 7,
+                address =
+                    mms.addresses
+                        .firstOrNull()
+                        ?.address
+                        .orEmpty(),
+                body =
+                    mms.parts
+                        .filter { it.contentType == "text/plain" }
+                        .mapNotNull { it.text }
+                        .joinToString("\n"),
+                timestamp = mms.date,
+                box = if (mms.box == 1) MessageBox.INBOX else MessageBox.SENT,
+                isRead = mms.isRead,
+                kind = MessageKind.MMS,
+            )
+        pageable += stored
+        exportableMms +=
+            ExportableMms(
+                id = id,
+                date = mms.date,
+                dateSent = mms.dateSent,
+                box = mms.box,
+                messageId = mms.messageId,
+                contentType = mms.contentType,
+                messageType = mms.messageType,
+                isRead = mms.isRead,
+                isSeen = mms.isSeen,
+                subscriptionId = mms.subscriptionId,
+                subject = mms.subject,
+                addresses = mms.addresses,
+                parts =
+                    mms.parts.mapIndexed { i, part ->
+                        ExportablePart(
+                            id = id * 100 + i,
+                            sequence = part.sequence,
+                            contentType = part.contentType,
+                            name = part.name,
+                            contentLocation = part.contentLocation,
+                            contentId = part.contentId,
+                            charset = part.charset,
+                            text = part.text,
+                        )
+                    },
+            )
+        return stored
+    }
+
+    /** The downloaded MMS a backup reads, in id order, and what is still waiting at the carrier. */
+    val exportableMms = mutableListOf<ExportableMms>()
+    var waitingMms = 0
+    val partBytes = mutableMapOf<Long, ByteArray>()
+    val partsRead = mutableListOf<Long>()
+    val mmsPageSizes = mutableListOf<Int>()
+
+    override suspend fun exportableMmsPage(
+        afterId: Long,
+        limit: Int,
+    ): List<ExportableMms> {
+        mmsPageSizes += limit
+        return exportableMms.filter { it.id > afterId }.sortedBy { it.id }.take(limit)
+    }
+
+    override suspend fun countMms() = MmsCounts(downloaded = exportableMms.size, waiting = waitingMms)
+
+    override suspend fun readPart(
+        partId: Long,
+        maxBytes: Int,
+    ): PartRead {
+        partsRead += partId
+        val bytes = partBytes[partId] ?: return PartRead.Missing
+        return if (bytes.size > maxBytes) PartRead.TooLarge else PartRead.Bytes(bytes)
     }
 
     /** Set to make [count] throw, as a provider that cannot answer does. */
