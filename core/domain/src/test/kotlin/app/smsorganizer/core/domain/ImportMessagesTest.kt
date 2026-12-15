@@ -2,9 +2,15 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.model.Classification
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
+import app.smsorganizer.core.model.ImportedMessage
+import app.smsorganizer.core.model.ImportedMms
+import app.smsorganizer.core.model.ImportedPart
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MmsAddress
 import app.smsorganizer.core.model.SmsInput
 import app.smsorganizer.core.model.ref
 import app.smsorganizer.core.testing.FakeContactRepository
@@ -43,8 +49,7 @@ class ImportMessagesTest {
 
     /** A reader over a list, with the failures a real file can have: at the start, or only after some good messages. */
     private class FakeReader(
-        val messages: List<ImportedSms>,
-        val mms: Int = 0,
+        val messages: List<ImportedMessage>,
         val unsupported: Int = 0,
         val failAt: Int? = null,
         val failAtOpen: Boolean = false,
@@ -56,7 +61,7 @@ class ImportMessagesTest {
             reads++
             if (failAtOpen) throw BackupFormatException("the file is not well-formed XML (near line 1)")
             return object : BackupParse {
-                override val messages: Sequence<ImportedSms> =
+                override val messages: Sequence<ImportedMessage> =
                     sequence {
                         this@FakeReader.messages.forEachIndexed { i, sms ->
                             if (failAt == i) throw BackupFormatException("a message on line ${i + 2} has no \"date\"")
@@ -64,7 +69,7 @@ class ImportMessagesTest {
                             yield(sms)
                         }
                     }
-                override val report = ReadReport(mms, unsupported)
+                override val report = ReadReport(unsupported)
             }
         }
     }
@@ -212,11 +217,10 @@ class ImportMessagesTest {
         }
 
     @Test
-    fun `picture messages and unsupported boxes in the file are counted and not written`() =
+    fun `messages in a box this version does not know are counted and not written`() =
         runTest {
-            val result = run(FakeReader(listOf(sms(1)), mms = 4, unsupported = 2)) as ImportResult.Done
+            val result = run(FakeReader(listOf(sms(1)), unsupported = 2)) as ImportResult.Done
 
-            assertThat(result.mmsInFile).isEqualTo(4)
             assertThat(result.unsupported).isEqualTo(2)
             assertThat(result.imported).isEqualTo(1)
         }
@@ -495,4 +499,228 @@ class ImportMessagesTest {
     private companion object {
         const val NOW = 1_797_238_800_000L
     }
+
+    // ---- picture and group messages (step 2.7d, ADR-0028) ----
+
+    @Suppress("LongParameterList")
+    private fun part(
+        sequence: Int,
+        type: String,
+        text: String? = null,
+        name: String? = null,
+        data: ByteArray? = null,
+        omitted: Boolean = false,
+    ) = ImportedPart(sequence, type, name, null, null, 106, text, data, omitted)
+
+    @Suppress("LongParameterList")
+    private fun picture(
+        messageId: String? = "m-1",
+        date: Long = 1_700_000_000_000L,
+        box: Int = 1,
+        text: String = "a caption",
+        addresses: List<String> = listOf("+919876500000"),
+        attachments: List<ImportedPart> = listOf(part(1, "image/jpeg", name = "p.jpg", data = ByteArray(4))),
+    ) = ImportedMms(
+        date = date,
+        dateSent = null,
+        box = box,
+        messageId = messageId,
+        contentType = "application/vnd.wap.multipart.related",
+        messageType = if (box == 1) 132 else 128,
+        isRead = true,
+        isSeen = true,
+        subscriptionId = -1,
+        subject = null,
+        addresses = addresses.mapIndexed { i, a -> MmsAddress(a, if (i == 0 && box == 1) 137 else 151, 106) },
+        parts = listOf(part(0, "text/plain", text = text)) + attachments,
+    )
+
+    private fun onPhone(mms: ImportedMms) {
+        repo.exportableMms +=
+            ExportableMms(
+                id = repo.exportableMms.size + 1L,
+                date = mms.date,
+                dateSent = null,
+                box = mms.box,
+                messageId = mms.messageId,
+                contentType = mms.contentType,
+                messageType = mms.messageType,
+                isRead = true,
+                isSeen = true,
+                subscriptionId = -1,
+                subject = null,
+                addresses = mms.addresses,
+                parts =
+                    mms.parts.mapIndexed { i, p ->
+                        ExportablePart(i.toLong(), p.sequence, p.contentType, p.name, null, null, 106, p.text)
+                    },
+            )
+    }
+
+    @Test
+    fun `a picture message is written whole, counted, and labelled when it was received`() =
+        runTest {
+            val result = run(FakeReader(listOf(sms(1), picture()))) as ImportResult.Done
+
+            assertThat(repo.importedMms).hasSize(1)
+            assertThat(result.imported).isEqualTo(2)
+            assertThat(result.mmsImported).isEqualTo(1)
+            assertThat(result.labelled).isEqualTo(2)
+        }
+
+    @Test
+    fun `a sent picture message is written and not labelled`() =
+        runTest {
+            val result = run(FakeReader(listOf(picture(box = 2)))) as ImportResult.Done
+
+            assertThat(result.mmsImported).isEqualTo(1)
+            assertThat(result.labelled).isEqualTo(0)
+        }
+
+    @Test
+    fun `a picture message with the carrier's id that is on the phone is not written again`() =
+        runTest {
+            onPhone(picture(messageId = "m-7"))
+
+            val result =
+                run(
+                    FakeReader(listOf(picture(messageId = "m-7", text = "different text"))),
+                ) as ImportResult.Done
+
+            assertThat(repo.importedMms).isEmpty()
+            assertThat(result.duplicates).isEqualTo(1)
+        }
+
+    @Test
+    fun `another carrier id is another message, even with the same words`() =
+        runTest {
+            onPhone(picture(messageId = "m-7"))
+
+            val result = run(FakeReader(listOf(picture(messageId = "m-8")))) as ImportResult.Done
+
+            assertThat(result.mmsImported).isEqualTo(1)
+        }
+
+    @Test
+    fun `with no carrier id the date to the second, people, box, words and attachments decide`() =
+        runTest {
+            onPhone(picture(messageId = null))
+
+            val same = picture(messageId = null, date = 1_700_000_000_900L)
+            val nextSecond = picture(messageId = null, date = 1_700_000_001_000L)
+            val otherPerson = picture(messageId = null, addresses = listOf("+919876500009"))
+            val otherBox = picture(messageId = null, box = 2)
+            val otherWords = picture(messageId = null, text = "other words")
+            val otherFile =
+                picture(
+                    messageId = null,
+                    attachments = listOf(part(1, "image/jpeg", name = "q.jpg", data = ByteArray(4))),
+                )
+            val otherType =
+                picture(
+                    messageId = null,
+                    attachments = listOf(part(1, "image/png", name = "p.jpg", data = ByteArray(4))),
+                )
+
+            val result =
+                run(
+                    FakeReader(listOf(same, nextSecond, otherPerson, otherBox, otherWords, otherFile, otherType)),
+                ) as ImportResult.Done
+
+            // Only the first, a millisecond inside the same second, is the message that is already there.
+            assertThat(result.duplicates).isEqualTo(1)
+            assertThat(result.mmsImported).isEqualTo(6)
+        }
+
+    @Test
+    fun `the same picture message twice in a file is one`() =
+        runTest {
+            val result = run(FakeReader(listOf(picture(), picture()))) as ImportResult.Done
+
+            assertThat(result.mmsImported).isEqualTo(1)
+            assertThat(result.duplicates).isEqualTo(1)
+        }
+
+    @Test
+    fun `a picture message does not match a text with the same words`() =
+        runTest {
+            repo.pageable +=
+                Message(1, 1, "+919876500000", "a caption", 1_700_000_000_000L, box = MessageBox.INBOX, isRead = true)
+
+            val result = run(FakeReader(listOf(picture(messageId = null)))) as ImportResult.Done
+
+            assertThat(result.mmsImported).isEqualTo(1)
+        }
+
+    @Test
+    fun `the phone's picture messages are read in pages, all of them`() =
+        runTest {
+            (1..450).forEach { onPhone(picture(messageId = "m-$it")) }
+
+            val result =
+                run(
+                    FakeReader(
+                        listOf(picture(messageId = "m-1"), picture(messageId = "m-450"), picture(messageId = "m-451")),
+                    ),
+                ) as ImportResult.Done
+
+            assertThat(result.duplicates).isEqualTo(2)
+            assertThat(result.mmsImported).isEqualTo(1)
+        }
+
+    @Test
+    fun `attachments the backup left out are counted, and the message is still written`() =
+        runTest {
+            val left =
+                picture(
+                    attachments =
+                        listOf(
+                            part(1, "video/mp4", name = "v.mp4", omitted = true),
+                            part(2, "image/jpeg", data = ByteArray(2)),
+                        ),
+                )
+
+            val result = run(FakeReader(listOf(left))) as ImportResult.Done
+
+            assertThat(result.partsOmitted).isEqualTo(1)
+            assertThat(result.mmsImported).isEqualTo(1)
+        }
+
+    @Test
+    fun `a file bad after a picture message writes nothing at all`() =
+        runTest {
+            val result = run(FakeReader(listOf(picture(), sms(1), sms(2)), failAt = 2))
+
+            assertThat(result).isInstanceOf(ImportResult.Unreadable::class.java)
+            assertThat(repo.importedMms).isEmpty()
+            assertThat(repo.importBatches).isEmpty()
+        }
+
+    @Test
+    fun `a provider that stops answering part way through the pictures is finished by running it again`() =
+        runTest {
+            val file = (1..5).map { picture(messageId = "m-$it") }
+            repo.importMmsFailureAfterCalls = 2
+
+            val first = run(FakeReader(file))
+            repo.importMmsFailureAfterCalls = null
+            val second = run(FakeReader(file)) as ImportResult.Done
+
+            assertThat(first).isEqualTo(ImportResult.Failed(2))
+            assertThat(second.mmsImported).isEqualTo(3)
+            assertThat(second.duplicates).isEqualTo(2)
+            assertThat(repo.importedMms.map { it.messageId }).containsExactly("m-1", "m-2", "m-3", "m-4", "m-5")
+        }
+
+    @Test
+    fun `progress counts picture messages in the total`() =
+        runTest {
+            onPhone(picture(messageId = "on-phone"))
+            val seen = mutableListOf<ImportProgress>()
+
+            run(FakeReader(listOf(sms(1), picture())), progress = { seen += it })
+
+            assertThat(seen).contains(ImportProgress.Importing(2, 2))
+            assertThat(seen.filterIsInstance<ImportProgress.Checking>().last().total).isEqualTo(1)
+        }
 }

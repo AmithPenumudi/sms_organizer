@@ -252,13 +252,12 @@ class BackupViewModelTest {
     fun `a chosen file is imported and the result is shown`() =
         runTest(dispatcher) {
             imports.messagesInFile = listOf(imports.sms(1), imports.sms(2))
-            imports.mmsInFile = 3
 
             viewModel.onImportFileChosen(imports.source)
             advanceUntilIdle()
 
             assertThat(viewModel.uiState.value.phase)
-                .isEqualTo(BackupPhase.ImportFinished(ImportResult.Done(2, 0, 2, 3, 0), autoCleanOn = false))
+                .isEqualTo(BackupPhase.ImportFinished(ImportResult.Done(2, 0, 2, 0), autoCleanOn = false))
         }
 
     @Test

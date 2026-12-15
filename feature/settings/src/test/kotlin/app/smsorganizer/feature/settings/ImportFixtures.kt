@@ -29,7 +29,6 @@ internal class ImportFixtures(
     val repo: FakeMessageRepository = FakeMessageRepository(),
     var isDefault: Boolean = true,
     var messagesInFile: List<ImportedSms> = emptyList(),
-    var mmsInFile: Int = 0,
     var badFile: String? = null,
 ) {
     val labels = FakeLabelRepository()
@@ -50,7 +49,7 @@ internal class ImportFixtures(
                 badFile?.let { throw BackupFormatException(it) }
                 return object : BackupParse {
                     override val messages: Sequence<ImportedSms> = messagesInFile.asSequence()
-                    override val report = ReadReport(mmsInFile, 0)
+                    override val report = ReadReport(0)
                 }
             }
         }

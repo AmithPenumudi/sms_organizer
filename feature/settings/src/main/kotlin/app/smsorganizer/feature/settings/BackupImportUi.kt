@@ -69,29 +69,7 @@ internal fun ImportResultCard(
     ) {
         when (val result = phase.result) {
             is ImportResult.Done -> {
-                Text(
-                    pluralStringResource(R.plurals.backup_imported, result.imported, result.imported),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (result.duplicates > 0) {
-                    Text(pluralStringResource(R.plurals.backup_import_duplicates, result.duplicates, result.duplicates))
-                }
-                if (result.mmsInFile > 0) {
-                    Text(
-                        pluralStringResource(R.plurals.backup_import_mms, result.mmsInFile, result.mmsInFile),
-                        modifier = Modifier.testTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT),
-                    )
-                }
-                if (result.unsupported > 0) {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.backup_import_unsupported,
-                            result.unsupported,
-                            result.unsupported,
-                        ),
-                    )
-                }
-                if (phase.autoCleanOn) Text(stringResource(R.string.backup_import_auto_clean))
+                ImportDone(result, phase.autoCleanOn)
             }
 
             ImportResult.NotDefaultApp -> {
@@ -118,4 +96,42 @@ internal fun ImportResultCard(
         }
         TextButton(onClick = onDismiss) { Text(stringResource(R.string.backup_dismiss)) }
     }
+}
+
+/** What a finished import says: how many, and every kind of thing it did not do as asked. */
+@Composable
+private fun ImportDone(
+    result: ImportResult.Done,
+    autoCleanOn: Boolean,
+) {
+    Text(
+        pluralStringResource(R.plurals.backup_imported, result.imported, result.imported),
+        style = MaterialTheme.typography.titleMedium,
+    )
+    if (result.duplicates > 0) {
+        Text(pluralStringResource(R.plurals.backup_import_duplicates, result.duplicates, result.duplicates))
+    }
+    if (result.mmsImported > 0) {
+        Text(pluralStringResource(R.plurals.backup_import_mms, result.mmsImported, result.mmsImported))
+    }
+    if (result.partsOmitted > 0) {
+        Text(
+            pluralStringResource(
+                R.plurals.backup_import_parts_omitted,
+                result.partsOmitted,
+                result.partsOmitted,
+            ),
+            modifier = Modifier.testTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT),
+        )
+    }
+    if (result.unsupported > 0) {
+        Text(
+            pluralStringResource(
+                R.plurals.backup_import_unsupported,
+                result.unsupported,
+                result.unsupported,
+            ),
+        )
+    }
+    if (autoCleanOn) Text(stringResource(R.string.backup_import_auto_clean))
 }

@@ -227,15 +227,18 @@ class BackupScreenTest {
 
     @Test
     fun `a finished import says what it added, what was already there and what it left out`() {
-        show(BackupPhase.ImportFinished(ImportResult.Done(1200, 40, 1200, 3, 2), autoCleanOn = true))
+        show(
+            BackupPhase.ImportFinished(
+                ImportResult.Done(1200, 40, 1200, 2, mmsImported = 3, partsOmitted = 1),
+                autoCleanOn = true,
+            ),
+        )
 
         compose.onNodeWithText("Imported 1200 messages.").assertExists()
         compose.onNodeWithText("40 messages were already on your phone", substring = true).assertExists()
-        compose
-            .onNodeWithText(
-                "3 picture or group messages in the file were not imported",
-                substring = true,
-            ).assertExists()
+        compose.onNodeWithText("3 of them are picture or group messages", substring = true).assertExists()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertExists()
+        compose.onNodeWithText("1 attachment was not in the backup", substring = true).assertExists()
         compose.onNodeWithText("2 messages of a kind", substring = true).assertExists()
         compose.onNodeWithText("Auto-clean is on", substring = true).assertExists()
     }
@@ -245,7 +248,8 @@ class BackupScreenTest {
         show(BackupPhase.ImportFinished(ImportResult.Done(1, 0, 1, 0, 0), autoCleanOn = false))
 
         compose.onNodeWithText("Imported 1 message.").assertExists()
-        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithText("picture or group", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("already on your phone", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Auto-clean", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("a kind this version does not know", substring = true).assertCountEquals(0)

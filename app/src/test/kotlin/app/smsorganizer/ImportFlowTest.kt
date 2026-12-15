@@ -11,8 +11,11 @@ import app.smsorganizer.core.domain.ImportResult
 import app.smsorganizer.core.domain.MessageLabeller
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MmsAddress
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
@@ -117,6 +120,84 @@ class ImportFlowTest {
             // Only what the phone received is labelled: a sent message has no sender to classify.
             assertThat(labels.saved).hasSize(RECEIVED)
         }
+
+    private fun groupPhoto(
+        id: Long,
+        messageId: String?,
+    ) = ExportableMms(
+        id = id,
+        date = 1_700_000_000_000L + id * 1_000,
+        dateSent = null,
+        box = 1,
+        messageId = messageId,
+        contentType = "application/vnd.wap.multipart.related",
+        messageType = 132,
+        isRead = true,
+        isSeen = true,
+        subscriptionId = 1,
+        subject = "trip",
+        addresses =
+            listOf(
+                MmsAddress("+919876500000", 137, 106),
+                MmsAddress("+919876500001", 151, 106),
+                MmsAddress("+919876500002", 151, 106),
+            ),
+        parts =
+            listOf(
+                ExportablePart(id * 10, 0, "text/plain", null, null, null, 106, "caption <&> $id"),
+                ExportablePart(id * 10 + 1, 1, "image/jpeg", "p$id.jpg", null, "<p$id>", 0, null),
+                ExportablePart(id * 10 + 2, 2, "video/mp4", "big$id.mp4", null, null, 0, null),
+            ),
+    )
+
+    /** Pictures through the real writer and reader (step 2.7d): bytes, people, words, and a part left out. */
+    @Test
+    fun `picture messages arrive on another phone with their bytes, and a second import adds nothing`() =
+        runBlocking<Unit> {
+            val photos = (1L..30L).associateWith { id -> ByteArray(50_000) { (it * id % 251).toByte() } }
+            source.exportableMms += (1L..30L).map { groupPhoto(it, if (it % 2 == 0L) "m-$it" else null) }
+            photos.forEach { (id, bytes) ->
+                source.partBytes[id * 10 + 1] = bytes
+                source.partBytes[id * 10 + 2] = ByteArray(ExportMessages.MAX_PART_BYTES + 1)
+            }
+            val file = fileOf(exportPictures())
+
+            val first = importer()(file) as ImportResult.Done
+            val second = importer()(file) as ImportResult.Done
+
+            assertThat(first.mmsImported).isEqualTo(30)
+            assertThat(first.partsOmitted).isEqualTo(30)
+            assertThat(first.labelled).isEqualTo(30)
+            assertThat(target.importedMms).hasSize(30)
+            val one = target.importedMms.first { it.parts.any { part -> part.text == "caption <&> 7" } }
+            assertThat(
+                one.addresses.map { it.address },
+            ).containsExactly("+919876500000", "+919876500001", "+919876500002")
+            assertThat(one.subject).isEqualTo("trip")
+            assertThat(one.parts.first { it.contentType == "image/jpeg" }.data).isEqualTo(photos.getValue(7))
+            assertThat(one.parts.first { it.contentType == "video/mp4" }.omitted).isTrue()
+            assertThat(second.mmsImported).isEqualTo(0)
+            assertThat(second.duplicates).isEqualTo(30)
+            assertThat(target.importedMms).hasSize(30)
+        }
+
+    private fun exportPictures(): ByteArray {
+        val out = ByteArrayOutputStream()
+        val destination =
+            object : BackupDestination {
+                override fun open(): OutputStream = out
+
+                override suspend fun discard() = Unit
+            }
+        runBlocking {
+            ExportMessages(
+                source,
+                SmsBackupXmlWriterFactory { ZoneId.of("UTC") },
+                { 0L },
+            ) { _, f -> throw f }(destination)
+        }
+        return out.toByteArray()
+    }
 
     @Test
     fun `a phone that already has half of them gets the other half`() =
