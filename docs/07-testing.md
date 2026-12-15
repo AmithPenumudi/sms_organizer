@@ -3423,7 +3423,7 @@ python3 tools/check-module-boundaries.py && python3 -I tools/corpus/test_anonymi
 python3 -I tools/test_check_adr_index.py && python3 -I tools/check-adr-index.py
 ```
 
-`tools/check-adr-index.py` reads `docs/adr/` and fails when an ADR has no row in `docs/adr/README.md`, when a number is used twice, or when a number is skipped. It exists because ADR-0025 merged with no row and nothing noticed for a step, and because two sessions reached for the same number at once. **A missing row, a row with no file and a number used twice always fail. A gap only warns** (one line naming the number), because parallel branches each holding a different number are the plan and not drift; `--strict` makes a gap fail too, and CI passes it on `main` only.
+`tools/check-adr-index.py` reads `docs/adr/` and fails when an ADR has no row in `docs/adr/README.md`, when a row names no file, or when a number is used twice. It exists because ADR-0025 merged with no row and nothing noticed for a step, and because two sessions reached for the same number at once. **A gap in the numbering only warns, on every branch and on `main`**: ADRs merge out of order (0027 merged before 0026), so a gap is the plan and not a defect, and no CI job passes `--strict`, which is there for a person to run on purpose.
 
 Adding a method to a repository interface is the change most likely to land
 here, because `RepositoryOverrides` (ADR-0006) gives every one of them a second

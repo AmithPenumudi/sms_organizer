@@ -9,8 +9,10 @@ index, and two sessions reached for the same number):
 * no number is skipped (the numbers run 0001 to the highest without a gap).
 
 **The first three fail, always. A gap only warns**, because parallel branches each holding a
-different number is the plan and not drift (0027 on one branch, 0028 on another); a duplicate is the
-case that must stay red. `--strict` makes a gap fail too, and is what the job on `main` passes.
+different number is the plan and not drift (0027 on one branch, 0028 on another), and **ADRs merge
+out of order, so `main` carries a gap whenever a higher number lands first**; a duplicate is the case
+that must stay red. `--strict` makes a gap fail too: it is for a person to run on purpose, and **no CI
+job passes it**.
 
 Standard library only. Exit code 0 = consistent, 1 = problems found. Run from the repository
 root, or pass the root as an argument (to check another checkout).
