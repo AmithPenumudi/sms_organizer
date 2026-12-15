@@ -421,4 +421,24 @@ class SmsBackupXmlReaderTest {
         assertThat(failure).isInstanceOf(BackupFormatException::class.java)
         assertThat((failure as BackupFormatException).reason).isEqualTo("the stream's reason")
     }
+
+    /** The wrong-passphrase case as it happens: the very first read fails, before the parser has seen a byte. */
+    @Test
+    fun `a stream that fails on its first read reports its own reason`() {
+        val input =
+            object : java.io.InputStream() {
+                override fun read(): Int = throw BackupFormatException("the first read's reason")
+
+                override fun read(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ): Int = throw BackupFormatException("the first read's reason")
+            }
+
+        val failure = runCatching { reader.read(input).messages.toList() }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(BackupFormatException::class.java)
+        assertThat((failure as BackupFormatException).reason).isEqualTo("the first read's reason")
+    }
 }
