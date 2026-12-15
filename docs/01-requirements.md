@@ -22,9 +22,16 @@ Design rule from day one: **build as if it is going to Play.** That means defaul
   because Google Messages only runs RCS while *it* holds that role. Every chat
   falls back to SMS/MMS — no typing indicators, no read receipts, lower-quality
   media, weaker group chats. For India that cuts both ways: brands sending RCS
-  Business Messaging fall back to SMS with their DLT headers intact, which is
-  exactly what §4 classifies, so the app sees messages it would otherwise never
-  get. The cost is person-to-person chat quality. RCS is a GSMA carrier standard
+  Business Messaging may fall back to SMS with their DLT headers intact, which is
+  what §4 classifies. **What has been observed on a real phone is the other
+  shape:** Google Messages, while it held the default SMS role, wrote RCS business
+  messages into the provider as MMS rows (`m_type=132`, creator
+  `com.google.android.apps.messaging`) with readable text and a sender that is a
+  Google RBM agent URI (`<name>_<id>_agent@rbm.goog`), not a DLT header. Those
+  rows are in the provider and so in this app; they are classified as a business
+  sender (FR-S3, ADR-0029). Whether new agent messages keep arriving while this app
+  holds the role is **not** established and is device row 2.8b-a. The cost is
+  person-to-person chat quality. RCS is a GSMA carrier standard
   rather than a Google protocol, but Google runs the Jibe backend most carriers
   use and exposes no API for it, so this is not a gap we can close — only one to
   tell the user about.
@@ -69,7 +76,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 |---|---|
 | FR-S1 | Every message gets exactly one category: Personal, Transactional or Promotional. |
 | FR-S2 | Inbox has three tabs; a conversation appears in the tab of its category (see `05` for how a conversation's category is chosen). Each tab shows its own unread count. The count is of unread **conversations**, not of unread messages; the per-conversation count of unread messages (FR-M19) is a different number, shown on **every** row since step 2.5b (received SMS and MMS, ADR-0023). |
-| FR-S3 | Categorisation uses India DLT sender headers first (`-T`, `-S`, `-P`, `-G`), then content rules, then (phase 2b) an on-device ML model. |
+| FR-S3 | Categorisation uses India DLT sender headers first (`-T`, `-S`, `-P`, `-G`), then content rules, then (phase 2b) an on-device ML model. A Google RBM agent address (host exactly `rbm.goog`) is a business sender with no DLT header: it is classified by content, and shown by a name read from its address (ADR-0029). |
 | FR-S4 | OTP detection: extract the code; notification has a **Copy OTP** action; OTP chip in the conversation. |
 | FR-S5 | "Move to…" on a conversation changes its category and remembers it for that sender (sender override). |
 | FR-S6 | First launch scans the whole existing inbox and categorises it, with progress; 10,000 SMS in under 60 s on a mid-range phone. |

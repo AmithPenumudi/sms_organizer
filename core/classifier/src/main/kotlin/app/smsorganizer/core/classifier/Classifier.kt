@@ -9,7 +9,7 @@ import app.smsorganizer.core.model.SmsInput
  * Bumped whenever a rule or keyword change can alter the category a message would
  * get, so a stored classification can be told apart from a current one (docs/05 §10).
  */
-const val CLASSIFIER_VERSION = 1
+const val CLASSIFIER_VERSION = 2
 
 /** A user override is a fact, not a guess. */
 private const val CONFIDENCE_CERTAIN = 1.0f
