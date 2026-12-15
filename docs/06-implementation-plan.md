@@ -2989,7 +2989,7 @@ What 2.7d-i settles (ADR-0028):
 
 - **A picture message is exported with its parts, base64, and every address, in SMS Backup & Restore's `<mms>` shape**, after the texts, counted in the header.
 - **One message in memory at a time.** A page is ten messages and holds no bytes; a part's bytes are read when its message is written and dropped with it. The peak is about 2.7 times the largest part, because `XmlSerializer` takes an attribute as a `String`.
-- **A part over 24 MB, or one the phone has lost, is left out and counted; its message is still in the file.** The alternative, failing the whole export for one video, loses every message. The result says "N attachments were too large to include, or their files were missing", every time there are any.
+- **A part over 6 MiB (derived from a 32 MiB allocation budget, ADR-0028), or one the phone has lost, is left out of the bytes and counted; it is still written, without its bytes and marked, and its message is in the file.** The alternative, failing the whole export for one video, loses every message. The result says "N attachments were too large to include, or their files were missing", every time there are any.
 - **A picture message still waiting at the carrier is not a message** (nothing is on the phone to save), is not exported, and is counted and said.
 - **Base64 runs on the use case's own dispatcher** (docs/10 §6 rule 6), and a test names it.
 - **Not built:** import of `<mms>` (2.7d-ii); sending; restoring drafts or the outbox as sendable.

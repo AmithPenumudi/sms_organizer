@@ -21,32 +21,52 @@ and is not exported; it is counted and said, as "N pictures still waiting to dow
 
 **2. One message in memory at a time.** The provider is asked for **10 MMS a page**, not 500 (an SMS is tens of bytes and an MMS
 is megabytes), and a page holds **no bytes**: each part is opened through its own `content://mms/part/<id>` only when its
-message is being written, and released with it. `XmlSerializer` takes an attribute as a `String`, so the peak is about **2.7
-times the largest single part's raw size** (the bytes, plus base64 characters at two bytes each). A hand-written streaming
-XML writer would remove that and was **rejected**: a carrier MMS is a few megabytes, and a second XML writer is a larger risk
-than the bound. Reading follows the same shape on import (ADR-0029 when it lands): a message's parts are decoded when it is
-reached and dropped when it is written.
+message is being written, and released with it. A hand-written streaming XML writer would remove the peak below and was
+**rejected**: a carrier MMS is a few megabytes at most, and a second XML writer is a larger risk than the bound.
 
-**3. A part over 24 MB is left out, counted and said; its message is still exported with its text and its other parts.** The
-alternative, failing the whole export, loses every message for the sake of one video. The result says "N attachments were too
-large to include", every time there are any. 24 MB is about eight times the largest MMS a carrier accepts today and about a
-tenth of the smallest heap an Android phone gives an app, so it excludes nothing that was ever sent and bounds the peak.
+**3. The ceiling on one part is 6 MiB, and it is derived from a budget, not chosen.** `XmlSerializer` takes an attribute as a
+`String`, so one part exists in several forms at once. The arithmetic, for a part of *R* raw bytes, worst case:
 
-**4. Base64 runs behind the dispatcher the export is given** (docs/10 §6 rule 6): encoding megabytes is the heaviest work in
-this app, and a test hands the use case a counting dispatcher and asserts it was used.
+| Moment | Live at once | Multiple of *R* |
+|---|---|---|
+| reading it (a `ByteArrayOutputStream` and its final copy) | the buffer, the copy | up to 3 |
+| encoding it | the raw bytes, base64 as bytes (4/3 *R*), base64 as a `String` (4/3 *R* if the runtime stores Latin-1 compactly, 8/3 *R* if not) | up to 1 + 4/3 + 8/3 = **5** |
+
+**The budget is 32 MiB of transient allocation for one part**, on the assumption that matters here: a 2 to 3 GB handset in
+India gives an app a heap of 128 to 192 MiB, a 1 GB one 64 to 96 MiB, and the app already holds its own working set in it.
+32 MiB is half the smallest of those and leaves the rest for the app. 32 MiB / 5 is 6.4 MiB, so **the ceiling is 6 MiB**
+(`ExportMessages.MAX_PART_BYTES`), a fixed constant and **not** read from `Runtime.maxMemory()`: a backup must be
+deterministic across devices, or the same phone's export would differ from run to run. A carrier caps an MMS at a few hundred
+kilobytes to about 1 MB and rarely 3 MB, so 6 MiB is about twice the largest real attachment and excludes only what another app
+inserted locally. (An earlier draft of this ADR said 24 MB, which by the table above would have asked for 120 MiB.)
+
+**4. A part over the ceiling, or one the phone has lost, is left out of the bytes but not out of the file.** The message is
+still exported with its text and its other parts, **and the part is written with its `ct`, `name`, `cl` and `cid` and no `data`,
+plus an `x_omitted="1"` attribute of this app's**, so a restore can say "attachment not included in the backup" and does not
+produce a message that looks complete and is not. It is counted and said in the export's result, every time. **Whether SMS Backup
+& Restore tolerates a part with no `data` is unverified** (owner row 2.7-d); the plain and the encrypted file share one XML
+schema, so there is no format of ours to fall back to, and if it does not tolerate it the decision is to keep the data-less
+part for this app's own import and accept that the other app may skip that message. The alternative, failing the whole export, loses
+every message for one video.
 
 **5. The encrypted format wraps the same XML**, so MMS in a passphrase file needs no change of its own, and a test proves a
 message with a photo survives the round trip through it.
 
-**6. Import (step 2.7d-ii) matches an MMS by the carrier's `m_id` when it has one, and otherwise by date, the set of
-addresses, the box and the text; in a different hash domain from SMS.** Decided here so that the export writes what the import
-will need, and written up in full in the import's own ADR.
+**6. Import (step 2.7d-ii) matches an MMS by the carrier's `m_id` when it has one, and otherwise by the date to the second, the
+set of addresses, the box, the text and the list of `(content type, name)` of its non-text parts; in a different hash domain from
+SMS.** The date is to the second because the provider keeps seconds. **A digest of the parts' bytes was considered and rejected**:
+to compare, the import would have to read every part of every MMS already on the phone, which is the whole of its picture history,
+to guard a case that needs no `m_id`. What the key can still collapse: two attachments with the same type and the same name,
+sent to the same people in the same second with the same text and **no carrier id**. A received MMS always has an `m_id`, so this
+is a locally inserted message from an app that names two files alike, and the cost is one of two near-identical messages not
+imported; it is written down here so that nobody assumes the MMS key matches the SMS one in strength.
 
 ## Consequences
 - `MessageRepository` gains an MMS page read that carries the fields an SMS-shaped `Message` does not (m_id, subject, every
   address with its type, each part's name, id and size) and a way to open one part's bytes; `ExportMessages` writes SMS first and
   MMS after, and its result gains the counts above.
 - The summary line the screen shows changes from "picture and group messages were left out" to the three honest counts.
+- **Two earlier drafts of this ADR were corrected in review** (24 MB, which the table above shows is 120 MiB of allocation, and a part with no trace in the file): both were wrong in ways the arithmetic exposes, which is why it is in the document.
 - Sending MMS is still not a feature; an exported message's `msg_box` is kept so that a sent photo comes back as a sent photo.
 
 ## Alternatives considered
