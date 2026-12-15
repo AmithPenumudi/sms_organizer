@@ -3,8 +3,11 @@ package app.smsorganizer.core.domain
 import app.smsorganizer.core.model.ConversationDetail
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * One open thread: its messages, oldest first, and who it is with
@@ -20,6 +23,8 @@ class ObserveConversation(
     private val contacts: ContactRepository,
     private val labels: LabelRepository,
     private val meta: ConversationMetaRepository,
+    /** Where the lists are built: **never the collector's thread**, which is Main for a screen (docs/10 §4). */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     operator fun invoke(threadId: Long): Flow<ConversationDetail> =
         combine(
@@ -44,7 +49,7 @@ class ObserveConversation(
                 isPinned = organised[threadId]?.pinned == true,
                 isMuted = organised[threadId]?.muted == true,
             )
-        }
+        }.flowOn(dispatcher)
 
     /**
      * The senders worth naming on each bubble: nobody, unless the messages
