@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.domain.BackupWriter
@@ -40,6 +41,7 @@ class BackupRouteTest {
     private var requestCode = -1
     private val repo = FakeMessageRepository()
     private val imports = ImportFixtures(repo)
+    private val cipher = FakeBackupCipher()
 
     private val registry =
         object : ActivityResultRegistry() {
@@ -70,6 +72,7 @@ class BackupRouteTest {
                 imports.importMessages(),
                 { imports.isDefault },
                 { false },
+                cipher,
                 Dispatchers.Unconfined,
             )
         val owner =
@@ -172,5 +175,47 @@ class BackupRouteTest {
 
         assertThat(launches).hasSize(1)
         assertThat(launches.single() as Array<*>).asList().containsExactly("*/*")
+    }
+
+    private fun enterPassphrases(
+        first: String,
+        second: String,
+    ) {
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_EXPORT).performClick()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_USE_PASSPHRASE).performClick()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_FIRST).performTextInput(first)
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_SECOND).performTextInput(second)
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_SUBMIT).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `an accepted passphrase opens the picker once, suggesting the encrypted extension`() {
+        show()
+
+        enterPassphrases("a long enough one", "a long enough one")
+
+        assertThat(launches).containsExactly("sms-${LocalDate.now()}.smsorg")
+    }
+
+    @Test
+    fun `a refused passphrase opens no picker and keeps the dialog up`() {
+        show()
+
+        enterPassphrases("a long enough one", "a long enough two")
+
+        assertThat(launches).isEmpty()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PASSPHRASE_PROBLEM).assertExists()
+    }
+
+    @Test
+    fun `the plain export still suggests xml`() {
+        show()
+
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_EXPORT).performClick()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_WARNING_ACCEPT).performClick()
+        compose.waitForIdle()
+
+        assertThat(launches.single() as String).endsWith(".xml")
     }
 }
