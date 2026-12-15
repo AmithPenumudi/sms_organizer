@@ -75,11 +75,12 @@ class MmsDownloadedReceiver : BroadcastReceiver() {
         code: Int,
         intent: Intent,
     ) {
-        val message = context.downloadedPdu(download, code, intent)?.let { pdu -> messageIn(pdu, download) }
-
         val pendingResult = goAsync()
         host.applicationScope.launch {
             try {
+                // Inside the launch and not before it: `onReceive` runs on the main thread, and reading the PDU
+                // file and decoding it are work (a carrier's MMS is up to a megabyte), not a lookup.
+                val message = context.downloadedPdu(download, code, intent)?.let { pdu -> messageIn(pdu, download) }
                 if (message == null) {
                     // No message, so the row that stands for it is all the user
                     // has: mark it, and a screen can offer to try again
