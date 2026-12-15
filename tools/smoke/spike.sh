@@ -47,6 +47,12 @@ ctl="$(adb shell am broadcast -f 0x20 -n "$TEST_PKG/app.smsorganizer.spike.Contr
 probe="$(adb shell am broadcast -f 0x20 -n "$TEST_PKG/app.smsorganizer.spike.ProbeReceiver" -a app.smsorganizer.spike.PING 2>&1 | tr -d '\r')"
 sleep 3
 adb logcat -d -s SPIKE:I > "$OUT/spike-receivers.txt" 2>&1
+# Why a receiver was not reached is answered by the system's own words, not guessed: everything logged about the test package.
+adb logcat -d > "$OUT/spike-receivers-full.txt" 2>&1
+note "the system's lines naming the test package or either receiver (not only our own tag):"; note '```'
+note "$(grep -E "$TEST_PKG|ProbeReceiver|ControlReceiver|not exported|Permission Denial" "$OUT/spike-receivers-full.txt" | cut -c1-220 | head -25)"; note '```'
+note "registered receivers of the test package:"; note '```'
+note "$(adb shell dumpsys package "$TEST_PKG" | tr -d '\r' | grep -iE "Receiver|stopped=|enabled=|exported" | head -12)"; note '```'
 note "exported control, \`am broadcast -n\`: \`$(tr '\n' ' ' <<<"$ctl")\`"
 note "non-exported probe, \`am broadcast -n\`: \`$(tr '\n' ' ' <<<"$probe")\`"
 note "log lines from the two receivers:"; note '```'; note "$(grep 'receiver-reached' "$OUT/spike-receivers.txt")"; note '```'
