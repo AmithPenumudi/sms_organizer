@@ -40,9 +40,11 @@ if grep -q "$PKG" <<<"$after"; then note "**Q1 answer: yes, the app holds the ro
 
 # ---- Q2: a non-exported receiver ---------------------------------------------------------------------------------------------
 note "## Q2 Can the shell reach a non-exported receiver?"
+# A freshly installed package is in the "stopped" state and is not sent broadcasts unless FLAG_INCLUDE_STOPPED_PACKAGES (0x20) is set:
+# the first run of this spike, without it, reached NEITHER receiver, which is why the control exists.
 adb logcat -c
-ctl="$(adb shell am broadcast -n "$TEST_PKG/app.smsorganizer.spike.ControlReceiver" -a app.smsorganizer.spike.PING 2>&1 | tr -d '\r')"
-probe="$(adb shell am broadcast -n "$TEST_PKG/app.smsorganizer.spike.ProbeReceiver" -a app.smsorganizer.spike.PING 2>&1 | tr -d '\r')"
+ctl="$(adb shell am broadcast -f 0x20 -n "$TEST_PKG/app.smsorganizer.spike.ControlReceiver" -a app.smsorganizer.spike.PING 2>&1 | tr -d '\r')"
+probe="$(adb shell am broadcast -f 0x20 -n "$TEST_PKG/app.smsorganizer.spike.ProbeReceiver" -a app.smsorganizer.spike.PING 2>&1 | tr -d '\r')"
 sleep 3
 adb logcat -d -s SPIKE:I > "$OUT/spike-receivers.txt" 2>&1
 note "exported control, \`am broadcast -n\`: \`$(tr '\n' ' ' <<<"$ctl")\`"
