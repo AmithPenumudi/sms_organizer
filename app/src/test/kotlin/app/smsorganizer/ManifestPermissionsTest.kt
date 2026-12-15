@@ -44,6 +44,9 @@ class ManifestPermissionsTest {
                 "android.permission.RECEIVE_BOOT_COMPLETED",
                 // Exact alarms for a scheduled send (FR-M21, ADR-0024). Not USE_EXACT_ALARM.
                 "android.permission.SCHEDULE_EXACT_ALARM",
+                // The app lock's prompt (FR-P1, ADR-0027). Normal permissions; USE_FINGERPRINT is capped at 28 below.
+                "android.permission.USE_BIOMETRIC",
+                "android.permission.USE_FINGERPRINT",
                 // The app's own, for receivers it registers at runtime.
                 "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
             )
