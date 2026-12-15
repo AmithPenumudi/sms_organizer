@@ -151,6 +151,19 @@ class LockSettingsTest {
             }
         }
 
+    /** The route asks again when the screen is back in front: the user may have been to Android's settings meanwhile. */
+    @Test
+    fun `the route re-reads whether the phone can ask when the screen is shown`() {
+        capability = DeviceLockCapability.NEEDS_SCREEN_LOCK
+        val model = viewModel()
+        capability = DeviceLockCapability.AVAILABLE
+
+        compose.setContent { SmsOrganizerTheme { SettingsRoute(viewModel = model, onBack = {}, onOpenBackup = {}) } }
+        compose.waitForIdle()
+
+        assertThat(model.uiState.value.lockCapability).isEqualTo(DeviceLockCapability.AVAILABLE)
+    }
+
     // ---- the screen ----
 
     private fun show(

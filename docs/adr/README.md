@@ -28,6 +28,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0022](0022-an-archived-thread-comes-back-by-a-write-on-arrival-and-fails-open.md) | An archived thread comes back by a write on arrival, which fails open; archive is not derived from dates and its undo is not deferred | Accepted |
 | [0023](0023-a-mute-is-asked-at-arrival-and-fails-open-and-the-unread-count-is-two-queries.md) | A mute is asked at arrival and fails open (a mute that cannot be read still notifies); the per-conversation unread count is one query per provider table, counted in memory, on every row | Accepted |
 | [0024](0024-scheduled-send-fires-an-exact-alarm-when-granted-and-says-so-when-not.md) | A scheduled send fires an exact alarm when granted (inexact, and says so, when not); one hour overdue is not auto-sent; a vanished row, a missed time and an interrupted send are reported, never silent | Accepted |
+| [0027](0027-the-app-lock-is-in-memory-fails-closed-and-is-consulted-only-by-the-screen.md) | The app lock is held in memory (a dead process comes back locked), an unreadable setting fails closed, a phone with no screen lock is a deliberate lockout, and nothing that runs without a screen may consult the lock | Accepted |
 
 Template:
 
