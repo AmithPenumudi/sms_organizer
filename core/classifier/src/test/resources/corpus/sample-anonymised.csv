@@ -43,3 +43,6 @@ VM-IRCTC-S,"Train 12951 is running 45 minutes late. Revised departure 17:10.",TR
 AX-KOTAKB-T,"Rs 499 debited for autopay mandate towards a subscription. Avl bal Rs 2,310",TRANSACTIONAL,
 AD-BIGBAS-P,"Your order id 7781 has been delivered. Rate us and get Rs 50 off your next order!",PROMOTIONAL,
 PAYTMB,"Cashback of Rs 50 credited to your wallet",TRANSACTIONAL,
+example_bank_ltd_ab12cd34_agent@rbm.goog,"Rs 2,500 debited from a/c XX1234 on 12-Mar. Avl bal Rs 10,000",TRANSACTIONAL,
+example_bank_ltd_ab12cd34_agent@rbm.goog,"Your OTP is 482915. Do not share it with anyone.",TRANSACTIONAL,482915
+example_shop_cd34ef56_agent@rbm.goog,"Mega sale! Get 50% off today only. Shop now and save big",PROMOTIONAL,

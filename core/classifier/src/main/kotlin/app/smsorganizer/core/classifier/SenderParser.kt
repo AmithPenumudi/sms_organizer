@@ -45,6 +45,7 @@ object SenderParser {
             ?: shortCode(address, normalised)
             ?: phoneNumber(address, normalised)
             ?: bareBrand(address, normalised)
+            ?: RbmAgent.parse(address, normalised)
             ?: unknown(address, normalised)
     }
 
@@ -77,8 +78,13 @@ object SenderParser {
         val kind =
             when (parsed.kind) {
                 SenderKind.DLT_HEADER, SenderKind.BRAND -> SenderBlockKind.BRAND
+
                 SenderKind.SHORT_CODE, SenderKind.PHONE_NUMBER -> SenderBlockKind.NUMBER
-                SenderKind.UNKNOWN -> SenderBlockKind.OTHER
+
+                // The key is the full address, exactly as it was while an agent id was UNKNOWN, so no override or block
+                // already stored
+                // against one moves. Never BRAND: that kind's meaning is a DLT brand across operator routes.
+                SenderKind.UNKNOWN, SenderKind.RBM_AGENT -> SenderBlockKind.OTHER
             }
         return SenderBlockKey(kind = kind, value = parsed.senderKey)
     }

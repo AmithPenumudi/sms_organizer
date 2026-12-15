@@ -220,6 +220,39 @@ class ScanInboxTest {
             assertThat(state.current!!.classifierVersion).isEqualTo(CLASSIFIER_VERSION)
         }
 
+    /**
+     * ADR-0029: agent ids were once labelled as people's. The state is the literal version 1 that shipped, not
+     * `CLASSIFIER_VERSION - 1`, so forgetting to raise the version leaves it "current" and this fails.
+     */
+    @Test
+    fun `a label stored before agents were recognised is replaced by the next scan`() =
+        runTest {
+            val agent = "example_bank_ltd_ab12cd34_agent@rbm.goog"
+            state.current = ScanState(100, 100, 1, completedAt = 9)
+            messages.pageable +=
+                received(1, kind = MessageKind.MMS, address = agent, body = "Rs 2,500 debited from a/c XX1234")
+            labels.save(
+                app.smsorganizer.core.model.MessageLabel(
+                    message = MessageRef(1, MessageKind.MMS),
+                    threadId = 1,
+                    sender = SenderParser.blockKey(agent),
+                    classification = Classification(Category.PERSONAL, Reason.DEFAULT, 0.5f),
+                    classifierVersion = 1,
+                    classifiedAt = 1,
+                ),
+                messageDate = 1,
+            )
+
+            assertThat(scan().isNeeded()).isTrue()
+            scan()()
+
+            assertThat(
+                labels.saved
+                    .single()
+                    .classification.category,
+            ).isEqualTo(Category.TRANSACTIONAL)
+        }
+
     /** TC-UC-09's other half: the user's own verdict is kept. */
     @Test
     fun `a sender the user moved is labelled as the user chose, and a stored user verdict stays`() =
