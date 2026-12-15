@@ -47,7 +47,7 @@ class TelephonyMessageRepositoryMmsImportTest {
         sequence: Int,
         words: String,
         type: String = "text/plain",
-    ) = ImportedPart(sequence, type, "t.txt", null, "<t>", 106, words, null, false)
+    ) = ImportedPart(sequence, type, "t.txt", null, "<t>", 0, words, null, false)
 
     private fun image(
         sequence: Int,
@@ -196,6 +196,17 @@ class TelephonyMessageRepositoryMmsImportTest {
             assertThat(parts[2][Telephony.Mms.Part.CONTENT_ID]).isEqualTo("<p>")
             assertThat(provider.partData(parts[2][Telephony.Mms.Part._ID] as Long)).isEqualTo(photo)
             assertThat(provider.partData(parts[1][Telephony.Mms.Part._ID] as Long)).isNull()
+        }
+
+    /** With no recipient named, the people are all there is; the platform's own stand-in for "me" is not one. */
+    @Test
+    fun `a message with only sender-typed addresses is threaded on the real ones, never the token`() =
+        runTest {
+            val odd = listOf(MmsAddress("insert-address-token", 137, 106), MmsAddress("+919876500001", 137, 106))
+
+            repository().importMms(picture(box = 2, addresses = odd))
+
+            assertThat(provider.threadIdRequests.single()).containsExactly("+919876500001")
         }
 
     @Test
