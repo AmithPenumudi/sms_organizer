@@ -2973,6 +2973,17 @@ What 2.7b settles (ADR-0025):
   pin and mute are this app's own and are not in the file, so they are not restored.
 - **Not claimed:** that a file written by **SMS Backup & Restore itself** imports; that is the owner's row 2.7-b, with an anonymised file.
 
+What 2.7c settles (ADR-0026):
+
+- **The encrypted file is this app's own format and says so beside the choice**: the warning offers "Use a passphrase" next to "Export without one" and states that a protected file opens only in this app, not in SMS Backup & Restore (FR-B4).
+- **A passphrase is at least 12 characters, entered twice, with no other rule**, and the dialog says that a forgotten one cannot be recovered by anyone. Nothing is stored: no hint, no verifier (a stored verifier would let someone guess the passphrase offline).
+- **A wrong passphrase and a damaged file are one error** ("the passphrase is wrong, or the file is damaged"), because the cipher cannot tell them apart and the app does not pretend to. Nothing is added to the phone either way: import's first pass decrypts and validates the whole file before it writes.
+- **A file cut short fails at every segment boundary**, not only mid-segment (a construction that does not mark its last segment returns a short, authentic backup with no error).
+- **The encrypted extension (`.smsorg`) is in `.gitignore` in the same change**, and docs/10 now says the list grows with every export format.
+- **A version-one file is kept as a test resource** (synthetic text): it must open in every later version of the app.
+- **Found on the way:** with an encrypted file the parser reported a wrong passphrase as "not well-formed XML", because it wraps what its stream throws. It now reports the stream's own reason.
+- **Not built:** changing the passphrase of an existing file, a hint, remembering the passphrase, and encrypted MMS (2.7d adds MMS to both formats).
+
 ### 2.8 App lock (FR-P1)
 - `BiometricPrompt` with device-credential fallback, a grace period, and the setting in the screen 1.8 built. Off by default.
 - Hidden conversations (FR-P2) are deliberately **not** here: they are only worth building on a lock that has been lived with, so they sit in phase 5.

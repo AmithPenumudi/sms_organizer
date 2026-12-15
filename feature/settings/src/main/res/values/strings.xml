@@ -69,6 +69,20 @@
     <string name="backup_warning_body">This file will hold every message you export, including one-time codes, as plain text. Anything that can open it can read it. You choose where it is saved. If that is a cloud account such as Google Drive or OneDrive, that app uploads it, not this one, and your messages will then be in that account.</string>
     <string name="backup_warning_accept">Export without one</string>
     <string name="backup_warning_decline">Cancel</string>
+    <string name="backup_warning_use_passphrase">Use a passphrase</string>
+    <string name="backup_warning_encrypted_note">A file protected with a passphrase can be opened only by this app, not by SMS Backup &amp; Restore or any other app.</string>
+
+    <!-- The passphrase for an encrypted export (FR-B4, ADR-0026). Nothing here says it can be recovered, because it cannot. -->
+    <string name="backup_passphrase_title">Protect the file with a passphrase</string>
+    <string name="backup_passphrase_body">Choose a passphrase of at least 12 characters. If you forget it, nobody can open this file: not this app, not anyone. It is not saved anywhere.</string>
+    <string name="backup_passphrase_first">Passphrase</string>
+    <string name="backup_passphrase_second">Passphrase again</string>
+    <string name="backup_passphrase_continue">Choose where to save</string>
+    <string name="backup_passphrase_too_short">Use at least 12 characters.</string>
+    <string name="backup_passphrase_mismatch">The two entries are not the same.</string>
+    <string name="backup_import_passphrase_title">This file is protected</string>
+    <string name="backup_import_passphrase_body">Enter the passphrase it was saved with. If the passphrase is wrong the file stays unread and nothing is added to your phone.</string>
+    <string name="backup_import_passphrase_continue">Import</string>
     <plurals name="backup_progress">
         <item quantity="one">%1$d of %2$d message</item>
         <item quantity="other">%1$d of %2$d messages</item>
