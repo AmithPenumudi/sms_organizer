@@ -3431,6 +3431,7 @@ jobs were, so that they fail independently and in parallel.
 | `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
 | `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
 | `instrumented` | **not built.** Nightly Gradle Managed Devices are still the plan; §7 is the queue that stands in for them | |
+| `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `release` | **not built.** Arrives with the first tag | |
 
 **A local gate that is not this list is not a gate.** Step 1.4c added
@@ -3465,9 +3466,22 @@ them), **and must say which it ran**: a gate claim narrower than it sounds is th
 
 **A gap this gate cannot see: no step installs the app on anything.** `assembleDebug` builds an APK and the JVM and Robolectric tests exercise code, but nothing
 launches the app as a freshly installed one with no runtime permission granted, which is the state of every first run. A launch crash on that path passed every step
-above: the contacts repository's `init` threw a `SecurityException` that Robolectric cannot raise (docs/08 §7). **What would catch it cheaply, proposed and not built:**
-an emulator job (the `instrumented` row above, whose first content this would be) that installs the debug APK on a clean image, launches `MainActivity` with nothing
-granted, waits ten seconds, and fails if the process is gone or `adb logcat -b crash` is non-empty. It would also catch the next launch crash, whatever its cause.
+above: the contacts repository's `init` threw a `SecurityException` that Robolectric cannot raise (docs/08 §7). **What now catches it, built and report-only: the `launch` job above.** It installs the debug APK on a clean API 34 emulator with nothing granted,
+launches `MainActivity`, waits ten seconds, and fails if the process is gone or `adb logcat -b crash` names the app. It would also catch the next launch crash, whatever its cause.
+
+**It was made to prove itself before it gates anything (a green light never seen to turn red is not evidence).** Two scratch branches, three runs each: **`smoke/bad-no-fix`**
+(`main` before the contacts fix, plus the workflow) and **`smoke/good-with-fix`** (the same plus the fix). **The known-bad build went red 3 times out of 3**, and on **all three the
+crash buffer held the owner's crash**: `SecurityException: Permission Denial: opening provider ContactsProvider2 ... requires READ_CONTACTS`, from
+`PhoneLookupContactRepository.<init>` (`PhoneLookupContactRepository.kt:54`, `AppContainer.kt:143`), on a `DefaultDispatcher` worker, within a second of launch. **The known-good build
+passed 3 times out of 3** with the process alive and the crash buffer empty. Runs (GitHub Actions run ids): bad 49593538739, 49594930960, 49595746310; good 49593545123, 49594937655,
+49595752781. Run time about three and a half minutes each. The script's own logic was tested first against a fake `adb`, and that test **caught a bug of mine**: the first version
+failed on *any* process's `FATAL EXCEPTION`, which would have turned another app's crash on the emulator image into a red job.
+
+**What this does not show.** Three runs a side is **not a flakiness measurement**: it shows the job is not flapping at that rate, not that it never will. It ran on **one image (API 34,
+`google_apis`, x86_64)**, not the owner's Android 17, and the crash it was proved on is the one *known* crash. It checks only that the app **launches and survives ten seconds with nothing
+granted**: it does not grant a permission, reach a screen, or run a worker to completion, so it says nothing about what happens after the user grants contacts (row 2.8-d). **It is not
+promoted to a gate** and nothing requires it: that is a decision for after it has run on `main` for a while and not flapped. If it does flap, the honest outcome is to say so here and leave this
+as a documented gap, not to leave it red and ignored.
 
 ## 6. Manual release checklist (real phone, before each install)
 
