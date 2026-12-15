@@ -30,6 +30,12 @@ object SenderParser {
     /** `56767`: short codes are 3 to 6 digits; anything longer is a real number. */
     private val SHORT_CODE = Regex("""^[0-9]{3,6}$""")
 
+    /** The host of a Google RBM agent id (ADR-0029). */
+    private const val RBM_HOST = "rbm.goog"
+
+    /** `_ab12cd34_agent`: a generated id (six or more letters and digits, at least one digit) and the word `agent`, at the end. */
+    private val AGENT_ID_SUFFIX = Regex("""_(?=[a-z0-9]*[0-9])[a-z0-9]{6,}_agent$""", RegexOption.IGNORE_CASE)
+
     /** `+91 98765 43210`, `09876543210`. */
     private val PHONE_NUMBER = Regex("""^\+?[0-9][0-9 \-]{6,}$""")
 
@@ -45,6 +51,7 @@ object SenderParser {
             ?: shortCode(address, normalised)
             ?: phoneNumber(address, normalised)
             ?: bareBrand(address, normalised)
+            ?: rbmAgent(address, normalised)
             ?: unknown(address, normalised)
     }
 
@@ -78,7 +85,9 @@ object SenderParser {
             when (parsed.kind) {
                 SenderKind.DLT_HEADER, SenderKind.BRAND -> SenderBlockKind.BRAND
                 SenderKind.SHORT_CODE, SenderKind.PHONE_NUMBER -> SenderBlockKind.NUMBER
-                SenderKind.UNKNOWN -> SenderBlockKind.OTHER
+                // The key is the full address, exactly as it was while an agent id was UNKNOWN, so no override or block already stored
+                // against one moves. Never BRAND: that kind's meaning is a DLT brand across operator routes.
+                SenderKind.UNKNOWN, SenderKind.RBM_AGENT -> SenderBlockKind.OTHER
             }
         return SenderBlockKey(kind = kind, value = parsed.senderKey)
     }
@@ -151,6 +160,47 @@ object SenderParser {
         } else {
             null
         }
+
+    /**
+     * `example_bank_ltd_ab12cd34_agent@rbm.goog` (ADR-0029). **The test is the domain, not a heuristic**: exactly one `@`, a non-empty local
+     * part, and a host that is **exactly** `rbm.goog` (compared whole, case-insensitively), so `x@notrbm.goog`, `x@rbm.goog.evil.example` and
+     * `x@evil.rbm.goog` are not agents. It cannot collide with a phone number, a DLT header or a short code, none of which holds an `@`, and
+     * it is only reached for an address no other shape took.
+     *
+     * The key is the whole normalised address, as it was when this was [SenderKind.UNKNOWN].
+     */
+    private fun rbmAgent(
+        address: String,
+        normalised: String,
+    ): ParsedSender? {
+        val parts = address.trim().split('@')
+        if (parts.size != 2 || parts[0].isEmpty() || !parts[1].equals(RBM_HOST, ignoreCase = true)) return null
+        return ParsedSender(
+            raw = address,
+            kind = SenderKind.RBM_AGENT,
+            operatorPrefix = null,
+            brand = null,
+            dltCategory = null,
+            senderKey = normalised,
+            displayName = agentName(parts[0]),
+        )
+    }
+
+    /**
+     * The local part read as a name: a trailing `_<id>_agent` is dropped when it looks like the generated id seen on the one agent observed
+     * (`_ab12cd34_agent`: six or more letters and digits **with at least one digit**, so a trailing real word such as `_foodstuffs_agent` is not
+     * mistaken for one), underscores become spaces, and each word is capitalised. **It fails soft**: nothing is dropped when the strip would
+     * leave nothing, and a result with no words is null, so the caller shows the address -- never a blank.
+     * **The suffix rule rests on a single observed id** (docs/05 §2).
+     */
+    private fun agentName(local: String): String? {
+        val stripped = local.replace(AGENT_ID_SUFFIX, "").takeIf { it.any(Char::isLetterOrDigit) } ?: local
+        return stripped
+            .split('_')
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+            .takeIf { it.isNotBlank() }
+    }
 
     private fun unknown(
         address: String,
