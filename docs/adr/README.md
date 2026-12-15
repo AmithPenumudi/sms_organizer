@@ -40,3 +40,4 @@ Date: YYYY-MM-DD · Status: Proposed | Accepted | Superseded by NNNN
 ## Consequences
 ## Alternatives considered
 ```
+| [0025](0025-import-writes-a-file-the-user-chose-into-the-provider-and-labels-what-it-writes.md) | Import checks the role first, validates the whole file before it writes, de-duplicates on address key, exact date, exact body and box, and labels what it writes | Accepted |
