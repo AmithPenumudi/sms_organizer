@@ -6,9 +6,12 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
 /**
- * RBM agent senders (ADR-0029, docs/05 §2): `example_bank_ltd_ab12cd34_agent@rbm.goog`, the sender of an RCS business message that
- * Google Messages mirrors into the provider as an MMS. **The test is the host**, compared whole; the display name is read from the local
- * part and fails soft. Every id here is invented, in the shape of the one observed, and none is a real agent or a real number.
+ * RBM agent senders (ADR-0029, docs/05 §2): `example_bank_ltd_ab12cd34_agent@rbm.goog`, the sender of an RCS business
+ * message that
+ * Google Messages mirrors into the provider as an MMS. **The test is the host**, compared whole; the display name is
+ * read from the local
+ * part and fails soft. Every id here is invented, in the shape of the one observed, and none is a real agent or a real
+ * number.
  */
 class SenderParserRbmTest {
     private val agent = "example_bank_ltd_ab12cd34_agent@rbm.goog"
@@ -36,19 +39,21 @@ class SenderParserRbmTest {
     /** The other direction of the host test: what only looks like it must not match. */
     @Test
     fun `an address whose host is not exactly rbm dot goog is not an agent`() {
-        for (notAnAgent in
-            listOf(
-                "someone@example.com",
-                "x@notrbm.goog", // a suffix match would take this
-                "x@rbm.goog.evil.example", // a substring match would take this
-                "x@evil.rbm.goog", // a subdomain is not the host
-                "x@rbm.google",
-                "@rbm.goog", // no local part
-                "rbm.goog", // no @ at all
-                "a@b@rbm.goog", // two @
-                "x@rbm.goog@evil.example",
-                "x@",
-            )) {
+        for (
+        notAnAgent in
+        listOf(
+            "someone@example.com",
+            "x@notrbm.goog", // a suffix match would take this
+            "x@rbm.goog.evil.example", // a substring match would take this
+            "x@evil.rbm.goog", // a subdomain is not the host
+            "x@rbm.google",
+            "@rbm.goog", // no local part
+            "rbm.goog", // no @ at all
+            "a@b@rbm.goog", // two @
+            "x@rbm.goog@evil.example",
+            "x@",
+        )
+        ) {
             assertThat(SenderParser.parse(notAnAgent).kind).isNotEqualTo(SenderKind.RBM_AGENT)
         }
     }
@@ -78,7 +83,10 @@ class SenderParserRbmTest {
 
     // ---- the key: unchanged, so nothing already stored moves ----
 
-    /** The key is the whole normalised address, as it was while an agent id was UNKNOWN: an override or a block made then still applies. */
+    /**
+     * The key is the whole normalised address, as it was while an agent id was UNKNOWN: an override or a block
+     * made then still applies.
+     */
     @Test
     fun `the sender key and the block key are the whole address, as they were before the kind existed`() {
         assertThat(SenderParser.parse(agent).senderKey).isEqualTo("EXAMPLE_BANK_LTD_AB12CD34_AGENT@RBM.GOOG")
@@ -102,14 +110,18 @@ class SenderParserRbmTest {
     /** One observed id is enough for the host and not for the suffix: with no id-shaped token nothing is dropped. */
     @Test
     fun `a local part without the id-shaped suffix is shown in full`() {
-        assertThat(SenderParser.parse("example_bank_ltd_agent@rbm.goog").displayName).isEqualTo("Example Bank Ltd Agent")
+        assertThat(
+            SenderParser.parse("example_bank_ltd_agent@rbm.goog").displayName,
+        ).isEqualTo("Example Bank Ltd Agent")
         assertThat(SenderParser.parse("example_bank@rbm.goog").displayName).isEqualTo("Example Bank")
     }
 
     /** The strip must not eat a real word: a token of letters only is a word, not a generated id. */
     @Test
     fun `a trailing real word before agent is not mistaken for the generated id`() {
-        assertThat(SenderParser.parse("example_foodstuffs_agent@rbm.goog").displayName).isEqualTo("Example Foodstuffs Agent")
+        assertThat(
+            SenderParser.parse("example_foodstuffs_agent@rbm.goog").displayName,
+        ).isEqualTo("Example Foodstuffs Agent")
     }
 
     /** The boundary of the digit rule: one digit is enough to be an id token, and six characters is enough. */
@@ -121,7 +133,9 @@ class SenderParserRbmTest {
 
     @Test
     fun `an id token shorter than six characters is not dropped`() {
-        assertThat(SenderParser.parse("example_bank_ab1c2_agent@rbm.goog").displayName).isEqualTo("Example Bank Ab1c2 Agent")
+        assertThat(
+            SenderParser.parse("example_bank_ab1c2_agent@rbm.goog").displayName,
+        ).isEqualTo("Example Bank Ab1c2 Agent")
     }
 
     /** The strip must leave something: if dropping the suffix would leave nothing, nothing is dropped. */

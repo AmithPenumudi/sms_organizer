@@ -18,9 +18,12 @@ enum class SenderKind {
     PHONE_NUMBER,
 
     /**
-     * `example_bank_ltd_ab12cd34_agent@rbm.goog`: a **Google RBM agent**, the sender of an RCS business message that Google Messages
-     * mirrors into the provider as an MMS (ADR-0029). It is **not** a DLT header and has no operator prefix, registered brand or DLT
-     * category: nothing downstream may read it as one. It is a business, so it is classified by content like any business sender.
+     * `example_bank_ltd_ab12cd34_agent@rbm.goog`: a **Google RBM agent**, the sender of an RCS business message that
+     * Google Messages
+     * mirrors into the provider as an MMS (ADR-0029). It is **not** a DLT header and has no operator prefix, registered
+     * brand or DLT
+     * category: nothing downstream may read it as one. It is a business, so it is classified by content like any
+     * business sender.
      */
     RBM_AGENT,
 
@@ -36,8 +39,10 @@ data class ParsedSender(
     val dltCategory: DltCategory?,
     val senderKey: String,
     /**
-     * What to call the sender when it is not a saved contact, for the one kind whose raw address is unreadable as a name: an
-     * [SenderKind.RBM_AGENT]. Null for every other kind (the address is shown as it arrived, as before), and **never blank**.
+     * What to call the sender when it is not a saved contact, for the one kind whose raw address is unreadable as a
+     * name: an
+     * [SenderKind.RBM_AGENT]. Null for every other kind (the address is shown as it arrived, as before), and **never
+     * blank**.
      */
     val displayName: String? = null,
 ) {
@@ -45,5 +50,7 @@ data class ParsedSender(
 
     /** True for senders that are businesses rather than people. */
     val isBusiness: Boolean
-        get() = kind == SenderKind.DLT_HEADER || kind == SenderKind.BRAND || kind == SenderKind.SHORT_CODE || kind == SenderKind.RBM_AGENT
+        get() =
+            kind == SenderKind.DLT_HEADER || kind == SenderKind.BRAND || kind == SenderKind.SHORT_CODE ||
+                kind == SenderKind.RBM_AGENT
 }

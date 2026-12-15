@@ -229,7 +229,8 @@ class ScanInboxTest {
         runTest {
             val agent = "example_bank_ltd_ab12cd34_agent@rbm.goog"
             state.current = ScanState(100, 100, 1, completedAt = 9)
-            messages.pageable += received(1, kind = MessageKind.MMS, address = agent, body = "Rs 2,500 debited from a/c XX1234")
+            messages.pageable +=
+                received(1, kind = MessageKind.MMS, address = agent, body = "Rs 2,500 debited from a/c XX1234")
             labels.save(
                 app.smsorganizer.core.model.MessageLabel(
                     message = MessageRef(1, MessageKind.MMS),
@@ -245,7 +246,11 @@ class ScanInboxTest {
             assertThat(scan().isNeeded()).isTrue()
             scan()()
 
-            assertThat(labels.saved.single().classification.category).isEqualTo(Category.TRANSACTIONAL)
+            assertThat(
+                labels.saved
+                    .single()
+                    .classification.category,
+            ).isEqualTo(Category.TRANSACTIONAL)
         }
 
     /** TC-UC-09's other half: the user's own verdict is kept. */
