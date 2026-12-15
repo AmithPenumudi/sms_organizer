@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import com.github.takahirom.roborazzi.captureRoboImage
 
@@ -28,10 +29,14 @@ fun ComposeTestRule.captureWhenDrawn(
 ) {
     repeat(attempts) {
         waitForIdle()
-        if (!node.captureToImage().asAndroidBitmap().isOneColour()) {
+        val shot = node.captureToImage().asAndroidBitmap()
+        if (!shot.isOneColour()) {
             node.captureRoboImage(path)
             return
         }
+        // DIAGNOSTIC (temporary)
+        System.err.println("DIAG flat attempt=$it size=${shot.width}x${shot.height} px0=${Integer.toHexString(shot.getPixel(0, 0))} thread=${Thread.currentThread().name} idle=${android.os.Looper.getMainLooper().queue.isIdle}")
+        if (it == 0 || it == 5) System.err.println("DIAG tree: " + runCatching { node.printToString() }.getOrElse { e -> "ERR $e" })
         Thread.sleep(pauseMillis)
     }
     error("nothing was drawn into $path after ${attempts * pauseMillis} ms: the capture was a single flat colour")
