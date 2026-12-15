@@ -40,6 +40,7 @@ coil = "3.4.0"
 # kotlinx-serialization both hit the metadata ceiling above.
 room = "2.8.5"
 sqlcipher = "4.21.0"
+tink = "1.24.0"
 # KSP versions are decoupled from the Kotlin version since 2.3.0; this line is
 # the one that supports AGP 9's built-in Kotlin.
 ksp = "2.3.15"
@@ -118,6 +119,7 @@ room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+tink-android = { group = "com.google.crypto.tink", name = "tink-android", version.ref = "tink" }
 sqlcipher-android = { group = "net.zetetic", name = "sqlcipher-android", version.ref = "sqlcipher" }
 
 # Test
