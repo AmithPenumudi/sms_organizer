@@ -3030,6 +3030,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-SP-13..16, TC-CL-30, TC-UC-30 and TC-NAME-01 pass, the golden corpus (TC-CL-15) stays at 100% with agent rows added, and device row 2.8b-a is run.
 - **Cost, named:** the version bump makes every install re-scan once. **What the suffix rule rests on:** one observed id; the digit requirement is a deliberate narrowing (docs/05 §4.1).
 
+### 2.8b-ii The encoded form of an RBM agent address (ADR-0030)
+- Found on the owner's phone after 2.8b: the classification was right (the threads left Personal) but the inbox row printed an unreadable string, because the thread's canonical address holds the **base32 of the plain agent address**, and the same fact made a **Block or Move to... from the inbox store a key no message carries**.
+- The encoded form is decoded (total, canonical, strict UTF-8) and put through the same whole-host test; its key is the decoded address's. No `CLASSIFIER_VERSION` change: labels use the message's plain address and were already right.
+- **Done when:** TC-SP-17..21 pass, the plain and encoded forms of one agent have equal `senderKey` and `blockKey` and two agents do not, and device row 2.8b-a is re-run for the name.
+- **Cost, named:** an override or block the user made from the inbox against the old encoded key is orphaned (docs/07 §3.1; ADR-0030). No migration.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
