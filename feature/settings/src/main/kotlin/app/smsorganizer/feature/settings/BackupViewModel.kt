@@ -9,12 +9,15 @@ import app.smsorganizer.core.domain.ExportResult
 import app.smsorganizer.core.domain.ImportMessages
 import app.smsorganizer.core.domain.ImportProgress
 import app.smsorganizer.core.domain.ImportResult
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where the Backup screen is (FR-B1, FR-B4, step 2.7a). */
 sealed interface BackupPhase {
@@ -67,6 +70,8 @@ class BackupViewModel(
     private val importMessages: ImportMessages,
     private val isDefaultSmsApp: () -> Boolean,
     private val autoCleanOn: suspend () -> Boolean,
+    /** Where the file is read, parsed and written: **never the main thread** (see [onFileChosen]). */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val state = MutableStateFlow(BackupUiState())
     val uiState: StateFlow<BackupUiState> = state.asStateFlow()
@@ -100,15 +105,20 @@ class BackupViewModel(
         state.value = BackupUiState(BackupPhase.Idle)
     }
 
-    /** The user chose where to save it. */
+    /**
+     * The user chose where to save it. **The export runs on [io]**: the provider's pages are read off the main thread
+     * already, but the XML is serialised and the file written by the caller, and a viewModelScope job runs on Main.
+     */
     fun onFileChosen(destination: BackupDestination) {
         if (job?.isActive == true) return
         state.value = BackupUiState(BackupPhase.Exporting(0, 0))
         job =
             viewModelScope.launch {
                 val result =
-                    exportMessages(destination) { done, total ->
-                        state.update { BackupUiState(BackupPhase.Exporting(done, total)) }
+                    withContext(io) {
+                        exportMessages(destination) { done, total ->
+                            state.update { BackupUiState(BackupPhase.Exporting(done, total)) }
+                        }
                     }
                 state.value = BackupUiState(BackupPhase.Finished(result))
             }
@@ -149,7 +159,11 @@ class BackupViewModel(
         job =
             viewModelScope.launch {
                 val result =
-                    importMessages(source) { progress -> state.value = BackupUiState(BackupPhase.Importing(progress)) }
+                    withContext(io) {
+                        importMessages(source) { progress ->
+                            state.value = BackupUiState(BackupPhase.Importing(progress))
+                        }
+                    }
                 val cleaning = result is ImportResult.Done && autoCleanOn()
                 state.value = BackupUiState(BackupPhase.ImportFinished(result, cleaning))
             }
