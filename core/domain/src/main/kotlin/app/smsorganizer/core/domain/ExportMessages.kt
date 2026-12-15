@@ -168,7 +168,10 @@ class ExportMessages(
         /** Messages read and written at a time: the whole of an export's working set. */
         const val PAGE_SIZE = 500
 
-        /** The largest part that goes in the file: 24 MB. Bigger is left out, counted and said (ADR-0028). */
-        const val MAX_PART_BYTES = 24 * 1024 * 1024
+        /**
+         * The largest part whose bytes go in the file: 6 MiB. A part is live in about five forms at once while it is
+         * written, so this is a 32 MiB peak (ADR-0028 has the arithmetic). Fixed, not read from the device.
+         */
+        const val MAX_PART_BYTES = 6 * 1024 * 1024
     }
 }

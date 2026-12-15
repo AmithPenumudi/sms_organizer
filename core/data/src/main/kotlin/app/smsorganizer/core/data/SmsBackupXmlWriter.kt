@@ -146,15 +146,17 @@ class SmsBackupXmlWriter(
         return true
     }
 
-    /** A text part carries its words, anything else carries its bytes as base64; one with no bytes is not written. */
+    /**
+     * A text part carries its words, anything else carries its bytes as base64. **A part with no bytes (too large, or
+     * the phone lost its file) is still written, without `data` and with `x_omitted="1"`** (ADR-0028 §4), so a restore
+     * can say an attachment was here and was not included.
+     */
     private fun writePart(
         part: ExportablePart,
         bytes: ByteArray?,
         safe: (String) -> String,
         orNull: (String?) -> String,
     ) {
-        val isText = part.text != null
-        if (!isText && bytes == null) return
         xml.text("\n      ")
         xml.startTag(null, "part")
         xml.attribute(null, "seq", part.sequence.toString())
@@ -172,6 +174,8 @@ class SmsBackupXmlWriter(
             xml.attribute(null, "text", safe(words))
         } else if (bytes != null) {
             xml.attribute(null, "data", Base64.getEncoder().encodeToString(bytes))
+        } else {
+            xml.attribute(null, "x_omitted", "1")
         }
         xml.endTag(null, "part")
     }
