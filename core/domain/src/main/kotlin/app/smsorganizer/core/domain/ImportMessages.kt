@@ -1,5 +1,7 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.ImportedMessage
+import app.smsorganizer.core.model.ImportedMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -28,15 +30,19 @@ sealed interface ImportResult {
      * @property imported messages written.
      * @property duplicates messages already in the provider, or repeated in the file, and so not written.
      * @property labelled messages given a label, written now or found without one.
-     * @property mmsInFile picture and group messages in the file, **not** imported (step 2.7d).
-     * @property unsupported messages in a box this version does not know.
+     * @property unsupported messages in a box this version does not know, or a waiting notification.
+     * @property mmsImported how many of [imported] are picture or group messages (step 2.7d).
+     * @property partsOmitted attachments the backup itself left out (too large, or lost on the phone it was made on):
+     * the
+     *   message was written with a line saying so in place of the attachment.
      */
     data class Done(
         val imported: Int,
         val duplicates: Int,
         val labelled: Int,
-        val mmsInFile: Int,
         val unsupported: Int,
+        val mmsImported: Int = 0,
+        val partsOmitted: Int = 0,
     ) : ImportResult
 
     /** Only the default SMS app may write messages, so nothing was opened (FR-M13, TC-BAK-05). */
@@ -101,8 +107,9 @@ class ImportMessages(
                 imported = counts.imported,
                 duplicates = counts.duplicates,
                 labelled = labelled,
-                mmsInFile = file.report.mmsSkipped,
                 unsupported = file.report.unsupportedSkipped,
+                mmsImported = counts.mmsImported,
+                partsOmitted = counts.partsOmitted,
             )
         } catch (unreadable: BackupFormatException) {
             reportFailure("importUnreadable", unreadable)
@@ -119,6 +126,8 @@ class ImportMessages(
         var imported = 0
         var duplicates = 0
         var labelled = 0
+        var mmsImported = 0
+        var partsOmitted = 0
     }
 
     private class FileFacts(
@@ -127,14 +136,20 @@ class ImportMessages(
         val report: ReadReport,
     )
 
+    private fun keyOf(message: ImportedMessage): BackupDedup.Key =
+        when (message) {
+            is ImportedSms -> BackupDedup.key(message)
+            is ImportedMms -> BackupDedup.key(BackupDedup.identityOf(message))
+        }
+
     /** Pass 1: reads every message, writes nothing, and remembers each one's key. */
     private fun validate(source: BackupSource): FileFacts =
         source.open().use { input ->
             val keys = KeySet()
             var total = 0
             val pass = reader.read(input)
-            for (sms in pass.messages) {
-                keys.add(BackupDedup.key(sms))
+            for (message in pass.messages) {
+                keys.add(keyOf(message))
                 total++
             }
             FileFacts(keys, total, pass.report)
@@ -150,7 +165,8 @@ class ImportMessages(
         labeller: MessageLabeller,
         onProgress: (ImportProgress) -> Unit,
     ): Int {
-        val total = messages.count(MessageKind.SMS)
+        val mmsTotal = messages.countMms().downloaded
+        val total = messages.count(MessageKind.SMS) + mmsTotal
         var done = 0
         var afterId = 0L
         var labelled = 0
@@ -164,7 +180,33 @@ class ImportMessages(
             done += page.size
             onProgress(ImportProgress.Checking(done, total))
         }
+        done = indexPictureMessages(existing, done, total, onProgress)
         return labelled
+    }
+
+    /**
+     * The provider's own picture and group messages, **by identity only** (no part bytes), so that one already on the
+     * phone is not written again. Not labelled here: an MMS already on the phone without a label waits for the next
+     * scan
+     * (ADR-0028 §6 and docs/04's open item), where an SMS is labelled on a match.
+     */
+    private suspend fun indexPictureMessages(
+        existing: KeySet,
+        doneBefore: Int,
+        total: Int,
+        onProgress: (ImportProgress) -> Unit,
+    ): Int {
+        var done = doneBefore
+        var afterId = 0L
+        while (true) {
+            val page = messages.exportableMmsPage(afterId, MMS_INDEX_PAGE)
+            if (page.isEmpty()) break
+            for (mms in page) existing.add(BackupDedup.key(BackupDedup.identityOf(mms)))
+            afterId = page.last().id
+            done += page.size
+            onProgress(ImportProgress.Checking(done, total))
+        }
+        return done
     }
 
     private suspend fun labelMatched(
@@ -194,15 +236,45 @@ class ImportMessages(
         var seen = 0
         onProgress(ImportProgress.Importing(0, total))
         source.open().use { input ->
-            for (sms in reader.read(input).messages) {
+            for (message in reader.read(input).messages) {
                 seen++
-                if (existing.add(BackupDedup.key(sms))) batch += sms else counts.duplicates++
+                if (existing.add(keyOf(message))) accept(message, batch, labeller, counts) else counts.duplicates++
                 if (batch.size == BATCH_SIZE) flush(batch, labeller, counts)
                 if (seen % PROGRESS_EVERY == 0) onProgress(ImportProgress.Importing(seen, total))
             }
         }
         flush(batch, labeller, counts)
         onProgress(ImportProgress.Importing(total, total))
+    }
+
+    /** A message that is not already there: a text waits for its batch, a picture is written at once. */
+    private suspend fun accept(
+        message: ImportedMessage,
+        batch: MutableList<ImportedSms>,
+        labeller: MessageLabeller,
+        counts: Counts,
+    ) {
+        when (message) {
+            is ImportedSms -> batch += message
+            is ImportedMms -> writePicture(message, labeller, counts)
+        }
+    }
+
+    /** One picture or group message: written whole, labelled, and with its omitted attachments counted. */
+    private suspend fun writePicture(
+        mms: ImportedMms,
+        labeller: MessageLabeller,
+        counts: Counts,
+    ) {
+        val stored = checkNotNull(messages.importMms(mms)) { "the provider refused a picture message" }
+        counts.imported++
+        counts.mmsImported++
+        counts.partsOmitted += mms.parts.count { it.omitted }
+        val write = labeller.labelOf(stored)
+        if (write != null) {
+            labels.saveAll(listOf(write))
+            counts.labelled++
+        }
     }
 
     private suspend fun flush(
@@ -223,5 +295,8 @@ class ImportMessages(
         const val BATCH_SIZE = 100
         const val PAGE_SIZE = 500
         private const val PROGRESS_EVERY = 50
+
+        /** Pictures indexed 200 at a time: identities only, no bytes, so a page is small. */
+        private const val MMS_INDEX_PAGE = 200
     }
 }

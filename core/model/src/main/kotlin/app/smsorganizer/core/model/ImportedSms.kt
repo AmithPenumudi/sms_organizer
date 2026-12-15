@@ -17,4 +17,4 @@ data class ImportedSms(
     val box: MessageBox,
     val isRead: Boolean,
     val subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
-)
+) : ImportedMessage

@@ -64,6 +64,12 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    instances across steps 1.x to 2.2.
    **A cache is not exercised by a test that builds a new object for each read:** the inbox-preview cache's "a failed read is not remembered" test first
    called the flow through two repositories, so it never touched the cache and the mutant that remembered a failure (P12) survived. One instance, two reads.
+   **A fixture whose values coincide cannot distinguish a mutant that swaps or
+   drops them: give distinct fields distinct values, and include the empty case.**
+   Step 2.7d's counts of downloaded and waiting messages were both 2, so swapping them
+   was invisible (D6); no carrier id was blank, so keeping a blank one was invisible
+   (D8); a character set the fixture already set to the value the code writes made
+   forgetting to write it invisible (D9). Advice about test data, not a gate.
    **Think of the mutants before writing the tests, not after.** Tests written
    from the implementation's shape pass the implementation: 2.2b's C7 and D1,
    2.2c's M3 and M7, and the four of steps 1.7d and 1.8, were all
@@ -145,6 +151,14 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     fix before it had been written from a theory (the capture races the first frame, so wait longer), shipped and merged, and turned
     a silent flat baseline into a hard failure; what the instrumented failing run showed (a complete semantics tree, a healthy
     window, no frame drawn) refuted two plausible readings of it and named the one remedy that works.
+
+11. **A guard added for a fault nobody has observed is rejected unless the PR names the observation; and a premise stated in `docs/` names where it was observed, or it is not stated.** A
+    defence against an unobserved fault can introduce an observable one, and then it is a net loss: it is code that has to be right for no demonstrated reason. A claim about what **another
+    app writes into the provider**, what a platform does, or what a phone holds is a claim about the world and needs the same standard as a measured number: say where it was seen, or write
+    "assumed, not observed" beside it. Instance: #79 added `read = 0 AND body != ''` to *Mark everything read* on the premise that Google Messages leaves empty-body placeholder rows in the SMS table. That
+    premise was written into `docs/01`, `docs/07` and the PR body, survived review, and was caught only by a read-only device query **the author had not run first**
+    (`content://sms` with `body=''` returned no rows). The guard also stopped a genuinely empty-bodied SMS row from ever being marked read. The query was available the whole time and was
+    asked for after the claim was written down, not before.
 
 ## 5. UI and accessibility
 
