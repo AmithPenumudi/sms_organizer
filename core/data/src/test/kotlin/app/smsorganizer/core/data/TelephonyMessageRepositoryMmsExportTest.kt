@@ -105,6 +105,17 @@ class TelephonyMessageRepositoryMmsExportTest {
         }
 
     @Test
+    fun `a carrier id that is empty is no id at all`() =
+        runTest {
+            provider.mmsMessages =
+                listOf(message(1) + (Telephony.Mms.MESSAGE_ID to ""), message(2) + (Telephony.Mms.MESSAGE_ID to "  "))
+
+            val page = repository().exportableMmsPage(0, 10)
+
+            assertThat(page.map { it.messageId }).containsExactly(null, null)
+        }
+
+    @Test
     fun `a waiting notification is not a message`() =
         runTest {
             provider.mmsMessages = listOf(message(1), message(2, type = 130), message(3))
@@ -167,12 +178,14 @@ class TelephonyMessageRepositoryMmsExportTest {
     @Test
     fun `downloaded and waiting messages are counted apart`() =
         runTest {
-            provider.mmsMessages = listOf(message(1), message(2, type = 130), message(3, type = 130), message(4))
+            provider.mmsMessages =
+                listOf(message(1), message(2, type = 130), message(3), message(4), message(5, type = 128))
 
             val counts = repository().countMms()
 
-            assertThat(counts.downloaded).isEqualTo(2)
-            assertThat(counts.waiting).isEqualTo(2)
+            // Unequal on purpose: two numbers that happen to match would pass if the two were swapped.
+            assertThat(counts.downloaded).isEqualTo(4)
+            assertThat(counts.waiting).isEqualTo(1)
         }
 
     // ---- a part's bytes ----
