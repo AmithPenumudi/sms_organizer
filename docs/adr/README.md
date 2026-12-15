@@ -33,6 +33,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0027](0027-the-app-lock-is-in-memory-fails-closed-and-is-consulted-only-by-the-screen.md) | The app lock is held in memory (a dead process comes back locked), an unreadable setting fails closed, a phone with no screen lock is a deliberate lockout, and nothing that runs without a screen may consult the lock | Accepted |
 | [0028](0028-mms-in-a-backup-is-the-same-xml-with-lazily-read-parts-and-a-bound-on-one-part.md) | MMS in a backup is the same XML, with parts read one message at a time, a 6 MiB ceiling on one part derived from a stated memory budget, and a part left out is still written without its bytes | Accepted |
 | [0029](0029-an-rbm-agent-is-its-own-sender-kind-recognised-by-its-host.md) | A Google RBM agent address (host exactly `rbm.goog`) is its own sender kind, a business with no DLT header; its key is unchanged, its name is read from the local part and fails soft, and the classifier version rises to 2 | Accepted |
+| [0030](0030-an-rbm-agents-encoded-address-is-the-same-sender-and-the-key-moves.md) | An RBM agent's encoded (base32) address is the same sender as its plain one, decoded and put through the same whole-host test; its key is the decoded address's, which fixes a block or move from the inbox that matched no message, and orphans any made against the old key | Accepted |
 
 Template:
 

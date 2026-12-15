@@ -27,7 +27,7 @@ Design rule from day one: **build as if it is going to Play.** That means defaul
   shape:** Google Messages, while it held the default SMS role, wrote RCS business
   messages into the provider as MMS rows (`m_type=132`, creator
   `com.google.android.apps.messaging`) with readable text and a sender that is a
-  Google RBM agent URI (`<name>_<id>_agent@rbm.goog`), not a DLT header. Those
+  Google RBM agent URI (`<name>_<id>_agent@rbm.goog`), not a DLT header; **the thread's canonical address holds the unpadded base32 of that same text** (ADR-0030). Those
   rows are in the provider and so in this app; they are classified as a business
   sender (FR-S3, ADR-0029). Whether new agent messages keep arriving while this app
   holds the role is **not** established and is device row 2.8b-a. The cost is
