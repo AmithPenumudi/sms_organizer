@@ -144,6 +144,14 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     a silent flat baseline into a hard failure; what the instrumented failing run showed (a complete semantics tree, a healthy
     window, no frame drawn) refuted two plausible readings of it and named the one remedy that works.
 
+11. **A guard added for a fault nobody has observed is rejected unless the PR names the observation; and a premise stated in `docs/` names where it was observed, or it is not stated.** A
+    defence against an unobserved fault can introduce an observable one, and then it is a net loss: it is code that has to be right for no demonstrated reason. A claim about what **another
+    app writes into the provider**, what a platform does, or what a phone holds is a claim about the world and needs the same standard as a measured number: say where it was seen, or write
+    "assumed, not observed" beside it. Instance: #79 added `read = 0 AND body != ''` to *Mark everything read* on the premise that Google Messages leaves empty-body placeholder rows in the SMS table. That
+    premise was written into `docs/01`, `docs/07` and the PR body, survived review, and was caught only by a read-only device query **the author had not run first**
+    (`content://sms` with `body=''` returned no rows). The guard also stopped a genuinely empty-bodied SMS row from ever being marked read. The query was available the whole time and was
+    asked for after the claim was written down, not before.
+
 ## 5. UI and accessibility
 
 1. Material 3, dynamic colour on Android 12+, dark theme.
