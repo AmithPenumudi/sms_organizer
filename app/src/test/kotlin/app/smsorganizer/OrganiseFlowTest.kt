@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package app.smsorganizer
 
 import android.content.Context
@@ -24,6 +26,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,7 +84,14 @@ class OrganiseFlowTest {
     }
 
     private fun inbox(stores: Stores) =
-        ObserveInbox(messages, contacts, FakeBlockedSenderRepository(), stores.labels, stores.meta)
+        ObserveInbox(
+            messages,
+            contacts,
+            FakeBlockedSenderRepository(),
+            stores.labels,
+            stores.meta,
+            UnconfinedTestDispatcher(),
+        )
 
     private fun showThreads() {
         messages.conversations.value =

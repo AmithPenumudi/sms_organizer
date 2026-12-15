@@ -36,7 +36,13 @@ class ArchivedViewModelTest {
 
     private fun viewModel() =
         ArchivedViewModel(
-            ObserveArchived(messages, FakeContactRepository(), FakeBlockedSenderRepository(), meta),
+            ObserveArchived(
+                messages,
+                FakeContactRepository(),
+                FakeBlockedSenderRepository(),
+                meta,
+                UnconfinedTestDispatcher(),
+            ),
             ArchiveConversation(meta) { 0L },
         )
 
