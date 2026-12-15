@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ImportedMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
@@ -359,6 +360,14 @@ interface MessageRepository {
         partId: Long,
         maxBytes: Int,
     ): PartRead
+
+    /**
+     * Writes one picture or group message into the provider **as it is** (step 2.7d, ADR-0028): its box, dates, read
+     * state, every address, every part. Returns the stored message, or null when the provider refused the row. **A
+     * failure after the row was written removes the row again**, so a re-run is not fooled by half a message into
+     * believing it is already there. No notification and no classification: the caller labels.
+     */
+    suspend fun importMms(mms: ImportedMms): Message?
 
     /**
      * How many rows the provider's [kind] table holds (step 2.7: an export's header carries the count, and the

@@ -14,6 +14,7 @@ import app.smsorganizer.core.model.Contact
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.ConversationOrganisation
 import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ImportedMms
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
@@ -224,6 +225,8 @@ private class BenchmarkMessageRepository : MessageRepository {
     // Nor does it reconcile: it has no provider, and the database it never opens must
     // not be reached by deleting labels on the strength of a provider that is not there.
     override suspend fun importSms(batch: List<ImportedSms>): List<Message> = error("The benchmark does not import")
+
+    override suspend fun importMms(mms: ImportedMms): Message? = error("The benchmark does not import")
 
     override suspend fun exportableMmsPage(
         afterId: Long,

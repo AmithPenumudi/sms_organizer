@@ -12,6 +12,8 @@ import app.smsorganizer.core.domain.PartRead
 import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.ExportableMms
 import app.smsorganizer.core.model.ExportablePart
+import app.smsorganizer.core.model.ImportedMms
+import app.smsorganizer.core.model.ImportedPart
 import app.smsorganizer.core.model.IncomingMms
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingMmsPart
@@ -808,7 +810,7 @@ internal class TelephonyMmsDataSource(
             else -> MessageBox.UNKNOWN
         }
 
-    private companion object {
+    internal companion object {
         /**
          * Both uris are built here rather than taken from the platform's own
          * constants, which are newer than this app's floor: `Mms.Part.CONTENT_URI`
@@ -849,7 +851,6 @@ internal class TelephonyMmsDataSource(
                 .build()
 
         const val MILLIS_PER_SECOND = 1_000L
-        const val READ_CHUNK = 8_192
 
         /**
          * `m_type`: 132 is `M-Retrieve.conf`, the message the carrier hands back
@@ -885,6 +886,9 @@ internal class TelephonyMmsDataSource(
          * column left empty is a string the next app to read it has to guess at.
          */
         const val CHARSET_UTF_8 = 106
+
+        /** The literal the platform writes as the sender of a message this phone sent itself. */
+        const val ADDRESS_TOKEN = "insert-address-token"
 
         /**
          * `seq` for the SMIL layout part. -1 and not 0: it is the document that
@@ -944,37 +948,6 @@ internal class TelephonyMmsDataSource(
         val PART_SEARCH_SELECTION =
             "${Telephony.Mms.Part.CONTENT_TYPE} = ? AND " +
                 "${Telephony.Mms.Part.TEXT} LIKE ?$LIKE_ESCAPE_CLAUSE"
-
-        val EXPORT_COLUMNS =
-            arrayOf(
-                Telephony.Mms._ID,
-                Telephony.Mms.DATE,
-                Telephony.Mms.DATE_SENT,
-                Telephony.Mms.MESSAGE_BOX,
-                Telephony.Mms.READ,
-                Telephony.Mms.SEEN,
-                Telephony.Mms.SUBSCRIPTION_ID,
-                Telephony.Mms.MESSAGE_TYPE,
-                Telephony.Mms.MESSAGE_ID,
-                Telephony.Mms.CONTENT_TYPE,
-                Telephony.Mms.SUBJECT,
-            )
-
-        val EXPORT_PART_COLUMNS =
-            arrayOf(
-                Telephony.Mms.Part._ID,
-                Telephony.Mms.Part.MSG_ID,
-                Telephony.Mms.Part.SEQ,
-                Telephony.Mms.Part.CONTENT_TYPE,
-                Telephony.Mms.Part.NAME,
-                Telephony.Mms.Part.CONTENT_LOCATION,
-                Telephony.Mms.Part.CONTENT_ID,
-                Telephony.Mms.Part.CHARSET,
-                Telephony.Mms.Part.TEXT,
-            )
-
-        val EXPORT_ADDRESS_COLUMNS =
-            arrayOf(Telephony.Mms.Addr.ADDRESS, Telephony.Mms.Addr.TYPE, Telephony.Mms.Addr.CHARSET)
 
         val PART_COLUMNS =
             arrayOf(
@@ -1091,10 +1064,11 @@ internal class TelephonyMmsDataSource(
         fun addressValues(
             address: String,
             type: Int,
+            charset: Int = CHARSET_UTF_8,
         ) = ContentValues().apply {
             put(Telephony.Mms.Addr.ADDRESS, address)
             put(Telephony.Mms.Addr.TYPE, type)
-            put(Telephony.Mms.Addr.CHARSET, CHARSET_UTF_8)
+            put(Telephony.Mms.Addr.CHARSET, charset)
         }
 
         /**
@@ -1152,187 +1126,6 @@ internal class TelephonyMmsDataSource(
             "${Telephony.Mms.READ} = ?",
             arrayOf(UNREAD),
         )
-
-    /**
-     * Up to [limit] **downloaded** messages above [afterId] with what a backup writes (step 2.7d, ADR-0028): the row,
-     * every address and every part's description, and **none of the parts' bytes**. A waiting notification is not a
-     * message.
-     */
-    fun exportablePage(
-        afterId: Long,
-        limit: Int,
-    ): List<ExportableMms> {
-        val rows =
-            contentResolver
-                .query(
-                    Telephony.Mms.CONTENT_URI,
-                    EXPORT_COLUMNS,
-                    "${Telephony.Mms._ID} > ? AND ${Telephony.Mms.MESSAGE_TYPE} != ?",
-                    arrayOf(afterId.toString(), MESSAGE_TYPE_NOTIFICATION_IND.toString()),
-                    "${Telephony.Mms._ID} ASC",
-                )?.use { it.readExportRows(limit) }
-                .orEmpty()
-        if (rows.isEmpty()) return emptyList()
-        val parts = readExportParts(rows.map { it.id })
-        return rows.map { row ->
-            row.copy(
-                addresses = readExportAddresses(row.id),
-                parts = parts[row.id].orEmpty().sortedBy { it.sequence },
-            )
-        }
-    }
-
-    /** Downloaded and waiting messages, counted without reading anything but `_id`. */
-    fun counts(): MmsCounts {
-        val downloaded = countWhere("${Telephony.Mms.MESSAGE_TYPE} != ?")
-        val waiting = countWhere("${Telephony.Mms.MESSAGE_TYPE} = ?")
-        return MmsCounts(downloaded, waiting)
-    }
-
-    private fun countWhere(selection: String): Int =
-        checkNotNull(
-            contentResolver.query(
-                Telephony.Mms.CONTENT_URI,
-                arrayOf(Telephony.Mms._ID),
-                selection,
-                arrayOf(MESSAGE_TYPE_NOTIFICATION_IND.toString()),
-                null,
-            ),
-        ) { "the provider returned no cursor" }.use { it.count }
-
-    /**
-     * One part's bytes, read now. **At most [maxBytes] + 1 are read**, so a part too large for the bound is found out
-     * without being held; a part with no file is [PartRead.Missing] and is not an error (the provider can lose one).
-     */
-    fun readPart(
-        partId: Long,
-        maxBytes: Int,
-    ): PartRead {
-        val stream =
-            try {
-                contentResolver.openInputStream(ContentUris.withAppendedId(PART_URI, partId))
-            } catch (_: FileNotFoundException) {
-                // Not an error: the provider can lose a part's file, and the message is still worth keeping.
-                null
-            } ?: return PartRead.Missing
-        return stream.use { input ->
-            val data = input.readAtMost(maxBytes + 1)
-            if (data.size > maxBytes) PartRead.TooLarge else PartRead.Bytes(data)
-        }
-    }
-
-    /** At most [limit] bytes of the stream (`readNBytes` needs API 33; this app's minimum is 26). */
-    private fun InputStream.readAtMost(limit: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(READ_CHUNK)
-        var total = 0
-        while (total < limit) {
-            val n = read(buffer, 0, minOf(buffer.size, limit - total))
-            if (n < 0) break
-            out.write(buffer, 0, n)
-            total += n
-        }
-        return out.toByteArray()
-    }
-
-    private fun readExportParts(messageIds: List<Long>): Map<Long, List<ExportablePart>> {
-        val placeholders = messageIds.joinToString(separator = ",") { "?" }
-        return contentResolver
-            .query(
-                PART_URI,
-                EXPORT_PART_COLUMNS,
-                "${Telephony.Mms.Part.MSG_ID} IN ($placeholders)",
-                messageIds.map { it.toString() }.toTypedArray(),
-                null,
-            )?.use { cursor -> cursor.readExportParts() }
-            .orEmpty()
-            .groupBy { it.first }
-            .mapValues { (_, parts) -> parts.map { it.second } }
-    }
-
-    private fun readExportAddresses(messageId: Long): List<MmsAddress> =
-        contentResolver
-            .query(addressUri(messageId), EXPORT_ADDRESS_COLUMNS, null, null, null)
-            ?.use { cursor ->
-                val address = cursor.getColumnIndexOrThrow(Telephony.Mms.Addr.ADDRESS)
-                val type = cursor.getColumnIndexOrThrow(Telephony.Mms.Addr.TYPE)
-                val charset = cursor.getColumnIndexOrThrow(Telephony.Mms.Addr.CHARSET)
-                buildList {
-                    while (cursor.moveToNext()) {
-                        add(
-                            MmsAddress(
-                                address = cursor.getString(address).orEmpty(),
-                                type = cursor.getInt(type),
-                                charset = cursor.getInt(charset),
-                            ),
-                        )
-                    }
-                }
-            }.orEmpty()
-
-    private fun Cursor.readExportRows(limit: Int): List<ExportableMms> {
-        val id = getColumnIndexOrThrow(Telephony.Mms._ID)
-        val date = getColumnIndexOrThrow(Telephony.Mms.DATE)
-        val sent = getColumnIndexOrThrow(Telephony.Mms.DATE_SENT)
-        val box = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_BOX)
-        val read = getColumnIndexOrThrow(Telephony.Mms.READ)
-        val seen = getColumnIndexOrThrow(Telephony.Mms.SEEN)
-        val subId = getColumnIndexOrThrow(Telephony.Mms.SUBSCRIPTION_ID)
-        val type = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_TYPE)
-        val messageId = getColumnIndexOrThrow(Telephony.Mms.MESSAGE_ID)
-        val contentType = getColumnIndexOrThrow(Telephony.Mms.CONTENT_TYPE)
-        val subject = getColumnIndexOrThrow(Telephony.Mms.SUBJECT)
-        return buildList {
-            while (size < limit && moveToNext()) {
-                add(
-                    ExportableMms(
-                        id = getLong(id),
-                        date = getLong(date) * MILLIS_PER_SECOND,
-                        dateSent = getLong(sent).takeIf { it > 0 }?.times(MILLIS_PER_SECOND),
-                        box = getInt(box),
-                        messageId = getString(messageId)?.takeIf { it.isNotBlank() },
-                        contentType = getString(contentType).orEmpty(),
-                        messageType = getInt(type),
-                        isRead = getInt(read) != 0,
-                        isSeen = getInt(seen) != 0,
-                        subscriptionId = getInt(subId),
-                        subject = getString(subject)?.takeIf { it.isNotEmpty() },
-                        addresses = emptyList(),
-                        parts = emptyList(),
-                    ),
-                )
-            }
-        }
-    }
-
-    private fun Cursor.readExportParts(): List<Pair<Long, ExportablePart>> {
-        val id = getColumnIndexOrThrow(Telephony.Mms.Part._ID)
-        val messageId = getColumnIndexOrThrow(Telephony.Mms.Part.MSG_ID)
-        val sequence = getColumnIndexOrThrow(Telephony.Mms.Part.SEQ)
-        val contentType = getColumnIndexOrThrow(Telephony.Mms.Part.CONTENT_TYPE)
-        val name = getColumnIndexOrThrow(Telephony.Mms.Part.NAME)
-        val location = getColumnIndexOrThrow(Telephony.Mms.Part.CONTENT_LOCATION)
-        val contentId = getColumnIndexOrThrow(Telephony.Mms.Part.CONTENT_ID)
-        val charset = getColumnIndexOrThrow(Telephony.Mms.Part.CHARSET)
-        val text = getColumnIndexOrThrow(Telephony.Mms.Part.TEXT)
-        return buildList {
-            while (moveToNext()) {
-                add(
-                    getLong(messageId) to
-                        ExportablePart(
-                            id = getLong(id),
-                            sequence = getInt(sequence),
-                            contentType = getString(contentType).orEmpty(),
-                            name = getString(name),
-                            contentLocation = getString(location),
-                            contentId = getString(contentId),
-                            charset = getInt(charset),
-                            text = getString(text),
-                        ),
-                )
-            }
-        }
-    }
 
     /** The number of rows in the table; only `_id` is read. A null cursor throws: it is not "none". */
     fun count(): Int =

@@ -2995,6 +2995,15 @@ What 2.7d-i settles (ADR-0028):
 - **Not built:** import of `<mms>` (2.7d-ii); sending; restoring drafts or the outbox as sendable.
 - **Not claimed:** that SMS Backup & Restore reads what this writes. The attribute names are the format's documented ones and the writer's output is parsed by a real XML parser, but no file from that app was available to compare with: the owner's row 2.7-d.
 
+What 2.7d-ii settles (ADR-0028):
+
+- **A picture message is imported whole, one at a time**: its row (the box, dates in the provider's seconds, read and seen, the carrier's id, the SIM), its parts and their bytes, and every address with its type; a received one is threaded on its sender (and on everyone it names, in a group), a sent one on its recipients.
+- **The key is the carrier's `m_id`, else the date to the second, the address set, the box, the text and the attachments' types and names** (ADR-0028 §6, with the assumption it rests on and the case it can collapse written down). No bytes are compared: the phone's own pictures are indexed by identity only.
+- **An attachment the backup left out becomes a line of text in the message** ("[An attachment was not included in the backup: name]"), counted in the result, so a restored message does not look complete and not be.
+- **A message that fails part-way is removed again**, so a re-run is not fooled by half a message with the right carrier id into thinking it is already there.
+- **A received picture message is labelled when written; one already on the phone with no label is not** (an SMS is). That is the same open item as docs/04's restore from another app, and the next scan labels it only if the checkpoint says so.
+- **Not claimed:** that a file written by SMS Backup & Restore imports (owner row 2.7-d), and that a real provider accepts this write sequence.
+
 ### 2.8 App lock (FR-P1)
 - `BiometricPrompt` with device-credential fallback, a grace period, and the setting in the screen 1.8 built. Off by default.
 - Hidden conversations (FR-P2) are deliberately **not** here: they are only worth building on a lock that has been lived with, so they sit in phase 5.

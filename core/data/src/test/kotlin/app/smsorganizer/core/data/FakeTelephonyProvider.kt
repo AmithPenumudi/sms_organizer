@@ -85,6 +85,9 @@ class FakeTelephonyProvider : ContentProvider() {
      */
     var refuseInserts = false
 
+    /** Makes the insert of a part throw, as a provider that stops answering in the middle of a message does. */
+    var failPartInserts = false
+
     /** Every `update`, as (uri, values, selection, args). */
     val updates = mutableListOf<Update>()
 
@@ -258,6 +261,7 @@ class FakeTelephonyProvider : ContentProvider() {
         // One exit for both, because detekt allows a function two and the row
         // below needs one of them.
         if (values == null || refuseInserts) return null
+        if (failPartInserts && uri.pathSegments.lastOrNull() == PART_PATH) error("the provider stopped answering")
         return if (uri.authority == MMS_AUTHORITY) insertMms(uri, values) else insertSms(uri, values)
     }
 

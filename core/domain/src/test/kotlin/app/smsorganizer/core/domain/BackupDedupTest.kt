@@ -1,8 +1,13 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.ExportableMms
+import app.smsorganizer.core.model.ExportablePart
+import app.smsorganizer.core.model.ImportedMms
+import app.smsorganizer.core.model.ImportedPart
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MmsAddress
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
@@ -204,5 +209,149 @@ class BackupDedupTest {
         val keys = (0 until 20).map { BackupDedup.Key(it.toLong() shl 40, it.toLong()) }
         keys.forEach { assertThat(set.add(it)).isTrue() }
         keys.forEach { assertThat(it in set).isTrue() }
+    }
+
+    // ---- picture messages (step 2.7d, ADR-0028 §6) ----
+
+    @Suppress("LongParameterList")
+    private fun identity(
+        messageId: String? = null,
+        dateMillis: Long = 1_700_000_000_000L,
+        addresses: List<String> = listOf("+919876500000", "+919876500001"),
+        box: Int = 1,
+        text: String = "caption",
+        attachments: List<Pair<String, String?>> = listOf("image/jpeg" to "p.jpg"),
+    ) = BackupDedup.MmsIdentity(messageId, dateMillis, addresses, box, text, attachments)
+
+    private fun key(identity: BackupDedup.MmsIdentity) = BackupDedup.key(identity)
+
+    @Test
+    fun `with a carrier id the id alone decides`() {
+        val a = identity(messageId = "m-1", text = "one", dateMillis = 1)
+        val b = identity(messageId = "m-1", text = "two", dateMillis = 99_000_000, addresses = listOf("x"))
+
+        assertThat(key(a)).isEqualTo(key(b))
+        assertThat(key(a)).isNotEqualTo(key(identity(messageId = "m-2", text = "one", dateMillis = 1)))
+    }
+
+    @Test
+    fun `without a carrier id the date counts to the second and no finer`() {
+        assertThat(
+            key(identity(dateMillis = 1_700_000_000_000L)),
+        ).isEqualTo(key(identity(dateMillis = 1_700_000_000_999L)))
+        assertThat(
+            key(identity(dateMillis = 1_700_000_000_000L)),
+        ).isNotEqualTo(key(identity(dateMillis = 1_700_000_001_000L)))
+    }
+
+    @Test
+    fun `without a carrier id the people are a set, in any order and any spelling of a number`() {
+        val a = identity(addresses = listOf("+919876500000", "+919876500001"))
+        val b = identity(addresses = listOf("09876500001", "98765 00000", "+919876500000"))
+
+        assertThat(key(a)).isEqualTo(key(b))
+        assertThat(key(a)).isNotEqualTo(key(identity(addresses = listOf("+919876500000"))))
+    }
+
+    @Test
+    fun `without a carrier id the box, the words and each attachment's type and name decide`() {
+        val base = key(identity())
+
+        assertThat(key(identity(box = 2))).isNotEqualTo(base)
+        assertThat(key(identity(text = "other"))).isNotEqualTo(base)
+        assertThat(key(identity(attachments = listOf("image/jpeg" to "q.jpg")))).isNotEqualTo(base)
+        assertThat(key(identity(attachments = listOf("image/png" to "p.jpg")))).isNotEqualTo(base)
+        assertThat(key(identity(attachments = emptyList()))).isNotEqualTo(base)
+    }
+
+    @Test
+    fun `the attachments are a set and a missing name is a name`() {
+        val ab = identity(attachments = listOf("image/jpeg" to "a", "image/png" to null))
+        val ba = identity(attachments = listOf("image/png" to null, "image/jpeg" to "a"))
+
+        assertThat(key(ab)).isEqualTo(key(ba))
+        assertThat(key(identity(attachments = listOf("image/png" to null)))).isEqualTo(
+            key(
+                identity(
+                    attachments =
+                        listOf("image/png" to ""),
+                ),
+            ),
+        )
+    }
+
+    /** The case the ADR names: two nameless photos in one second, same people, same words, no id, are one. */
+    @Test
+    fun `two nameless photos in the same second from the same sender are the same message, which the ADR says`() {
+        val one = identity(attachments = listOf("image/jpeg" to null))
+        val two = identity(attachments = listOf("image/jpeg" to null), dateMillis = 1_700_000_000_500L)
+
+        assertThat(key(one)).isEqualTo(key(two))
+    }
+
+    @Test
+    fun `a picture message's key is not a text message's key`() {
+        val sms = BackupDedup.key("+919876500000", 1_700_000_000_000L, "caption", MessageBox.INBOX)
+
+        assertThat(key(identity(addresses = listOf("+919876500000")))).isNotEqualTo(sms)
+    }
+
+    @Test
+    fun `an imported message and the same message on the phone have the same key`() {
+        val imported =
+            ImportedMms(
+                date = 1_700_000_000_000L,
+                dateSent = null,
+                box = 1,
+                messageId = null,
+                contentType = "x",
+                messageType = 132,
+                isRead = true,
+                isSeen = true,
+                subscriptionId = -1,
+                subject = null,
+                addresses = listOf(MmsAddress("+919876500000", 137, 106)),
+                parts =
+                    listOf(
+                        ImportedPart(-1, "application/smil", null, null, null, 106, "<smil/>", null, false),
+                        ImportedPart(1, "text/plain", null, null, null, 106, "two", null, false),
+                        ImportedPart(0, "text/plain", null, null, null, 106, "one", null, false),
+                        ImportedPart(2, "image/jpeg", "p.jpg", null, null, 0, null, ByteArray(3), false),
+                    ),
+            )
+        val onPhone =
+            ExportableMms(
+                id = 1,
+                date = 1_700_000_000_000L,
+                dateSent = null,
+                box = 1,
+                messageId = null,
+                contentType = "x",
+                messageType = 132,
+                isRead = true,
+                isSeen = true,
+                subscriptionId = -1,
+                subject = null,
+                addresses = listOf(MmsAddress("+919876500000", 137, 106)),
+                parts =
+                    listOf(
+                        ExportablePart(1, -1, "application/smil", null, null, null, 106, "<smil/>"),
+                        ExportablePart(2, 0, "text/plain", null, null, null, 106, "one"),
+                        ExportablePart(3, 1, "text/plain", null, null, null, 106, "two"),
+                        ExportablePart(4, 2, "image/jpeg", "p.jpg", null, null, 0, null),
+                    ),
+            )
+
+        assertThat(
+            BackupDedup.key(BackupDedup.identityOf(imported)),
+        ).isEqualTo(BackupDedup.key(BackupDedup.identityOf(onPhone)))
+        assertThat(BackupDedup.identityOf(imported).text).isEqualTo("one\ntwo")
+    }
+
+    @Test
+    fun `the two hashes of a picture key are independent`() {
+        val k = key(identity())
+
+        assertThat(k.first).isNotEqualTo(k.second)
     }
 }
