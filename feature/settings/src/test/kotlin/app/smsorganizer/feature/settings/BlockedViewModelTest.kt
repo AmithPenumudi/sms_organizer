@@ -122,7 +122,13 @@ class BlockedViewModelTest {
 
     private fun viewModel(saved: Map<String, Contact> = emptyMap()) =
         BlockedViewModel(
-            observeBlocked = ObserveBlocked(messages, FakeContactRepository(saved), blocked),
+            observeBlocked =
+                ObserveBlocked(
+                    messages,
+                    FakeContactRepository(saved),
+                    blocked,
+                    UnconfinedTestDispatcher(),
+                ),
             unblockSenders = UnblockSenders(blocked),
         )
 

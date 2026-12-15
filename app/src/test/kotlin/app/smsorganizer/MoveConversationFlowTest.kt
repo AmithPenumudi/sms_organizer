@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package app.smsorganizer
 
 import android.content.Context
@@ -22,6 +24,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,7 +71,14 @@ class MoveConversationFlowTest {
     }
 
     private fun inbox(labels: RoomLabelRepository) =
-        ObserveInbox(messages, contacts, FakeBlockedSenderRepository(), labels, FakeConversationMetaRepository())
+        ObserveInbox(
+            messages,
+            contacts,
+            FakeBlockedSenderRepository(),
+            labels,
+            FakeConversationMetaRepository(),
+            UnconfinedTestDispatcher(),
+        )
 
     private fun categoryOfThread(
         labels: RoomLabelRepository,

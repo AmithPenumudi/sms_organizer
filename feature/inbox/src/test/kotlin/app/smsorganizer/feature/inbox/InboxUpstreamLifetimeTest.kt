@@ -160,6 +160,7 @@ class InboxUpstreamLifetimeTest {
                     FakeBlockedSenderRepository(),
                     labels,
                     meta,
+                    UnconfinedTestDispatcher(),
                 ),
             deleteConversation =
                 DeleteConversation(
