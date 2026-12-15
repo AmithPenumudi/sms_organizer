@@ -37,7 +37,7 @@ flowchart TD
   D -- "-S" --> E{"Strong promo words<br/>and no txn words, no OTP?"}
   E -- yes --> Z3
   E -- no --> Z4
-  D -- none --> F{"Business sender?<br/>alphanumeric header or 3-6 digit short code"}
+  D -- none --> F{"Business sender?<br/>alphanumeric header, 3-6 digit short code<br/>or RBM agent address"}
   F -- yes --> G{OTP found?}
   G -- yes --> Z4
   G -- no --> H["Content score:<br/>promo vs transactional<br/>(+ ML in phase 2b)"]
@@ -82,6 +82,27 @@ Since 6 May 2025 DLT platforms append a category suffix to every commercial head
 | Bare brand | `^[A-Z0-9]{3,9}$` with at least one letter | `HDFCBK` |
 | Short code | `^[0-9]{3,6}$` | `56767` |
 | Phone number | `^\+?[0-9][0-9 \-]{6,}$` | `+91 98765 43210` |
+
+### 4.1 RBM agent addresses (ADR-0029)
+
+| Pattern | Test | Example (invented) |
+|---|---|---|
+| Google RBM agent | exactly one `@`, a non-empty local part, and a host that **equals `rbm.goog`** (whole, case-insensitive) | `example_bank_ltd_ab12cd34_agent@rbm.goog` |
+
+**What the kind is, and what it is not.** `SenderKind.RBM_AGENT` is its own kind. It is **not** a DLT header and has no operator prefix, brand or DLT
+category (all null), so nothing that reads a header's suffix can mistake it for one. It is a *business* sender, so the decision order
+treats it like a header or short code with no suffix: OTP, then content scoring. It is tried **last**, after every shape above, so no address that
+parsed before this kind existed parses differently (`x@notrbm.goog`, `x@rbm.goog.evil.example`, `x@evil.rbm.goog`, `a@b@rbm.goog` stay UNKNOWN).
+
+**The key does not change.** `senderKey` is the whole normalised address, as it was while an agent id was UNKNOWN, and the block key is `(OTHER, address)`,
+so an override or block already stored against one still applies.
+
+**The display name** (`ParsedSender.displayName`, null for every other kind and never blank) is read from the local part: a trailing
+`_<id>_agent` is dropped, underscores become spaces, each word is capitalised (`example_bank_ltd_ab12cd34_agent` shows as *Example Bank Ltd*).
+A saved contact's name still wins. **What this rests on: one observed id.** The host test is the domain and needs no observation; the suffix rule does.
+It is deliberately narrow: the token must be six or more letters and digits **with at least one digit**, so a real trailing word (`_foodstuffs_agent`)
+is not eaten; an agent whose id has no digit, or that follows another shape, is shown in full (*Example Bank Ltd Agent*), which is ugly and not wrong. If the strip
+would leave nothing, nothing is dropped.
 
 `senderKey` = the brand for headers (so `AX-HDFCBK-T` and `JD-HDFCBK-S` share overrides), otherwise the last 10 digits of a phone number.
 
@@ -155,4 +176,4 @@ Prior art for on-device SMS categorisation at this scale: *On-Device Information
 
 ## 10. Versioning
 
-`const val CLASSIFIER_VERSION = 1`. Bump it whenever keywords, regexes, the decision order or the model change. Stored on every label so we can re-label only stale rows.
+`const val CLASSIFIER_VERSION = 2` (2: RBM agent senders, ADR-0029; raising it makes every install re-scan once, because labels made at 1 put agents in Personal). Bump it whenever keywords, regexes, the decision order or the model change. Stored on every label so we can re-label only stale rows.

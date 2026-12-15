@@ -3004,6 +3004,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Deviations from the plan as written:** `MainActivity` extends `FragmentActivity` (the prompt needs it); `USE_BIOMETRIC` and
   `USE_FINGERPRINT` join the closed permission set; returning through the lock may start the app at the inbox (device row 2.8-c measures whether it is a cold start or a re-gated live process; a lost draft is pre-existing and not the lock's).
 
+### 2.8b RBM agent senders (ADR-0029)
+- Found on a real phone: RCS business messages that Google Messages mirrored into the provider as MMS from a `<name>_<id>_agent@rbm.goog` address were parsed as UNKNOWN and landed in Personal.
+- `SenderKind.RBM_AGENT` (host exactly `rbm.goog`, tried after every other shape), a business sender classified by content; the key is unchanged; `ParsedSender.displayName` read from the local part and shown when there is no saved contact; `CLASSIFIER_VERSION` 2 so the stored labels are redone.
+- **Done when:** TC-SP-13..16, TC-CL-30, TC-UC-30 and TC-NAME-01 pass, the golden corpus (TC-CL-15) stays at 100% with agent rows added, and device row 2.8b-a is run.
+- **Cost, named:** the version bump makes every install re-scan once. **What the suffix rule rests on:** one observed id; the digit requirement is a deliberate narrowing (docs/05 §4.1).
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

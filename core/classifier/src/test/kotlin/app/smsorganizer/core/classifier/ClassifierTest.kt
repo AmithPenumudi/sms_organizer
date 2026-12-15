@@ -200,4 +200,56 @@ class ClassifierTest {
 
         assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
     }
+
+    // ---- RBM agents (ADR-0029): a business sender, so what the message says decides ----
+
+    private val agent = "example_bank_ltd_ab12cd34_agent@rbm.goog"
+
+    @Test
+    fun `an agent's debit message is transactional by its content`() {
+        val result = classify(agent, "Rs 2,500 debited from a/c XX1234. Avl bal Rs 10,000")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.CONTENT)
+    }
+
+    @Test
+    fun `an agent's promotion is promotional`() {
+        val result = classify(agent, "Mega sale! Get 50% off today only. Shop now and save big")
+
+        assertThat(result.category).isEqualTo(Category.PROMOTIONAL)
+    }
+
+    @Test
+    fun `an agent's one-time code is transactional`() {
+        val result = classify(agent, "Your OTP is 482915. Do not share it.")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.otp).isEqualTo("482915")
+    }
+
+    @Test
+    fun `the user's choice for an agent outranks its content`() {
+        val result = classify(agent, "Rs 2,500 debited from a/c XX1234", override = Category.PROMOTIONAL)
+
+        assertThat(result.category).isEqualTo(Category.PROMOTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.USER_OVERRIDE)
+    }
+
+    @Test
+    fun `a saved contact is personal even if its address is an agent id`() {
+        val result = classify(agent, "Rs 2,500 debited from a/c XX1234", isContact = true)
+
+        assertThat(result.category).isEqualTo(Category.PERSONAL)
+        assertThat(result.reason).isEqualTo(Reason.CONTACT)
+    }
+
+    /** Both directions: the same words from a phone number are a person's, so only the sender kind differs. */
+    @Test
+    fun `the same debit text from a phone number stays personal`() {
+        val body = "Rs 2,500 debited from a/c XX1234. Avl bal Rs 10,000"
+
+        assertThat(classify("+919876543210", body).category).isEqualTo(Category.PERSONAL)
+        assertThat(classify(agent, body).category).isEqualTo(Category.TRANSACTIONAL)
+    }
 }
