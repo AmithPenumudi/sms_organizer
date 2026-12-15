@@ -138,6 +138,15 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
 3. Batch DB writes in transactions during scans.
 4. Baseline profile for startup.
 5. Measure before optimising (Macrobenchmark, Profiler).
+6. **Heavy work belongs behind a dispatcher it names, and "the repository handles it" holds only for what the repository does.** A
+   repository's `withContext(io)` covers its own query. It does not cover the XML serialised or parsed around it, a PDU decoded
+   after it, or the `combine` that filters and maps every conversation after it, and all of those inherit the caller: **Main**, for
+   a `viewModelScope`, a `stateIn` and a broadcast receiver's `onReceive`. Three instances were found, none by a test, because
+   every individual call was innocent: the backup export and import (#67), a downloaded MMS read and decoded in `onReceive`, and
+   the four `Observe*` lists (87 ms per emission for 10,000 conversations on a build machine). A use case that does work takes a
+   `CoroutineDispatcher` parameter (default `Dispatchers.Default`) and uses it; a receiver does its reading inside the
+   `goAsync` scope; a test hands the use case a `CountingDispatcher` (`core:testing`) and asserts it was used, and the mutant is the
+   `withContext` or `flowOn` removed.
 
 ## 7. Git and project hygiene
 
