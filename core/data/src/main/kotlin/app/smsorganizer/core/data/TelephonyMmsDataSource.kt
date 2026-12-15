@@ -775,9 +775,29 @@ internal class TelephonyMmsDataSource(
         isRead = isRead,
         subscriptionId = subscriptionId,
         kind = MessageKind.MMS,
-        attachments = parts.filterNot { it.isText || it.isLayout }.map { it.toAttachment() },
+        attachments = attachmentsOf(parts),
         waiting = waiting,
     )
+
+    /**
+     * What the bubble draws or names besides the text: every part that is not text and not the SMIL layout, **less the
+     * card description of an RCS business message** (ADR-0031): `application/vnd.gsma.botmessage.*+json` is metadata
+     * the
+     * user can neither open, save nor forward, and the card's picture is its own part. Left in, the bubble drew the
+     * word
+     * "Attachment" above the picture.
+     *
+     * **Never an empty bubble:** when dropping it would leave the message with no text and nothing else to show, it
+     * stays,
+     * and the bubble names it as before. The part is excluded **from this list only**: the backup reads the provider's
+     * parts itself, so an export still carries it.
+     */
+    private fun attachmentsOf(parts: List<PartRow>): List<Attachment> {
+        val content = parts.filterNot { it.isText || it.isLayout }
+        val shown = content.filterNot { it.isBotMessage }
+        val hasText = parts.any { it.isText && !it.text.isNullOrBlank() }
+        return (if (shown.isEmpty() && !hasText) content else shown).map { it.toAttachment() }
+    }
 
     private fun PartRow.toAttachment() =
         Attachment(
@@ -790,10 +810,21 @@ internal class TelephonyMmsDataSource(
     private val PartRow.isText: Boolean get() = contentType == TEXT_PLAIN
 
     /**
+     * GSMA's RCS bot message payload, versioned (`v1.0` is the one seen), so the **family** is matched and not the
+     * exact
+     * string, and case-insensitively as a media type is. The prefix ends at the dot: another GSMA type (a file
+     * transfer)
+     * is not this and stays an attachment.
+     */
+    private val PartRow.isBotMessage: Boolean
+        get() = contentType.startsWith(BOT_MESSAGE_FAMILY, ignoreCase = true)
+
+    /**
      * The SMIL part is the slideshow layout, not content. Every MMS a phone
      * builds carries one, and shown as an attachment it is a file the user cannot
      * open and did not know they had been sent.
      */
+
     private val PartRow.isLayout: Boolean get() = contentType == APPLICATION_SMIL
 
     /**
@@ -903,6 +934,7 @@ internal class TelephonyMmsDataSource(
 
         const val TEXT_PLAIN = "text/plain"
         const val APPLICATION_SMIL = "application/smil"
+        const val BOT_MESSAGE_FAMILY = "application/vnd.gsma.botmessage."
 
         /** `addr.type`, from the MMS encapsulation spec (`04-data-storage.md` §2). */
         const val ADDRESS_TYPE_FROM = 137
