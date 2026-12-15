@@ -29,14 +29,27 @@ fun ComposeTestRule.captureWhenDrawn(
 ) {
     repeat(attempts) {
         waitForIdle()
+        if (it > 0) System.err.println("DIAG attempt=$it begins")
         val shot = node.captureToImage().asAndroidBitmap()
         if (!shot.isOneColour()) {
+            if (it > 0) System.err.println("DIAG RECOVERED at attempt=$it for $path")
             node.captureRoboImage(path)
             return
         }
-        // DIAGNOSTIC (temporary)
-        System.err.println("DIAG flat attempt=$it size=${shot.width}x${shot.height} px0=${Integer.toHexString(shot.getPixel(0, 0))} thread=${Thread.currentThread().name} idle=${android.os.Looper.getMainLooper().queue.isIdle}")
-        if (it == 0 || it == 5) System.err.println("DIAG tree: " + runCatching { node.printToString() }.getOrElse { e -> "ERR $e" })
+        // DIAGNOSTIC (temporary): state of the view, then one remedy per attempt, logging which one recovers.
+        val view = runCatching { (node.fetchSemanticsNode().root as? androidx.compose.ui.platform.ViewRootForTest)?.view }.getOrNull()
+        System.err.println(
+            "DIAG flat attempt=$it attached=${view?.isAttachedToWindow} focus=${view?.hasWindowFocus()} " +
+                "vis=${view?.windowVisibility} size=${view?.width}x${view?.height} hw=${view?.isHardwareAccelerated} " +
+                "layoutReq=${view?.isLayoutRequested} root=${view?.rootView?.javaClass?.simpleName} px0=${Integer.toHexString(shot.getPixel(0, 0))}",
+        )
+        when (it) {
+            1 -> view?.invalidate()
+            2 -> mainClock.advanceTimeByFrame()
+            3 -> view?.rootView?.invalidate()
+            4 -> view?.requestLayout()
+            else -> Unit
+        }
         Thread.sleep(pauseMillis)
     }
     error("nothing was drawn into $path after ${attempts * pauseMillis} ms: the capture was a single flat colour")
