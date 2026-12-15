@@ -92,9 +92,17 @@
         <item quantity="other">Exported %d messages.</item>
     </plurals>
     <!-- Said every time there are any: a backup that quietly leaves some messages out is the failure a backup is for. -->
+    <plurals name="backup_mms_in_file">
+        <item quantity="one">%d of them is a picture or group message.</item>
+        <item quantity="other">%d of them are picture or group messages.</item>
+    </plurals>
     <plurals name="backup_mms_left_out">
-        <item quantity="one">%d picture or group message was not included. This version exports text messages only.</item>
-        <item quantity="other">%d picture or group messages were not included. This version exports text messages only.</item>
+        <item quantity="one">%d picture message is still waiting to download, so there is nothing of it on your phone to save. It is not in the file.</item>
+        <item quantity="other">%d picture messages are still waiting to download, so there is nothing of them on your phone to save. They are not in the file.</item>
+    </plurals>
+    <plurals name="backup_parts_left_out">
+        <item quantity="one">%d attachment was too large to include, or its file was missing from your phone. Its message is in the file without it.</item>
+        <item quantity="other">%d attachments were too large to include, or their files were missing from your phone. Their messages are in the file without them.</item>
     </plurals>
     <plurals name="backup_skipped">
         <item quantity="one">%d message could not be written to the file and was left out.</item>
@@ -120,10 +128,14 @@
         <item quantity="one">%d message was already on your phone and was not added again.</item>
         <item quantity="other">%d messages were already on your phone and were not added again.</item>
     </plurals>
-    <!-- Said every time there are any: a restore that quietly skips some messages is the failure a backup is for. -->
     <plurals name="backup_import_mms">
-        <item quantity="one">%d picture or group message in the file was not imported. This version imports text messages only.</item>
-        <item quantity="other">%d picture or group messages in the file were not imported. This version imports text messages only.</item>
+        <item quantity="one">%d of them is a picture or group message.</item>
+        <item quantity="other">%d of them are picture or group messages.</item>
+    </plurals>
+    <!-- Said every time there are any: a restored message that looks complete and is not is the failure a backup is for. -->
+    <plurals name="backup_import_parts_omitted">
+        <item quantity="one">%d attachment was not in the backup (it was too large, or its file was missing). The message says so where it was.</item>
+        <item quantity="other">%d attachments were not in the backup (they were too large, or their files were missing). The messages say so where they were.</item>
     </plurals>
     <plurals name="backup_import_unsupported">
         <item quantity="one">%d message of a kind this version does not know was skipped.</item>

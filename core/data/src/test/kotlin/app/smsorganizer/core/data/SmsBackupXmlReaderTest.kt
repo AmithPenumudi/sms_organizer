@@ -24,7 +24,7 @@ class SmsBackupXmlReaderTest {
 
     private fun read(xml: String): Pair<List<ImportedSms>, app.smsorganizer.core.domain.ReadReport> {
         val parse = reader.read(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
-        val all = parse.messages.toList()
+        val all = parse.messages.toList().filterIsInstance<ImportedSms>()
         return all to parse.report
     }
 
@@ -82,7 +82,6 @@ class SmsBackupXmlReaderTest {
                     subscriptionId = -1,
                 ),
             ).inOrder()
-        assertThat(report.mmsSkipped).isEqualTo(0)
     }
 
     @Test
@@ -111,19 +110,6 @@ class SmsBackupXmlReaderTest {
 
         assertThat(messages.map { it.body }).containsExactly("a", "d").inOrder()
         assertThat(report.unsupportedSkipped).isEqualTo(2)
-    }
-
-    @Test
-    fun `picture messages are skipped whole, with everything inside them, and counted`() {
-        val mms =
-            """<mms date="1700000000" msg_box="1"><parts><part seq="0" ct="text/plain" text="a part"/>""" +
-                """<part seq="1" ct="image/jpeg" data="AAAA"/></parts>""" +
-                """<addrs><addr address="+919876500000" type="137"/></addrs></mms>"""
-
-        val (messages, report) = read(file(sms(body = "before"), mms, sms(body = "between"), mms, sms(body = "after")))
-
-        assertThat(messages.map { it.body }).containsExactly("before", "between", "after").inOrder()
-        assertThat(report.mmsSkipped).isEqualTo(2)
     }
 
     @Test
@@ -276,6 +262,7 @@ class SmsBackupXmlReaderTest {
         assertThat(
             parse.messages
                 .take(2)
+                .filterIsInstance<ImportedSms>()
                 .map { it.body }
                 .toList(),
         ).containsExactly("one", "two").inOrder()
@@ -392,13 +379,12 @@ class SmsBackupXmlReaderTest {
 
     @Test
     fun `the report is the same whether the messages were read once or the file was read twice`() {
-        val xml = file(sms(body = "a"), "<mms date=\"1\"/>", sms(type = "9"))
+        val xml = file(sms(body = "a"), "<mms date=\"1\" msg_box=\"9\"/>", sms(type = "9"))
         val first = reader.read(ByteArrayInputStream(xml.toByteArray())).also { it.messages.toList() }.report
         val second = reader.read(ByteArrayInputStream(xml.toByteArray())).also { it.messages.toList() }.report
 
         assertThat(first).isEqualTo(second)
-        assertThat(first.mmsSkipped).isEqualTo(1)
-        assertThat(first.unsupportedSkipped).isEqualTo(1)
+        assertThat(first.unsupportedSkipped).isEqualTo(2)
     }
 
     /**

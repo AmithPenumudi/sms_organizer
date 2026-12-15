@@ -148,17 +148,33 @@ class BackupScreenTest {
 
     /** A backup that quietly leaves some messages out is the failure a backup exists to prevent. */
     @Test
-    fun `picture and group messages that are not in the file are said, every time`() {
-        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0, mmsLeftOut = 3)))
+    fun `picture messages still waiting at the carrier are said, every time`() {
+        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0, mmsWritten = 4, mmsWaiting = 3)))
 
         compose.onNodeWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertExists()
-        compose.onNodeWithText("3 picture or group messages were not included", substring = true).assertExists()
-        compose.onNodeWithText("text messages only", substring = true).assertExists()
+        compose.onNodeWithText("3 picture messages are still waiting to download", substring = true).assertExists()
+        compose.onNodeWithText("4 of them are picture or group messages", substring = true).assertExists()
+    }
+
+    @Test
+    fun `attachments left out are said, and a clean export says neither`() {
+        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0, mmsWritten = 2, partsLeftOut = 1)))
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertExists()
+        compose.onNodeWithText("1 attachment was too large to include", substring = true).assertExists()
+    }
+
+    @Test
+    fun `an export with no pictures says nothing about pictures`() {
+        show(BackupPhase.Finished(ExportResult.Done(10, 0, 0)))
+
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithText("picture", substring = true).assertCountEquals(0)
     }
 
     @Test
     fun `messages skipped or having a character replaced are said and nothing else is`() {
-        show(BackupPhase.Finished(ExportResult.Done(10, skipped = 2, sanitised = 1, mmsLeftOut = 0)))
+        show(BackupPhase.Finished(ExportResult.Done(10, skipped = 2, sanitised = 1)))
 
         compose.onNodeWithText("2 messages could not be written", substring = true).assertExists()
         compose.onNodeWithText("1 message had a character a backup file cannot hold", substring = true).assertExists()
@@ -211,15 +227,18 @@ class BackupScreenTest {
 
     @Test
     fun `a finished import says what it added, what was already there and what it left out`() {
-        show(BackupPhase.ImportFinished(ImportResult.Done(1200, 40, 1200, 3, 2), autoCleanOn = true))
+        show(
+            BackupPhase.ImportFinished(
+                ImportResult.Done(1200, 40, 1200, 2, mmsImported = 3, partsOmitted = 1),
+                autoCleanOn = true,
+            ),
+        )
 
         compose.onNodeWithText("Imported 1200 messages.").assertExists()
         compose.onNodeWithText("40 messages were already on your phone", substring = true).assertExists()
-        compose
-            .onNodeWithText(
-                "3 picture or group messages in the file were not imported",
-                substring = true,
-            ).assertExists()
+        compose.onNodeWithText("3 of them are picture or group messages", substring = true).assertExists()
+        compose.onNodeWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertExists()
+        compose.onNodeWithText("1 attachment was not in the backup", substring = true).assertExists()
         compose.onNodeWithText("2 messages of a kind", substring = true).assertExists()
         compose.onNodeWithText("Auto-clean is on", substring = true).assertExists()
     }
@@ -229,7 +248,8 @@ class BackupScreenTest {
         show(BackupPhase.ImportFinished(ImportResult.Done(1, 0, 1, 0, 0), autoCleanOn = false))
 
         compose.onNodeWithText("Imported 1 message.").assertExists()
-        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_MMS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithTag(SettingsTestTags.BACKUP_PARTS_LEFT_OUT).assertCountEquals(0)
+        compose.onAllNodesWithText("picture or group", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("already on your phone", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Auto-clean", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("a kind this version does not know", substring = true).assertCountEquals(0)

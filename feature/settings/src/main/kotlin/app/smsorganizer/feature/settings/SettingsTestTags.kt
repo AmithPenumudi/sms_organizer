@@ -43,6 +43,7 @@ object SettingsTestTags {
     const val BACKUP_PROGRESS = "backup:progress"
     const val BACKUP_RESULT = "backup:result"
     const val BACKUP_MMS_LEFT_OUT = "backup:mmsLeftOut"
+    const val BACKUP_PARTS_LEFT_OUT = "backup:partsLeftOut"
     const val BACKUP_FAILED = "backup:failed"
 
     /** FR-S11's switch. */

@@ -1,5 +1,6 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.ExportableMms
 import app.smsorganizer.core.model.Message
 import java.io.OutputStream
 
@@ -13,6 +14,16 @@ interface BackupWriter {
      * not know), in which case nothing was written for it.
      */
     fun write(message: Message): Boolean
+
+    /**
+     * Writes one multimedia message (step 2.7d, ADR-0028). [data] holds the bytes of the parts that fit; **a part
+     * with no entry is left out** and the message is written without it. Returns false when the message cannot be
+     * represented at all (a box this version does not know), in which case nothing was written for it.
+     */
+    fun writeMms(
+        mms: ExportableMms,
+        data: Map<Long, ByteArray>,
+    ): Boolean
 
     /** Closes the document and flushes. Does **not** close the stream: the destination owns that. */
     fun finish()
