@@ -287,7 +287,7 @@ class TelephonyConversationPreviewTest {
             assertThat(orders).contains("mms" to "${Telephony.Mms.DATE} DESC")
         }
 
-    // ---- the cost: per emission, not per thread (docs/04 §2; 175 blank threads were measured on the owner's phone) ----
+    // ---- the cost: per emission, not per thread (docs/04 §2; 175 blank threads measured on the owner's phone) ----
 
     /** The preview queries of one emission: everything except the conversation list and the unread counts. */
     private fun previewQueries() =
@@ -328,7 +328,7 @@ class TelephonyConversationPreviewTest {
             assertThat(previewQueries().count { it.uri.authority == "sms" && it.sortOrder != null }).isEqualTo(2)
         }
 
-    /** SQLite binds at most 999 variables in one statement: a chunk above it is a crash on a big inbox, not a slow one. */
+    /** SQLite binds at most 999 variables in one statement: a chunk above it crashes on a big inbox. */
     @Test
     fun `a chunk stays under SQLite's limit of 999 variables`() {
         assertThat(PREVIEW_CHUNK).isAtMost(999)
@@ -361,7 +361,7 @@ class TelephonyConversationPreviewTest {
             assertThat(previewQueries().count { it.uri.authority == "sms" && it.sortOrder != null }).isEqualTo(1)
         }
 
-    /** The newest per thread, with an older message in the same thread present (the fake does not sort: seeded newest first). */
+    /** The newest per thread, with an older message present (the fake does not sort: seeded newest first). */
     @Test
     fun `with several messages in a thread the newest one is the one read`() =
         runTest {
