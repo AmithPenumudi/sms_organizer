@@ -438,7 +438,24 @@ class FakeTelephonyProvider : ContentProvider() {
     private fun List<Map<String, Any?>>.matching(
         selection: String?,
         selectionArgs: Array<out String>?,
-    ): List<Map<String, Any?>> = indicesMatching(selection, selectionArgs).map { this[it] }
+    ): List<Map<String, Any?>> =
+        if (selection != null && NEWEST_PER_THREAD.matches(selection)) {
+            newestPerThread(selectionArgs.orEmpty().map { it.toLong() }.toSet())
+        } else {
+            indicesMatching(selection, selectionArgs).map { this[it] }
+        }
+
+    /**
+     * The one sub-select this fake reads: the newest row **by date** of each named thread (the first, on a tie). It is
+     * the Kotlin counterpart of what SQLite does with the selection, and `SqliteTelephonyProvider`'s tests are what
+     * keep the
+     * two in agreement: this fake alone cannot say that the SQL means this.
+     */
+    private fun List<Map<String, Any?>>.newestPerThread(threads: Set<Long>): List<Map<String, Any?>> =
+        filter { (it[Telephony.Sms.THREAD_ID] as? Long) in threads }
+            .groupBy { it[Telephony.Sms.THREAD_ID] as Long }
+            .values
+            .map { rows -> rows.maxWithOrNull(compareBy { it[Telephony.Sms.DATE] as Long })!! }
 
     private fun List<Map<String, Any?>>.indicesMatching(
         selection: String?,
@@ -625,6 +642,12 @@ class FakeTelephonyProvider : ContentProvider() {
 
         /** `content://mms-sms/threadID`, under the `mms-sms` authority. */
         const val THREAD_ID_PATH = "threadID"
+
+        private val NEWEST_PER_THREAD =
+            Regex(
+                """_id IN \(SELECT _id FROM \(SELECT _id, MAX\(date\) FROM (?:sms|pdu) """ +
+                    """WHERE thread_id IN \([?,]+\) GROUP BY thread_id\)\)""",
+            )
         const val RECIPIENT_PARAMETER = "recipient"
 
         /** `content://mms/part`, built the way the data source builds it. */
