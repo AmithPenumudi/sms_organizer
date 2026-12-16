@@ -25,6 +25,8 @@ MUTANTS = [
     ("role taken on trust", '[ "$(holder)" = "$PKG" ] && return 0', 'return 0'),
     ("no --no-streaming fallback", ' || adb install --no-streaming -r "$1" >> "$OUT/install.txt" 2>&1', ''),
     ("keyguard over the capture accepted", "grep -q 'isKeyguardShowing=true'", "grep -q 'NO-SUCH-LINE'"),
+    ("no tab opened accepted", '[ "$opened" -ge 1 ]', '[ "$opened" -ge 0 ]'),
+    ("looks for the wrong tab labels", 'for tab in Transactions Promotions; do', 'for tab in Transactional Promotional; do'),
     ("missing instrumentation accepted", '[ -n "$INST" ] ||', 'true ||'),
     ("failed install accepted", 'precondition "the APKs did not install"', 'true'),
 ]

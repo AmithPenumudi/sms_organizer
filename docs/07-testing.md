@@ -3797,7 +3797,7 @@ and green on one that is not**, and that run is recorded here. **That record doe
 **What it does.** `app.smsorganizer.seed.SeedInboxTest` (a fixture, in the test APK) writes, as the default SMS app, 28 SMS rows and one MMS: a bank-style sender with a DLT
 header (two messages), an OTP, a promotional sender, two plain numbers (three unread on one), one thread of **20** messages (the `newestByThread` shape), and an RBM agent
 (ADR-0029, ADR-0030) as a base32-addressed MMS thread. Everything is invented; the senders are DLT-shaped and name no brand. `tools/smoke/seeded.sh` then opens the app, saves
-`01-inbox-personal`, `02-inbox-transactional`, `02-inbox-promotional` (a PNG and a dump each) and a report to `build/smoke/seeded/`, reads the app's own inbox through
+`01-inbox-personal`, `02-inbox-transactions`, `02-inbox-promotions` (a PNG and a dump each) and a report to `build/smoke/seeded/`, reads the app's own inbox through
 `ObserveSeededInboxTest` (one `INBOXOBS` line per conversation: category, unread count, name, whether the OTP code is still in the preview), seeds two more messages and watches
 for `WATCH_SECONDS` whether they leave Personal. That last part is the question step 2.8d (ADR-0033) is meant to answer and that nothing but JVM tests has asserted.
 

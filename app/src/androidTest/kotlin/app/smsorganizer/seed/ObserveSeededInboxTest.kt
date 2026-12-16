@@ -67,13 +67,18 @@ class ObserveSeededInboxTest {
     private fun read(): List<ConversationSummary> =
         runBlocking { withTimeout(readTimeoutMs) { container.observeInbox().first() } }
 
-    private fun describe(c: ConversationSummary): String =
-        "name=${c.displayName.replace(Regex("\\d{6,}"), "<num>")} cat=${c.category} unread=${c.unreadCount} " +
-            "isRead=${c.isRead} otpCodeInPreview=${c.snippet.contains(OTP_CODE)} previewBlank=${c.snippet.isBlank()}"
+    private fun describe(c: ConversationSummary): String {
+        val name = c.displayName.replace(Regex("\\d{6,}"), "<num>")
+        val ageMinutes = (System.currentTimeMillis() - c.timestamp) / MINUTE_MS
+        val hasCode = c.snippet.contains(OTP_CODE)
+        return "name=$name cat=${c.category} unread=${c.unreadCount} isRead=${c.isRead} ageMin=$ageMinutes " +
+            "otpCodeInPreview=$hasCode previewBlank=${c.snippet.isBlank()}"
+    }
 
     private companion object {
         const val TAG = "INBOXOBS"
         const val MS = 1000L
+        const val MINUTE_MS = 60_000L
         const val POLL_MS = 10_000L
         const val DEFAULT_READ_TIMEOUT_S = 120L
 

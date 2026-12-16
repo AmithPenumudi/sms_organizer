@@ -54,7 +54,7 @@ echo "I/SEED: phase=initial rowsBefore=0 rowsAfter=0 rowsWritten=0 expected=0" >
 printf 'I/INBOXOBS: t=0s thread=1 name=Demo cat=TRANSACTIONAL unread=1 isRead=false otpCodeInPreview=false previewBlank=false\nI/INBOXOBS: conversations=1 lastRead=1\n' > "$TMP/obs-ok.log"
 printf 'I/INBOXOBS: conversations=0 lastRead=0\n' > "$TMP/obs-none.log"
 cat > "$TMP/dump.xml" <<'XML'
-<hierarchy><node text="Personal" bounds="[0,100][300,200]"/><node text="Transactional" bounds="[300,100][600,200]"/><node text="Promotional" bounds="[600,100][900,200]"/></hierarchy>
+<hierarchy><node text="Personal" bounds="[0,100][300,200]"/><node text="Transactions" bounds="[300,100][600,200]"/><node text="Promotions" bounds="[600,100][900,200]"/></hierarchy>
 XML
 printf 'FATAL EXCEPTION: main\nProcess: app.smsorganizer.debug, PID: 99\njava.lang.IllegalStateException: boom\n' > "$TMP/crash-own.txt"
 printf 'FATAL EXCEPTION: main\nProcess: com.google.android.gms, PID: 99\njava.lang.IllegalStateException: other\n' > "$TMP/crash-other.txt"
@@ -72,7 +72,7 @@ run() { # name expected_exit VAR=value...
 run "a seeded inbox that opens and is observed is exit 0"    0
 grep -q "NOT a screen" "$TMP/out/seeded/seeded-report.md" && echo "ok    the report says the observer is not a screen" || { echo "FAIL  the report does not say the observer is not a screen"; fails=$((fails+1)); }
 grep -q "texts on screen: Personal" "$TMP/out/seeded/seeded-report.md" && echo "ok    the dump's texts are in the report (readable in a log)" || { echo "FAIL  the dump's texts are not in the report"; fails=$((fails+1)); }
-[ -s "$TMP/out/seeded/02-inbox-transactional.png" ] && echo "ok    the Transactional tab was found and captured" || { echo "FAIL  the Transactional tab was not captured"; fails=$((fails+1)); }
+[ -s "$TMP/out/seeded/02-inbox-transactions.png" ] && echo "ok    the Transactions tab was found and captured" || { echo "FAIL  the Transactions tab was not captured"; fails=$((fails+1)); }
 run "an install that only works with --no-streaming is exit 0" 0 FAKE_INSTALL=nostream
 run "an install that fails is a precondition failure"        2 FAKE_INSTALL=bad
 run "no instrumentation for the app is a precondition failure" 2 FAKE_INSTRUMENTATION=no
@@ -88,6 +88,8 @@ run "an observer that ran no test is not a pass"             2 FAKE_OBS_RAW="$TM
 run "an observer that failed is not a pass"                  2 FAKE_OBS_RAW="$TMP/failed.txt"
 run "an observer that saw no conversation is not a pass"     2 FAKE_OBSLOG="$TMP/obs-none.log"
 run "a screenshot taken over the keyguard is not a look at the app" 2 FAKE_KEYGUARD=1
+echo '<hierarchy><node text="Personal" bounds="[0,100][300,200]"/></hierarchy>' > "$TMP/dump-notabs.xml"
+run "no category tab to open is not a pass" 2 FAKE_DUMP="$TMP/dump-notabs.xml"
 run "a dead app process is exit 1, not 2"                    1 FAKE_PID=
 run "a crash buffer that names the app is exit 1"            1 FAKE_CRASH="$TMP/crash-own.txt"
 run "a crash of another process is not the app's verdict"    0 FAKE_CRASH="$TMP/crash-other.txt"
