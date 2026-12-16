@@ -3547,7 +3547,7 @@ jobs were, so that they fail independently and in parallel.
 | `build` | every push / PR | `assembleDebug`; then **`:benchmark:assembleBenchmark :app:assembleBenchmark`**; then `:benchmark:connectedBenchmarkAndroidTest --dry-run` (resolves `benchmarkTestedApks`, which assembling does not); then `apksigner` on both benchmark APKs |
 | `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
 | `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
-| `instrumented` | **not built.** Nightly Gradle Managed Devices are still the plan; §7 is the queue that stands in for them | |
+| `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **report only; gates nothing.** Same triggers as `launch`. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts against a fake `adb`, six mutants run, all killed); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `release` | **not built.** Arrives with the first tag | |
 
@@ -3576,6 +3576,15 @@ checking the named thing); absolute time on a phone (a software-rendered emulato
 **no figure here is a phone figure**); notification behaviour on a real device; an inbox of tens of thousands of threads of mixed history.
 **Every new shape the phone shows becomes one more fixture**, and a check enters the gate only after it has been seen red on a build known to be bad
 and green on one that is not, as `launch` did.
+
+**The `instrumented` job's red/green record** (2026-12-16, API 34 `google_apis` x86_64, GitHub-hosted KVM runner):
+
+| Build | Run | Verdict from the job's own log |
+|---|---|---|
+| `smoke/instrumented-bad`: `main` plus the job, without the role fix (#93) | 49694488630 | `ran=2 ok=0 failed=2`: `DefaultSmsRoleTest#grantingTheSmsRoleLeavesReadOnlyMode` FAIL, `#losingTheSmsRoleReturnsToReadOnlyMode` FAIL; exit 1 |
+| `smoke/instrumented-good`: the same plus #93 | 49694494607 | `ran=2 ok=2 failed=0`: both OK; exit 0 |
+
+That is the standard `launch` met: red on a build known to be bad, green on one that is not. **It does not make the job a gate.** Until it has run on `main` without flapping it stays report-only, and TC-ROLE-02/03 stay "re-run needed" in §3.5 and §7.3 until #93 is on `main` and a run of `main` is quoted there. **What this job still cannot say:** one API level, one image, and the tests it runs are only those that exist (two, today); a defect on a shape nobody has seeded is still the owner's phone's to find.
 
 **A local gate that is not this list is not a gate.** Step 1.4c added
 `message(messageId)` to `MessageRepository` and ran
