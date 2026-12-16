@@ -58,6 +58,9 @@ class FakeTelephonyProvider : ContentProvider() {
      */
     val queries = mutableListOf<Query>()
 
+    /** Runs at the start of every query, before it is answered: lets a test make a change land **during** a read. */
+    var onQuery: (() -> Unit)? = null
+
     /**
      * Thrown by any read of **one thread's messages** (a selection naming `thread_id`) and by nothing else, so the
      * conversation list
@@ -157,6 +160,7 @@ class FakeTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
+        onQuery?.invoke()
         queries +=
             Query(uri = uri, selection = selection, sortOrder = sortOrder, projection = projection?.toList().orEmpty())
         failThreadMessageReads?.let { failure ->
