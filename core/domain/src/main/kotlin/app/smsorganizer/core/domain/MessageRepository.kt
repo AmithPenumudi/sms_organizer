@@ -393,6 +393,19 @@ interface MessageRepository {
     ): Set<Long>
 
     /**
+     * The thread each of [ids] is filed under now, in the provider's [kind] table, for the restore check (step 2.8f,
+     * ADR-0034): **one entry per id that exists**, so the answer is bounded by the ids asked about and not by the
+     * table,
+     * and an id that is gone is absent. Asked about **named** rows, like [existingIds], and with the same rule:
+     * **throws, never answers an empty map it did not read.** A thread id of 0 or below means "not filed", and the
+     * caller does not read it as an answer.
+     */
+    suspend fun threadIdsOf(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Map<Long, Long>
+
+    /**
      * The newest message of [threadId], or null when the thread has none left.
      * Throws when the provider cannot answer, for the reason [existingIds] does.
      */
