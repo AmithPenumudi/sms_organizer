@@ -3073,6 +3073,13 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-SIM-01..09 pass, the APK check has been seen red on a build that leaks the injector and green on one that does not, and the instrumented cases have been seen red on a known-bad PDU builder and green on a good one (docs/07 §3.7).
 - **Not covered, by design:** the `goAsync()` lifecycle (the null branch runs), MMS, `receivedAt`, and any PDU shape its author did not think of. **What this unblocks:** an alphanumeric sender's receive path on an emulator end to end; what still needs a phone is docs/07 §7 row 1.3d-h's carrier half.
 
+### 2.8j Each blank thread's newest message is read as one row, by newest date (TC-READ-13; ADR-0037)
+- **The defect, measured in 2.8e.** `newestByThread` read `thread_id IN (...) ORDER BY date DESC` and kept the first row per thread, so it returned **every message row of every thread asked about**: rows grew x20.00 with messages per thread and x2.00 with threads while the query count did not move. **Not claimed: that this costs time.** 2.8e showed x20 rows moving the repository read about x1.1 to x1.2; the reason to fix it is that the work should grow with threads and not with the owner's total messages, and a bounded read exists.
+- **The fix.** One query per chunk of 500 threads, `_id IN (SELECT _id FROM (SELECT _id, MAX(date) FROM <table> WHERE thread_id IN (...) GROUP BY thread_id))`, `<table>` being the provider's own `sms` / `pdu`. **By newest date, never `MAX(_id)`**: after an import or a restore ids and dates disagree, and `MAX(_id)` shows an older message's text while returning one row per thread. **That was run, not argued**: a `MAX(_id)` version fails the text tests and passes the row-count test.
+- **The decision this is, recorded in ADR-0037**: `core:data` now knows two private table names and relies on the provider executing a sub-select. The per-thread `LIMIT 1` alternative was weighed and not chosen (N round trips, the shape the owner's phone already measured as unacceptable; neither timed).
+- **No fallback, deliberately.** `docs/10` §4 rule 11: nobody has seen a provider refuse. The API 34 emulator's provider accepted it on both tables; **the owner's phone has not been asked (device row 2.8j-a)**. If it, or any provider, refuses, the guard returns with the refusal quoted.
+- **Done when:** TC-READ-13 passes with its mutants each seen to fail it, P1 reads green on a real provider, and device row 2.8j-a is run. **No speed-up is claimed.**
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
