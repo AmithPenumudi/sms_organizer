@@ -38,6 +38,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0032](0032-opening-a-conversation-marks-it-read.md) | Opening a conversation marks the whole thread read through the existing `MarkConversationRead`, on open rather than on scroll; a message arriving into an already-open thread stays unread, and the write stays a no-op while the app is not the default | Accepted |
 | [0033](0033-the-scan-looks-again-above-its-checkpoint.md) | A completed scan looks again, forward only, above each table's checkpoint: silently, once per process, after a delay; it never un-completes the scan and deletes nothing | Accepted |
 | [0034](0034-a-restore-is-detected-by-identity-and-the-derived-data-is-rebuilt.md) | A restore is detected by identity (a sample of labels whose message is gone or in another thread, by simple majority, only when the provider is demonstrably alive) and the derived data is discarded in one transaction and rebuilt by the ordinary scan: delete-and-rescan, not mark-and-sweep | Accepted |
+| [0035](0035-incoming-sms-is-simulated-by-calling-the-real-receiver-in-process-from-the-debug-build.md) | Incoming SMS is simulated by calling the real `SmsDeliverReceiver` in-process with a real PDU from the debug build, with no component and no screen, enforced debug-only by a source test and a built-APK check | Accepted |
 
 Template:
 
