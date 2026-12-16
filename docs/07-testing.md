@@ -3572,6 +3572,155 @@ granted**: it does not grant a permission, reach a screen, or run a worker to co
 promoted to a gate** and nothing requires it: that is a decision for after it has run on `main` for a while and not flapped. If it does flap, the honest outcome is to say so here and leave this
 as a documented gap, not to leave it red and ignored.
 
+### 5.1 An emulator inside a cloud session
+
+A cloud session can run an Android emulator in its own container, so a change
+can be checked against the **real Telephony provider** instead of
+`FakeTelephonyProvider`. `tools/emulator/cloud-emulator.sh` brings one up. Every
+command in it was run and seen to work; everything below was observed, not
+assumed.
+
+**What it is for: the three `FakeTelephonyProvider` limits** recorded in §3 --
+Robolectric does not enforce provider permissions, the fake's NULL semantics
+were looser than SQL, and it records the sort clause without applying it. All
+three are the same defect, a fake more permissive than the thing it stands for,
+and all three are answerable here against the real provider.
+
+**What it is not for: timing, and both named gate gaps stay open.** The
+container has no hardware virtualisation (`emulator -accel-check` reports
+`KVM requires a CPU that supports vmx or svm`), so the emulator runs in pure
+software emulation and refuses to start without `ANDROID_I_WANT_MY_TCG=yes`.
+Its timings measure the host, which is why §1 keeps Macrobenchmark on a real
+phone. **The provider-cost gap and the first-paint cost are exactly as
+unmeasured as they were before this existed.**
+
+**The receive path, proven once.** On API 34, with the debug APK installed and
+holding the SMS role, `adb emu sms send AX-HDFCBK-T "Rs.2,500 debited from a/c
+XX1234 ... OTP 448120 ..."` produced the provider row
+`_id=1, address=AX-HDFCBK, read=0, type=1`, and the app showed **Transactions
+with a badge of 1** and `Nothing in Personal yet`. That is the 1.3 receive path
+and 2.2's classification exercised against the platform, not a fake.
+
+**Seeding limits, each one observed.**
+
+- **`adb emu sms send` is not a dependable seeding route here.** Across four
+  boots it delivered **once**, on the first attempt of the first boot; every
+  later attempt returned `OK` at the emulator console and never arrived. On a
+  freshly wiped boot, four sends (two alphanumeric senders and a numeric
+  control) all failed, and `logcat` held **no `InboundSmsHandler` or
+  `SMS_DELIVER` line at all**, so the platform's inbound stack was not
+  processing them. The cause is not known. **Seed by instrumentation instead**,
+  from the test APK running as the app's own uid.
+- `content insert --uri content://sms` from the adb shell is **accepted with no
+  error and inserts nothing** -- the platform rule that only the default SMS app
+  may write, visible directly. It is not a seeding route either.
+- **Rows survive a restart of the same AVD.** `-no-snapshot` does not wipe
+  userdata. This is written down because it caused a misreading in the first
+  draft of this section: a row left over from an earlier boot was read as the
+  result of a later send, and a sender-truncation "finding" was written from it
+  that the evidence never supported. **Boot with `-wipe-data` before anything
+  that reads the provider**, or check `_id` against what was there before.
+- `cmd role add-role-holder` prints `java.util.concurrent.TimeoutException`
+  whether or not it took effect, so **its exit status says nothing**. It is also
+  slow to take: on a freshly wiped device six attempts over a minute all left
+  the holder unchanged, and it succeeded about two minutes later. **Poll
+  `cmd role get-role-holders` until it reports what you asked for, and fail
+  loudly if it never does.** This is **not** a software-emulation artefact:
+  the same unreliability turned up independently on the KVM runner, where
+  `DefaultSmsRoleTest` failed 2 of 5 runs waiting for a screen that only appears
+  once the role is held, and stopped failing once the test re-issued the grant
+  and polled for the holder. Two independent observations, one of them on fast
+  hardware, so treat a single `cmd role` call as something that may silently not
+  happen.
+- Driving the UI by hand was **unreliable**: taps and swipes were dropped,
+  `screencap` once wrote a zero-byte file, and `uiautomator dump` failed
+  outright. Instrumented tests, not `input tap`, are the way to reach a screen.
+
+**API 36 does not work here, though it is what we target.** The
+`system-images;android-36;default;x86_64` image boots, but its `system_server`
+restarts repeatedly under software emulation -- an `IActivityManager` NPE, then
+`Can't find service: window`, then `DeadObjectException`. Seen at the 2048 MB
+default and again at 4096 MB. (`gsm.sim.state` was empty on API 34 boots too,
+including the one boot that did deliver a message, so it is not an indicator of
+anything here and no claim rests on it.) **API 34 is
+therefore the image, the same one the `launch` job uses, and behaviour that
+differs only on API 35 or 36 is not seen here.** Cold boot: about 5.5 minutes at
+2048 MB, about 4 at 4096.
+
+**A way a check can lie, found here: `connectedAndroidTest` reported
+`BUILD SUCCESSFUL` on a run in which no test executed.** The result XML held
+`tests="1" failures="1"` with
+`Unable to find instrumentation target package: app.smsorganizer.debug`, and
+`test-result-exit-code.txt` held `0`. The cause: **the app cannot be uninstalled
+while it holds the SMS role** (`DELETE_FAILED_INTERNAL_ERROR`), so the
+reinstall that `connectedAndroidTest` performs left no target behind. After
+handing the role to `com.android.messaging` the same command ran the tests and
+reported `BUILD FAILED` with `tests="2" failures="2"`. **Read the XML under
+`app/build/outputs/androidTest-results/`; a green `connectedAndroidTest` is not
+evidence that a test ran.** `cloud-emulator.sh release` is the step that avoids
+it.
+
+**`DefaultSmsRoleTest` fails on an emulator, and the two obvious causes are
+both excluded.** Both tests fail with
+`ComposeTimeoutException: ... isDefaultConfirmation ... after 1000 ms` -- the
+three `waitUntilExactlyOneExists` call sites pass no `timeoutMillis`, so they
+take Compose's 1 s default. That looks like a slow device and is not:
+
+- **Raising the timeout does not fix it.** On the KVM runner (API 34
+  `google_apis`, run 49681193417) all three sites at **30 s still failed 2 of
+  2**, on the same node. A 1 ms mutant failed after 1 ms, which proves the
+  parameter is wired through and no more than that.
+- **The role had moved.** A follow-up run (49682106028) sampled `dumpsys role`
+  during the test: the app **held the SMS role for about 60 s** and
+  `MainActivity` was the top resumed activity, and the 30 s wait still expired
+  with no `isDefaultConfirmation` node. So the flaky `cmd role` behaviour above
+  is not the cause either.
+
+**Cause found, by a `printToLog` of the semantics tree on timeout** (run
+49688009431): with the role held, the tree is the **inbox** -- `inbox:empty`,
+`inbox:tabs`, `inbox:search`, `inbox:menu`. The node is not mistagged; the whole
+screen is a different one. `MainActivity` composes `SmsOrganizerNavHost` when
+`isDefaultSmsApp` is true and `OnboardingRoute` only when it is false, while
+`onboarding:isDefaultConfirmation` is the "you are default" branch **inside**
+`OnboardingScreen`. **That branch is unreachable in every shipping build, and
+both tests wait for it, so neither could ever pass against the current
+routing.** A test that waits for `InboxTestTags.TAB_ROW` passes the same wait,
+and a mutant naming a tag never on screen fails 2 of 2 (run 49689581122).
+
+**A third way a check can lie, and the most expensive kind.** TC-ROLE-02/03 were
+recorded as passing on the owner's phone at step 1.1 and were never run again.
+A later step moved the routing, which made them impossible to pass, and
+**nothing noticed, because no job runs instrumented tests** (the `instrumented`
+row above is still not built). A green record of a device run is evidence about
+the build it ran on and nothing after it. Two live elements were also lost in
+the same silence: the confirmation `Text` became dead UI, and the resume
+re-read of the role that `docs/02` §4.5 asks for is only wired inside
+`OnboardingRoute`, which is composed only while the app is **not** default --
+so while it *is* default, `onResume` re-reads call state and never the role.
+
+**The second failure was a real app gap, and is closed.** With the right tag, a
+30 s wait still failed `onboarding:readOnlyBanner` after `remove-role-holder`
+and a resume, 3 runs in a row, and at 1 s likewise -- so the timeout was ruled
+out for that one too. The cause was that **nothing re-read the role on resume
+while the app was default**: the only re-read lived in `OnboardingRoute`, which
+is composed only while it is *not*. The fix moves it into `MainActivity` outside
+that branch (`docs/02` §4.5 point 2), and the mutant is the test itself -- with
+the re-read removed the banner wait fails 2 of 2 on the emulator, and a
+Robolectric test through the real activity fails the same way. The harness
+pinning permissions, and a lost broadcast, are both excluded as the cause; the
+broadcast path was not tested in isolation and is not needed, since the re-read
+is what flips the screen. See §3.5 TC-ROLE-07.
+
+**Two operational rules.** Build **before** starting the emulator: Gradle and
+the emulator share the container's four CPUs, and running both at once ANR'd the
+system UI. And set `settings put global hide_error_dialogs 1`, because software
+emulation misses frame deadlines often enough that Android raises ANR dialogs
+that have nothing to do with the app.
+
+**This is not a gate and nothing requires it.** It is a thing a session does by
+hand when a question needs the real provider. The `instrumented` row in the
+table above is still not built.
+
 ## 6. Manual release checklist (real phone, before each install)
 
 - [ ] Install over previous version; existing labels and overrides kept.
@@ -3590,6 +3739,13 @@ test, collected so one session with a phone on USB can clear it. It is a
 **living list**: a step that defers something to a device adds a row here in the
 same PR, and whoever runs it records the date and the result in the step's own
 section above rather than only ticking the box.
+
+**Some rows no longer need the owner's phone.** A question about what the
+Telephony provider *does* -- permissions, NULL semantics, sort order -- can be
+answered on the emulator a cloud session can run (§5.1). A question about **how
+long something takes** cannot: that emulator has no hardware virtualisation and
+its timings measure the host. Rows about timing, about the owner's own 175
+blank-snippet threads, and about Android 17 behaviour stay here.
 
 Why a list at all: each of these needs a phone, a cable and twenty minutes of
 attention, and that is a worse fit for "at the end of every step" than for one
