@@ -3568,6 +3568,94 @@ granted**: it does not grant a permission, reach a screen, or run a worker to co
 promoted to a gate** and nothing requires it: that is a decision for after it has run on `main` for a while and not flapped. If it does flap, the honest outcome is to say so here and leave this
 as a documented gap, not to leave it red and ignored.
 
+### 5.1 An emulator inside a cloud session
+
+A cloud session can run an Android emulator in its own container, so a change
+can be checked against the **real Telephony provider** instead of
+`FakeTelephonyProvider`. `tools/emulator/cloud-emulator.sh` brings one up. Every
+command in it was run and seen to work; everything below was observed, not
+assumed.
+
+**What it is for: the three `FakeTelephonyProvider` limits** recorded in §3 --
+Robolectric does not enforce provider permissions, the fake's NULL semantics
+were looser than SQL, and it records the sort clause without applying it. All
+three are the same defect, a fake more permissive than the thing it stands for,
+and all three are answerable here against the real provider.
+
+**What it is not for: timing, and both named gate gaps stay open.** The
+container has no hardware virtualisation (`emulator -accel-check` reports
+`KVM requires a CPU that supports vmx or svm`), so the emulator runs in pure
+software emulation and refuses to start without `ANDROID_I_WANT_MY_TCG=yes`.
+Its timings measure the host, which is why §1 keeps Macrobenchmark on a real
+phone. **The provider-cost gap and the first-paint cost are exactly as
+unmeasured as they were before this existed.**
+
+**The receive path, proven once.** On API 34, with the debug APK installed and
+holding the SMS role, `adb emu sms send AX-HDFCBK-T "Rs.2,500 debited from a/c
+XX1234 ... OTP 448120 ..."` produced the provider row
+`_id=1, address=AX-HDFCBK, read=0, type=1`, and the app showed **Transactions
+with a badge of 1** and `Nothing in Personal yet`. That is the 1.3 receive path
+and 2.2's classification exercised against the platform, not a fake.
+
+**Seeding limits, each one observed.**
+
+- The modem **truncates the sender**: `AX-HDFCBK-T` arrived as `AX-HDFCBK`, so a
+  full DLT header cannot be delivered this way. A test that needs one must put
+  it in the provider from inside the app's own process.
+- **Only the first `adb emu sms send` after a boot was delivered.** Four later
+  ones returned `OK` at the console and never arrived. Treat one seeded message
+  per boot as the budget until someone finds the cause.
+- `content insert --uri content://sms` from the adb shell is **accepted with no
+  error and inserts nothing** -- the platform rule that only the default SMS app
+  may write, visible directly. It is not a seeding route.
+- `cmd role add-role-holder` prints `java.util.concurrent.TimeoutException`
+  whether or not it took effect, and one call in three did not move the holder.
+  **Poll `cmd role get-role-holders`; never read its exit status.**
+- Driving the UI by hand was **unreliable**: taps and swipes were dropped,
+  `screencap` once wrote a zero-byte file, and `uiautomator dump` failed
+  outright. Instrumented tests, not `input tap`, are the way to reach a screen.
+
+**API 36 does not work here, though it is what we target.** The
+`system-images;android-36;default;x86_64` image boots, but its `system_server`
+restarts repeatedly under software emulation -- an `IActivityManager` NPE, then
+`Can't find service: window`, then `DeadObjectException` -- and its modem never
+came up (`gsm.sim.state` stayed empty for over five minutes), so `emu sms send`
+delivered nothing. Seen at the 2048 MB default and again at 4096 MB. **API 34 is
+therefore the image, the same one the `launch` job uses, and behaviour that
+differs only on API 35 or 36 is not seen here.** Cold boot: about 5.5 minutes at
+2048 MB, about 4 at 4096.
+
+**A way a check can lie, found here: `connectedAndroidTest` reported
+`BUILD SUCCESSFUL` on a run in which no test executed.** The result XML held
+`tests="1" failures="1"` with
+`Unable to find instrumentation target package: app.smsorganizer.debug`, and
+`test-result-exit-code.txt` held `0`. The cause: **the app cannot be uninstalled
+while it holds the SMS role** (`DELETE_FAILED_INTERNAL_ERROR`), so the
+reinstall that `connectedAndroidTest` performs left no target behind. After
+handing the role to `com.android.messaging` the same command ran the tests and
+reported `BUILD FAILED` with `tests="2" failures="2"`. **Read the XML under
+`app/build/outputs/androidTest-results/`; a green `connectedAndroidTest` is not
+evidence that a test ran.** `cloud-emulator.sh release` is the step that avoids
+it.
+
+**A portability defect in `DefaultSmsRoleTest`, found here.** Both tests failed
+with `ComposeTimeoutException: ... still not satisfied after 1000 ms`. Three
+`waitUntilExactlyOneExists` call sites pass no `timeoutMillis`, so they take
+Compose's 1 s default. TC-ROLE-02/03 pass on the owner's phone, so **this is the
+test being tight, not the app being wrong** -- but a 1 s default is tight for any
+slow device, and these tests cannot run anywhere but a fast one until it is
+raised.
+
+**Two operational rules.** Build **before** starting the emulator: Gradle and
+the emulator share the container's four CPUs, and running both at once ANR'd the
+system UI. And set `settings put global hide_error_dialogs 1`, because software
+emulation misses frame deadlines often enough that Android raises ANR dialogs
+that have nothing to do with the app.
+
+**This is not a gate and nothing requires it.** It is a thing a session does by
+hand when a question needs the real provider. The `instrumented` row in the
+table above is still not built.
+
 ## 6. Manual release checklist (real phone, before each install)
 
 - [ ] Install over previous version; existing labels and overrides kept.
@@ -3586,6 +3674,13 @@ test, collected so one session with a phone on USB can clear it. It is a
 **living list**: a step that defers something to a device adds a row here in the
 same PR, and whoever runs it records the date and the result in the step's own
 section above rather than only ticking the box.
+
+**Some rows no longer need the owner's phone.** A question about what the
+Telephony provider *does* -- permissions, NULL semantics, sort order -- can be
+answered on the emulator a cloud session can run (§5.1). A question about **how
+long something takes** cannot: that emulator has no hardware virtualisation and
+its timings measure the host. Rows about timing, about the owner's own 175
+blank-snippet threads, and about Android 17 behaviour stay here.
 
 Why a list at all: each of these needs a phone, a cable and twenty minutes of
 attention, and that is a worse fit for "at the end of every step" than for one
