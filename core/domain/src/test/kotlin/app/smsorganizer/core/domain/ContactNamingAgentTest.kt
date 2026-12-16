@@ -18,6 +18,20 @@ class ContactNamingAgentTest {
             assertThat(names[agent]).isEqualTo("Example Bank Ltd")
         }
 
+    /**
+     * The inbox row holds the thread's canonical address, which is the encoded form (ADR-0030): it is named like the
+     * plain one.
+     */
+    @Test
+    fun `the encoded form of an agent is named from its decoded address`() =
+        runTest {
+            val encoded = "mv4gc3lqnrsv6ytbnzvv63dumrpwcyrrgjrwimzul5qwozlooraheytnfztw633h"
+
+            val names = FakeContactRepository().namesFor(listOf(encoded))
+
+            assertThat(names[encoded]).isEqualTo("Example Bank Ltd")
+        }
+
     @Test
     fun `a saved contact outranks the name read from the address`() =
         runTest {

@@ -312,6 +312,7 @@ private fun NavGraphBuilder.conversationDestination(
                             blockSender = container.blockSender,
                             deleteMessages = container.deleteMessages,
                             markRead = container.markRead,
+                            markConversationRead = container.markConversationRead,
                             simRepository = container.simRepository,
                             explainCategory = container.explainCategory,
                             pinConversation = container.pinConversation,
