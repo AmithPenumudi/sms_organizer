@@ -1,6 +1,7 @@
 package app.smsorganizer.core.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import android.provider.Telephony
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
@@ -173,6 +174,23 @@ class TelephonyConversationPreviewTest {
             provider.failThreadMessageReads = SecurityException("READ_SMS revoked")
 
             assertThat(previewsOf(7, 8)).containsExactly("", "kept").inOrder()
+        }
+
+    /**
+     * What a provider raises for a selection it will not run (the one-row-per-thread read, ADR-0037): a rejected selection is
+     * an `IllegalArgumentException` or a `SQLiteException`, and either leaves the snippet blank and the inbox drawing,
+     * never an exception out of the conversation list.
+     */
+    @Test
+    fun `a selection the provider rejects leaves the snippet blank and the inbox still draws`() =
+        runTest {
+            provider.conversations = listOf(conversation(7, 5_000L, ""), conversation(8, 4_000L, "kept"))
+            provider.messages = listOf(sms(7, 5_000L, "text"))
+
+            for (failure in listOf(IllegalArgumentException("invalid token"), SQLiteException("no such table"))) {
+                provider.failThreadMessageReads = failure
+                assertThat(previewsOf(7, 8)).containsExactly("", "kept").inOrder()
+            }
         }
 
     /**
