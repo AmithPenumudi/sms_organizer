@@ -67,7 +67,10 @@ internal fun ContentResolver.canonicalAddresses(ids: Set<Long>): Map<Long, Strin
             val address = cursor.getColumnIndexOrThrow(Telephony.CanonicalAddressesColumns.ADDRESS)
             buildMap {
                 while (cursor.moveToNext()) {
-                    cursor.getString(address)?.takeIf { it != UNKNOWN_SENDER_PLACEHOLDER }?.let { put(cursor.getLong(id), it) }
+                    cursor
+                        .getString(address)
+                        ?.takeIf { it != UNKNOWN_SENDER_PLACEHOLDER }
+                        ?.let { put(cursor.getLong(id), it) }
                 }
             }
         }.orEmpty()
