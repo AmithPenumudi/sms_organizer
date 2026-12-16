@@ -70,14 +70,12 @@ class InboxScanWorker(
 
 /**
  * The scan looking again (step 2.8d, ADR-0033): [app.smsorganizer.core.domain.ScanInbox.catchUp], labelling what
- * entered the
- * provider above the checkpoint of a completed scan. **Silent: its own unique work name, which nothing observes**, so
- * the
- * inbox's "organising your messages" bar (which watches [InboxScanWorker.UNIQUE_NAME]) never shows for it.
+ * entered the provider above the checkpoint of a completed scan. **Silent: its own unique work name, which nothing
+ * observes**, so the inbox's "organising your messages" bar (which watches [InboxScanWorker.UNIQUE_NAME]) never shows
+ * for it.
  *
  * Queued **once per process** and **after a delay**, so that the two page reads it makes do not compete with the
- * inbox's
- * own first read, which is what a cold open waits for. The delay is a choice to stay out of that path, not a
+ * inbox's own first read, which is what a cold open waits for. The delay is a choice to stay out of that path, not a
  * measurement.
  */
 class InboxCatchUpWorker(
