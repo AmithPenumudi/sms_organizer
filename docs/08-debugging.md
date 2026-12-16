@@ -46,7 +46,7 @@ adb shell dumpsys package app.smsorganizer.debug | grep -A3 -E "SMS_DELIVER|WAP_
 |---|---|
 | SMS from a phone number to the emulator | `adb emu sms send 9876543210 "Your OTP is 482913"` |
 | Long message | `adb emu sms send 9876543210 "$(python3 -c 'print("a"*500)')"` |
-| Alphanumeric sender (`AX-HDFCBK-T`) | **No way to do this yet.** The emulator console only supports numeric senders, and the *Simulate incoming SMS* screen §6 plans is not built. Until it is, this needs a genuine DLT message to a real phone (docs/07 §7, row 1.3d-h) |
+| Alphanumeric sender (`AX-HDFCBK-T`) | In an **instrumented test** on an emulator (step 2.8g, ADR-0035): `SimulateIncomingSms.deliver(context, "AX-HDFCBK-T", body)` builds a real PDU and calls the real receiver (debug build only; there is no screen and nothing to open on a phone). The emulator console still only supports numeric senders. What a real carrier puts in a real DLT PDU still needs a genuine message on a real phone (docs/07 §7, row 1.3d-h) |
 | Between two emulators | Emulator port is the phone number: send from emulator 5554 to `5556` |
 | Real phone | Send from another phone; for DLT senders, wait for a real bank or brand SMS |
 
@@ -91,7 +91,7 @@ that is not there. Each row now says which step brings it, so a reader can tell
 | Tool | Purpose | Arrives in |
 |---|---|---|
 | *Why this category?* sheet (also in release) | Shows reason, DLT parse result, OTP, scores | 2.2, with the labels it reads |
-| Simulate incoming SMS | Runs `ProcessIncomingSms` with any sender/body, which is the only way to test an alphanumeric DLT sender off a real phone | **unassigned** -- wanted by docs/07 §7 row 1.3d-h |
+| Simulate incoming SMS | Built in step 2.8g as `SimulateIncomingSms` (debug source set), **not a screen** (ADR-0035): calls the real `SmsDeliverReceiver` with a real PDU, so PDU parsing and `ProcessIncomingSms` run | **built**, instrumented tests only; the carrier half of docs/07 §7 row 1.3d-h still needs a phone |
 | Re-run scan | Forces `ScanInbox` for all messages | 2.2, with `ScanInbox` |
 | Export decrypted DB | See §4 | 2.1, with the encrypted database |
 | StrictMode | Flags disk/network on main thread (crashes in debug) | **unassigned**; cheap, and `Application.onCreate` is the one place it goes |

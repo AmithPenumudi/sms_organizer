@@ -10,7 +10,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.smsorganizer.SmsOrganizerApp
+import app.smsorganizer.core.domain.RebuildAfterRestore
 import app.smsorganizer.core.domain.ReconcileLabels
+import app.smsorganizer.scan.InboxScanWorker
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.work.ListenableWorker.Result as WorkResult
@@ -26,6 +28,16 @@ class ReconcileWorker(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): WorkResult {
         val container = (applicationContext as SmsOrganizerApp).container
+        // A restore first (step 2.8f, ADR-0034): if the labels are no longer the provider's, they are discarded and the
+        // scan queued again, and there is nothing for reconcile to do this run.
+        val rebuilt =
+            runRestoreCheck(
+                check = { container.rebuildAfterRestore() },
+                enqueueScan = { InboxScanWorker.enqueue(applicationContext) },
+                reportFailure = container.reportFailure,
+                log = { line -> Log.i("SmsOrg/Db", line) },
+            )
+        if (rebuilt) return WorkResult.success()
         val outcome =
             runReconcile(
                 attempt = runAttemptCount,
@@ -124,3 +136,35 @@ internal suspend fun runReconcile(
     }
 
 private fun ReconcileLabels.Result.counts() = "examined=$examined orphans=$orphans deleted=$deleted"
+
+/**
+ * The restore check before reconcile (step 2.8f, ADR-0034). Returns true only when the labels were discarded and the
+ * scan was
+ * queued again; **every other answer, including a failure, returns false and reconcile runs as it always did**: a check
+ * that
+ * cannot be answered (no role, no permission) is the same provider reconcile is about to ask, and reconcile has its own
+ * handling of it. Counts only are logged: never an id, an address or a body (CLAUDE.md).
+ */
+internal suspend fun runRestoreCheck(
+    check: suspend () -> RebuildAfterRestore.Result,
+    enqueueScan: () -> Unit,
+    reportFailure: (String, Throwable) -> Unit,
+    log: (String) -> Unit,
+): Boolean =
+    try {
+        val result = check()
+        if (result.outcome == RebuildAfterRestore.Outcome.REBUILT) {
+            log("restore REBUILT sampled=${result.sampled} wrong=${result.wrong} unknown=${result.unknown}")
+            enqueueScan()
+            true
+        } else {
+            false
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (
+        @Suppress("TooGenericExceptionCaught") failure: Exception,
+    ) {
+        reportFailure("restoreCheck", failure)
+        false
+    }

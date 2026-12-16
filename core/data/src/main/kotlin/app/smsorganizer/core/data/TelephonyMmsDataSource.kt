@@ -1205,10 +1205,31 @@ internal class TelephonyMmsDataSource(
         }
     }
 
+    /** The MMS half of [TelephonySmsDataSource.threadIdsOf]: one row per id asked about, id and thread only. */
+    fun threadIdsOf(ids: List<Long>): Map<Long, Long> {
+        val threads = mutableMapOf<Long, Long>()
+        for (chunk in ids.chunked(PREVIEW_CHUNK)) {
+            val cursor =
+                checkNotNull(
+                    contentResolver.query(
+                        Telephony.Mms.CONTENT_URI,
+                        arrayOf(Telephony.Mms._ID, Telephony.Mms.THREAD_ID),
+                        "${Telephony.Mms._ID} IN (${chunk.placeholders()})",
+                        chunk.asArguments(),
+                        null,
+                    ),
+                ) { "the provider returned no cursor" }
+            cursor.use { while (it.moveToNext()) threads[it.getLong(0)] = it.getLong(1) }
+        }
+        return threads
+    }
+
     /**
      * For each of [threadIds], the newest message as (`_id`, date in milliseconds), one query per chunk of
      * [PREVIEW_CHUNK] -- never one per thread. Only the thread, the row and the date are selected: no part and no text
      * is read here. `date DESC`, first seen per thread wins; a thread with no row is absent. A null cursor throws.
+     * **One query per chunk, but every row of every thread in the chunk comes back** (no `LIMIT`; the newest is
+     * kept in memory): rows returned grow with messages per thread (TC-PERF-03).
      */
     fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> {
         val newest = mutableMapOf<Long, Pair<Long, Long>>()
