@@ -3037,6 +3037,11 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-READ-09 passes with its four mutants (M1..M4) applied and each seen to kill its test, and device row 2.8c-a is run.
 - **Cost, named:** FR-S8 auto-clean deletes only *read* messages, so marking on open widens what it can remove after N days. Named in ADR-0032 rather than found later.
 
+### 2.8g Simulating an incoming SMS on an emulator (ADR-0035)
+- docs/07 §3.7 and docs/08 §6 planned a hidden "Simulate incoming SMS" screen that no step owned. The emulator spike found the shell cannot reach a non-exported component, which made a screen pointless and an exported one unsafe, so what was built is `SimulateIncomingSms`: a debug-source-set object that builds a real `SMS-DELIVER` PDU and calls `SmsDeliverReceiver.onReceive` in-process. No component, no screen, nothing in `main`.
+- **Done when:** TC-SIM-01..09 pass, the APK check has been seen red on a build that leaks the injector and green on one that does not, and the instrumented cases have been seen red on a known-bad PDU builder and green on a good one (docs/07 §3.7).
+- **Not covered, by design:** the `goAsync()` lifecycle (the null branch runs), MMS, `receivedAt`, and any PDU shape its author did not think of. **What this unblocks:** an alphanumeric sender's receive path on an emulator end to end; what still needs a phone is docs/07 §7 row 1.3d-h's carrier half.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
