@@ -95,7 +95,8 @@ class RebuildAfterRestore(
             wrong += verdicts.count { it == Verdict.WRONG }
         }
         val judged = sampled - unknown
-        val restored = judged > 0 && wrong * 2 > judged
+        // Nothing judged is nothing wrong, and 0 is not more than half of 0: no separate guard is needed.
+        val restored = wrong * 2 > judged
         if (restored) rebuild.discardLabelsAndRestartScan(CLASSIFIER_VERSION)
         return Result(if (restored) Outcome.REBUILT else Outcome.NOT_NEEDED, sampled, unknown, wrong)
     }
