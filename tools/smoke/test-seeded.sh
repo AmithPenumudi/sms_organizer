@@ -37,7 +37,7 @@ case "$1" in
         esac ;;
       *"cat /sdcard/seeded-ui.xml"*) cat "${FAKE_DUMP:-/dev/null}" ;;
       *pidof*) echo "${FAKE_PID-1234}" ;;
-      *"dumpsys window"*) echo "mCurrentFocus=Window{x u0 app.smsorganizer.debug/app.smsorganizer.MainActivity}" ;;
+      *"dumpsys window"*) echo "mCurrentFocus=Window{x u0 app.smsorganizer.debug/app.smsorganizer.MainActivity}"; [ -n "${FAKE_KEYGUARD:-}" ] && echo "isKeyguardShowing=true" ;;
     esac; exit 0 ;;
 esac
 FAKE
@@ -71,6 +71,7 @@ run() { # name expected_exit VAR=value...
 
 run "a seeded inbox that opens and is observed is exit 0"    0
 grep -q "NOT a screen" "$TMP/out/seeded/seeded-report.md" && echo "ok    the report says the observer is not a screen" || { echo "FAIL  the report does not say the observer is not a screen"; fails=$((fails+1)); }
+grep -q "texts on screen: Personal" "$TMP/out/seeded/seeded-report.md" && echo "ok    the dump's texts are in the report (readable in a log)" || { echo "FAIL  the dump's texts are not in the report"; fails=$((fails+1)); }
 [ -s "$TMP/out/seeded/02-inbox-transactional.png" ] && echo "ok    the Transactional tab was found and captured" || { echo "FAIL  the Transactional tab was not captured"; fails=$((fails+1)); }
 run "an install that only works with --no-streaming is exit 0" 0 FAKE_INSTALL=nostream
 run "an install that fails is a precondition failure"        2 FAKE_INSTALL=bad
@@ -86,6 +87,7 @@ run "an empty screenshot is a precondition failure"          2 FAKE_SHOT=empty
 run "an observer that ran no test is not a pass"             2 FAKE_OBS_RAW="$TMP/zero.txt"
 run "an observer that failed is not a pass"                  2 FAKE_OBS_RAW="$TMP/failed.txt"
 run "an observer that saw no conversation is not a pass"     2 FAKE_OBSLOG="$TMP/obs-none.log"
+run "a screenshot taken over the keyguard is not a look at the app" 2 FAKE_KEYGUARD=1
 run "a dead app process is exit 1, not 2"                    1 FAKE_PID=
 run "a crash buffer that names the app is exit 1"            1 FAKE_CRASH="$TMP/crash-own.txt"
 run "a crash of another process is not the app's verdict"    0 FAKE_CRASH="$TMP/crash-other.txt"
