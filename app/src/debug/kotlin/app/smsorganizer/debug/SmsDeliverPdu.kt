@@ -230,7 +230,7 @@ internal object SmsDeliverPdu {
             // The length field counts useful semi-octets, ceil(septets * 7 / 4), and not the packed octets times two:
             // for 7 characters
             // those are 13 and 14, and the platform would decode a phantom 8th character from the 14.
-            val semiOctets = (septets.size * 7 + 3) / 4
+            val semiOctets = septets.size * 2
             listOf(semiOctets.toByte(), TYPE_ALPHANUMERIC.toByte()) +
                 packSeptets(septets.toList(), startBit = 0).toList()
         }
