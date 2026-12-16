@@ -74,28 +74,77 @@ class ScanInbox(
         val labeller = MessageLabeller(contacts, classify, labels, now, reportFailure)
 
         for (kind in MessageKind.entries) {
-            // The cursor is a local that only ever grows, not a field read back
-            // out of the checkpoint each time round: a scan that cannot go
-            // backwards cannot go round for ever, whatever the checkpoint holds.
-            var after = state.lastIdOf(kind)
-            while (true) {
-                val page = messages.page(kind, after, batchSize)
-                if (page.isEmpty()) break
-                // The provider is asked for ids above the cursor, so a page that
-                // does not move past it is a broken contract, and failing is the
-                // only answer that ends.
-                check(page.last().id > after) { "A page of $kind did not move past id $after" }
-                val writes =
-                    page.mapNotNull { message -> labeller.labelOf(message) }
-                if (writes.isNotEmpty()) labels.saveAll(writes)
-                after = page.last().id
-                state = state.advanced(kind, after)
-                scanState.save(state)
-                processed += page.size
-                onProgress(ScanProgress(processed, total))
-            }
+            state =
+                labelAbove(kind, state, labeller) { page ->
+                    processed += page.size
+                    onProgress(ScanProgress(processed, total))
+                }
         }
         scanState.save(state.copy(completedAt = now()))
+    }
+
+    /**
+     * **Looks again** (step 2.8d, ADR-0033): labels what entered the provider **above the checkpoint of a completed
+     * scan**,
+     * and returns how many messages it passed.
+     *
+     * A completed scan used to be the end of the scan for ever: only the scan, an import and this app's own receiver
+     * write
+     * labels, so every message that arrived while **another app** held the SMS role was never labelled, and a
+     * conversation
+     * that began after the scan had no category cache entry at all. This reads the same pages from the same checkpoint
+     * and
+     * moves it on; a message this app's receiver already labelled is simply labelled again (a label is replaced, not
+     * appended).
+     *
+     * **Only for a scan that is complete and current.** An unfinished scan, or one from older rules, is [invoke]'s job,
+     * and
+     * a catch-up that wrote labels behind its back would race it. **`completedAt` is left as it was**: this never
+     * un-completes a scan, so [isNeeded] stays false and nothing queues a visible scan. **Resumable by the same
+     * checkpoint**,
+     * written after every page. **Deletes nothing** and reads no estimate of the inbox: it is silent.
+     *
+     * It looks **forward only**: a message whose id is *at or below* the checkpoint (a provider that reuses ids after a
+     * delete) is not seen here -- that is step 2.8f's case, and what the platform does with ids is not established.
+     */
+    suspend fun catchUp(): Int {
+        var state = scanState.state()?.takeIf { it.isCurrentAndComplete() } ?: return 0
+        var passed = 0
+        val labeller = MessageLabeller(contacts, classify, labels, now, reportFailure)
+        for (kind in MessageKind.entries) {
+            state = labelAbove(kind, state, labeller) { page -> passed += page.size }
+        }
+        return passed
+    }
+
+    /**
+     * Reads [kind] in pages from its checkpoint to the end, labels each page in one transaction and moves the
+     * checkpoint
+     * past it. The cursor is a local that only ever grows, so a scan that cannot go backwards cannot go round for ever.
+     */
+    private suspend fun labelAbove(
+        kind: MessageKind,
+        from: ScanState,
+        labeller: MessageLabeller,
+        afterPage: suspend (List<Message>) -> Unit,
+    ): ScanState {
+        var state = from
+        var after = state.lastIdOf(kind)
+        while (true) {
+            val page = messages.page(kind, after, batchSize)
+            if (page.isEmpty()) break
+            // The provider is asked for ids above the cursor, so a page that
+            // does not move past it is a broken contract, and failing is the
+            // only answer that ends.
+            check(page.last().id > after) { "A page of $kind did not move past id $after" }
+            val writes = page.mapNotNull { message -> labeller.labelOf(message) }
+            if (writes.isNotEmpty()) labels.saveAll(writes)
+            after = page.last().id
+            state = state.advanced(kind, after)
+            scanState.save(state)
+            afterPage(page)
+        }
+        return state
     }
 
     private suspend fun estimateTotal(): Int =

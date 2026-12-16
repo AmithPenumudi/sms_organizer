@@ -3043,6 +3043,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-READ-09 passes with its four mutants (M1..M4) applied and each seen to kill its test, and device row 2.8c-a is run.
 - **Cost, named:** FR-S8 auto-clean deletes only *read* messages, so marking on open widens what it can remove after N days. Named in ADR-0032 rather than found later.
 
+### 2.8d The scan looks again (ADR-0033)
+- Found by reading the `docs/04` restore row against the code: only the scan, an import and our own receiver write labels, and a completed scan never runs again, so a message that entered the provider by any other path (above all every message another default SMS app receives) was **never labelled**; a conversation that began after the scan has no cache entry and reads as Personal. `ExplainCategory` already names that state (`NOT_SORTED_YET`).
+- `ScanInbox.catchUp()` reads each table from its own checkpoint, labels with the scan's `MessageLabeller`, moves the checkpoint, **leaves `completedAt` alone** and deletes nothing; `InboxCatchUpWorker` runs it silently, once per process, 60 s after queueing, from the same call that queues the scan and only when no scan is needed.
+- **Done when:** TC-SCAN-03..09 pass with their mutants applied and each seen to kill its test, and device row 2.8d-a is run.
+- **Not built, by design:** a message whose id is at or below the checkpoint, and the restore's orphan labels: step **2.8f**, which waits on 2.8d-a (what the platform does with ids after a delete-all is not established). **Cost, named and not measured:** two page reads per process in the background; `07` §5 says CI cannot see provider cost.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
