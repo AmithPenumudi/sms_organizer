@@ -60,8 +60,8 @@ jobs:
       # §3.23). Everything short of the device does not, and without these steps
       # nothing would notice the module broke until someone next plugged a phone
       # in -- which is exactly how the `matchingFallbacks` bug reached a run.
-      - name: Compile the benchmarks
-        run: ./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark --stacktrace
+      - name: Compile the benchmarks (REMOVED on this scratch branch, so that only the release step can catch the leak)
+        run: "true"
 
       # docs/07 §5: the release-leak check. `assembleRelease` is finalized by
       # `verifyNoDebugToolsRelease` (app/build.gradle.kts), which reads the BUILT
