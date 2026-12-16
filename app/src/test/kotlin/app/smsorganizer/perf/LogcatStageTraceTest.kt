@@ -17,6 +17,15 @@ class LogcatStageTraceTest {
     }
 
     @Test
+    fun `counts come out in the order the enum declares them, whatever order they went in`() {
+        val written = mutableListOf<String>()
+        LogcatStageTrace({ 5L }, written::add)
+            .stage(PerfStage.FirstInbox, 1L, mapOf(PerfCount.Rows to 1, PerfCount.Blank to 2, PerfCount.Cached to 3))
+
+        assertThat(written).containsExactly("stage=first.inbox t=5 ms=1 rows=1 blank=2 cached=3")
+    }
+
+    @Test
     fun `a stage with no counts has none`() {
         val written = mutableListOf<String>()
         LogcatStageTrace({ 0L }, written::add).stage(PerfStage.DbOpen, 0L, emptyMap())
