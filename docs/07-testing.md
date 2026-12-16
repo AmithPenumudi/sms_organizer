@@ -346,7 +346,7 @@ be claimed.
 whose snippet is `NULL` or empty; the exact command line the owner ran was relayed to me as a result and not as text). The thread ids run from 811 and 617 to 3591, so a blank provider snippet is **common
 on a phone that used Google Messages**, not an RCS curiosity: 175 inbox rows were saying "Attachment" over readable messages. **As first written the fix cost three one-row reads per blank thread, 525
 provider queries on the first emission after process start**, before the inbox could paint, which is what the cold-start budget measures; that was not acceptable and **it was not capped** (a cap leaves
-real rows saying "Attachment", which is the bug). It now costs **per emission, not per thread: four queries however many threads are blank** (three when no winning message is an MMS), in chunks of 500
+real rows saying "Attachment", which is the bug). It now costs **per emission, not per thread: four queries however many threads are blank** (three when no winning message is an MMS; **the queries, not the rows**: the two newest-per-thread ones return every message row of the blank threads, TC-PERF-03), in chunks of 500
 ids (`PREVIEW_CHUNK`; SQLite binds at most 999). **175 blank threads: 3 queries** (`a hundred and seventy-five blank threads cost three queries`), and one body is read per thread, never one per message.
 **RETRACTED, and it is recorded so it is not rebuilt: "instant".** A first report from the owner's phone (2026-12-15) said the inbox appeared instantly on first open with 175 blank threads; **a later report from the same phone and person said the app takes "5 to 10 seconds" to open.** The first was a first-open impression relayed as if it bounded something; it is **withdrawn**, and nothing here claims the batched cost was observed to be adequate on a real phone. **The state of the timing is UNKNOWN AND DISPUTED.** Not known: whether the 5 to 10 seconds happens on every open or some, and **its cause**: the preview derivation, the classifier-version-2 re-scan and something unrelated to either are all candidates and **none is a finding**. What the batching did is fixed and counted: 525 provider queries on the first emission became 3 or 4 (asserted by a test); that is a bound on the *number* of queries and says nothing about the milliseconds. **One measurement exists (2026-12-15, one run, a Pixel 9 Pro): `am start -W` after `am force-stop` printed `TotalTime` 841 ms, `WaitTime` 844 ms, `LaunchState` COLD.** That is **window to first frame**, and `am start -W` stops there: the first frame can be an empty inbox, so **time to content (the list filling) is NOT measured and NOT bounded by it**. The owner's 5 to 10 seconds may be the time until the list fills, which this number cannot see (the benchmark's blind spot, one layer up); the report **stands unexplained and is not contradicted** by 841 ms, and 841 ms is not "fine". Still open: what is on the screen during the wait (blank, spinner, empty list, the old list) and more runs. **Update, still observation and not diagnosis:** a second cold run measured `TotalTime` 861 ms (the first 841 ms): **two samples, both window to first frame**. The owner reports the screen shows **a loading indicator** throughout the 5 to 10 seconds, so the wait is **time to content**, in the inbox's data path and not in startup, Compose or the window. **An A/B was run:** the owner built `0e942b6` (the #85 merge, before the preview change) and **both builds are slow**, so the wait **predates the inbox preview and is not caused by it** (this does not say the preview costs nothing). The cause is **not established**; candidates (the inbox read and unread counts over both tables, the category join, the version-2 re-scan, something older) are not findings. This is the §5 gap **exercised by a real user, not closed**: CI cannot see a provider-bound wait and `am start -W` stops before the content exists. Row 2.8-f stays open.
 
@@ -584,7 +584,26 @@ Doze, and that the work finishes inside the window `goAsync()` allows are not
 things a JVM test can answer -- which is the whole reason those five are marked
 instrumented.
 
-Alphanumeric senders cannot be injected through the emulator console. The plan for those is a hidden "Simulate incoming SMS" screen in the **debug build**, calling the same `ProcessIncomingSms` path (only the `SmsDeliverReceiver` PDU parsing would be skipped; that part is covered by TC-RX-01/02) -- but it **is not built**, and no step owns it (docs/08 §6). Until it is, an alphanumeric sender can only be tested with a real DLT message on a real phone, which is §7 row 1.3d-h.
+**Alphanumeric senders: built in step 2.8g (ADR-0035), and not as the screen this paragraph used to promise.** The emulator console (`adb emu sms send`) sends numeric senders only, and observably delivers unreliably, so the senders this app exists to handle (`AX-HDFCBK-T`, DLT headers, OTP headers) had only ever been exercised by JVM tests with hand-built PDUs and by a real phone. The plan was a hidden "Simulate incoming SMS" **screen** in the debug build that called `ProcessIncomingSms`, skipping PDU parsing. **That plan changed, and the reason is the spike's Q2 (§5): the shell cannot reach a non-exported component.** A screen could therefore be opened only by instrumentation, which can call the injector directly, so the screen would have bought a manifest entry, an exported-ness question, and a component to keep out of release builds, and an exported one would let any app on the phone write into the owner's inbox. **What was built instead is `SimulateIncomingSms` (`app/src/debug`, no component of any kind)**: it builds a real `SMS-DELIVER` PDU and calls `SmsDeliverReceiver.onReceive` in-process with the intent a radio-driven delivery carries, so **PDU parsing, SIM attribution and everything from `processIncomingSms` on are the real code**, which the old plan did not cover. Tests: `TC-SIM-01..09` below.
+
+**TC-SIM (step 2.8g, ADR-0035).** What each exercises, and what it does not:
+
+| ID | Case | Tests |
+|---|---|---|
+| TC-SIM-01 | The PDU builder against **the platform's own parser**: a DLT header, an alphanumeric sender of every length 1..11 (no phantom character), numbers (national, `+`, odd digit count), senders that cannot be encoded refused | `SmsDeliverPduTest` |
+| TC-SIM-02 | The body: **every character of the default alphabet on its own**, 7-bit by default, UCS-2 when one character is outside it (Devanagari, the rupee sign, an emoji, the escape character itself), an empty body refused | `SmsDeliverPduTest` |
+| TC-SIM-03 | Where one part becomes two, **both sides** (160/161 septets, 70/71 UCS-2 units), the fill bit after the UDH, every length across the part boundary, an emoji never split, no part over 140 octets, ten parts and not eleven; the originator's length and type octets and the numeric filler asserted on the bytes against 23.040 | `SmsDeliverPduTest` |
+| TC-SIM-04 | The service-centre timestamp to the second, whatever zone the host is in | `SmsDeliverPduTest` |
+| TC-SIM-05 | An alphanumeric sender through the **real receiver and use case**: stored as sent, classified by the suffix on the sender that arrived (`-T`, `-P`), notified; a long message arrives as one; another script arrives whole | `SimulateIncomingSmsTest` |
+| TC-SIM-06 | What is settable and what is not: the SIM is the subscription extra; `receivedAt` is the phone's clock and **not settable**; the broadcast has a radio-driven delivery's shape; a sender that cannot be encoded delivers nothing | `SimulateIncomingSmsTest` |
+| TC-SIM-07 | **The injector cannot become a parallel path**: the class it calls is the class the merged manifest registers for `SMS_DELIVER`; no component of the debug source set is declared | `SimulateIncomingManifestTest` |
+| TC-SIM-08 | **Debug-only**: no shipping source set (`main`, `benchmark`, `noBenchmarkData`, `release`, in any module) names the injector, its PDU builder, its package or its log tag; the debug source set declares no manifest. **And the built APK:** `tools/check-no-debug-tools.py`, run by the build after `assembleBenchmark` and `assembleRelease`, fails if either carries the log tag or the class names | `DebugOnlyBoundaryTest`, `tools/test_check_no_debug_tools.py`, the `verifyNoDebugTools*` Gradle tasks |
+| TC-SIM-09 | **On an emulator, with the real provider and real Room:** a DLT header lands in the inbox as sent (type inbox, `date_sent` to the second); a short code and a number arrive as themselves; a two-part message is one row with the whole body; another script is stored whole | `SimulateIncomingSmsInstrumentedTest` (the `instrumented` job, report only) |
+
+**Evidence for the injector (step 2.8g, ADR-0035).** *Mutants, each one change restored in a `finally`, same tests green on unmutated code in the same run:* **29 on the PDU builder and the injector, all killed, after four first-run survivors.** Builder: the alphanumeric length field (floor instead of ceil; packed octets times two), the type octets (alphanumeric, international), the 160/161/159, 153/154, 70/71 and 67/68 boundaries, the fill bit after the UDH, the user-data length with a header, the UDHI flag, the surrogate-pair guard, the escape character admitted as 7-bit, a table entry swapped (`£`/`¥`), the month off by one, the numeric filler `F` replaced by `0`, the 11-character limit made 12, the empty-body and blank-sender guards, the ten-part limit made 9 or 11, UTF-16LE for UTF-16BE, the UCS-2 data-coding value. Injector: the receiver class swapped for another, the subscription extra dropped, the parts reversed, the wrong action, the wrong `format`, the call to the receiver removed. **Four survived the round trip and were killed by new assertions:** the platform parser **forgives** what a network does not (a part over 140 octets of user data, the alphanumeric type's NPI bit, the numeric `F` filler, and the ten-part limit expressed in terms of its own constant), so the parser round trip alone could not tell them from the real thing; they are now asserted **on the bytes against 23.040** (`no part carries more than 140 octets of user data`, the originator's length and type octets, `1530 ... are ten parts and 1531 are refused`). One mutant's anchor missed after reformatting and was rejected and re-run. *The checker:* 9 mutants of `check-no-debug-tools.py`, all killed, one (`rglob` made `glob`) after a first survival that a nested-directory test now kills.
+*Red and green records, as the gate's rule asks:* **(1) APK check.** Green: `:app:assembleBenchmark` ran `verifyNoDebugToolsBenchmark` and printed `looked in 2 entries, 0 marker(s)` on a clean build. **Red:** with the injector copied into `app/src/main` and referenced from `SmsOrganizerApp.onCreate`, the same task **failed the build** (`classes.dex: SmsOrg/SimulateIncoming`, exit 1). **That red found only the log tag and not the class names, because R8 renamed them**, which is why the tag is the primary marker. **(2) Source test.** `DebugOnlyBoundaryTest` failed (`no source set that ships names the debug-only injector`) with one comment mentioning the injector in `app/src/main`, and passed when it was removed. **It was first seen GREEN on that same leak**, because a source-reading test is not an input-tracked Gradle test and a comment changes no bytecode: it was UP-TO-DATE. `app/build.gradle.kts` now declares the repository's source text as an input of every `:app` unit test (so a stale pass is not possible), and the red above is from after that. **(3) The instrumented cases on the emulator** (`instrumented` job, report only, API 34 `google_apis` x86_64): **green** on the good build, run 49773466979 (`smoke/2.8g-simulate-1`), `ran=6 ok=6`; **red** on a known-bad builder (the alphanumeric length field as packed octets times two), run 49774256917 (`smoke/2.8g-simulate-bad`), `ran=6 ok=3 failed=3`: **exactly the three alphanumeric-sender cases failed and the numeric-sender case passed**, which is the discrimination the bad builder predicts.
+
+**What none of this covers, in these words.** `goAsync()` returns null outside a real broadcast, so **the receiver runs its null branch here, the path no real message takes**: the `goAsync` lifecycle (work finishing inside the budget, `finish()` always called) is not exercised and stays device-row material (TC-RX-02/03/05). The radio, the OS choosing this app as the `SMS_DELIVER` target and the `BROADCAST_SMS` check are not in the path. **The PDU builder makes only the shapes its author thought of, and the platform parser it is checked against is the same code the receiver uses, so a green round trip is the strongest check available and still says nothing about what a real carrier puts in a real PDU: it is not "Indian SMS is covered".** The GSM extension table (the euro sign, brackets), other TON/NPI values, status reports, class-0 messages and 16-bit concatenation references are not made. **MMS is not simulated** (a real one is a WAP-push notification and a network download, and the RBM/Google Messages shapes never go through this app's receiver at all).
 
 ### 3.8 Send (TC-TX)
 
@@ -3512,6 +3531,8 @@ The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
 |---|---|---|---|
 | TC-PERF-01 | Inbox: 10,000 conversations, fling down and back up, frame durations inside the 16.7 ms budget at P90 and P99 | ✓ | **pass** (2026-12-04) |
 | TC-PERF-02 | Conversation: one thread of 10,000 messages, the same | ✓ | **pass**, re-run pending (2026-12-04) |
+| TC-PERF-03 | The inbox's first emission **over the real provider**: queries issued, rows returned per kind of query and contact lookups, for a seeded inbox of N threads x M messages with a blank snippet over a chosen share. Counts, not durations | report only | **P1 red** on current code (see Step 2.8e), P2, P3, P4 green |
+| TC-PERF-04 | The same cells compared as **growth ratios** on the threads axis and the messages axis, and the whole first emission against the repository's own read. Ratios only; no figure is a phone figure | report only | observed, **not a claim** (see Step 2.8e) |
 
 Both live in `:benchmark`, a `com.android.test` module, and run with:
 
@@ -3581,8 +3602,7 @@ Four things to know before trusting -- or asking for -- a number here.
 - **So this measures the UI, not the data layer.** Compose layout,
   recomposition and scrolling under 10,000 items. The cost of querying the
   provider and resolving 10,000 canonical addresses is *not* in these numbers.
-  §3.6's TC-READ-01..04 cover that path's correctness; nothing covers its speed
-  under load, and a green TC-PERF run is not evidence about it.
+  §3.6's TC-READ-01..04 cover that path's correctness. Its **cost** was uncovered until step 2.8e: TC-PERF-03/04 below read the real provider on an emulator and report counts and growth, **not** a phone's time, and a green TC-PERF-01/02 is still not evidence about it.
 - **Read the result as percentiles, not as fps.** 60 fps is a 16.7 ms budget per
   frame. What matters is `frameDurationCpuMs` and `frameOverrunMs` at P90 and
   P99, because a scroll that misses one frame in fifty is a scroll that visibly
@@ -3599,6 +3619,80 @@ debug APKs'.
 which skips the first provider query -- a real part of the app's startup -- so
 the number would be flattering and wrong. It waits for a build that reads real
 data (docs/08 §9, ADR-0006).
+
+#### Step 2.8e: the inbox's first emission over the real provider (TC-PERF-03, TC-PERF-04)
+
+**Why it exists.** The owner reported that opening the app felt slow, with the seconds *after* the activity was up and before the inbox had rows; `am start -W` reported
+under a second, which is consistent (it stops at the first frame, and the first frame is the loading spinner). That report is an impression and is not quoted as a figure
+anywhere. No existing check could see this: the benchmark build reads no provider (ADR-0006), and what the JVM tests assert is the *number* of provider queries.
+
+**What it runs.** `InboxFirstPaintCostTest` (`app/src/androidTest/kotlin/app/smsorganizer/perf/`), driven by `tools/perf/first-paint.sh`, which takes the SMS role, runs one cell per
+`am instrument` call and writes `build/perf/`. A cell is `threads,perThread,blankPercent` (and `,cold`). Per cell the test (1) clears the provider and seeds `threads` threads of
+`perThread` messages from synthetic senders (one in four a phone number, the rest distinct digit-free headers), blank over the first `blankPercent` of them; (2) reads the inbox
+**end to end** through the app's own `observeInbox` to its first emission; (3) reads it through the **production** `TelephonyMessageRepository` and `PhoneLookupContactRepository` over a
+resolver (`ContentResolver.wrap`) that records every query's authority and first path segment, selection template (placeholders only), rows returned and duration. Nothing logged is a
+body or an address, and **a contacts query's number is dropped from its path** (the first version logged it, synthetic or not; found on the first real run and fixed before anything
+was kept). A cell with `,cold` skips seeding and reads what the provider already holds **in a fresh process**: the only cell in which the encrypted database is opened inside the
+measurement, because the app has long since opened it in every seeded one.
+
+**A blank snippet is made the way the owner's shape is, not by writing the column.** Writing `snippet` through `content://mms-sms/conversations/<id>` is refused (it updates the
+`pdu` table, which has no such column: `no such column: snippet`), so a blank thread is one whose newest message is an `m_type=132` row with **no subject** and a text part (docs/01 §3
+records that shape), after ordinary received SMS. The provider then leaves the snippet empty by its own rule. That route, and the assertion that follows it, are why a run cannot
+report a smaller inbox than it was asked for.
+
+**What it asserts (a failed run is never a pass).** The provider holds the requested threads, rows and **blank** threads after seeding; the app's first emission has every thread; every
+blank thread has a preview after the read; the recorder saw the conversation-list query, saw the preview queries when some thread is blank, and **saw none when none is**. These are
+about whether the measurement measured. Whether the numbers are acceptable is the report's, and it is report-only.
+
+**The report** (`tools/perf/first_paint_report.py`). Checks, over counts: **P1** the two newest-per-thread queries return at most one row per blank thread each; **P2** queries other
+than contact lookups stay within 4 + 4 per 500 blank threads; **P3** at most one contact lookup per phone-number thread; **P4** a cell with no blank snippet issues no preview query. It then
+prints growth **as ratios between cells of one run** and a verdict, and **exits 2 (VOID) for a cell that did not measure**, which is never read as a pass. It has no function that prints a
+duration (the one formatter is `ratio`), and a test asserts no output line matches a number followed by a unit of time.
+
+**Observed, this container, once** (API 34 `google_apis` x86_64 image under software emulation with no KVM, four vCPUs, synthetic data; the cross is 60 and 120 threads by 1 and 20
+messages, all blank, plus a 120 x 20 control with none blank, and a fresh-process read of that control (the script's default cross reads the all-blank 120 x 20 inbox in a fresh process instead, which has a seeded twin of the same shape; the report pairs them by shape). It is smaller than the 500/1000 by 1/40 asked for because seeding goes through the provider
+one row at a time at about a third of a second a row here, which would be hours; the report reads whatever cells it is given, and the CI job runs this same cross):
+
+| Cell | queries | rows returned by the two newest-per-thread queries | contact lookups |
+|---|---|---|---|
+| 60 threads x 1 | 22 | 60 | 15 |
+| 60 x 20 | 23 | **1,200** | 15 |
+| 120 x 1 | 37 | 120 | 30 |
+| 120 x 20 | 38 | **2,400** | 30 |
+| 120 x 20, none blank | 34 | 0 (no preview query issued) | 30 |
+
+- **Rows follow messages per thread, exactly (x20.00 for 1 to 20 at both thread counts) and threads (x2.00 for 60 to 120); the number of queries other than contact lookups does not move
+  (7 to 8 in every blank cell).** This is the finding, and it is a **count**: it confirms by measurement what reading `newestByThread` predicted, that "four queries however many threads" bounds
+  the queries and not the rows. P1 is **red**.
+- **Contact lookups are one per phone-number thread (15 of 60, 30 of 120), serial, and double with threads (x2.2).** P3 is green: this is one per number, not an N+1 per message, and it is still a
+  lookup per number on a cold cache.
+- **It does not show that the rows cost seconds.** x20 the rows moved the repository's own read by x1.08 and x1.20, and the end-to-end read by x1.14 and x1.90 on the same axis, which disagree with
+  each other: a single un-repeated run is not evidence about time growth, and these ratios are **not** a claim. At these sizes a provider round trip dominates, not the rows.
+- **In a fresh process the app's whole first emission was about fourteen times the repository's own read in the same process (x13.7 and x14.3, two runs); in the seeded process x2.4 to x6.1.** So on this
+  emulator most of the first emission is **not** the repository's provider queries. What the rest is is **not separated**: the encrypted database open, the four Room flows the `combine` waits for, the
+  serial contact loop, the 150 ms debounce, and a debug build's first-call class verification under software emulation are all in it. **That is a statement about this image and this build, not about the owner's
+  phone**, and it is why this step does not claim the preview is the cause.
+
+**Seen red and green (docs/10 §4 item 6).** Each mutant was applied, the APKs rebuilt, the cell run on the emulator, and the change reverted; a mutant that did not compile would have been rejected, and none was.
+
+| Mutant | Cell | Result |
+|---|---|---|
+| test: seeding leaves no thread blank | 6 x 3, all blank | **FAIL**: blank threads expected 6, was 0 |
+| test: the recorder is not wired in | 6 x 3, all blank | **FAIL**: the recorder saw no preview queries |
+| production: `withPreviews` never derives | 6 x 3, all blank | **FAIL**: 6 conversations still without a preview |
+| production: previews derived for every thread | 6 x 3, none blank | **FAIL**: preview queries issued with none blank (2) |
+| production: `PREVIEW_CHUNK = 1` (one thread per query, the 525-query shape) | 6 x 3, all blank | test passes **by design** (it asserts the run measured, not the count); the report's **P2 goes red** |
+| scratch variant, not committed and **not a correct fix** (the SMS newest query as `_id IN (SELECT MAX(_id) ... GROUP BY thread_id)`, which takes the highest id, not the newest date) | 6 x 3, all blank | **P1 green** (6 rows for 6 blank threads, from 12), the other three green; the provider accepted the sub-select on API 34 |
+
+**Do not reach for that sub-select as the fix, and do not read P1 green as correctness.** `MAX(_id)` is the newest *insert*, not the newest *date*, and the two stop agreeing whenever messages are written out of date order: an import or restore writes messages that carry their original dates under newly assigned, higher ids. On such an inbox it would pick the wrong message and show the wrong preview, **and still pass P1**, because P1 counts rows and cannot see a wrong row. (Step 2.8f and ADR-0034 are the work that repairs exactly that inbox: a restore is detected by identity and the derived labels rebuilt.) A fix needs a test that seeds ids and dates in different orders and asserts the *text* shown.
+
+The unmutated build on the same cell passes and reports P1 red. The report itself has 17 tests and 14 mutants (`tools/perf/mutants_first_paint_report.py`, in CI), each run and killed; its first
+version had a survivor (a cold-cell mutant, because its fixture had the same timings as its twin and sat last in the list), strengthened until killed.
+
+**What this does not establish.** P1 has been seen red on the current code and green on a scratch variant: **once each, on one emulator, one cell size**; it has not run on `main`, on a KVM runner, or on a
+different API level. **It is not promoted**: the `first-paint` job is report-only and not a pull-request check, and promotion waits for a correct fix and a run on `main`. Android 17 and the owner's
+real inbox (mixed senders, a history of tens of thousands of messages, what Google Messages leaves in the part table, a scan running at the same time) are not here. The first scan racing a cold open is read from
+the code and **not measured**. An absolute time on a phone is the owner's: row 2.8e-a.
 
 ## 4. Regression strategy
 
@@ -3621,6 +3715,7 @@ jobs were, so that they fail independently and in parallel.
 | `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
 | `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **report only; gates nothing.** Same triggers as `launch`. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts against a fake `adb`, six mutants run, all killed); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
+| `first-paint` (`.github/workflows/launch-smoke.yml`, third job) | **report only; gates nothing.** Same triggers as `launch` | `tools/perf/test_first_paint_report.py` and `mutants_first_paint_report.py` (the report's own tests, and 14 mutants that must each fail them); then a clean API 34 emulator: `tools/perf/first-paint.sh` seeds a synthetic inbox of the cross of cells in §3.23 into the real provider, reads it as a cold open does, and writes counts, growth ratios and a verdict to the run's summary and to `first-paint-logs`. **Counts are the measurement; no duration is printed and no figure is a phone figure.** **Not yet run in CI**: its first run is the evidence that it works there |
 | `release` | **not built.** Arrives with the first tag | |
 
 **The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
@@ -3639,6 +3734,11 @@ run's summary and to `launch-smoke-logs` (`spike-report.md`). The three question
 3. **Does the emulator's provider leave a thread's snippet blank over readable messages** (TC-READ-07)? `ProviderShapeSpikeTest` writes synthetic SMS,
    a captioned MMS, an image-only MMS and an RBM-agent MMS with a bot-message part, as the default app, and logs what the *provider* made of each
    (counts and flags, never text). If it does not, "blank preview" is not emulator territory and the next PR shrinks to the unread badge alone.
+
+**The spike's answers (PR #89, run 49660449854 on `smoke/emulator-seed-spike`, job 152957296071, 2026-12-15, API 34 `google_apis` x86_64; read from the job log, because the `launch-smoke-logs` artifact is on a host this session cannot reach):**
+1. **Q1, the role without a dialog: yes.** `cmd role add-role-holder --user 0 android.app.role.SMS app.smsorganizer.debug` printed nothing, and `dumpsys role` went from `holders=com.google.android.apps.messaging` to `holders=app.smsorganizer.debug`.
+2. **Q2, can `am broadcast -n` reach a NON-exported receiver: NO.** "The control was reached and the non-exported probe was not. The method works and non-exported is refused": the exported control logged `receiver-reached name=ControlReceiver exported=true`, the non-exported `ProbeReceiver` logged nothing, and both `am broadcast` commands printed `Broadcast completed: result=0`, which is why that line proves nothing about delivery. **What this settles:** a non-exported receiver is not reachable from the shell, so the shell cannot seed an inbox through one; **what it does not license:** an exported component. The rule above stands: seeding is done by instrumentation, never by an exported receiver.
+3. **Q3, does the provider leave a thread's snippet blank over readable messages: yes.** `blank-snippet-threads=3`: the three MMS threads (captioned, image-only, RBM-agent) came back `snippetBlank=true` and the three SMS threads `snippetBlank=false`; an `update` of the snippet was refused (`blank-snippet-by-update=refused:SQLiteException`). So "blank preview" **is** emulator territory.
 
 **What this will never be, and so what always needs a real phone and a real inbox:** any data shape nobody has seen yet (the owner's inbox is the
 corpus nobody else has); Google Messages, or any other app, as the default SMS app, and whether the platform refuses a write from an app that is not;
@@ -3692,8 +3792,8 @@ them), **and must say which it ran**: a gate claim narrower than it sounds is th
 never reads the provider, so **no step above and no Macrobenchmark can see a cost that lives in a provider read**. Found by the inbox preview (TC-READ-07): as first written it made three one-row provider
 queries per blank-snippet thread, **525 on the owner's 175 blank threads, on every cold start before the inbox could paint**, and it would have passed all eight steps and the benchmark green. It was caught
 only because the owner measured their own phone. **So the inbox's real first-paint cost is unmeasured by CI, by the device rows and by the benchmark**: what is asserted instead is the *number of provider
-queries* (a count in a JVM test against the recording fake, `TelephonyConversationPreviewTest`), which bounds the cost but does not measure it. A regression whose cost is in the provider, and not in the
-number of queries, is invisible here. A device-measured first paint (a macrobenchmark that reads the real provider on a phone with a real inbox) is the thing that would close it; it is not built.
+queries* (a count in a JVM test against the recording fake, `TelephonyConversationPreviewTest`), which bounds **the queries and not the work: each of the two newest-per-thread queries has no `LIMIT` and returns every message row of every blank thread, so the rows read grow with messages per thread and the count cannot see it** (measured, step 2.8e, TC-PERF-03). A regression whose cost is in the provider, and not in the
+number of queries, is invisible here. A device-measured first paint (a macrobenchmark that reads the real provider on a phone with a real inbox) is the thing that would close it; it is not built. **What exists since step 2.8e:** the app reports when the inbox is usable (`reportFullyDrawn`, so `adb logcat | grep "Fully drawn"` on a phone gives the number, row 2.8e-a), and the `first-paint` job reads the real provider of an emulator and reports counts and growth ratios (§3.23) -- never a phone's time, and report-only. The gap is narrowed, not closed.
 
 **A gap this gate cannot see: no step installs the app on anything.** `assembleDebug` builds an APK and the JVM and Robolectric tests exercise code, but nothing
 launches the app as a freshly installed one with no runtime permission granted, which is the state of every first run. A launch crash on that path passed every step
@@ -3840,6 +3940,44 @@ re-read of the role that `docs/02` §4.5 asks for is only wired inside
 `OnboardingRoute`, which is composed only while the app is **not** default --
 so while it *is* default, `onResume` re-reads call state and never the role.
 
+**A fourth way a check can lie: a test whose subject is a file it reads,
+rather than code it calls, passes stale unless that file is a declared input.**
+Found at step 2.8g: `DebugOnlyBoundaryTest` stayed green (UP-TO-DATE) after a
+comment naming the injector was added to `app/src/main`, because a comment
+changes no bytecode and the file was not an input of the test task. The same
+family as `cleanTest` being a no-op and UP-TO-DATE restoring stale XMLs. `:app`
+unit tests now declare the repository's source text as an input. **Audited:**
+grepping every `src/test` and `src/testDebug` source set for the pattern that
+creates the hazard (`settings.gradle.kts`, `rootDir`, `user.dir`, `absoluteFile`)
+finds `LockIsolationTest` and `DebugOnlyBoundaryTest` and nothing else, both in
+`:app`, so `:app` is the only module with such a test and the declaration covers
+both. (Roborazzi golden paths are a different mechanism, tracked as the module's
+resources; `GoldenCorpus` loads the corpus as a classpath resource, which Gradle
+tracks; `accuracyTest` carries `outputs.upToDateWhen { false }`, the established
+precedent here.) **A cost, written down so nobody reverts it:** the input is
+repo-wide (`**/src/**`), because `LockIsolationTest` reads `core/model`,
+`core/domain` and `feature/settings` sources, so every `:app` test task re-runs
+whenever any source file in any module changes, and `:app` tests will essentially
+never report UP-TO-DATE. That is the correct trade; narrowing the input to `:app`
+would silently restore this hole.
+
+**A third gate gap: the release-leak check exists and nothing runs it.** The app
+has a `release` build type (minified, unsigned; `benchmark` is `initWith(release)`),
+and `verifyNoDebugToolsRelease` checks its APK for the debug-only injector. **The
+eight-step gate builds benchmark and never release**, so until something builds
+release, the guarantee that the injector is absent from a shipped build rests on
+the benchmark build alone (and on the source test). It is named here, not closed;
+it is not fixed by adding a gate step.
+
+**What the 2.8g evidence does and does not claim.** The mutants (29 builder and
+injector, 9 checker) and the known-bad / known-good emulator pair (runs
+49774256917 and 49773466979) are evidence about **the checker and the builder**,
+which meets the promotion standard for the checker. The `instrumented` job
+itself stays report-only; nothing here promotes the job. And green here means
+**this app handles the PDUs we can construct**, never **this app handles Indian
+carrier SMS**: the builder makes only the shapes its author imagined, so no
+device row may be retired on the strength of it.
+
 **The second failure was a real app gap, and is closed.** With the right tag, a
 30 s wait still failed `onboarding:readOnlyBanner` after `remove-role-holder`
 and a resume, 3 runs in a row, and at 1 s likewise -- so the timeout was ruled
@@ -3965,7 +4103,7 @@ places that could disagree about which step owns a row is one too many.
 | 1.3d-g | **`seen = 1`** | After a message arrives, check no *second* "new message" notification appears from the system, and `adb shell content query --uri content://sms --projection _id:seen --where "seen=0"` returns nothing for it | docs/10 §4's reason for the flag is the behaviour of some Android builds, which is only visible on one |
 | 1.2d-a | **TC-PERF-02 re-run** | `./gradlew :benchmark:connectedBenchmarkAndroidTest`, read the JSON (not the exit code) and update §3.23 | The conversation fixture changed after the 2026-12-04 measurement, so that figure is stale. An emulator's frame timings measure the host machine, so there is no substitute |
 | perf-inbox | **The inbox's frame timing with a few thousand conversations** (docs/10 §6 rule 6) | Add a fixture of 2,000 to 5,000 conversations to `:benchmark` and run the inbox scroll and a burst of arriving messages, before and after `flowOn` in `ObserveInbox`. **Not claimed until someone runs it** | The JVM tests prove the lists are built off the caller's thread (`ObserveOffCallerThreadTest`), and the JVM cost of the mapping fell from about 10 ms to about 1 ms of the collecting thread's CPU per emission at 1,000 conversations (warm, a floor). Whether a phone drops fewer frames is not measured |
-| 1.3d-h | **DLT sender, end to end** | A real message from an Indian DLT header (`AX-HDFCBK-T`) lands as transactional, and an OTP message on the `otp` channel | *Blocked on tooling.* The emulator console can only inject numeric senders, and `cmd role` cannot fabricate an SMS. the "Simulate incoming SMS" screen docs/08 §6 plans **does not exist** and no step owns it; until it does, this row needs a genuine bank message |
+| 1.3d-h | **DLT sender, end to end** | A real message from an Indian DLT header (`AX-HDFCBK-T`) lands as transactional, and an OTP message on the `otp` channel | *Half unblocked by step 2.8g (ADR-0035):* the app's handling of an alphanumeric `-T` sender, end to end on an emulator, is `TC-SIM-05/09`. **What this row still needs a real bank message for:** what a real carrier puts in the PDU (TON/NPI variants, encodings nobody here has seen), that the OS routes `SMS_DELIVER` to this app, the `otp` channel on a real notification stack, and `goAsync()`'s real budget |
 | 1.4c-a | **TC-TX-02** | Airplane mode on, send a message from the conversation screen: the bubble goes to failed and a `send_failed` notification appears with Retry. Airplane mode off, tap Retry on the bubble and again on the notification: the message goes out and the notification disappears. *Unblocked by 1.4d, which gave the screen its composer; `adb shell service call isms` is not a substitute, because it bypasses this app's `PendingIntent`s entirely* | The whole chain is platform behaviour: `SmsManager` really dividing and sending, the status `PendingIntent` really coming back to an unexported receiver, and the row really moving. The unit tests pin each link and none of the joins |
 | 1.4c-b | **Delivery report, failed** | Send to a number that will not accept the message, with a delivery report: the row's `status` ends FAILED, not COMPLETE | **ADR-0008's only real check.** Whether the platform's fill-in reaches the receiver -- and so whether the status-report PDU is readable at all -- cannot be observed off-device: a test builds the broadcast with the `pdu` extra already on it |
 | 1.4d-a | **TC-TX-04, both SIMs** | On a dual-SIM phone: the picker lists both SIMs with the system's own names and colours, opening a thread starts on the SIM its last message used, choosing the other one sends on it, and the badge under each bubble names the SIM that really carried it | The whole feature is `SubscriptionManager` answering truthfully, which no emulator does: Robolectric's shadow serves whatever the test seeded, and a single-SIM emulator reports one subscription whatever is asked. It is also the only way to see that the carrier's name and tint are the ones the phone's own Settings show |
@@ -4034,6 +4172,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.8-f | **How long the app takes to open on the owner's phone, and whether it is every open** (TC-READ-07; reported as 5 to 10 seconds, unmeasured) | `adb shell am force-stop <package>` then `adb shell am start -W -n <package>/<activity>`: the output prints `TotalTime` and `WaitTime`. Repeat five times cold and note which are slow. Then the same with the app already in the background (a warm start). Record the numbers, not an impression. **Do not attribute the cause until the numbers exist**: the preview reads, the classifier re-scan and something unrelated are all candidates | A cold start's wall-clock time is a device fact; CI measures nothing that reads the provider (§5) |
 | 2.8c-a | **Opening a thread clears its badge on a phone** (TC-READ-09, device half; FR-M10, ADR-0032) | With this app as the default SMS app and a thread showing an unread count, open it and go back: the row's count and its tab's count must both be gone, and the thread's notification must have left the shade. Kill the app and reopen: still read. Then make another app the default and repeat: the count must **stay**, and the read-only banner must be the explanation on screen -- the app must not pretend the write happened. Open a thread that was already fully read: nothing changes and nothing breaks | Robolectric does not enforce provider permissions (§5.1), so the read-only no-op cannot be reproduced in a JVM test at all and is asserted nowhere. That a real provider accepts the write from the default app, and that a real shade takes the notification down, are the platform's |
 | 2.8d-a | **What the platform does with message ids after a delete-all, and whether the scan now looks again** (ADR-0033; step 2.8f waits on the first half) | **(1) Ids.** In the default SMS app delete every message of a throwaway test thread, note the largest `_id` before (`adb shell content query --uri content://sms --projection _id --sort "_id DESC limit 1"`, and the same for `content://mms`), send or restore a message, read the largest `_id` again. Does it restart low or continue above? Report the two numbers per table, **no bodies**. **(2) Looking again.** With another app as the default, let it receive a message from a number never texted before, open this app, wait about a minute and a half, and look at the inbox: the new conversation should sit in its category tab and not in Personal | The first half is a platform fact JVM tests cannot establish and step 2.8f rests on it; the second is the background pass on a real provider, which nothing in CI reads |
+| 2.8e-a | **How long the inbox takes to appear, on the owner's phone, in a number** (TC-PERF-03/04's missing half; docs/06 2.8e) | Install a debug build that has `reportFullyDrawn`. `adb logcat -c`, `adb shell am force-stop app.smsorganizer.debug`, `adb shell am start -W -n app.smsorganizer.debug/app.smsorganizer.MainActivity`, then `adb logcat -d | grep "Fully drawn"`: the line names the time until the inbox stopped loading. Do it three times and keep all three. Record the date, the phone, and whether a first scan was still running (`adb shell dumpsys jobscheduler | grep -i scan`). **Write the property of the inbox in the row (about how many threads, whether some have blank snippets), not what is in it** | `am start -W` stops at the first frame, which is the spinner. Only a phone with a real inbox can say what the wait is, and nothing in CI can |
 | 2.8h-a | **How long the encrypted database takes to open on the owner's phone, and whether it is still running when the inbox first collects** (ADR-0036) | With #102's harness or a debug build that logs elapsed time (counts and durations only, never bodies or numbers): time `openEncryptedDatabase` alone from process start, and note whether it has completed before `InboxViewModel`'s first collection. Cold-start the app on the real inbox several times | A fake has no SQLCipher and no key derivation; the emulator's CPU is the host's. The ADR's recommendation (keep the wait, measure) stands or falls on this number |
 
 ### 7.3 Already cleared, for the record
