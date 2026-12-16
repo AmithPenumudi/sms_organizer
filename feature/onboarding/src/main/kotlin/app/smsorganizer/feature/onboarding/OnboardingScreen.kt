@@ -48,34 +48,25 @@ fun OnboardingScreen(
             ReadOnlyBanner()
         }
 
-        when {
-            state.canRequestDefaultSmsApp -> {
-                Button(
-                    onClick = { onEvent(OnboardingEvent.RequestDefaultSmsApp) },
-                    // docs/10 §5.2: 48 dp minimum touch target.
-                    modifier =
-                        Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag(OnboardingTestTags.SET_DEFAULT_BUTTON),
-                ) {
-                    Text(text = stringResource(R.string.onboarding_set_default))
-                }
+        // Only composed while the role is NOT held: `MainActivity` shows the inbox once it is, and the inbox is the
+        // confirmation. There used to be a third branch here for "this is your default app", unreachable in every
+        // build that ships (it was only ever waited for by an instrumented test).
+        if (state.canRequestDefaultSmsApp) {
+            Button(
+                onClick = { onEvent(OnboardingEvent.RequestDefaultSmsApp) },
+                // docs/10 §5.2: 48 dp minimum touch target.
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(OnboardingTestTags.SET_DEFAULT_BUTTON),
+            ) {
+                Text(text = stringResource(R.string.onboarding_set_default))
             }
-
-            state.isReadOnly -> {
-                Text(
-                    text = stringResource(R.string.onboarding_role_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-
-            else -> {
-                Text(
-                    text = stringResource(R.string.onboarding_is_default),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.testTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION),
-                )
-            }
+        } else if (state.isReadOnly) {
+            Text(
+                text = stringResource(R.string.onboarding_role_unavailable),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }
