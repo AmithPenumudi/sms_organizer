@@ -532,6 +532,21 @@ class FakeMessageRepository : MessageRepository {
         return pageable.count { it.kind == kind }
     }
 
+    /** Set to make [threadIdsOf] throw, as a provider with no role or no permission does. */
+    var threadIdsFailure: Throwable? = null
+
+    /** Every [threadIdsOf] question as `(kind, ids)`, in order. */
+    val threadIdQueries = mutableListOf<Pair<MessageKind, List<Long>>>()
+
+    override suspend fun threadIdsOf(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Map<Long, Long> {
+        threadIdsFailure?.let { throw it }
+        threadIdQueries += kind to ids
+        return pageable.filter { it.kind == kind && it.id in ids }.associate { it.id to it.threadId }
+    }
+
     override suspend fun existingIds(
         kind: MessageKind,
         ids: List<Long>,
