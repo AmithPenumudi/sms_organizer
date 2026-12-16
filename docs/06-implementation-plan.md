@@ -3030,12 +3030,25 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-SP-13..16, TC-CL-30, TC-UC-30 and TC-NAME-01 pass, the golden corpus (TC-CL-15) stays at 100% with agent rows added, and device row 2.8b-a is run.
 - **Cost, named:** the version bump makes every install re-scan once. **What the suffix rule rests on:** one observed id; the digit requirement is a deliberate narrowing (docs/05 §4.1).
 
+### 2.8b-ii The encoded form of an RBM agent address (ADR-0030)
+- Found on the owner's phone after 2.8b: the classification was right (the threads left Personal) but the inbox row printed an unreadable string, because the thread's canonical address holds the **base32 of the plain agent address**, and the same fact made a **Block or Move to... from the inbox store a key no message carries**.
+- The encoded form is decoded (total, canonical, strict UTF-8) and put through the same whole-host test; its key is the decoded address's. No `CLASSIFIER_VERSION` change: labels use the message's plain address and were already right.
+- **Done when:** TC-SP-17..21 pass, the plain and encoded forms of one agent have equal `senderKey` and `blockKey` and two agents do not, and device row 2.8b-a is re-run for the name.
+- **Cost, named:** an override or block the user made from the inbox against the old encoded key is orphaned (docs/07 §3.1; ADR-0030). No migration.
+
 ### 2.8c Opening a conversation marks it read (ADR-0032)
 - Reported by the owner: an unread count that would not clear on a phone where this app **is** the default. The first explanation given was wrong (the read-only no-op, run 49684110118, which is a real finding about a different case) and is withdrawn.
 - Cause, **read from `main` at `8b25dee` and not run**: `MarkConversationRead` had two production call sites, `InboxViewModel.onMarkSelectedRead` and `NotificationActionReceiver`. `ConversationViewModel` never took it. **Not a regression -- a requirements gap**: no document had ever said that opening a thread marks it read, so no step built it and no test could fail.
 - `ConversationViewModel` takes `MarkConversationRead` and calls it once for the opened thread; `01` FR-M10 and `02` §6 now say so. **On open, not on scroll** (the owner chose this); a message arriving into an already-open thread stays unread, which ADR-0032 records as a deliberate non-goal with its predicted consequence.
 - **Done when:** TC-READ-09 passes with its four mutants (M1..M4) applied and each seen to kill its test, and device row 2.8c-a is run.
+- **Status:** TC-READ-09 passes and M1..M4 (plus M2b, M3b) were each applied and seen to kill (docs/07 §3.6). **Device row 2.8c-a has not been run: this step is not done until it is.**
 - **Cost, named:** FR-S8 auto-clean deletes only *read* messages, so marking on open widens what it can remove after N days. Named in ADR-0032 rather than found later.
+
+### 2.8d The scan looks again (ADR-0033)
+- Found by reading the `docs/04` restore row against the code: only the scan, an import and our own receiver write labels, and a completed scan never runs again, so a message that entered the provider by any other path (above all every message another default SMS app receives) was **never labelled**; a conversation that began after the scan has no cache entry and reads as Personal. `ExplainCategory` already names that state (`NOT_SORTED_YET`).
+- `ScanInbox.catchUp()` reads each table from its own checkpoint, labels with the scan's `MessageLabeller`, moves the checkpoint, **leaves `completedAt` alone** and deletes nothing; `InboxCatchUpWorker` runs it silently, once per process, 60 s after queueing, from the same call that queues the scan and only when no scan is needed.
+- **Done when:** TC-SCAN-03..09 pass with their mutants applied and each seen to kill its test, and device row 2.8d-a is run.
+- **Not built, by design:** a message whose id is at or below the checkpoint, and the restore's orphan labels: step **2.8f**, which waits on 2.8d-a (what the platform does with ids after a delete-all is not established). **Cost, named and not measured:** two page reads per process in the background; `07` §5 says CI cannot see provider cost.
 
 ### 2.8g Simulating an incoming SMS on an emulator (ADR-0035)
 - docs/07 §3.7 and docs/08 §6 planned a hidden "Simulate incoming SMS" screen that no step owned. The emulator spike found the shell cannot reach a non-exported component, which made a screen pointless and an exported one unsafe, so what was built is `SimulateIncomingSms`: a debug-source-set object that builds a real `SMS-DELIVER` PDU and calls `SmsDeliverReceiver.onReceive` in-process. No component, no screen, nothing in `main`.

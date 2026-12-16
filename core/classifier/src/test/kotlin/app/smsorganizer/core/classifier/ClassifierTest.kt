@@ -244,6 +244,17 @@ class ClassifierTest {
         assertThat(result.reason).isEqualTo(Reason.CONTACT)
     }
 
+    /** The thread's canonical form of the same agent is classified as that agent (ADR-0030). */
+    @Test
+    fun `an agent's encoded address is classified like its plain one`() {
+        val encoded = "mv4gc3lqnrsv6ytbnzvv63dumrpwcyrrgjrwimzul5qwozlooraheytnfztw633h"
+
+        val result = classify(encoded, "Rs 2,500 debited from a/c XX1234. Avl bal Rs 10,000")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.CONTENT)
+    }
+
     /** Both directions: the same words from a phone number are a person's, so only the sender kind differs. */
     @Test
     fun `the same debit text from a phone number stays personal`() {
