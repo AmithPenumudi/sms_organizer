@@ -3739,7 +3739,7 @@ jobs were, so that they fail independently and in parallel.
 
 | Job | Trigger | Steps |
 |---|---|---|
-| `build` | every push / PR | `assembleDebug`; then **`:benchmark:assembleBenchmark :app:assembleBenchmark`**; then `:benchmark:connectedBenchmarkAndroidTest --dry-run` (resolves `benchmarkTestedApks`, which assembling does not); then `apksigner` on both benchmark APKs |
+| `build` | every push / PR | `assembleDebug`; then **`:benchmark:assembleBenchmark :app:assembleBenchmark`**; then **`:app:assembleRelease`** (its finalizer `verifyNoDebugToolsRelease` fails the build if the release APK carries the debug-only injector, and the step greps for the checker's `0 marker(s)` line so a check that looked at nothing is not a pass); then `:benchmark:connectedBenchmarkAndroidTest --dry-run` (resolves `benchmarkTestedApks`, which assembling does not); then `apksigner` on both benchmark APKs |
 | `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
 | `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
 | `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **report only; gates nothing.** Same triggers as `launch`. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts against a fake `adb`, six mutants run, all killed); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
@@ -3990,13 +3990,29 @@ whenever any source file in any module changes, and `:app` tests will essentiall
 never report UP-TO-DATE. That is the correct trade; narrowing the input to `:app`
 would silently restore this hole.
 
-**A third gate gap: the release-leak check exists and nothing runs it.** The app
-has a `release` build type (minified, unsigned; `benchmark` is `initWith(release)`),
-and `verifyNoDebugToolsRelease` checks its APK for the debug-only injector. **The
-eight-step gate builds benchmark and never release**, so until something builds
-release, the guarantee that the injector is absent from a shipped build rests on
-the benchmark build alone (and on the source test). It is named here, not closed;
-it is not fixed by adding a gate step.
+**A third gate gap, now closed in CI: the release-leak check existed and nothing ran it.**
+The app has a `release` build type (minified, unsigned; `benchmark` is `initWith(release)`),
+and `verifyNoDebugToolsRelease` checks its APK for the debug-only injector. The local
+eight-step gate builds benchmark and never release, and neither did CI, so the
+guarantee that the injector is absent from a shipped build rested on the benchmark
+build alone. CI's `build` job now runs `:app:assembleRelease` (the checker is its
+finalizer) and greps the log for `looked in N entries, 0 marker(s)` on an
+`app-release` APK, so a finalizer that was skipped or looked at nothing is not a green.
+**No signing is needed and none is added:** the release type deliberately has no
+keystore (docs/10 §2.4), the APK is `app-release-unsigned.apk`, and the checker reads
+the dex of an unsigned APK. *Proven both ways:* green on the clean branch, run
+49845317885 (head `a2e6a62`; `looked in 2 entries, 0 marker(s)`); **red** on a scratch
+branch that moves the injector into `app/src/main` and calls it, run 49846438711
+(head `680b460`): `verifyNoDebugToolsRelease FAILED`, `classes.dex: SmsOrg/SimulateIncoming`.
+**That red needed the benchmark compile step removed from the scratch branch**, because
+the same leak is caught earlier by `verifyNoDebugToolsBenchmark` (run 49845313110,
+head `8cb4169`, red at "Compile the benchmarks") and the release step is then skipped:
+the two checks are not independent for a leak in `main`, and the release step is the
+one that would catch a leak specific to the release build type. *Cost:* the release step
+took **2 min 16 s** in the green run (16:24:23 to 16:26:39) with the Gradle cache restored;
+the `build` job's whole duration on `main` varied from 1 min 25 s to 4 min 26 s across
+three recent runs, so that spread is larger than the step and the step is the number to
+trust. Not covered: the local gate still does not build release; CI does.
 
 **What the 2.8g evidence does and does not claim.** The mutants (29 builder and
 injector, 9 checker) and the known-bad / known-good emulator pair (runs
