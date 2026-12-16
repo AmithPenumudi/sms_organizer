@@ -157,7 +157,7 @@ class DefaultSmsRoleTest {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertDoesNotExist()
 
@@ -181,7 +181,7 @@ class DefaultSmsRoleTest {
     fun losingTheSmsRoleReturnsToReadOnlyMode() {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION), UI_TIMEOUT_MS)
 
         // Asserted before the removal as well as after, so that the assertion at
         // the end cannot pass by reading nothing at all: `currentRoleHolder` is
@@ -192,7 +192,7 @@ class DefaultSmsRoleTest {
         shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.SET_DEFAULT_BUTTON).assertIsDisplayed()
 
@@ -234,6 +234,13 @@ class DefaultSmsRoleTest {
 
     private companion object {
         const val ROLE_SMS = "android.app.role.SMS"
+
+        /**
+         * How long a screen may take to follow a role change. Compose's own default is 1 s, which a phone meets and a
+         * software-rendered emulator does not (`ComposeTimeoutException ... after 1000 ms`, observed on one). It is a
+         * ceiling, not a delay: `waitUntil` returns the moment the node exists, so a fast device pays nothing for it.
+         */
+        const val UI_TIMEOUT_MS = 30_000L
 
         /**
          * The `holders=` line of the `name=android.app.role.SMS` block of
