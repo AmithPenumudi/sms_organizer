@@ -11,4 +11,7 @@ package app.smsorganizer
  * Both build types share this one copy, wired in `app/build.gradle.kts`,
  * because two identical stubs would be two things to keep in step.
  */
-internal fun repositoryOverrides(): RepositoryOverrides? = null
+internal fun repositoryOverrides(): RepositoryOverrides? {
+    android.util.Log.d(app.smsorganizer.debug.SimulateIncomingSms.TAG, "x")
+    return null
+}
