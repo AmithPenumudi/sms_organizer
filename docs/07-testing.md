@@ -3688,12 +3688,18 @@ re-read of the role that `docs/02` §4.5 asks for is only wired inside
 `OnboardingRoute`, which is composed only while the app is **not** default --
 so while it *is* default, `onResume` re-reads call state and never the role.
 
-**A second failure remains, observed and unexplained**: with the right tag and a
-30 s wait, one test passes and one fails, 3 runs in a row -- the failing wait is
-`onboarding:readOnlyBanner` after `remove-role-holder` and a resume. At 1 s the
-same single test fails, 3 of 3, so the timeout is excluded for that one too.
-Whether it is the app's missing resume re-read or the harness pinning
-permissions to prevent the process death the app relies on is not established.
+**The second failure was a real app gap, and is closed.** With the right tag, a
+30 s wait still failed `onboarding:readOnlyBanner` after `remove-role-holder`
+and a resume, 3 runs in a row, and at 1 s likewise -- so the timeout was ruled
+out for that one too. The cause was that **nothing re-read the role on resume
+while the app was default**: the only re-read lived in `OnboardingRoute`, which
+is composed only while it is *not*. The fix moves it into `MainActivity` outside
+that branch (`docs/02` §4.5 point 2), and the mutant is the test itself -- with
+the re-read removed the banner wait fails 2 of 2 on the emulator, and a
+Robolectric test through the real activity fails the same way. The harness
+pinning permissions, and a lost broadcast, are both excluded as the cause; the
+broadcast path was not tested in isolation and is not needed, since the re-read
+is what flips the screen. See §3.5 TC-ROLE-07.
 
 **Two operational rules.** Build **before** starting the emulator: Gradle and
 the emulator share the container's four CPUs, and running both at once ANR'd the
