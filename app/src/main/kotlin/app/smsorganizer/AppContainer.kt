@@ -92,6 +92,8 @@ import app.smsorganizer.core.telephony.SmsSender
 import app.smsorganizer.core.telephony.SmsStatusReceiver
 import app.smsorganizer.reconcile.ReconcileWorker
 import app.smsorganizer.reconcile.scheduleReconcileIfScanned
+import app.smsorganizer.scan.CatchUpGate
+import app.smsorganizer.scan.InboxCatchUpWorker
 import app.smsorganizer.scan.InboxScanWorker
 import app.smsorganizer.scan.NoScanProgress
 import app.smsorganizer.scan.WorkManagerScanProgress
@@ -304,11 +306,16 @@ class AppContainer(
         )
     }
 
+    /** The scan looks again once per process (step 2.8d), not at every resume. */
+    private val catchUpGate = CatchUpGate()
+
     suspend fun scheduleInboxScan() {
         if (overrides != null) return
         scheduleInboxScanIfNeeded(
             isNeeded = scanInbox::isNeeded,
             enqueue = { InboxScanWorker.enqueue(application) },
+            catchUpDue = catchUpGate::due,
+            enqueueCatchUp = { InboxCatchUpWorker.enqueue(application) },
             reportFailure = reportFailure,
         )
     }
