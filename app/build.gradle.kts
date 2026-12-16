@@ -73,7 +73,8 @@ listOf("benchmark" to "Benchmark", "release" to "Release").forEach { (buildType,
     val verify =
         tasks.register<Exec>("verifyNoDebugTools$suffix") {
             group = "verification"
-            description = "Fails if the $buildType APK carries the debug-only SMS injector (tools/check-no-debug-tools.py)."
+            description =
+                "Fails if the $buildType APK carries the debug-only SMS injector (tools/check-no-debug-tools.py)."
             commandLine(
                 "python3",
                 "-I",
