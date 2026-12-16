@@ -245,6 +245,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-04 | New row inserted by test → list updates within 1 s (ContentObserver) | ✓ |
 | TC-READ-05 | MMS `date` in seconds and SMS `date` in ms sort correctly together | ✓ |
 | TC-READ-07 | A conversation whose provider snippet is **blank** shows the text of its newest message (SMS or MMS, sent or received); a snippet the provider filled is never replaced; a newest message with no text stays blank ("Attachment"); an unreadable message leaves it blank and is not remembered | ✓ |
+| TC-READ-08 | Opening a conversation marks the whole thread read and cancels its notification; a thread already read is not written again; a provider that refuses the write costs the badge and not the screen | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
 these on an emulator with a seeded provider, which is where TC-READ-01..04 end
@@ -272,6 +273,25 @@ P12 a failed read remembered (**it survived the first test set**, which called t
 two emissions); P14 the SMIL part counted as text (its first anchor missed after a reformat and was rejected, then re-run). **Not mutated:** the OTP masking of a derived preview (P10 in the design note):
 the text goes into the same `snippet` field the screens already mask, so there is no second path to mutate, and the existing masking tests cover that field; the cache's `retainAll` (a memory bound, not behaviour).
 **Not claimed:** that Google Messages' threads behave like the fake on a real phone (device row below).
+
+**TC-READ-08, marking read on open (step 2.8c, ADR-0032).** Specified after the owner reported a count that would not clear on a phone where this app **is** the default, and after
+the first explanation offered for it was wrong (the read-only no-op of run 49684110118, which is a real finding about a different case). The cause, **read from `main` at `8b25dee`
+and never run**: `MarkConversationRead` had two production call sites, neither of them the conversation screen. **This paragraph is the specification, not a record: nothing below
+has been run, and the step that builds it replaces every claim here with what it observed.**
+
+What the step must assert, in `:feature:conversation` against `FakeMessageRepository`: opening a thread calls `markThreadRead` for **that** thread id exactly once; the thread's
+notification is cancelled with it (the use case already does both -- the test is that the screen reaches the use case); a thread whose messages are all read already still goes
+through the same call, because the provider's own `read = 0` filter is what makes it free and a guard in the view model would be a second place to be wrong; a repository that
+throws leaves the thread on screen and readable, because a badge is not worth a crash. **The arriving-message case is out of scope** (ADR-0032 Consequences) and must not be
+asserted, in either direction.
+
+**Mutants to apply, each named before the test is written** (a mutant that does not compile is rejected, not a survivor -- §4 rule 6): M1 the call deleted; M2 the call made with a
+hard-coded or neighbouring thread id; M3 the call moved so it runs on every recomposition rather than once per opened thread; M4 the failure swallowed into a crash instead of a
+readable screen. A test that survives its own mutant is not evidence and is not credited.
+
+**What no JVM test here can settle, and so what the device row is for:** that a real provider accepts the write from the default app and that a real shade takes the notification
+down. Robolectric does not enforce provider permissions (`07` §5.1), so the read-only no-op cannot be reproduced in a JVM test at all -- it is not asserted anywhere and must not
+be claimed.
 
 **Measured, and then bounded by batching: the cold-start cost of the preview.** **On 2026-12-15 the owner's phone returned 175 threads whose `snippet` is NULL or empty**, by a read-only query of
 `content://mms-sms/conversations?simple=true` (equivalent command, re-runnable: `adb shell content query --uri "content://mms-sms/conversations?simple=true" --projection _id:snippet`, then count the rows
@@ -3867,6 +3887,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.8-e | **The inbox preview on the owner's phone** (TC-READ-07) | With Google Messages as the default app, open this app: a thread the list currently shows as "Attachment" whose messages open with readable text, and another such thread, must show the text of their newest message in the list, not "Attachment"; open one and compare with the preview. A picture-only thread must still say "Attachment". Receive a new message in one of them: the preview must change without restarting the app | A fake provider cannot say what Google Messages writes into the threads table or when it updates it |
 | 2.8-g | **A picture card from a business has no "Attachment" word above its picture** (ADR-0031) | Open an RCS business thread whose messages are pictures. The picture shows with no word above it. Open a message with a real non-image attachment (a PDF, a video): it still says "Attachment". TalkBack on a picture bubble still announces a photo | A fake provider cannot say what Google Messages writes into the part table; the screen's rendering is not asserted by the data-layer tests |
 | 2.8b-a | **An RBM agent's messages are labelled and named on the owner's phone, and whether new ones arrive** (ADR-0029) | After updating, let the re-scan finish (classifier version 2). Open the Transactional and Promotional tabs: the threads whose sender is a `..._agent@rbm.goog` address must be there, not in Personal, and the row title must read as a name (*Example Bank Ltd* style) rather than an address. Saving one as a contact must change the title to the contact's name. Then, **with this app as the default SMS app**, ask a business that uses RCS to message you (or trigger an alert) and record whether a new row appears in the provider (`adb shell content query` on `content://mms` and its `addr` table) from an `@rbm.goog` address, or arrives as an SMS with a DLT header | The test is on a synthetic address; that the real owner's threads move, and whether such messages keep arriving once Google Messages is not the default, are device facts |
+| 2.8c-a | **Opening a thread clears its badge on a phone** (TC-READ-08, device half; FR-M10, ADR-0032) | With this app as the default SMS app and a thread showing an unread count, open it and go back: the row's count and its tab's count must both be gone, and the thread's notification must have left the shade. Kill the app and reopen: still read. Then make another app the default and repeat: the count must **stay**, and the read-only banner must be the explanation on screen -- the app must not pretend the write happened. Open a thread that was already fully read: nothing changes and nothing breaks | Robolectric does not enforce provider permissions (§5.1), so the read-only no-op cannot be reproduced in a JVM test at all and is asserted nowhere. That a real provider accepts the write from the default app, and that a real shade takes the notification down, are the platform's |
 
 ### 7.3 Already cleared, for the record
 

@@ -57,7 +57,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | FR-M7 | Start a new conversation to a number or a contact. |
 | FR-M8 | Handle `SENDTO`/`SEND` intents from other apps (`sms:`, `smsto:`, `mms:`, `mmsto:`, shared text). |
 | FR-M9 | Quick reply from the incoming-call screen (`RESPOND_VIA_MESSAGE`). |
-| FR-M10 | Mark read/unread, delete message, delete conversation (with undo snackbar). |
+| FR-M10 | Mark read/unread, delete message, delete conversation (with undo snackbar). **Opening a conversation marks the whole thread read and takes its notification down**; a message arriving into a thread that is already open stays unread (ADR-0032 records that as a deliberate non-goal). While the app is not the default SMS app the provider refuses the write and the count does not change (FR-M13's read-only mode). ADR-0032. |
 | FR-M11 | Search across all messages (body and sender). |
 | FR-M12 | Block a sender **by number or by DLT/alphanumeric header** (`AX-HDFCBK-T`); blocked messages go to a Blocked folder, no notification. Blocking a header blocks the brand, not one operator route: `AX-HDFCBK-T` and `VM-HDFCBK-T` are the same sender to the user. |
 | FR-M13 | If the app stops being default, it switches to read-only mode and shows a banner to make it default again. |

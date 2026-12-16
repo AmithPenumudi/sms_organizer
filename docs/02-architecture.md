@@ -196,6 +196,16 @@ about it are load-bearing:
   reason: a bank header is not a conversation, and most of them are addresses no
   SMS can be delivered to at all.
 
+**Opening a conversation marks it read too** (ADR-0032), through the same
+`MarkConversationRead`, once when the thread is opened. A message arriving into a
+thread that is **already** open stays unread and notifies: ADR-0032 records that as
+a deliberate non-goal rather than an oversight, and names what it would cost. Until
+ADR-0032 the open path was the one read path nothing specified, which is why a
+thread the user had read kept its badge while a thread they had replied to did not.
+In read-only mode the provider refuses the write and the badge stays, deliberately:
+read state lives in the provider and nowhere else (`04` §2), and a local marker that
+disagrees with it is worse than a count FR-M13's banner already explains.
+
 Sending a reply marks the conversation read and takes its notification down,
 whatever the radio then says -- the platform leaves the field showing "sending"
 until the notification is updated or cancelled, so a refused send cannot be left
