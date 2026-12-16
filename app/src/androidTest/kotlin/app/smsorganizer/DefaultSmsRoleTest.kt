@@ -153,12 +153,13 @@ class DefaultSmsRoleTest {
     fun grantingTheSmsRoleLeavesReadOnlyMode() {
         shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
 
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(INBOX_SHOWN).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertDoesNotExist()
 
@@ -182,7 +183,7 @@ class DefaultSmsRoleTest {
     fun losingTheSmsRoleReturnsToReadOnlyMode() {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN), UI_TIMEOUT_MS)
 
         // Asserted before the removal as well as after, so that the assertion at
         // the end cannot pass by reading nothing at all: `currentRoleHolder` is
@@ -193,7 +194,7 @@ class DefaultSmsRoleTest {
         shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.SET_DEFAULT_BUTTON).assertIsDisplayed()
 
@@ -243,6 +244,14 @@ class DefaultSmsRoleTest {
          * inbox (`inbox:empty`, `inbox:tabs`) on screen with the role held.
          */
         const val INBOX_SHOWN = InboxTestTags.TAB_ROW
+
+        /**
+         * A ceiling, not a delay: `waitUntil` returns the moment the node exists. Compose's default is 1 s, and with the
+         * right tags the tests still failed on a CI emulator at 1 s (the banner after a role change, then the inbox), so a
+         * screen following a role change is given time. A 1 s default was NOT the first cause: with the wrong tag
+         * even 30 s failed.
+         */
+        const val UI_TIMEOUT_MS = 30_000L
 
         /**
          * The `holders=` line of the `name=android.app.role.SMS` block of
