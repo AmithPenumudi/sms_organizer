@@ -109,6 +109,15 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
    earn: step 2.2b had one (`TS1b`, "killed" by a test that was failing on the
    correct code, because Robolectric measured an eight-character label as nine
    pixels). Restore and re-run before recording, not only after.
+   **Push the branch before the campaign, not after it.** The tests are finished
+   before the first mutant is applied -- they compile and pass, or there would be
+   nothing to mutate -- so everything the campaign adds is a record *about* work
+   that already exists. Step 2.8's container was reclaimed part-way through one
+   and took five passing, uncommitted tests with it; no mutant result had been
+   recorded, so nothing was claimed falsely, but the tests were written twice.
+   Push as soon as the first test compiles and passes, and let the campaign's
+   results land as later commits on a branch that is already there. The rule
+   costs a push.
 7. **Every step ends with its documented claims audited against the tests
    behind them, in both directions.** One direction is the obvious one: a claim
    in `docs/` with no test under it. The other is production API that only its
