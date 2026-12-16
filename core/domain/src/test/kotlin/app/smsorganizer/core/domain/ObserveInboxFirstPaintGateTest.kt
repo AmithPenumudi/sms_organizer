@@ -120,7 +120,9 @@ class ObserveInboxFirstPaintGateTest {
         this().test {
             expectNoEvents()
             release()
-            assertThat(awaitItem()).hasSize(1)
+            val row = awaitItem().single()
+            assertThat(row.threadId).isEqualTo(7L)
+            assertThat(row.displayName).isEqualTo("+919876500000")
             cancelAndIgnoreRemainingEvents()
         }
     }
