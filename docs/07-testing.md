@@ -3745,6 +3745,7 @@ jobs were, so that they fail independently and in parallel.
 | `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **report only; gates nothing.** Same triggers as `launch`. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts against a fake `adb`, six mutants run, all killed); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `first-paint` (`.github/workflows/launch-smoke.yml`, third job) | **report only; gates nothing.** Same triggers as `launch` | `tools/perf/test_first_paint_report.py` and `mutants_first_paint_report.py` (the report's own tests, and 14 mutants that must each fail them); then a clean API 34 emulator: `tools/perf/first-paint.sh` seeds a synthetic inbox of the cross of cells in §3.23 into the real provider, reads it as a cold open does, and writes counts, growth ratios and a verdict to the run's summary and to `first-paint-logs`. **Counts are the measurement; no duration is printed and no figure is a phone figure.** **Not yet run in CI**: its first run is the evidence that it works there |
+| `seeded` (`.github/workflows/launch-smoke.yml`, fourth job) | **report only; gates nothing.** Same triggers as `launch` | `tools/smoke/test-seeded.sh` (the script's verdicts against a fake `adb`) and `tools/smoke/mutants-seeded.py` (15 mutants that must each fail them); then a clean API 34 emulator: `tools/smoke/seeded.sh` seeds a synthetic inbox through instrumentation, opens the app on it, saves a screenshot and a `uiautomator` dump of the inbox and of each tab, reads the app's own `ObserveInbox`, then inserts two messages **after** the first scan and watches whether the scan moves them. Exit 1 = the app is broken on a non-empty inbox, exit 2 = a precondition failed or nothing was measured (zero tests, zero rows, an empty screenshot, no conversation observed). See "The seeded-inbox stage" below for what it proves and does not. |
 | `release` | **not built.** Arrives with the first tag | |
 
 **The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
@@ -3786,6 +3787,36 @@ and green on one that is not, as `launch` did.
 | `smoke/instrumented-good`: the same plus #93 | 49694494607 | `ran=2 ok=2 failed=0`: both OK; exit 0 |
 
 That is the standard `launch` met: red on a build known to be bad, green on one that is not. **It does not make the job a gate.** Until it has run on `main` without flapping it stays report-only, and TC-ROLE-02/03 stay "re-run needed" in §3.5 and §7.3 until #93 is on `main` and a run of `main` is quoted there. **What this job still cannot say:** one API level, one image, and the tests it runs are only those that exist (two, today); a defect on a shape nobody has seeded is still the owner's phone's to find.
+
+### The seeded-inbox stage (`seeded`, report only)
+
+`launch` opens the app on an empty inbox; every defect the owner found in the week of 2026-12-14 was found on a screen with messages on it. `seeded` opens it on a
+non-empty one. **It asserts nothing about what the app shows and gates nothing.** It enters the gate only after a run has been seen **red on a build known to be wrong
+and green on one that is not**, and that run is recorded here. **That record does not exist yet** (see "Red/green record" below).
+
+**What it does.** `app.smsorganizer.seed.SeedInboxTest` (a fixture, in the test APK) writes, as the default SMS app, 28 SMS rows and one MMS: a bank-style sender with a DLT
+header (two messages), an OTP, a promotional sender, two plain numbers (three unread on one), one thread of **20** messages (the `newestByThread` shape), and an RBM agent
+(ADR-0029, ADR-0030) as a base32-addressed MMS thread. Everything is invented; the senders are DLT-shaped and name no brand. `tools/smoke/seeded.sh` then opens the app, saves
+`01-inbox-personal`, `02-inbox-transactional`, `02-inbox-promotional` (a PNG and a dump each) and a report to `build/smoke/seeded/`, reads the app's own inbox through
+`ObserveSeededInboxTest` (one `INBOXOBS` line per conversation: category, unread count, name, whether the OTP code is still in the preview), seeds two more messages and watches
+for `WATCH_SECONDS` whether they leave Personal. That last part is the question step 2.8d (ADR-0033) is meant to answer and that nothing but JVM tests has asserted.
+
+**The fixture has no `TC-` id and is not a test of the app.** It asserts only that it seeded what it was asked to; a `TC-` id is a claim about the app's behaviour, and a fixture
+that checks itself would inflate the record. A test that asserts something the *app* does on the seeded inbox gets an id, allocated by the owner of the catalogue.
+
+**What it proves, when green:** the debug build installs, takes the role, survives a first scan over 28 rows and an RBM-shaped MMS thread, is still running with an empty crash
+buffer after the inbox, the Transactional tab and the Promotional tab were opened, and the model the screens are drawn from returned at least one conversation. Exit 0 is
+**"the stage ran"**, not "the inbox looks right".
+
+**What it does not prove.** (1) **No one has looked at the screenshots by CI's say-so:** a PNG in an artifact is evidence only once a person has opened it; the dump's node count is
+recorded only to show that a screen was captured at all. (2) `INBOXOBS` is the **model, not a screen**: it can say which tab a conversation is in and not how anything is drawn.
+(3) **Opening a thread clears its badge (TC-READ-09, ADR-0032) is not exercised**: it needs a tap into a thread and a read-back of the row, which the stage does not do. (4) Selection
+mode, Move to..., blocking, search, settings and dark mode are not walked. (5) Seeding is raw provider writes: it is **not** the receive path (`SimulateIncomingSms` is), and a message
+that arrives through the radio is not tested here. (6) One API level, one image, no Google Messages, no real inbox. (7) Wall-clock seconds from a software-emulated image are not phone
+figures: the report asks for the **order** of the lines, and the 20-message thread's cost is in rows returned (§3.23), never in the emulator's milliseconds.
+
+**Red/green record: not yet recorded.** Until a `smoke/**` run of this job has been seen to fail on a build that is wrong on a seeded inbox and pass on one that is not, it stays
+report-only, as `launch` and `instrumented` did before it.
 
 **A local gate that is not this list is not a gate.** Step 1.4c added
 `message(messageId)` to `MessageRepository` and ran
@@ -3906,6 +3937,22 @@ and 2.2's classification exercised against the platform, not a fake.
 - Driving the UI by hand was **unreliable**: taps and swipes were dropped,
   `screencap` once wrote a zero-byte file, and `uiautomator dump` failed
   outright. Instrumented tests, not `input tap`, are the way to reach a screen.
+
+- **A shell `content insert` into the SMS provider exits 0, prints nothing and stores nothing.** Observed a second time, on an API 34 `google_apis` image in a cloud session
+  (an empty `content query` after `adb shell content insert --uri content://sms/inbox ...` with the app holding the SMS role): the shell is not the default SMS app, and the
+  provider drops its write without an error. **The exit status is 0, which is what makes it dangerous**: a seed script written on this route reads success and produces an
+  empty inbox that looks fine. Seed from instrumentation, as the app's uid, and check the row count afterwards (`SeedInboxTest` fails when it wrote fewer rows than it was asked to).
+- **`com.android.phone` is ANR-killed under load, and the symptom is `Failed to find provider info for sms` from whatever is seeding.** It looks exactly like a code defect and is
+  not one. `com.android.phone` hosts the Telephony provider; on a software-emulated image it was killed with `bg anr` repeatedly (guest load average above 12) while Gradle had just
+  run or the emulator had just been resumed, and any provider call in that window failed. **The answer is to wait until `service check package` and `activity` hold and
+  `com.android.phone` has stayed up, and retry; not to debug the code.** The same load kills the app process itself (`ActivityManager: Killing ... bg anr`, reported by the
+  instrumentation as `Process crashed` with nothing in the crash buffer) and, in one boot, crash-looped `com.android.systemui` until the keyguard never cleared: every screenshot
+  was an identical black PNG and `uiautomator dump` failed with `null root node`. **That boot could not produce any screen**, and the screen pass moves to the KVM job.
+- **A setup that leaves something out costs the next session an hour.** `tools/emulator/cloud-emulator.sh setup` did not install `build-tools;36.0.0`, and Gradle fails with
+  `Failed to find Build Tools revision 36.0.0` without it; it does now. A container with no SDK needs the command-line tools unzipped into `$ANDROID_HOME/cmdline-tools/latest` first.
+  Retry note, not a finding: Maven Central returned HTTP 429 once during a build, and a rerun with `--max-workers=2` succeeded.
+- `adb install` can fail with a `NullPointerException` in the storage service on this image where `adb install --no-streaming` works, and either can fail with `Broken pipe` when
+  `system_server` restarts mid-command: wait for the services to hold, then retry.
 
 **API 36 does not work here, though it is what we target.** The
 `system-images;android-36;default;x86_64` image boots, but its `system_server`

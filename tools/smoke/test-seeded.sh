@@ -64,7 +64,7 @@ run() { # name expected_exit VAR=value...
   rm -rf "$TMP/out"
   env PATH="$TMP:$PATH" SMOKE_OUT_DIR="$TMP/out" SEEDED_LAUNCH_WAIT=0 SEEDED_WATCH_SECONDS=0 SEEDED_ROLE_ATTEMPTS=2 SEEDED_ROLE_POLL=0 \
     FAKE_SEED_RAW="$TMP/ok.txt" FAKE_SEEDLOG="$TMP/seed-ok.log" FAKE_OBS_RAW="$TMP/ok.txt" FAKE_OBSLOG="$TMP/obs-ok.log" FAKE_DUMP="$TMP/dump.xml" \
-    "$@" "$HERE/seeded.sh" /dev/null /dev/null > "$TMP/log" 2>&1
+    "$@" "${SEEDED_SCRIPT:-$HERE/seeded.sh}" /dev/null /dev/null > "$TMP/log" 2>&1
   local got=$?
   if [ "$got" -eq "$want" ]; then echo "ok    $name (exit $got)"; else echo "FAIL  $name: wanted exit $want, got $got"; sed 's/^/        /' "$TMP/log"; fails=$((fails+1)); fi
 }
