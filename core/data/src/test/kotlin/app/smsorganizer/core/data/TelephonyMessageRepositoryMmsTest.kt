@@ -389,6 +389,116 @@ class TelephonyMessageRepositoryMmsTest {
             assertThat(mmsUpdates.single().args).containsExactly("42", "0").inOrder()
         }
 
+    // ---- the card description of an RCS business message is metadata, not an attachment (ADR-0031) ----
+
+    private fun botPart(
+        mms: Map<String, Any?>,
+        contentType: String = BOT_V1_0,
+    ) = part(mms, contentType) + (Telephony.Mms.Part.TEXT to """{"card":"synthetic"}""")
+
+    private suspend fun TestScope.attachmentTypesOf(
+        vararg parts: (Map<String, Any?>) -> Map<String, Any?>,
+    ): List<String> {
+        val mms = mmsRow(threadId = 7)
+        provider.mmsMessages = listOf(mms)
+        provider.mmsParts = parts.map { it(mms) }
+        var seen = emptyList<String>()
+        repository().observeMessages(threadId = 7).test {
+            seen = awaitItem().single().attachments.map { it.contentType }
+            cancelAndIgnoreRemainingEvents()
+        }
+        return seen
+    }
+
+    @Test
+    fun `the bot message part is not an attachment, and the picture beside it is`() =
+        runTest {
+            val mms = mmsRow(threadId = 7)
+            provider.mmsMessages = listOf(mms)
+            provider.mmsParts = listOf(smilPart(mms), botPart(mms), imagePart(mms, "image/jpeg"))
+
+            repository().observeMessages(threadId = 7).test {
+                val message = awaitItem().single()
+
+                assertThat(message.attachments.map { it.contentType }).containsExactly("image/jpeg")
+                // Its JSON is not the message's text either.
+                assertThat(message.body).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** The type is versioned: the family is matched, not `v1.0`. Case does not matter in a media type. */
+    @Test
+    fun `every version of the bot message type is dropped, in any case`() =
+        runTest {
+            for (type in listOf(
+                BOT_V1_0,
+                "application/vnd.gsma.botmessage.v1.1+json",
+                "application/vnd.gsma.botmessage.v2.0+json",
+                "Application/VND.GSMA.BotMessage.v1.0+JSON",
+            )) {
+                assertThat(
+                    attachmentTypesOf({ botPart(it, type) }, { imagePart(it, "image/png") }),
+                ).containsExactly("image/png")
+            }
+        }
+
+    /** The other direction: what only resembles it stays an attachment, so nothing real is hidden. */
+    @Test
+    fun `other application types, including other GSMA ones, stay attachments`() =
+        runTest {
+            val real =
+                listOf(
+                    "application/pdf",
+                    "video/mp4",
+                    "application/vnd.gsma.rcs.ft-http+xml",
+                    "application/vnd.gsma.botmessage",
+                )
+            for (type in real) {
+                assertThat(attachmentTypesOf({ part(it, type) }, { imagePart(it, "image/jpeg") }))
+                    .containsExactly(type, "image/jpeg")
+                    .inOrder()
+            }
+        }
+
+    /** Never an empty bubble: dropped alone it would leave nothing to show, so it stays and the bubble names it. */
+    @Test
+    fun `a message whose only part is the bot message keeps it, so the bubble is not empty`() =
+        runTest {
+            assertThat(attachmentTypesOf({ smilPart(it) }, { botPart(it) })).containsExactly(BOT_V1_0)
+        }
+
+    /** With text there is something to show, so the metadata goes and the text stays. */
+    @Test
+    fun `a bot message beside text only drops the metadata`() =
+        runTest {
+            val mms = mmsRow(threadId = 7)
+            provider.mmsMessages = listOf(mms)
+            provider.mmsParts = listOf(botPart(mms), textPart(mms, "your statement is ready"))
+
+            repository().observeMessages(threadId = 7).test {
+                val message = awaitItem().single()
+
+                assertThat(message.attachments).isEmpty()
+                assertThat(message.body).isEqualTo("your statement is ready")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** A blank text part is no text: the bubble would be empty, so the metadata stays. */
+    @Test
+    fun `a blank text part does not count as something to show`() =
+        runTest {
+            val mms = mmsRow(threadId = 7)
+            provider.mmsMessages = listOf(mms)
+            provider.mmsParts = listOf(botPart(mms), textPart(mms, "   "))
+
+            repository().observeMessages(threadId = 7).test {
+                assertThat(awaitItem().single().attachments.map { it.contentType }).containsExactly(BOT_V1_0)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     private fun TestScope.repository() =
         TelephonyMessageRepository(
             ApplicationProvider.getApplicationContext<Context>(),
@@ -473,6 +583,8 @@ class TelephonyMessageRepositoryMmsTest {
     private companion object {
         /** `msg_box` values, which are not the SMS `type` values (docs/04 §2). */
         const val MMS_INBOX = Telephony.Mms.MESSAGE_BOX_INBOX
+
+        const val BOT_V1_0 = "application/vnd.gsma.botmessage.v1.0+json"
         const val MMS_SENT = Telephony.Mms.MESSAGE_BOX_SENT
 
         /** `addr.type`: 137 is who it came from, 151 is who it went to (docs/04 §2). */
