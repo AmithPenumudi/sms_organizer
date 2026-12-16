@@ -7,9 +7,9 @@ import androidx.room.Transaction
 /**
  * Throws away what the scan derived and restarts it (step 2.8f, ADR-0034).
  *
- * **Its statements name `message_label`, `conversation_meta` (the two cache columns only) and `scan_state`, and no other
- * table.** `sender_profile`, where an override and a block live, and the user columns of `conversation_meta` (pins, archives,
- * mutes), are not reachable from here; `LabelRebuildUnencryptedTest` holds that as behaviour.
+ * **Its statements name `message_label`, `conversation_meta` (the two cache columns only) and `scan_state`, and no
+ * other table.** `sender_profile`, where an override and a block live, and the user columns of `conversation_meta`
+ * (pins, archives, mutes), are not reachable from here; `RoomLabelRebuildUnencryptedTest` holds that as behaviour.
  */
 @Dao
 abstract class LabelRebuildDao {
