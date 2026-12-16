@@ -9,6 +9,7 @@ import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
+import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
@@ -92,6 +93,7 @@ class ConversationRouteOrganiseTest {
                 blockSender = BlockSender(FakeBlockedSenderRepository()),
                 deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
                 markRead = MarkRead(messages),
+                markConversationRead = MarkConversationRead(messages, FakeNotifier()),
                 simRepository = FakeSimRepository(),
                 explainCategory = ExplainCategory(labels),
                 pinConversation = PinConversation(meta) { 5L },

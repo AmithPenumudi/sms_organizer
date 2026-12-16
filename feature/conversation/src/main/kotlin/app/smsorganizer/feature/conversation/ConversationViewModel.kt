@@ -8,6 +8,7 @@ import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
+import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
@@ -57,6 +58,7 @@ class ConversationViewModel(
     private val blockSender: BlockSender,
     deleteMessages: DeleteMessages,
     markRead: MarkRead,
+    markConversationRead: MarkConversationRead,
     simRepository: SimRepository,
     private val explainCategory: ExplainCategory,
     pinConversation: PinConversation,
@@ -83,6 +85,12 @@ class ConversationViewModel(
         // means the user opened the SIM tray, which they cannot do from here
         // (`SimRepository`).
         viewModelScope.launch { sims.value = simRepository.activeSims() }
+
+        // Opening a conversation marks the whole thread read and takes its notification down (FR-M10, ADR-0032): once,
+        // here, when the view model for this thread is created, not on scroll and not again for a message that arrives
+        // while it is open (a deliberate non-goal, ADR-0032). `launchReporting` because a provider that refuses the
+        // write (the app is not the default) must cost the badge and never the screen.
+        launchReporting("markRead") { markConversationRead(threadId) }
     }
 
     /** The answer to "Why this category?" while the dialog is open, else null (step 2.2d). */
