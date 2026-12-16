@@ -55,6 +55,7 @@ class ScanCatchUpProbeTest {
             }
             Thread.sleep(POLL_MS)
         } while (System.currentTimeMillis() - start < watchSeconds * MS)
+        Log.i(TAG, providerDates())
         val labelled = runBlocking { container.scanInbox.catchUp() }
         Log.i(TAG, "manualCatchUp labelled=$labelled")
         Log.i(TAG, "afterManualCatchUp ${snapshot()}")
@@ -65,6 +66,58 @@ class ScanCatchUpProbeTest {
         val needed = runBlocking { container.scanInbox.isNeeded() }
         return "isNeeded=$needed ${work(SCAN)} ${work(CATCH_UP)} " +
             "laterBank=${basis("AX-LATERBK")} laterPromo=${basis("BZ-LATERPR")} control=${basis("AD-OTPDMO")}"
+    }
+
+    /**
+     * What the PROVIDER holds, read directly and not through the app: how old a thread's own message is, how old the provider's
+     * thread row says it is, and whether the provider's thread snippet is the newest message by date or the last one written.
+     * It separates "the app shows the wrong thing" from "the provider was given the rows in an order no phone produces"
+     * (finding 6). Booleans and minutes only; never a body.
+     */
+    private fun providerDates(): String {
+        val sms = android.provider.Telephony.Sms.CONTENT_URI
+        val threads = android.net.Uri.parse("content://mms-sms/conversations?simple=true")
+        val resolver = context.contentResolver
+
+        fun row(
+            address: String,
+            order: String,
+        ): Triple<Long, Long, String>? =
+            resolver
+                .query(sms, arrayOf("_id", "date", "thread_id", "body"), "address = ?", arrayOf(address), order)
+                ?.use {
+                    if (it.moveToFirst()) {
+                        Triple(
+                            it.getLong(1),
+                            it.getLong(2),
+                            it.getString(3).orEmpty(),
+                        )
+                    } else {
+                        null
+                    }
+                }
+
+        fun threadRow(threadId: Long): Pair<Long, String>? =
+            resolver
+                .query(threads, arrayOf("date", "snippet"), "_id = ?", arrayOf(threadId.toString()), null)
+                ?.use { if (it.moveToFirst()) it.getLong(0) to it.getString(1).orEmpty() else null }
+
+        val now = System.currentTimeMillis()
+        val minutes = { ms: Long -> (now - ms) / MINUTE_MS }
+        // PERSON_B: one message, written as 180 minutes old. TESTBK: two messages, the newer one written first.
+        val one = row("+919000000002", "date DESC")
+        val byDate = row("VM-TESTBK", "date DESC")
+        val byId = row("VM-TESTBK", "_id DESC")
+        val oneThread = one?.let { threadRow(it.second) }
+        val twoThread = byDate?.let { threadRow(it.second) }
+        return "providerDates personB: smsAgeMin=${one?.first?.let(
+            minutes,
+        )} threadAgeMin=${oneThread?.first?.let(minutes)} " +
+            "testbk: newestByDateAgeMin=${byDate?.first?.let(
+                minutes,
+            )} threadAgeMin=${twoThread?.first?.let(minutes)} " +
+            "threadSnippetIsNewestByDate=${twoThread?.second == byDate?.third} " +
+            "threadSnippetIsLastWritten=${twoThread?.second == byId?.third}"
     }
 
     private fun work(name: String): String {
@@ -90,6 +143,7 @@ class ScanCatchUpProbeTest {
     private companion object {
         const val TAG = "SCANPROBE"
         const val MS = 1000L
+        const val MINUTE_MS = 60_000L
         const val POLL_MS = 10_000L
         const val DEFAULT_WATCH_S = 100L
         const val SCAN = "inbox-scan"
