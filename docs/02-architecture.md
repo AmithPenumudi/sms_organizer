@@ -196,6 +196,16 @@ about it are load-bearing:
   reason: a bank header is not a conversation, and most of them are addresses no
   SMS can be delivered to at all.
 
+**Opening a conversation marks it read too** (ADR-0032), through the same
+`MarkConversationRead`, once when the thread is opened. A message arriving into a
+thread that is **already** open stays unread and notifies: ADR-0032 records that as
+a deliberate non-goal rather than an oversight, and names what it would cost. Until
+ADR-0032 the open path was the one read path nothing specified, which is why a
+thread the user had read kept its badge while a thread they had replied to did not.
+In read-only mode the provider refuses the write and the badge stays, deliberately:
+read state lives in the provider and nowhere else (`04` §2), and a local marker that
+disagrees with it is worse than a count FR-M13's banner already explains.
+
 Sending a reply marks the conversation read and takes its notification down,
 whatever the radio then says -- the platform leaves the field showing "sending"
 until the notification is updated or cancelled, so a refused send cannot be left
@@ -508,7 +518,7 @@ The order matters: Play policy says SMS permissions may only be requested **afte
 Read-only mode is driven by two things, both in `PlatformDefaultSmsAppRepository`:
 
 1. `observeIsDefaultSmsApp()` registers a receiver for `ACTION_DEFAULT_SMS_PACKAGE_CHANGED` for as long as a screen collects it, and emits the current answer immediately. This is what flips the UI while it is on screen.
-2. A re-read on every `onResume`, because the user can change the default SMS app in Settings while this app is in the background, and because returning from the role dialog is itself a resume.
+2. A re-read on every `onResume`, because the user can change the default SMS app in Settings while this app is in the background, and because returning from the role dialog is itself a resume. **It is in `MainActivity`, in both states.** It used to live only in `OnboardingRoute`, which is composed only while the app is *not* default, so the one state where losing the role matters had no re-read. A process that survives losing the role (the platform usually kills it because the role's permissions are revoked, but that is its behaviour and not this design) falls back to read-only on the next resume (TC-ROLE-07).
 
 The manifest-declared `DefaultSmsChangedReceiver` is deliberately **not** in that
 path. Android 8+ restricts manifest receivers for implicit broadcasts, so relying
