@@ -759,6 +759,30 @@ internal class TelephonySmsDataSource(
     }
 
     /**
+     * The thread each of [ids] is filed under now, for the restore check (step 2.8f, ADR-0034): **one row per id asked
+     * about**, so the answer is bounded by the id list and not by the table, in chunks of [PREVIEW_CHUNK]. Only the id
+     * and
+     * the thread are selected. An id that is not there is absent from the map; a null cursor throws, as above.
+     */
+    fun threadIdsOf(ids: List<Long>): Map<Long, Long> {
+        val threads = mutableMapOf<Long, Long>()
+        for (chunk in ids.chunked(PREVIEW_CHUNK)) {
+            val cursor =
+                checkNotNull(
+                    contentResolver.query(
+                        Telephony.Sms.CONTENT_URI,
+                        arrayOf(Telephony.Sms._ID, Telephony.Sms.THREAD_ID),
+                        "${Telephony.Sms._ID} IN (${chunk.placeholders()})",
+                        chunk.asArguments(),
+                        null,
+                    ),
+                ) { "the provider returned no cursor" }
+            cursor.use { while (it.moveToNext()) threads[it.getLong(0)] = it.getLong(1) }
+        }
+        return threads
+    }
+
+    /**
      * For each of [threadIds], the newest message as (`_id`, date), in as many queries as there are chunks of
      * [PREVIEW_CHUNK] ids -- never one per thread. **No body is selected**: only the thread, the row and the date, so
      * nothing large is held and no text is read that the preview will not use. Rows come `date DESC` and the first one

@@ -40,6 +40,9 @@ class FakeLabelRepository : LabelRepository {
     /** What is stored now, one per message, in the order first saved. */
     val saved: List<MessageLabel> get() = byMessage.values.toList()
 
+    /** What `LabelRebuild` does to the real store: every label gone (a test of the rebuild uses it). */
+    fun discardAll() = byMessage.clear()
+
     /** How many labels were written, including the ones that replaced another. */
     var saveCalls = 0
         private set
