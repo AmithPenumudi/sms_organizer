@@ -80,6 +80,21 @@ note '```'; note "$(sed 's/^.*SPIKE *: *//' "$OUT/spike-provider.txt" | grep -v 
 blank="$(grep -o 'blank-snippet-threads=[0-9]*' "$OUT/spike-provider.txt" | tail -1)"
 note "**Q3 answer: ${blank:-the test produced no answer (see the instrument result above)}.** A count above 0 means the provider itself left a snippet blank over messages that exist."
 
+# ---- Q4: marking read when the app is NOT the default (the owner's setup) ---------------------------------------------------
+note "## Q4 Does the provider change when the app marks a thread read after losing the role?"
+# The role must be absent when the permissions are pinned, and absent when the test process starts: taking it away from a running
+# process revokes what it granted and the platform kills that process. Nothing of this app is running here (the Q3 run ended).
+adb shell cmd role remove-role-holder android.app.role.SMS "$PKG" > /dev/null 2>&1; sleep 3
+for perm in READ_SMS SEND_SMS RECEIVE_SMS RECEIVE_MMS RECEIVE_WAP_PUSH READ_CONTACTS READ_PHONE_STATE POST_NOTIFICATIONS; do
+  adb shell pm grant "$PKG" "android.permission.$perm" > /dev/null 2>&1
+done
+adb shell cmd role add-role-holder --user 0 android.app.role.SMS "$PKG" > /dev/null 2>&1; sleep 3
+adb logcat -c
+adb shell am instrument -w -e class app.smsorganizer.spike.ReadMarkSpikeTest "$inst" > "$OUT/spike-readmark-instrument.txt" 2>&1
+adb logcat -d -s SPIKE:I > "$OUT/spike-readmark.txt" 2>&1
+note "instrument result: \`$(tail -3 "$OUT/spike-readmark-instrument.txt" | tr '\n' ' ')\`"
+note '```'; note "$(sed 's/^.*SPIKE *: *//' "$OUT/spike-readmark.txt" | grep -v receiver-reached)"; note '```'
+
 adb logcat -b all -d > "$OUT/spike-logcat.txt" 2>&1 || true
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 say "report: $REPORT"
