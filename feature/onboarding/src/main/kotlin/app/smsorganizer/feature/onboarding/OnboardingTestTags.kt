@@ -8,5 +8,4 @@ package app.smsorganizer.feature.onboarding
 object OnboardingTestTags {
     const val READ_ONLY_BANNER = "onboarding:readOnlyBanner"
     const val SET_DEFAULT_BUTTON = "onboarding:setDefaultButton"
-    const val IS_DEFAULT_CONFIRMATION = "onboarding:isDefaultConfirmation"
 }
