@@ -69,7 +69,7 @@ internal fun ContentResolver.canonicalAddresses(ids: Set<Long>): Map<Long, Strin
                 while (cursor.moveToNext()) {
                     cursor
                         .getString(address)
-                        ?.takeIf { it != UNKNOWN_SENDER_PLACEHOLDER }
+                        ?.takeIf { !it.contains("UNKNOWN") }
                         ?.let { put(cursor.getLong(id), it) }
                 }
             }
