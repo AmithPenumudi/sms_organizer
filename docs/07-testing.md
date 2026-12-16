@@ -3599,18 +3599,29 @@ and 2.2's classification exercised against the platform, not a fake.
 
 **Seeding limits, each one observed.**
 
-- The modem **truncates the sender**: `AX-HDFCBK-T` arrived as `AX-HDFCBK`, so a
-  full DLT header cannot be delivered this way. A test that needs one must put
-  it in the provider from inside the app's own process.
-- **Only the first `adb emu sms send` after a boot was delivered.** Four later
-  ones returned `OK` at the console and never arrived. Treat one seeded message
-  per boot as the budget until someone finds the cause.
+- **`adb emu sms send` is not a dependable seeding route here.** Across four
+  boots it delivered **once**, on the first attempt of the first boot; every
+  later attempt returned `OK` at the emulator console and never arrived. On a
+  freshly wiped boot, four sends (two alphanumeric senders and a numeric
+  control) all failed, and `logcat` held **no `InboundSmsHandler` or
+  `SMS_DELIVER` line at all**, so the platform's inbound stack was not
+  processing them. The cause is not known. **Seed by instrumentation instead**,
+  from the test APK running as the app's own uid.
 - `content insert --uri content://sms` from the adb shell is **accepted with no
   error and inserts nothing** -- the platform rule that only the default SMS app
-  may write, visible directly. It is not a seeding route.
+  may write, visible directly. It is not a seeding route either.
+- **Rows survive a restart of the same AVD.** `-no-snapshot` does not wipe
+  userdata. This is written down because it caused a misreading in the first
+  draft of this section: a row left over from an earlier boot was read as the
+  result of a later send, and a sender-truncation "finding" was written from it
+  that the evidence never supported. **Boot with `-wipe-data` before anything
+  that reads the provider**, or check `_id` against what was there before.
 - `cmd role add-role-holder` prints `java.util.concurrent.TimeoutException`
-  whether or not it took effect, and one call in three did not move the holder.
-  **Poll `cmd role get-role-holders`; never read its exit status.**
+  whether or not it took effect, so **its exit status says nothing**. It is also
+  slow to take: on a freshly wiped device six attempts over a minute all left
+  the holder unchanged, and it succeeded about two minutes later. **Poll
+  `cmd role get-role-holders` until it reports what you asked for, and fail
+  loudly if it never does.**
 - Driving the UI by hand was **unreliable**: taps and swipes were dropped,
   `screencap` once wrote a zero-byte file, and `uiautomator dump` failed
   outright. Instrumented tests, not `input tap`, are the way to reach a screen.
@@ -3618,9 +3629,10 @@ and 2.2's classification exercised against the platform, not a fake.
 **API 36 does not work here, though it is what we target.** The
 `system-images;android-36;default;x86_64` image boots, but its `system_server`
 restarts repeatedly under software emulation -- an `IActivityManager` NPE, then
-`Can't find service: window`, then `DeadObjectException` -- and its modem never
-came up (`gsm.sim.state` stayed empty for over five minutes), so `emu sms send`
-delivered nothing. Seen at the 2048 MB default and again at 4096 MB. **API 34 is
+`Can't find service: window`, then `DeadObjectException`. Seen at the 2048 MB
+default and again at 4096 MB. (`gsm.sim.state` was empty on API 34 boots too,
+including the one boot that did deliver a message, so it is not an indicator of
+anything here and no claim rests on it.) **API 34 is
 therefore the image, the same one the `launch` job uses, and behaviour that
 differs only on API 35 or 36 is not seen here.** Cold boot: about 5.5 minutes at
 2048 MB, about 4 at 4096.
@@ -3638,13 +3650,17 @@ reported `BUILD FAILED` with `tests="2" failures="2"`. **Read the XML under
 evidence that a test ran.** `cloud-emulator.sh release` is the step that avoids
 it.
 
-**A portability defect in `DefaultSmsRoleTest`, found here.** Both tests failed
+**`DefaultSmsRoleTest` fails here, cause not established.** Both tests failed
 with `ComposeTimeoutException: ... still not satisfied after 1000 ms`. Three
-`waitUntilExactlyOneExists` call sites pass no `timeoutMillis`, so they take
-Compose's 1 s default. TC-ROLE-02/03 pass on the owner's phone, so **this is the
-test being tight, not the app being wrong** -- but a 1 s default is tight for any
-slow device, and these tests cannot run anywhere but a fast one until it is
-raised.
+`waitUntilExactlyOneExists` call sites pass no `timeoutMillis` and so take
+Compose's 1 s default, which is tight for any slow device. **But that is not the
+only candidate:** each test runs `cmd role add-role-holder` immediately before
+the wait, and on this emulator that call is both slow and unreliable (above), so
+the wait may be failing because the role never moved rather than because the UI
+was late. **The mutant decides it.** If raising the timeout alone makes them
+pass, the timeout was the cause; if they still fail, the test must poll the role
+holder before waiting on the UI. TC-ROLE-02/03 last passed on the owner's phone
+at step 1.1, not against current `main`, so that is not evidence either way.
 
 **Two operational rules.** Build **before** starting the emulator: Gradle and
 the emulator share the container's four CPUs, and running both at once ANR'd the
