@@ -31,11 +31,12 @@ internal const val MMS_TABLE = "pdu"
  *
  * **It relies on the provider's private table names** ([SMS_TABLE], [MMS_TABLE]) and on it executing a sub-select in
  * a selection, neither of which AOSP documents (ADR-0037 records the decision and the alternatives). **Observed:** the
- * API 34 emulator's provider accepted it on both tables (docs/07 TC-PERF-03). **Not observed:** any other provider,
- * the owner's phone included (device row 2.8j-a). **There is deliberately no fallback for a provider that refuses**
- * (`docs/10` §4 rule 11: a guard for a fault nobody has seen is rejected): such a provider would answer with an
- * `IllegalArgumentException` or a `SQLiteException`, which the preview's fail-open does not catch, and the inbox
- * would fail. If the row finds one, the guard comes back with that refusal quoted as its observation.
+ * API 34 emulator's provider (one image, software-emulated) accepted it on both tables (docs/07 TC-PERF-03).
+ * **Not observed:** any other provider, the owner's phone included (device row 2.8j-a). **There is deliberately no
+ * fallback read for a provider that refuses** (`docs/10` §4 rule 11: a guard for a fault nobody has seen is rejected).
+ * A refusal is an `IllegalArgumentException` or a `SQLiteException`, which the preview's existing fail-open covers: the
+ * snippet stays blank and the next emission tries again, as for any other refusal. If the row finds a provider that
+ * refuses, the fallback comes back with that refusal quoted as its observation.
  */
 internal fun ContentResolver.queryNewestPerThread(
     uri: Uri,
