@@ -6,6 +6,7 @@ import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
+import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
@@ -74,9 +75,7 @@ class ConversationViewModelTest {
     }
 
     @After
-    fun resetMainDispatcher() {
-        Dispatchers.resetMain()
-    }
+    fun resetMainDispatcher() = Dispatchers.resetMain()
 
     /**
      * An open thread that has not been read yet is not an empty thread, and the
@@ -851,6 +850,7 @@ class ConversationViewModelTest {
         blockSender = BlockSender(blocked),
         deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
         markRead = MarkRead(messages),
+        markConversationRead = MarkConversationRead(messages, FakeNotifier()),
         simRepository = sims,
         explainCategory = ExplainCategory(labels),
         pinConversation = PinConversation(meta) { NOW },
