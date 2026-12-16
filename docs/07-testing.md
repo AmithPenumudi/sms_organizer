@@ -3516,6 +3516,32 @@ jobs were, so that they fail independently and in parallel.
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `release` | **not built.** Arrives with the first tag | |
 
+**The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
+2026-12-14 was found by a person looking at a screen and by none of the eight steps above. The job grows stages after the launch check, in the same
+workflow, on the same emulator. **PR 1 asserts nothing and changes no verdict:** `tools/smoke/spike.sh` runs three probes and writes what it saw to the
+run's summary and to `launch-smoke-logs` (`spike-report.md`). The three questions, and what was run to answer each:
+
+1. **Can the SMS role be granted without a dialog?** `cmd role add-role-holder --user 0 android.app.role.SMS <package>`, then `dumpsys role` to see the
+   holders. (`DefaultSmsRoleTest` already uses `cmd role`; there is no `get-role-holders` subcommand.) What this costs: the role dialog and the
+   "become default" screen stay untested here, and they are device-row material.
+2. **Can `adb shell am broadcast -n` reach a NON-exported receiver?** Two receivers in the **test APK** (never installed outside a test run), identical
+   but for `android:exported`; the exported one is the control, because a negative on the other means nothing unless the method can deliver at all. This
+   decides whether a seeding receiver may exist in a debug build **the owner runs on a daily phone**: if the shell can reach a non-exported receiver,
+   the receiver cannot be non-exported, and seeding is done by instrumentation, never by an exported receiver (any app on the phone could then write
+   into the owner's inbox).
+3. **Does the emulator's provider leave a thread's snippet blank over readable messages** (TC-READ-07)? `ProviderShapeSpikeTest` writes synthetic SMS,
+   a captioned MMS, an image-only MMS and an RBM-agent MMS with a bot-message part, as the default app, and logs what the *provider* made of each
+   (counts and flags, never text). If it does not, "blank preview" is not emulator territory and the next PR shrinks to the unread badge alone.
+
+**What this will never be, and so what always needs a real phone and a real inbox:** any data shape nobody has seen yet (the owner's inbox is the
+corpus nobody else has); Google Messages, or any other app, as the default SMS app, and whether the platform refuses a write from an app that is not;
+RCS and whatever another app mirrors into the provider; a vendor's own provider changes and permission screens; real GPU, font and compositor output
+(a word drawn over a picture is Roborazzi's and the owner's, **not** approximated by comparing node bounds, which would report green without
+checking the named thing); absolute time on a phone (a software-rendered emulator gives growth with size and a step between commits, a floor, and
+**no figure here is a phone figure**); notification behaviour on a real device; an inbox of tens of thousands of threads of mixed history.
+**Every new shape the phone shows becomes one more fixture**, and a check enters the gate only after it has been seen red on a build known to be bad
+and green on one that is not, as `launch` did.
+
 **A local gate that is not this list is not a gate.** Step 1.4c added
 `message(messageId)` to `MessageRepository` and ran
 `testDebugUnitTest test detekt ktlintCheck lintDebug` -- all green, 321 tests --
