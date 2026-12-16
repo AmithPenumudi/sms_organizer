@@ -65,7 +65,9 @@ import java.util.concurrent.ConcurrentHashMap
 class TelephonyMessageRepository(
     context: Context,
     private val io: CoroutineDispatcher,
-    /** Debug-only stage timings (step 2.8k); [StageTrace.Off] in a build that ships. Counts and durations, nothing else. */
+    /**
+     * Debug-only stage timings (step 2.8k); [StageTrace.Off] in a build that ships. Counts and durations, nothing else.
+     */
     private val trace: StageTrace = StageTrace.Off,
     private val nanoTime: () -> Long = System::nanoTime,
 ) : MessageRepository {

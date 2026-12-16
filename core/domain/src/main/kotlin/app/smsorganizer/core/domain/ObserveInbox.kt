@@ -36,7 +36,11 @@ import kotlinx.coroutines.flow.onEach
  * requirement are one predicate, [blockedBy]: a conversation the Blocked folder
  * shows is a conversation this one does not, so neither list can drift into
  * showing a thread the other one also shows.
+ *
+ * It takes the five sources, the dispatcher, and (step 2.8k) the debug-only trace with its clock: each is a different
+ * thing it builds on, which is why the parameter list is long.
  */
+@Suppress("LongParameterList")
 class ObserveInbox(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
