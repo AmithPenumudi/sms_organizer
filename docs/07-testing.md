@@ -279,6 +279,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-07 | A conversation whose provider snippet is **blank** shows the text of its newest message (SMS or MMS, sent or received); a snippet the provider filled is never replaced; a newest message with no text stays blank ("Attachment"); an unreadable message leaves it blank and is not remembered | ✓ |
 | TC-READ-08 | An agent thread whose canonical address is the unpadded base32 of the whole agent URI, over an MMS whose `addr` holds the plain URI: the row is named for the agent (not the encoded string), is the same sender as the plain address, and its preview is the text part (instrumented, `InboxShapesTest`; **two of the three are red until ADR-0030's decoder is on the branch**, see the paragraph below) | instrumented, report-only job (§5) |
 | TC-READ-09 | Opening a conversation marks the whole thread read and cancels its notification; a thread already read is not written again; a provider that refuses the write costs the badge and not the screen | ✓ |
+| TC-READ-10 | A change that lands **after the observer is registered and before the first read finishes** is read again: the inbox and a thread do not sit stale until an unrelated notification (step 2.8i) | ✓ |
 | TC-READ-11 | `ObserveInbox` emits nothing until **each** of its five sources (provider conversations, block list, cached categories, sender overrides, organised flags) has emitted once; releasing the held source brings the row (ADR-0036) | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
@@ -3533,6 +3534,7 @@ The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
 | TC-PERF-02 | Conversation: one thread of 10,000 messages, the same | ✓ | **pass**, re-run pending (2026-12-04) |
 | TC-PERF-03 | The inbox's first emission **over the real provider**: queries issued, rows returned per kind of query and contact lookups, for a seeded inbox of N threads x M messages with a blank snippet over a chosen share. Counts, not durations | report only | **P1 red** on current code (see Step 2.8e), P2, P3, P4 green |
 | TC-PERF-04 | The same cells compared as **growth ratios** on the threads axis and the messages axis, and the whole first emission against the repository's own read. Ratios only; no figure is a phone figure | report only | observed, **not a claim** (see Step 2.8e) |
+| TC-PERF-05 | The first conversation list and the first read of a thread arrive with **no virtual time spent** (not held for the 150 ms re-query window), and a change after it still waits the whole window (step 2.8i). A JVM test on virtual time, not a timing figure | ✓ | **pass** |
 
 Both live in `:benchmark`, a `com.android.test` module, and run with:
 
@@ -3693,6 +3695,33 @@ version had a survivor (a cold-cell mutant, because its fixture had the same tim
 different API level. **It is not promoted**: the `first-paint` job is report-only and not a pull-request check, and promotion waits for a correct fix and a run on `main`. Android 17 and the owner's
 real inbox (mixed senders, a history of tens of thousands of messages, what Google Messages leaves in the part table, a scan running at the same time) are not here. The first scan racing a cold open is read from
 the code and **not measured**. An absolute time on a phone is the owner's: row 2.8e-a.
+
+#### Step 2.8i: the first read is not held for the re-query debounce (TC-PERF-05, TC-READ-10)
+
+`observe()` in `TelephonyMessageRepository` (two callers: `observeConversations` and `observeMessages`) registered its observer, sent its own first trigger, and put the whole flow through
+`debounce(150)`, so a cold open waited the window before its first query. The debounce's documented reason (docs/03 §3.3) is a burst of change notifications; the first read answers none.
+**No timing figure is claimed: the argument is that the delay is applied by a mechanism whose purpose does not cover the case.** The fix is in docs/06 step 2.8i; the tests are in
+`TelephonyMessageRepositoryFirstReadTest` (Robolectric, virtual time).
+
+| ID | What it asserts | How a wrong version fails it |
+|---|---|---|
+| TC-PERF-05 | The first conversation list, and the first read of a thread, arrive when `testScheduler.currentTime == 0`; a change after the first read arrives at exactly the 150 ms window | M0 (the plain `debounce(150)` back) fails all three; M3 (no window for changes) fails the third |
+| TC-READ-10 | A change fired **from inside the first provider query** is read again, for the inbox and for a thread, and an observer is already registered when that first query runs | M1b (registration lags the first read) and M2 (changes ignored until the first read finishes) fail it |
+
+**Each mutant was applied, the unit tests run, and the change reverted** (`:core:data:testDebugUnitTest`, this file and `TelephonyMessageRepositoryTest`). None failed to compile.
+
+| Mutant | Result |
+|---|---|
+| M0 `debounce(REQUERY_DEBOUNCE_MS)` for every trigger | **killed**: the two virtual-time-zero tests and the window test fail |
+| M1b the first trigger is sent, then `delay(1)`, then the observer is registered | **killed**: the two lost-change tests fail, and so do the two existing re-query tests |
+| M2 the observer ignores changes until the first read has finished | **killed**: both lost-change tests fail |
+| M3 `debounce { 0L }` (no window for changes either) | **killed**: the window test, both lost-change tests and the existing burst test fail |
+| M1 as first written: a single `yield()` between the trigger and the registration | **survived, and is equivalent on this scheduler, not a kill target**: one hop is not enough to put the first query ahead of the registration, so the order the test asserts still holds. It is recorded because it is the plausible-looking reorder and it was **not** detected, which is why M1b (a `delay`, which does reorder) is the mutant that counts, and why the test also asserts the order directly (an observer is registered when the first query runs) rather than resting on a mutant |
+
+**"At once" and a change in the same instant.** It was predicted that `debounce`'s conflated upstream would let a change offered with the first trigger overwrite it and put the first read behind the window. **A characterisation of the operator (not of the repository, which cannot be made to inject that change) showed otherwise**: the first trigger arrives at virtual time 0 and the change after the window, both. The prediction was wrong and the test says so; it was seen to fail with the per-element window removed. Single-threaded test dispatcher only.
+
+**What this does not establish.** It is JVM-only, on `StandardTestDispatcher`: how the real `io` dispatcher interleaves the producer and the collector is not tested, which is the reason the
+registration and the first trigger are held in one coroutine rather than by a test of scheduling. The saving is the window once per cold open of each observed flow, and **is not measured**.
 
 ## 4. Regression strategy
 
@@ -3990,6 +4019,12 @@ Robolectric test through the real activity fails the same way. The harness
 pinning permissions, and a lost broadcast, are both excluded as the cause; the
 broadcast path was not tested in isolation and is not needed, since the re-read
 is what flips the screen. See §3.5 TC-ROLE-07.
+
+**Another way a check can lie, general to every coroutine-timing test here: a test on virtual time that awaits an item has already advanced the clock it meant to measure.** Turbine's
+`awaitItem` suspends, `runTest` skips the delay, and the item arrives having "cost" nothing: so a test that only awaits the first emission **passes on a flow that holds it for the whole
+150 ms re-query window**, the defect step 2.8i fixes. Any assertion about elapsed time must read the scheduler (`testScheduler.currentTime`) at the moment the item lands, never infer it
+from the item having arrived. The same shape hides a mutant: a single `yield()` between the first trigger and the observer's registration was **not** detected, because one hop does not reorder
+them on a test dispatcher (it is equivalent there), and only a `delay` does. Both are the same fault, measuring a property of ordering with an instrument that does not move it.
 
 **Two operational rules.** Build **before** starting the emulator: Gradle and
 the emulator share the container's four CPUs, and running both at once ANR'd the
