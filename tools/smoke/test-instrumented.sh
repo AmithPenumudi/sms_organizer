@@ -24,7 +24,8 @@ status() { # class test code
   printf 'INSTRUMENTATION_STATUS: class=%s\nINSTRUMENTATION_STATUS: test=%s\nINSTRUMENTATION_STATUS_CODE: %s\n' "$1" "$2" "$3"
 }
 { status A one 1; status A one 0; status A two 1; status A two 0; } > "$TMP/pass.txt"
-{ status A one 1; status A one 0; status A two 1; status A two -2; } > "$TMP/fail.txt"
+{ status A one 1; status A one 0; status A two 1
+  printf 'INSTRUMENTATION_STATUS: class=A\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: boom-reason\n\tat A.two(A.kt:1)\nINSTRUMENTATION_STATUS: test=two\nINSTRUMENTATION_STATUS_CODE: -2\n'; } > "$TMP/fail.txt"
 { status A one 1; status A one -1; } > "$TMP/error.txt"
 printf 'INSTRUMENTATION_RESULT: shortMsg=Process crashed.\nINSTRUMENTATION_CODE: 0\n' > "$TMP/crash.txt"
 printf 'INSTRUMENTATION_RESULT: shortMsg=Unable to find instrumentation target package: app.smsorganizer.debug\nINSTRUMENTATION_CODE: 0\n' > "$TMP/notarget.txt"
@@ -43,6 +44,7 @@ run() { # name expected_exit VAR=value...
 
 run "every test OK passes"                              0 FAKE_RAW="$TMP/pass.txt"
 run "one failed test fails"                             1 FAKE_RAW="$TMP/fail.txt"
+grep -q "boom-reason" "$TMP/log" && echo "ok    a failing test's reason is in the log" || { echo "FAIL  a failing test's reason is not in the log"; fails=$((fails+1)); }
 run "a test that errored fails"                         1 FAKE_RAW="$TMP/error.txt"
 run "a crash with no test reported is not a pass"       2 FAKE_RAW="$TMP/crash.txt"
 run "a crash after a passing test still fails"          1 FAKE_RAW="$TMP/late-crash.txt"
