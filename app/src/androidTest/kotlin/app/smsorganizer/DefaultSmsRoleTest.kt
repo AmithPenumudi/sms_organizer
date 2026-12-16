@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.onboarding.OnboardingTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -152,13 +153,14 @@ class DefaultSmsRoleTest {
     fun grantingTheSmsRoleLeavesReadOnlyMode() {
         shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
 
-        shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
+        grantRole()
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
-        composeRule.onNodeWithTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION).assertIsDisplayed()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN), UI_TIMEOUT_MS)
+        composeRule.onNodeWithTag(INBOX_SHOWN).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertDoesNotExist()
 
         // If this fails, the UI above is lying: it would be showing the
@@ -179,9 +181,9 @@ class DefaultSmsRoleTest {
      */
     @Test
     fun losingTheSmsRoleReturnsToReadOnlyMode() {
-        shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
+        grantRole()
         resumeActivity()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN), UI_TIMEOUT_MS)
 
         // Asserted before the removal as well as after, so that the assertion at
         // the end cannot pass by reading nothing at all: `currentRoleHolder` is
@@ -192,7 +194,7 @@ class DefaultSmsRoleTest {
         shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.SET_DEFAULT_BUTTON).assertIsDisplayed()
 
@@ -225,6 +227,30 @@ class DefaultSmsRoleTest {
         composeRule.waitForIdle()
     }
 
+    /**
+     * Gives the role to the app under test and WAITS until the platform says it holds it, asking again if it does not.
+     *
+     * `cmd role add-role-holder` has been seen to print a `TimeoutException` whether or not it worked, and on a CI
+     * emulator `losingTheSmsRoleReturnsToReadOnlyMode` timed out for 30 s waiting for the inbox in about two runs of
+     * five. **That the grant had not landed is a suspicion, not an observation**: nothing logged the holder at the time.
+     * This makes a late grant impossible to confuse with an app that ignores the role, and if the holder is what is wrong
+     * the failure now says so (the error names the holder it found) instead of looking like a screen problem.
+     *
+     * **This retries the SETUP, never the assertion.** Polling until the role is held establishes the precondition the
+     * test is about; polling until an assertion passes would hide a defect. Do not wrap a wait or an `assert` in this.
+     */
+    private fun grantRole() {
+        repeat(GRANT_ATTEMPTS) {
+            shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
+            val deadline = System.currentTimeMillis() + GRANT_POLL_MS
+            while (System.currentTimeMillis() < deadline) {
+                if (currentRoleHolder() == targetPackage) return
+                Thread.sleep(POLL_INTERVAL_MS)
+            }
+        }
+        error("the SMS role holder is still ${currentRoleHolder()} after $GRANT_ATTEMPTS grants, not $targetPackage")
+    }
+
     private fun shell(command: String): String =
         ParcelFileDescriptor
             .AutoCloseInputStream(
@@ -234,6 +260,24 @@ class DefaultSmsRoleTest {
 
     private companion object {
         const val ROLE_SMS = "android.app.role.SMS"
+
+        /**
+         * What "the app holds the role" looks like on screen: the inbox. `MainActivity` shows the inbox when the role is
+         * held and `OnboardingRoute` only when it is not, so the onboarding "you are the default" confirmation these
+         * tests used to wait for cannot appear in a shipped build. A semantics dump taken when they timed out showed the
+         * inbox (`inbox:empty`, `inbox:tabs`) on screen with the role held.
+         */
+        const val INBOX_SHOWN = InboxTestTags.TAB_ROW
+
+        /**
+         * A ceiling, not a delay: `waitUntil` returns the moment the node exists. Compose's own default is 1 s, which
+         * these tests missed on a CI emulator even with the right tags (the inbox, then the banner), so a screen
+         * following a role change is given time in general.
+         */
+        const val UI_TIMEOUT_MS = 30_000L
+        const val GRANT_ATTEMPTS = 3
+        const val GRANT_POLL_MS = 10_000L
+        const val POLL_INTERVAL_MS = 250L
 
         /**
          * The `holders=` line of the `name=android.app.role.SMS` block of
