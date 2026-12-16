@@ -14,6 +14,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowContentResolver
 
 /**
@@ -74,15 +75,20 @@ class TelephonyMessageRepositoryFirstReadTest {
         runTest {
             provider.conversations = listOf(conversationRow(7, "first"))
             var fired = false
+            var observersAtFirstQuery = -1
             provider.onQuery = {
                 if (!fired) {
                     fired = true
+                    // The order itself, stated directly: when the first query runs an observer is already registered.
+                    observersAtFirstQuery =
+                        shadowOf(contentResolver()).getContentObservers(Telephony.MmsSms.CONTENT_URI).size
                     contentResolver().notifyChange(Telephony.MmsSms.CONTENT_URI, null)
                 }
             }
 
             repository().observeConversations().test {
                 assertThat(awaitItem().single().snippet).isEqualTo("first")
+                assertThat(observersAtFirstQuery).isEqualTo(1)
                 // The data moves on after the first read; only a re-read can show it.
                 provider.conversations = listOf(conversationRow(7, "second"))
 

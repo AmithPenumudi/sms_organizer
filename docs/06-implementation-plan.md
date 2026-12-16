@@ -3037,6 +3037,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-READ-09 passes with its four mutants (M1..M4) applied and each seen to kill its test, and device row 2.8c-a is run.
 - **Cost, named:** FR-S8 auto-clean deletes only *read* messages, so marking on open widens what it can remove after N days. Named in ADR-0032 rather than found later.
 
+### 2.8i The first read is not held for the re-query debounce (TC-PERF-05, TC-READ-10)
+- **The defect, read from `main` at `abed531`.** `TelephonyMessageRepository.observe()` registered its observer, sent its own first trigger, and sent the whole flow through `debounce(150)`, so every cold open waited the full window **before it issued its first query**. The debounce exists because one incoming SMS fires the observer several times (docs/03 §3.3); at registration no notification has arrived and there is nothing to collapse. **This is argued from what the mechanism is for, not from a timing number, and none is claimed.**
+- **The fix.** One `callbackFlow` still registers the observer and then sends its first trigger, in that order within one coroutine; the triggers are typed (`INITIAL`, `CHANGE`) and `debounce { if INITIAL 0 else 150 }` gives the first none and every change the whole window. Global to `observe()`: both callers (`observeConversations`, `observeMessages`) are on the same URI and neither has a reason to delay its first read.
+- **The two traps.** (1) **Registration must precede the first read**, or a change landing between them is lost and the inbox sits stale until an unrelated notification. Holding it by *program order* in one coroutine, and not by scheduling, is why `merge(flowOf(Unit), changes.debounce(...))` was rejected: it makes the order depend on dispatch order between two child coroutines. (2) **A change during the first read must not be dropped**: the debounce's upstream is conflated and its loop is suspended while the read runs, so the change is held and re-read after the window; **proved by a test that fires the change from inside the first provider query**, not left on that reading.
+- **Done when:** TC-PERF-05 and TC-READ-10 pass with their mutants each seen to fail them (docs/07 §3.6, §3.23).
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

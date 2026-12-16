@@ -435,7 +435,7 @@ Room DAO Flow (labels, overrides) ────┘                         │
                                                      InboxScreen (Compose, LazyColumn with keys)
 ```
 
-Re-queries are debounced (150 ms) because a single incoming SMS can fire the observer several times.
+Re-queries are debounced (150 ms) because a single incoming SMS can fire the observer several times. **The debounce is for change notifications and is not applied to the first read**: a cold open reads at once, with the observer already registered, so a change landing during that read is read again (step 2.8i; TC-PERF-05, TC-READ-10).
 
 The 5 s in `WhileSubscribed(5s)` is a grace period: a configuration change detaches the screen's collector and attaches a new one moments later, and the window lets that happen without tearing the observer down and re-running the provider query. Past it, with no screen watching, the observer is released. `InboxUpstreamLifetimeTest` pins both sides: a value too short fails the rotation test, one that never releases fails the release test (docs/07 §3.11).
 
