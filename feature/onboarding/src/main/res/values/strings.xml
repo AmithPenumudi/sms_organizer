@@ -7,7 +7,6 @@
     <string name="onboarding_title">Make this your SMS app</string>
     <string name="onboarding_explanation">Android only lets the default SMS app receive, send and organise messages. Everything stays on this phone: the app has no internet permission at all.</string>
     <string name="onboarding_set_default">Set as default SMS app</string>
-    <string name="onboarding_is_default">This is your default SMS app.</string>
     <string name="onboarding_role_unavailable">This device has no default SMS app to set, so messaging is unavailable here.</string>
 
     <!-- FR-M13: shown whenever the app is not the default SMS app. -->
