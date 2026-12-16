@@ -45,7 +45,7 @@ object SenderParser {
             ?: shortCode(address, normalised)
             ?: phoneNumber(address, normalised)
             ?: bareBrand(address, normalised)
-            ?: RbmAgent.parse(address, normalised)
+            ?: RbmAgent.parse(address)
             ?: unknown(address, normalised)
     }
 
