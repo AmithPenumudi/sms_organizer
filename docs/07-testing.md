@@ -3650,17 +3650,36 @@ reported `BUILD FAILED` with `tests="2" failures="2"`. **Read the XML under
 evidence that a test ran.** `cloud-emulator.sh release` is the step that avoids
 it.
 
-**`DefaultSmsRoleTest` fails here, cause not established.** Both tests failed
-with `ComposeTimeoutException: ... still not satisfied after 1000 ms`. Three
-`waitUntilExactlyOneExists` call sites pass no `timeoutMillis` and so take
-Compose's 1 s default, which is tight for any slow device. **But that is not the
-only candidate:** each test runs `cmd role add-role-holder` immediately before
-the wait, and on this emulator that call is both slow and unreliable (above), so
-the wait may be failing because the role never moved rather than because the UI
-was late. **The mutant decides it.** If raising the timeout alone makes them
-pass, the timeout was the cause; if they still fail, the test must poll the role
-holder before waiting on the UI. TC-ROLE-02/03 last passed on the owner's phone
-at step 1.1, not against current `main`, so that is not evidence either way.
+**`DefaultSmsRoleTest` fails on an emulator, and the two obvious causes are
+both excluded.** Both tests fail with
+`ComposeTimeoutException: ... isDefaultConfirmation ... after 1000 ms` -- the
+three `waitUntilExactlyOneExists` call sites pass no `timeoutMillis`, so they
+take Compose's 1 s default. That looks like a slow device and is not:
+
+- **Raising the timeout does not fix it.** On the KVM runner (API 34
+  `google_apis`, run 49681193417) all three sites at **30 s still failed 2 of
+  2**, on the same node. A 1 ms mutant failed after 1 ms, which proves the
+  parameter is wired through and no more than that.
+- **The role had moved.** A follow-up run (49682106028) sampled `dumpsys role`
+  during the test: the app **held the SMS role for about 60 s** and
+  `MainActivity` was the top resumed activity, and the 30 s wait still expired
+  with no `isDefaultConfirmation` node. So the flaky `cmd role` behaviour above
+  is not the cause either.
+
+**What is left is the thing to investigate: the confirmation does not render
+although the role is held and the activity is resumed.** Unobserved candidates,
+named so nobody re-runs them as conclusions: `resumeActivity()` may not trigger
+the re-read of the role; onboarding may need some state first; the app's role
+check may disagree with `dumpsys`. Reading the screen mid-run needs a Compose
+`printToLog` of the semantics tree from inside the test, because
+`uiautomator dump` produced no file during an instrumentation run (taken to be a
+`UiAutomation` conflict, unconfirmed).
+
+**The failure seen in this container may not be the same one**, even though the
+message matches: it was never run there past the 1 s default. TC-ROLE-02/03 last
+passed on the owner's phone at step 1.1, not against current `main`, so that is
+not evidence either way. **Until this is understood, these two tests do not pass
+on any emulator**, and a run of them is not a check of anything.
 
 **Two operational rules.** Build **before** starting the emulator: Gradle and
 the emulator share the container's four CPUs, and running both at once ANR'd the
