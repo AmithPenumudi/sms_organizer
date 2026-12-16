@@ -160,11 +160,12 @@ need a device, so the rest were moved down the pyramid to run on every push.
 | ID | Case | Expected | Level | v1 |
 |---|---|---|---|---|
 | TC-ROLE-01 | Manifest check | Package manager resolves all four required components for our package, each exported and gated by its system permission | Robolectric (API 26 + 36) | ✓ |
-| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | app leaves read-only mode on resume; the app is the role holder | Instrumented (API 29+) | ✓ |
-| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | ✓ |
+| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | the app leaves read-only mode on resume: **the inbox is on screen** (`inbox:tabs`; there is no separate "you are the default" screen, the inbox is the confirmation); the app is the role holder | Instrumented (API 29+) | re-run needed, see below |
+| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | re-run needed, see below |
 | TC-ROLE-04 | Manifest permission list | no `INTERNET` permission (NFR-1) | Robolectric | ✓ |
 | TC-ROLE-05 | Read-only mode follows the role, by broadcast and by re-check on resume | `isReadOnly` flips both ways; a change with no broadcast is still noticed on resume | Unit (JVM, fake repository) | ✓ |
 | TC-ROLE-06 | `isDefaultSmsApp` on both sides of the Android 10 API split; role availability; request intent | `RoleManager.ROLE_SMS` on API 29+, `getDefaultSmsPackage` on API 26-28; no request intent where the role is unavailable | Robolectric (API 26 + 36) | ✓ |
+| TC-ROLE-07 | The role is lost **while the inbox is on screen**, with no broadcast (docs/02 §4.5 point 2) | on the next resume the inbox is gone and the read-only banner is shown. The re-read is in `MainActivity`, outside the default/not-default branch: it used to live only in `OnboardingRoute`, composed only when the app is *not* default, so the one state where losing the role matters had no re-read | Robolectric, through the real activity (`MainActivityRoleResumeTest`) | ✓ |
 
 Notes on where these run, so the gaps are visible rather than assumed:
 
@@ -176,11 +177,21 @@ Notes on where these run, so the gaps are visible rather than assumed:
 - **TC-ROLE-02/03 need a real device or emulator and nothing else will do.** The
   role is granted with `cmd role`, and the point of them is the part a fake
   cannot have: that the role really changes hands in the platform and the UI
-  follows it across a real pause/resume. **Both ran and passed on 2026-12-04**
+  follows it across a real pause/resume. **Both ran and passed on 2026-12-04, and later could not pass at all** (see the next bullet)
   on an API 30 `aosp_atd` x86_64 emulator (twice in a row) and on an API 36
   `aosp_atd` x86_64 emulator, so both ends of the range the `@SdkSuppress` allows
   are covered. See docs/06 §1.1 for how to raise either on a machine with no KVM,
   and why `sys.boot_completed` is not a usable ready signal there.
+- **TC-ROLE-02/03 passed in step 1.1 and then stopped being able to pass, with no job to notice.** They waited for an
+  onboarding confirmation (`onboarding:isDefaultConfirmation`). A later routing change made `MainActivity` show the
+  inbox, and not onboarding, whenever the app holds the role, so that confirmation became unreachable in every shipping
+  build. On 2026-12-16 a CI emulator run failed both; a semantics dump taken at the timeout showed the **inbox**
+  (`inbox:empty`, `inbox:tabs`) on screen with the role held, so the node was absent and not merely late. Raising the
+  timeout to 30 s changed nothing while the tag was wrong, which is how the 1 s default was ruled out as the cause. The
+  tests now wait for the inbox, the dead confirmation branch and its tag are deleted, and the second failure the dump
+  led to (the banner not returning after the role was removed, 30 s) was a **real gap**: nothing re-read the role on resume
+  while the app was default. That is TC-ROLE-07's subject. The 30 s ceiling stays on the evidence that Compose's 1 s
+  default is too tight on a software-rendered emulator in general, not as a fix for any of the above.
 - **What TC-ROLE-02/03 no longer assert, and why.** They were specified to assert
   that Android grants the SMS permissions with the role and revokes them without
   it. That cannot be asserted from an instrumented test, and the first run of
@@ -3720,7 +3731,7 @@ places that could disagree about which step owns a row is one too many.
 
 | Test | Step | Result |
 |---|---|---|
-| TC-ROLE-02/03 | 1.1 | **pass**, 2026-12-04, API 30 and API 36 `aosp_atd` emulators (§3.5) |
+| TC-ROLE-02/03 | 1.1 | **passed 2026-12-04, API 30 and API 36 `aosp_atd` emulators; stale since** (a routing change made them unable to pass, §3.5). Retargeted; **not recorded as passing again until a run is quoted here** |
 | Role offered in Settings on API 26 | 1.1 | **pass**, manual, API 26 emulator (docs/06 §1.1) |
 | SMS permissions granted with the role and revoked without it | 1.1 | **pass**, manual; not assertable from an instrumented test, for the reason in §3.5 |
 | TC-PERF-01 | 1.2d | **pass**, 2026-12-04, Pixel 9 Pro (§3.23); unaffected by the fixture change |
