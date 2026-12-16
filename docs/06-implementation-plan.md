@@ -3035,6 +3035,7 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - Cause, **read from `main` at `8b25dee` and not run**: `MarkConversationRead` had two production call sites, `InboxViewModel.onMarkSelectedRead` and `NotificationActionReceiver`. `ConversationViewModel` never took it. **Not a regression -- a requirements gap**: no document had ever said that opening a thread marks it read, so no step built it and no test could fail.
 - `ConversationViewModel` takes `MarkConversationRead` and calls it once for the opened thread; `01` FR-M10 and `02` §6 now say so. **On open, not on scroll** (the owner chose this); a message arriving into an already-open thread stays unread, which ADR-0032 records as a deliberate non-goal with its predicted consequence.
 - **Done when:** TC-READ-09 passes with its four mutants (M1..M4) applied and each seen to kill its test, and device row 2.8c-a is run.
+- **Status:** TC-READ-09 passes and M1..M4 (plus M2b, M3b) were each applied and seen to kill (docs/07 §3.6). **Device row 2.8c-a has not been run: this step is not done until it is.**
 - **Cost, named:** FR-S8 auto-clean deletes only *read* messages, so marking on open widens what it can remove after N days. Named in ADR-0032 rather than found later.
 
 ### 2.9 Hardening
