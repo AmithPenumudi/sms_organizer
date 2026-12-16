@@ -24,6 +24,7 @@ case "$1" in
       *"-b crash"*) cat "${FAKE_CRASH:-/dev/null}" ;;
       *"-s SEED:I"*) cat "${FAKE_SEEDLOG:-/dev/null}" ;;
       *"-s INBOXOBS:I"*) cat "${FAKE_OBSLOG:-/dev/null}" ;;
+      *"-s SCANPROBE:I"*) cat "${FAKE_PROBELOG:-/dev/null}" ;;
     esac; exit 0 ;;
   shell)
     case "$all" in
@@ -33,6 +34,7 @@ case "$1" in
         case "$all" in
           *SeedInboxTest*"phase later"*) cat "${FAKE_LATER_RAW:-$FAKE_SEED_RAW}" ;;
           *SeedInboxTest*) cat "${FAKE_SEED_RAW:-/dev/null}" ;;
+          *ScanCatchUpProbeTest*) cat "${FAKE_PROBE_RAW:-$FAKE_OBS_RAW}" ;;
           *ObserveSeededInboxTest*) cat "${FAKE_OBS_RAW:-/dev/null}" ;;
         esac ;;
       *"cat /sdcard/seeded-ui.xml"*) cat "${FAKE_DUMP:-/dev/null}" ;;
@@ -53,6 +55,7 @@ echo "I/SEED: phase=initial rowsBefore=0 rowsAfter=20 rowsWritten=20 expected=28
 echo "I/SEED: phase=initial rowsBefore=0 rowsAfter=0 rowsWritten=0 expected=0" > "$TMP/seed-zero.log"
 printf 'I/INBOXOBS: t=0s thread=1 name=Demo cat=TRANSACTIONAL unread=1 isRead=false otpCodeInPreview=false previewBlank=false\nI/INBOXOBS: conversations=1 lastRead=1\n' > "$TMP/obs-ok.log"
 printf 'I/INBOXOBS: conversations=0 lastRead=0\n' > "$TMP/obs-none.log"
+echo 'I/SCANPROBE: t=0s isNeeded=false inbox-scan=[SUCCEEDED/1] inbox-catchup=[ENQUEUED/0] laterBank=NOT_SORTED_YET' > "$TMP/probe-ok.log"
 cat > "$TMP/dump.xml" <<'XML'
 <hierarchy><node text="Personal" bounds="[0,100][300,200]"/><node text="Transactions" bounds="[300,100][600,200]"/><node text="Promotions" bounds="[600,100][900,200]"/></hierarchy>
 XML
@@ -62,7 +65,7 @@ printf 'FATAL EXCEPTION: main\nProcess: com.google.android.gms, PID: 99\njava.la
 run() { # name expected_exit VAR=value...
   local name="$1" want="$2"; shift 2
   rm -rf "$TMP/out"
-  env PATH="$TMP:$PATH" SMOKE_OUT_DIR="$TMP/out" SEEDED_LAUNCH_WAIT=0 SEEDED_WATCH_SECONDS=0 SEEDED_ROLE_ATTEMPTS=2 SEEDED_ROLE_POLL=0 \
+  env PATH="$TMP:$PATH" SMOKE_OUT_DIR="$TMP/out" SEEDED_LAUNCH_WAIT=0 SEEDED_WATCH_SECONDS=0 SEEDED_ROLE_ATTEMPTS=2 SEEDED_ROLE_POLL=0 SEEDED_PROBE_SECONDS=0 FAKE_PROBELOG="$TMP/probe-ok.log" \
     FAKE_SEED_RAW="$TMP/ok.txt" FAKE_SEEDLOG="$TMP/seed-ok.log" FAKE_OBS_RAW="$TMP/ok.txt" FAKE_OBSLOG="$TMP/obs-ok.log" FAKE_DUMP="$TMP/dump.xml" \
     "$@" "${SEEDED_SCRIPT:-$HERE/seeded.sh}" /dev/null /dev/null > "$TMP/log" 2>&1
   local got=$?
@@ -89,6 +92,8 @@ run "an observer that failed is not a pass"                  2 FAKE_OBS_RAW="$TM
 run "an observer that saw no conversation is not a pass"     2 FAKE_OBSLOG="$TMP/obs-none.log"
 run "a screenshot taken over the keyguard is not a look at the app" 2 FAKE_KEYGUARD=1
 echo '<hierarchy><node text="Personal" bounds="[0,100][300,200]"/></hierarchy>' > "$TMP/dump-notabs.xml"
+run "a probe that ran no test is not a pass"                 2 FAKE_PROBE_RAW="$TMP/zero.txt"
+run "a probe that printed no line observed nothing"         2 FAKE_PROBELOG=/dev/null
 run "no category tab to open is not a pass" 2 FAKE_DUMP="$TMP/dump-notabs.xml"
 run "a dead app process is exit 1, not 2"                    1 FAKE_PID=
 run "a crash buffer that names the app is exit 1"            1 FAKE_CRASH="$TMP/crash-own.txt"
