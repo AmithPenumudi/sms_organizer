@@ -4115,6 +4115,14 @@ number of rows the cold open's preview derivation returns from SQLite, because
 anything above it is what step 2.8j would remove. It then launches the app twice
 cold and twice warm and reports `Displayed` and `Fully drawn` for each, and
 echoes any `SmsOrg/Perf` line, which is silent until step 2.8k is in the build.
+It also asks this provider whether it honours step 2.8j's bounded sub-select,
+over the MMS table under its real name `pdu` (device row 2.8j-a). That it is
+honoured is observed on one API 34 emulator and nowhere else, and that query
+carries a predicate with spaces, nested parentheses and quoted names -- which is
+exactly the shape that failed three times when pasted into PowerShell, so it
+goes through the pushed shell file like the rest. **Only the row count and any
+error line are recorded**: the projection returns ids and dates, and neither
+reaches the report.
 
 **What it is not.** It is not a gate and nothing runs it automatically. The
 screenshots are taken behind a prompt, so the figures and the images come from
