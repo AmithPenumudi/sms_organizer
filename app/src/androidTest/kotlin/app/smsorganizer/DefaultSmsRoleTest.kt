@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.onboarding.OnboardingTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -157,8 +158,8 @@ class DefaultSmsRoleTest {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
-        composeRule.onNodeWithTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION).assertIsDisplayed()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN))
+        composeRule.onNodeWithTag(INBOX_SHOWN).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertDoesNotExist()
 
         // If this fails, the UI above is lying: it would be showing the
@@ -181,7 +182,7 @@ class DefaultSmsRoleTest {
     fun losingTheSmsRoleReturnsToReadOnlyMode() {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN))
 
         // Asserted before the removal as well as after, so that the assertion at
         // the end cannot pass by reading nothing at all: `currentRoleHolder` is
@@ -234,6 +235,14 @@ class DefaultSmsRoleTest {
 
     private companion object {
         const val ROLE_SMS = "android.app.role.SMS"
+
+        /**
+         * What "the app holds the role" looks like on screen: the inbox. `MainActivity` shows the inbox when the role is
+         * held and `OnboardingRoute` only when it is not, so the onboarding "you are the default" confirmation these
+         * tests used to wait for cannot appear in a shipped build. A semantics dump taken when they timed out showed the
+         * inbox (`inbox:empty`, `inbox:tabs`) on screen with the role held.
+         */
+        const val INBOX_SHOWN = InboxTestTags.TAB_ROW
 
         /**
          * The `holders=` line of the `name=android.app.role.SMS` block of
