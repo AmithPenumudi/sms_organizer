@@ -206,9 +206,10 @@ class TelephonyMessageRepository(
      * of [PREVIEW_CHUNK] ids): the newest row of each thread in each table without any text, then the text of exactly
      * the winning rows. **That bounds the number of queries, not the work**: the first two have no `LIMIT`, so each
      * returns every message row of every blank thread and keeps one per thread in memory; the rows they return grow
-     * with messages per thread, and no query count can see that (docs/07 §3.23, TC-PERF-03). Remembered per thread; a thread with no message, or a newest with no text, is remembered as
-     * blank. **Fails open and is not remembered** when the provider refuses or answers no cursor: every row stays blank
-     * and the next emission tries again; the number of threads and the exception's type are all that is logged.
+     * with messages per thread, and no query count can see that (docs/07 §3.23, TC-PERF-03). Remembered per thread; a
+     * thread with no message, or a newest with no text, is remembered as blank. **Fails open and is not remembered**
+     * when the provider refuses or answers no cursor: every row stays blank and the next emission tries again; the
+     * number of threads and the exception's type are all that is logged.
      */
     private fun derivePreviews(missing: List<Conversation>): Map<Long, String> =
         try {

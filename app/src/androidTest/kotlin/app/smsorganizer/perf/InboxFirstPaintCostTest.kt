@@ -123,7 +123,9 @@ class InboxFirstPaintCostTest {
         val conversations = runBlocking { repository.observeConversations().first() }
         val repositoryMs = SystemClock.elapsedRealtime() - repositoryStart
         say("EMULATOR_MS repository_first_emission", repositoryMs)
-        assertWithMessage("conversations from the recording repository").that(conversations.size).isEqualTo(seeded.threads)
+        assertWithMessage(
+            "conversations from the recording repository",
+        ).that(conversations.size).isEqualTo(seeded.threads)
         assertWithMessage("conversations still without a preview after the read")
             .that(conversations.count { it.snippet.isBlank() })
             .isEqualTo(0)
@@ -188,7 +190,13 @@ class InboxFirstPaintCostTest {
         resolver.delete(Telephony.Mms.CONTENT_URI, null, null)
         if (threadRows().isNotEmpty()) {
             // A thread can outlive its messages; deleting the conversation row is the documented way to drop it.
-            threadRows().forEach { resolver.delete(Uri.parse("content://mms-sms/conversations/${it.first}"), null, null) }
+            threadRows().forEach {
+                resolver.delete(
+                    Uri.parse("content://mms-sms/conversations/${it.first}"),
+                    null,
+                    null,
+                )
+            }
         }
         assertWithMessage("threads left after clearing the provider").that(threadRows()).isEmpty()
 
@@ -227,7 +235,13 @@ class InboxFirstPaintCostTest {
             }
             if (blankThread) {
                 // Rows before it are in the provider first: the snippet follows the last row written.
-                if (operations.isNotEmpty()) resolver.applyBatch("sms", ArrayList(operations)).also { operations.clear() }
+                if (operations.isNotEmpty()) {
+                    resolver
+                        .applyBatch(
+                            "sms",
+                            ArrayList(operations),
+                        ).also { operations.clear() }
+                }
                 val mmsStart = SystemClock.elapsedRealtime()
                 insertTextMms(threadId, address, nowSeconds, "synthetic mms $thread")
                 mmsMs += SystemClock.elapsedRealtime() - mmsStart
@@ -381,7 +395,10 @@ class InboxFirstPaintCostTest {
                 projection,
                 Bundle().apply {
                     putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs?.map { it }?.toTypedArray())
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                        selectionArgs?.map { it }?.toTypedArray(),
+                    )
                     putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
                 },
                 null,
