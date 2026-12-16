@@ -3666,20 +3666,34 @@ take Compose's 1 s default. That looks like a slow device and is not:
   with no `isDefaultConfirmation` node. So the flaky `cmd role` behaviour above
   is not the cause either.
 
-**What is left is the thing to investigate: the confirmation does not render
-although the role is held and the activity is resumed.** Unobserved candidates,
-named so nobody re-runs them as conclusions: `resumeActivity()` may not trigger
-the re-read of the role; onboarding may need some state first; the app's role
-check may disagree with `dumpsys`. Reading the screen mid-run needs a Compose
-`printToLog` of the semantics tree from inside the test, because
-`uiautomator dump` produced no file during an instrumentation run (taken to be a
-`UiAutomation` conflict, unconfirmed).
+**Cause found, by a `printToLog` of the semantics tree on timeout** (run
+49688009431): with the role held, the tree is the **inbox** -- `inbox:empty`,
+`inbox:tabs`, `inbox:search`, `inbox:menu`. The node is not mistagged; the whole
+screen is a different one. `MainActivity` composes `SmsOrganizerNavHost` when
+`isDefaultSmsApp` is true and `OnboardingRoute` only when it is false, while
+`onboarding:isDefaultConfirmation` is the "you are default" branch **inside**
+`OnboardingScreen`. **That branch is unreachable in every shipping build, and
+both tests wait for it, so neither could ever pass against the current
+routing.** A test that waits for `InboxTestTags.TAB_ROW` passes the same wait,
+and a mutant naming a tag never on screen fails 2 of 2 (run 49689581122).
 
-**The failure seen in this container may not be the same one**, even though the
-message matches: it was never run there past the 1 s default. TC-ROLE-02/03 last
-passed on the owner's phone at step 1.1, not against current `main`, so that is
-not evidence either way. **Until this is understood, these two tests do not pass
-on any emulator**, and a run of them is not a check of anything.
+**A third way a check can lie, and the most expensive kind.** TC-ROLE-02/03 were
+recorded as passing on the owner's phone at step 1.1 and were never run again.
+A later step moved the routing, which made them impossible to pass, and
+**nothing noticed, because no job runs instrumented tests** (the `instrumented`
+row above is still not built). A green record of a device run is evidence about
+the build it ran on and nothing after it. Two live elements were also lost in
+the same silence: the confirmation `Text` became dead UI, and the resume
+re-read of the role that `docs/02` §4.5 asks for is only wired inside
+`OnboardingRoute`, which is composed only while the app is **not** default --
+so while it *is* default, `onResume` re-reads call state and never the role.
+
+**A second failure remains, observed and unexplained**: with the right tag and a
+30 s wait, one test passes and one fails, 3 runs in a row -- the failing wait is
+`onboarding:readOnlyBanner` after `remove-role-holder` and a resume. At 1 s the
+same single test fails, 3 of 3, so the timeout is excluded for that one too.
+Whether it is the app's missing resume re-read or the harness pinning
+permissions to prevent the process death the app relies on is not established.
 
 **Two operational rules.** Build **before** starting the emulator: Gradle and
 the emulator share the container's four CPUs, and running both at once ANR'd the
