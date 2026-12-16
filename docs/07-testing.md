@@ -3826,6 +3826,13 @@ the labels are the app's own, and the tab row is scrolled once when a tab is off
 exposed it; both do now. **The general rule:** a stage that is meant to look at N things must fail when it looks at none of the ones it was added for, not only when something
 crashes.
 
+**A trap, and the best one this stage found: a seeded sender one character off the DLT shape is classified *correctly*, and the result looks exactly like a labelling bug in a feature
+that was just shipped.** Two late senders with a seven-character brand sat in Personal after a catch-up that had demonstrably run, and the first reading was that step 2.8d did not reach
+provider-inserted messages. It was test data. **The giveaway is `Reason.DEFAULT`, not a missing label:** an unlabelled conversation reads `NOT_SORTED_YET` through `ExplainCategory`, a
+sender the parser cannot read reads `DEFAULT`, and `ObserveInbox` shows `PERSONAL` for both. The `ScanCatchUpProbeTest` reading is what told them apart and is the first thing to reach for
+next time. **Read `SenderParser` before seeding a header** (two letters, a hyphen, a brand of two to six letters or digits, optionally `-T|S|P|G`); `SeedInboxTest` now asserts that every
+sender it writes parses as something other than `UNKNOWN`, so this cannot recur silently. The corrected senders (`AX-LATEBK`, `BZ-LATEPR`) and what they did are recorded below.
+
 **What the first runs observed** (the `seeded` job on `smoke/seeded-inbox-stage`, runs 49913692160, 49918749983 and 49923751281, API 34 `google_apis` x86_64, GitHub-hosted KVM
 runner, read from the job logs; **no screenshot was opened by the session that wrote this, so every screen statement is a `uiautomator` dump's text**; one image, three runs, report only):
 
@@ -3835,11 +3842,12 @@ runner, read from the job logs; **no screenshot was opened by the session that w
   numbers in Personal, and the RBM agent (ADR-0029/0030) in Transactional **under the name "Demo Business Agent"**, not in Personal.
 - **The OTP row showed its code in the list** (the dump text and the model's preview). FR-S11 masks only while a call is in progress and only when the setting is on, so this is the
   specified behaviour; whether it should be is a product decision and no test asserts masking in the list.
-- **Two messages inserted after the first scan (step 2.8d, ADR-0033) stayed in Personal.** The probe (`ScanCatchUpProbeTest`, read-only, ending in one hand-called `catchUp()`) read, from
-  WorkManager and `ExplainCategory`: `isNeeded=false`; `inbox-scan` SUCCEEDED; `inbox-catchup` ENQUEUED then SUCCEEDED 60 s later; the two late threads have a **written label whose
-  basis is `DEFAULT`** (not "not sorted yet"); and a hand-called `catchUp()` labelled 0 messages (the checkpoint was already past them). So the catch-up ran and labelled them, and the
-  classifier gave them `DEFAULT`/Personal. **Not established: why.** The two things that differ from the messages the first scan put in Transactional are the path (first scan against
-  catch-up) and the input (the header, a date of "now"); a control seeded before the first scan with the same body would separate them and has not been run.
+- **Two messages inserted after the first scan (step 2.8d, ADR-0033) stayed in Personal, and that was the seeder's doing, not the app's.** The probe (`ScanCatchUpProbeTest`, read-only,
+  ending in one hand-called `catchUp()`) read, from WorkManager and `ExplainCategory`: `isNeeded=false`; `inbox-scan` SUCCEEDED; `inbox-catchup` ENQUEUED then SUCCEEDED 60 s later; the two
+  late threads had a **written label whose basis is `DEFAULT`**, not "not sorted yet"; and a hand-called `catchUp()` labelled 0 messages (the checkpoint was already past them). So the
+  catch-up ran and labelled them. **They came out `DEFAULT`/Personal because the seeded senders were not valid headers:** `SenderParser` reads `^([A-Z]{2})-([A-Z0-9]{2,6})$` (brand of two to
+  six characters), and `AX-LATERBK` and `BZ-LATERPR` have seven, so they parse as `UNKNOWN`, which the classifier labels `DEFAULT`. The early senders (`VM-TESTBK`, `BZ-SHOPLY`, six) parse and
+  were classified by content. The rules were working. See "A trap" below.
 - **The provider, read directly, keeps a thread's date as the time of the write and its snippet as the last message written**, not the newest by date (a message written as 184 minutes
   old sits in a thread row 4 minutes old; `threadSnippetIsLastWritten=true`). The app shows what the provider holds. A real arrival is in time order, so this is mostly the seeder's
   doing; whether a backup import (FR-B2) writes in that order on a real phone is not established.
