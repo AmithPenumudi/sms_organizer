@@ -89,13 +89,21 @@ Since 6 May 2025 DLT platforms append a category suffix to every commercial head
 |---|---|---|
 | Google RBM agent | exactly one `@`, a non-empty local part, and a host that **equals `rbm.goog`** (whole, case-insensitive) | `example_bank_ltd_ab12cd34_agent@rbm.goog` |
 
+| The same agent, **encoded** (the thread's canonical address) | base32 (RFC 4648, case-insensitive, **unpadded**, canonical) of UTF-8 text which then passes **the same test above** | `mv4gc3lqnrsv6ytbnzvv63dumrpwcyrrgjrwimzul5qwozlooraheytnfztw633h` (the encoding of the invented address above) |
+
+**The two forms are one sender (ADR-0030).** A message's own `addr` row holds the plain address; the thread's canonical address holds the encoded one, and the inbox row is named
+from it. The encoded form is decoded and put through the host test and **nothing else decides it is an agent**: no length rule, no digit rule. The decode is total and canonical
+(re-encoded it must give back the input; strict UTF-8), and every failure is "not an agent", the raw address shown. **`senderKey` and the block key are those of the decoded plain
+address, whichever form arrived**, so a block or move from the inbox row is the key the label and notification paths look up (before this, they were two keys and a block from the
+inbox matched no message).
+
 **What the kind is, and what it is not.** `SenderKind.RBM_AGENT` is its own kind. It is **not** a DLT header and has no operator prefix, brand or DLT
 category (all null), so nothing that reads a header's suffix can mistake it for one. It is a *business* sender, so the decision order
 treats it like a header or short code with no suffix: OTP, then content scoring. It is tried **last**, after every shape above, so no address that
 parsed before this kind existed parses differently (`x@notrbm.goog`, `x@rbm.goog.evil.example`, `x@evil.rbm.goog`, `a@b@rbm.goog` stay UNKNOWN).
 
-**The key does not change.** `senderKey` is the whole normalised address, as it was while an agent id was UNKNOWN, and the block key is `(OTHER, address)`,
-so an override or block already stored against one still applies.
+**The key of the plain form does not change.** `senderKey` is the whole normalised address, as it was while an agent id was UNKNOWN, and the block key is `(OTHER, address)`,
+so an override or block already stored against one still applies. (The encoded form's key moved to this one: ADR-0030.)
 
 **The display name** (`ParsedSender.displayName`, null for every other kind and never blank) is read from the local part: a trailing
 `_<id>_agent` is dropped, underscores become spaces, each word is capitalised (`example_bank_ltd_ab12cd34_agent` shows as *Example Bank Ltd*).
