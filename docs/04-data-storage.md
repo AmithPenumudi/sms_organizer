@@ -163,7 +163,7 @@ recipients by reading the SIM; this app does not read it (NFR-1), so a group
 thread we create lists the user as a participant. Every message in that group
 still names the same set and so lands in the same thread (docs/06 1.5c-ii).
 
-Conversations: `content://mms-sms/conversations?simple=true` gives `_id` (thread id), `date`, `message_count`, `recipient_ids`, `snippet`, `read`. Recipient ids resolve through `content://mms-sms/canonical-addresses`.
+Conversations: `content://mms-sms/conversations?simple=true` gives `_id` (thread id), `date`, `message_count`, `recipient_ids`, `snippet`, `read`. Recipient ids resolve through `content://mms-sms/canonical-addresses`. A recipient whose address is the platform's own placeholder `'UNKNOWN_SENDER!'` has **no address** (ADR-0038).
 
 `snippet` is the last message's **text**, so it is empty for an MMS that is a
 picture and nothing else -- which is the common MMS. The conversation list does
