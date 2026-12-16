@@ -26,6 +26,7 @@ MUTANTS = [
     ("the threadtime log format is not read", '(?:\\(\\s*\\d+\\))?:', '\\(\\s*\\d+\\):'),
     ("mms-sms is read as mms", 'return self.uri.split("/")[0]', 'return self.uri[:3]'),
     ("a fresh-process cell stands in for its seeded twin", "and c.measured and not c.cold:", "and c.measured:"),
+    ("the stage comparison divides the wrong way", "{ratio(c.ms.get('end_to_end_first_emission', 0), c.ms.get('repository_first_emission', 0))}", "{ratio(c.ms.get('repository_first_emission', 0), c.ms.get('end_to_end_first_emission', 0))}"),
 ]
 
 source = (HERE / "first_paint_report.py").read_text()

@@ -249,6 +249,12 @@ def growth_lines(cells: list[Cell]) -> list[str]:
     if control and ns and ms:
         c0 = control[-1]
         axis(f"blank 0% -> 100% at {c0.threads} threads x {c0.per_thread} messages", c0, find(cells, c0.threads, c0.per_thread, 100))
+    for c in measured:
+        tag = f"{c.threads} x {c.per_thread}, {c.blank_percent}% blank" + (", fresh process" if c.cold else "")
+        out.append(
+            f"- {tag}: the app's whole first emission against the repository's own read in the same process: "
+            f"{ratio(c.ms.get('end_to_end_first_emission', 0), c.ms.get('repository_first_emission', 0))}"
+        )
     for cold in (c for c in measured if c.cold):
         warm = find(cells, cold.threads, cold.per_thread, cold.blank_percent)
         if warm is None:
