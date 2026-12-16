@@ -7,6 +7,8 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.smsorganizer.SmsOrganizerApp
+import app.smsorganizer.core.classifier.SenderKind
+import app.smsorganizer.core.classifier.SenderParser
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,10 +112,15 @@ class SeedInboxTest {
             "Rs.500.00 debited from a/c XX1234 on 16-12-26 at LATERSHOP. " +
                 "Avl bal Rs.9,500.00. Not you? Call 1800-000-0000"
         val promo = "Flash sale at Laterpr! Up to 70% off, today only. Shop now: laterpr.example/sale T&C apply"
-        return sms(Seed("AX-LATERBK", debit, 0, false)) + sms(Seed("BZ-LATERPR", promo, 0, false))
+        return sms(Seed("AX-LATEBK", debit, 0, false)) + sms(Seed("BZ-LATEPR", promo, 0, false))
     }
 
     private fun sms(seed: Seed): Int {
+        // A sender the parser cannot read is classified by DEFAULT (Personal) by rules that are working, and the result looks exactly like a
+        // labelling bug: a header whose brand is not 2-6 characters is UNKNOWN (SenderParser). Found the hard way with a 7-character brand.
+        assertWithMessage("the seeded sender '${seed.address}' parses as something other than UNKNOWN")
+            .that(SenderParser.parse(seed.address).kind)
+            .isNotEqualTo(SenderKind.UNKNOWN)
         val values =
             ContentValues().apply {
                 put(Telephony.Sms.ADDRESS, seed.address)

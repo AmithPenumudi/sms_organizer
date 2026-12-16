@@ -65,7 +65,7 @@ class ScanCatchUpProbeTest {
     private fun snapshot(): String {
         val needed = runBlocking { container.scanInbox.isNeeded() }
         return "isNeeded=$needed ${work(SCAN)} ${work(CATCH_UP)} " +
-            "laterBank=${basis("AX-LATERBK")} laterPromo=${basis("BZ-LATERPR")} control=${basis("AD-OTPDMO")}"
+            "laterBank=${basis("AX-LATEBK")} laterPromo=${basis("BZ-LATEPR")} control=${basis("AD-OTPDMO")}"
     }
 
     /**
