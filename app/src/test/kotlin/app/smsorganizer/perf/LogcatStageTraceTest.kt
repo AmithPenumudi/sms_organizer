@@ -3,7 +3,7 @@ package app.smsorganizer.perf
 import app.smsorganizer.core.model.PerfCount
 import app.smsorganizer.core.model.PerfStage
 import com.google.common.truth.Truth.assertThat
-import org.junit.jupiter.api.Test
+import org.junit.Test
 
 /** TC-PERF-06, the line's shape: durations and counts, in a fixed form that can be filtered and parsed. */
 class LogcatStageTraceTest {

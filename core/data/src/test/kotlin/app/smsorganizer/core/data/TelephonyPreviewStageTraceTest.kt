@@ -28,6 +28,7 @@ class TelephonyPreviewStageTraceTest {
     private lateinit var provider: FakeTelephonyProvider
     private val recorded = mutableListOf<Triple<PerfStage, Long, Map<PerfCount, Int>>>()
     private var clockNanos = 0L
+    private val queriesAtReading = mutableListOf<Int>()
 
     @Before
     fun seedTheProvider() {
@@ -35,6 +36,7 @@ class TelephonyPreviewStageTraceTest {
         ShadowContentResolver.registerProviderInternal(Telephony.MmsSms.CONTENT_URI.authority, provider)
         ShadowContentResolver.registerProviderInternal(Telephony.Sms.CONTENT_URI.authority, provider)
         ShadowContentResolver.registerProviderInternal(Telephony.Mms.CONTENT_URI.authority, provider)
+        provider.onQuery = { clockNanos += 3_000_000L }
     }
 
     private fun TestScope.repository() =
@@ -42,8 +44,12 @@ class TelephonyPreviewStageTraceTest {
             ApplicationProvider.getApplicationContext<Context>(),
             StandardTestDispatcher(testScheduler),
             trace = StageTrace { stage, ms, counts -> recorded += Triple(stage, ms, counts) },
-            // Each reading of the clock is 4 ms after the last, so a measured span is a multiple of 4.
-            nanoTime = { (clockNanos + 4_000_000L).also { clockNanos = it } },
+            // Time passes only inside the provider: 3 ms per query. A span the repository measures is therefore
+            // 3 ms times the queries made between its two readings, and nothing else.
+            nanoTime = {
+                queriesAtReading += provider.queries.size
+                clockNanos
+            },
         )
 
     private fun thread(
@@ -82,8 +88,11 @@ class TelephonyPreviewStageTraceTest {
 
             val derive = recorded.single { it.first == PerfStage.DerivePreviews }
             assertThat(derive.third).containsExactly(PerfCount.Blank, 3, PerfCount.Cached, 0)
-            assertThat(derive.second).isGreaterThan(0L)
-            assertThat(derive.second % 4).isEqualTo(0L)
+            // The span is 3 ms per query the derivation made, between the two readings of the clock: exact, so a
+            // span measured from the wrong place or in the wrong unit is not the number.
+            val derivationQueries = queriesAtReading[1] - queriesAtReading[0]
+            assertThat(derivationQueries).isGreaterThan(0)
+            assertThat(derive.second).isEqualTo(3L * derivationQueries)
         }
 
     @Test
