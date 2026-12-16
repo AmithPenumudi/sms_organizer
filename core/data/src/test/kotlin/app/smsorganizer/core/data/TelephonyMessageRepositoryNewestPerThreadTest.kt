@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowContentResolver
 
 /**
- * The preview's "newest message of each blank thread" read, run by **a real SQLite engine** (step 2.8j; TC-READ-11).
+ * The preview's "newest message of each blank thread" read, run by **a real SQLite engine** (the newest-per-thread fix; step and test ids are the coordinating session's to allocate).
  *
  * The question is what the read returns and what text the row then shows. The tests that matter here put **ids and
  * dates in
