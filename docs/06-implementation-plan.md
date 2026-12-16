@@ -3037,6 +3037,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-READ-09 passes with its four mutants (M1..M4) applied and each seen to kill its test, and device row 2.8c-a is run.
 - **Cost, named:** FR-S8 auto-clean deletes only *read* messages, so marking on open widens what it can remove after N days. Named in ADR-0032 rather than found later.
 
+### 2.8f The restore rebuild (ADR-0034)
+- Closes `docs/04`'s oldest open row. A restore from another app's backup can leave the labels **wrong** (reused ids: label 5 describes another message) as well as orphaned, and an existence check cannot see wrong: detection is by **identity**, the thread each label was filed under against the thread its message is in now.
+- `RebuildAfterRestore` (sample of the lowest 200 labels per table, one `_id IN (...)` read per table for id and thread, simple majority wrong, provider demonstrably alive); `LabelRebuild` (`LabelRebuildDao`: delete every label, null the cache columns, reset `scan_state`, one transaction, three tables and no others); run by `ReconcileWorker` before reconcile, which is unchanged.
+- **Done when:** TC-SCAN-10..16 pass with their mutants applied and each seen to kill its test.
+- **Cost, named:** the tabs read Personal until the scan finishes (the first-install state); a mass delete in another app looks like a restore when it removes most of the oldest labels and costs one re-scan. **Not covered:** a restore whose reused ids carry the same threads for more than half the sample (unfixable without a fingerprint, which row 2.8d-a decides), and a partial restore.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

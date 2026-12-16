@@ -148,6 +148,16 @@ class RebuildAfterRestoreTest {
             assertThat(maintenance.labels).hasSize(10)
         }
 
+    /** Nothing to compare is not a provider problem: an empty provider with no labels is "not needed", and asks nothing. */
+    @Test
+    fun `no labels and an empty provider is not needed, and the provider is not asked`() =
+        runTest {
+            val result = check()()
+
+            assertThat(result.outcome).isEqualTo(RebuildAfterRestore.Outcome.NOT_NEEDED)
+            assertThat(messages.pageCalls).isEmpty()
+        }
+
     @Test
     fun `no labels is nothing to check`() =
         runTest {
