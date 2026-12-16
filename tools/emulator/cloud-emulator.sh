@@ -22,8 +22,9 @@ set -euo pipefail
 SDK="${ANDROID_HOME:-/opt/android}"
 AVD="${AVD_NAME:-smoke}"
 # API 34, not our compileSdk. The API 36 image boots in this container but its
-# system_server restarts repeatedly under software emulation and its modem never
-# came up, so emu sms send delivered nothing. Observed at 2 GB and at 4 GB.
+# system_server restarts repeatedly under software emulation (IActivityManager
+# NPE, "Can't find service: window", DeadObjectException). Observed at 2 GB and
+# at 4 GB.
 IMAGE="system-images;android-34;default;x86_64"
 PKG="${APP_ID:-app.smsorganizer.debug}"
 ADB="$SDK/platform-tools/adb"
@@ -48,8 +49,14 @@ start() {
   # The container has no KVM (emulator -accel-check reports no vmx/svm), and the
   # emulator refuses -accel off without this variable.
   export ANDROID_I_WANT_MY_TCG=yes
+  # -wipe-data because -no-snapshot does NOT wipe userdata: provider rows
+  # survive a restart of the same AVD, and a leftover row read as a fresh one
+  # already produced one wrong finding. Pass KEEP_DATA=1 to keep them.
+  local wipe=-wipe-data
+  [ -n "${KEEP_DATA:-}" ] && wipe=
+  # shellcheck disable=SC2086
   nohup "$SDK/emulator/emulator" -avd "$AVD" \
-    -no-window -no-audio -no-boot-anim -no-snapshot \
+    -no-window -no-audio -no-boot-anim -no-snapshot $wipe \
     -gpu swiftshader_indirect -accel off -memory 4096 \
     > /tmp/emulator.log 2>&1 &
   # Cold boot took about 4 minutes at 4096 MB and about 5.5 at the 2048 default.
@@ -73,7 +80,9 @@ holder() { "$ADB" -s "$SERIAL" shell cmd role get-role-holders android.app.role.
 # so the exit status says nothing. Ask for the holder instead, and keep asking.
 take_role() {
   local want="$1"
-  for _ in $(seq 1 6); do
+  # Slow to take on a freshly wiped device: six attempts over a minute all left
+  # the holder unchanged once, and it succeeded about two minutes later.
+  for _ in $(seq 1 20); do
     "$ADB" -s "$SERIAL" shell cmd role add-role-holder android.app.role.SMS "$want" >/dev/null 2>&1 || true
     sleep 10
     [ "$(holder)" = "$want" ] && { echo "SMS role holder: $want"; return 0; }
