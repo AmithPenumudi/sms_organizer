@@ -3621,7 +3621,13 @@ and 2.2's classification exercised against the platform, not a fake.
   slow to take: on a freshly wiped device six attempts over a minute all left
   the holder unchanged, and it succeeded about two minutes later. **Poll
   `cmd role get-role-holders` until it reports what you asked for, and fail
-  loudly if it never does.**
+  loudly if it never does.** This is **not** a software-emulation artefact:
+  the same unreliability turned up independently on the KVM runner, where
+  `DefaultSmsRoleTest` failed 2 of 5 runs waiting for a screen that only appears
+  once the role is held, and stopped failing once the test re-issued the grant
+  and polled for the holder. Two independent observations, one of them on fast
+  hardware, so treat a single `cmd role` call as something that may silently not
+  happen.
 - Driving the UI by hand was **unreliable**: taps and swipes were dropped,
   `screencap` once wrote a zero-byte file, and `uiautomator dump` failed
   outright. Instrumented tests, not `input tap`, are the way to reach a screen.
