@@ -28,6 +28,18 @@ defers something to a device adds a row there in the same PR.
 - Fixtures: `SmsFixtures.hdfcDebit()`, `SmsFixtures.amazonPromo()`, … built from the synthetic corpus.
 - **No real personal SMS in the repo, ever.** Real corpus is passed by path (see `05` §9).
 - Every bug fix adds a test whose name includes the issue number: `` `issue 42 - OTP after amount is not picked as amount`() ``.
+- **A new `TC-` id is allocated by the coordinating session, not chosen by the
+  step that needs it, and a grep is not an allocation.** `TC-READ-08` was taken
+  twice: the second step grepped `docs/` and found it free, because the id was
+  live on a branch that had not merged and `main` therefore could not show it.
+  The same mistake is available to every parallel step, and a grep of `main`
+  will keep finding retired and unmerged ids indistinguishable from free ones --
+  `TC-READ-06` appears on no branch at all and must not be reused. Ask for an
+  id; the coordinating session surveys every remote branch before answering, and
+  records the answer here. (The device rows in §7.2 solved the same problem the
+  other way, by making their ids step-scoped so they cannot collide; `TC-` ids
+  are global because they are referenced from `01`, `02`, `05` and the code, so
+  they are allocated instead.)
 
 ## 3. Test case catalog
 
@@ -289,7 +301,7 @@ two emissions); P14 the SMIL part counted as text (its first anchor missed after
 the text goes into the same `snippet` field the screens already mask, so there is no second path to mutate, and the existing masking tests cover that field; the cache's `retainAll` (a memory bound, not behaviour).
 **Not claimed:** that Google Messages' threads behave like the fake on a real phone (device row below).
 
-**TC-READ-09, marking read on open (step 2.8c, ADR-0032).** *(Allocated as 08 first and renumbered: #95 had already taken TC-READ-08 for the agent thread shape, on a branch this one could not see. The id went to the PR whose tests exist and whose runs are quoted; this one was a specification with no code. The same collision the step-scoped device-row ids in §7.2 were introduced to stop -- TC ids have no such rule.)* Specified after the owner reported a count that would not clear on a phone where this app **is** the default, and after
+**TC-READ-09, marking read on open (step 2.8c, ADR-0032).** *(Allocated as 08 first and renumbered: #95 had already taken TC-READ-08 for the agent thread shape, on a branch this one could not see. The id went to the PR whose tests exist and whose runs are quoted; this one was a specification with no code. The same collision the step-scoped device-row ids in §7.2 were introduced to stop; §2 now carries the rule this collision produced, that a `TC-` id is allocated and not grepped for.)* Specified after the owner reported a count that would not clear on a phone where this app **is** the default, and after
 the first explanation offered for it was wrong (the read-only no-op of run 49684110118, which is a real finding about a different case). The cause, **read from `main` at `8b25dee`
 and never run**: `MarkConversationRead` had two production call sites, neither of them the conversation screen. **This paragraph is the specification, not a record: nothing below
 has been run, and the step that builds it replaces every claim here with what it observed.**
