@@ -177,9 +177,9 @@ class TelephonyConversationPreviewTest {
         }
 
     /**
-     * What a provider raises for a selection it will not run (the one-row-per-thread read, ADR-0037): a rejected selection is
-     * an `IllegalArgumentException` or a `SQLiteException`, and either leaves the snippet blank and the inbox drawing,
-     * never an exception out of the conversation list.
+     * What a provider raises for a selection it will not run (the one-row-per-thread read, ADR-0037): a rejected
+     * selection is an `IllegalArgumentException` or a `SQLiteException`, and either leaves the snippet blank and the
+     * inbox drawing, never an exception out of the conversation list.
      */
     @Test
     fun `a selection the provider rejects leaves the snippet blank and the inbox still draws`() =

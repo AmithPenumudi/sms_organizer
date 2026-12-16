@@ -23,10 +23,13 @@ from the row that held the maximum, so the inner select is the `_id` of the newe
 newest insert, and after an import or a restore the order of ids and the order of dates differ. A `MAX(_id)` read returns one row per thread and shows an older message's text; it
 **passes any test that counts rows** (it was run against the text tests and failed them, `docs/07` §3.23).
 
-**There is no fallback for a provider that refuses it, on purpose.** `docs/10` §4 rule 11 rejects a guard for a fault nobody has observed. Observed: the API 34 emulator's provider
-accepted the selection on both tables. Not observed: any other provider, the owner's phone included (device row 2.8j-a). A refusal would surface as an `IllegalArgumentException` or
-`SQLiteException` out of the preview read, which the preview's fail-open does not catch, so the inbox would fail rather than quietly read more. **If row 2.8j-a, or any phone, shows
-a refusal, the guard (retry once with the old unbounded read, remembered per instance, the exception's class logged) comes back with that refusal quoted as its observation.**
+**There is no fallback read for a provider that refuses it, on purpose.** `docs/10` §4 rule 11 rejects a guard for a fault nobody has observed. Observed: the API 34 emulator's provider
+accepted the selection on both tables. **That is one provider: one software-emulated image in one container, read as "works on a real provider" it would overclaim.** Not observed: any other provider, the
+owner's phone included (device row 2.8j-a). **What a refusal does, and the choice made:** it is an `IllegalArgumentException` or a `SQLiteException`, and `withPreviews()` runs inside
+`observeConversations()`, so left uncaught it would take the **whole conversation list** down, not blank a preview, contradicting the preview's own documented "fails open and is not remembered". So the
+**existing catch is widened to those two types** (`TelephonyMessageRepository.derivePreviews`): a refusal blanks the preview like any other, is not remembered, and is retried on the next emission. That
+is the documented contract being kept, not a guard that second-guesses the provider or a retry with the old read. **If row 2.8j-a, or any phone, shows a refusal, the fallback (retry once with the old
+unbounded read, remembered per instance, the exception's class logged) comes back with that refusal quoted as its observation.**
 
 ## Alternatives weighed
 - **Keep it (every row, first per thread in memory).** Costs work proportional to the owner's total messages. Not shown to cost time; rejected because a bounded read exists, not on a timing.
@@ -44,7 +47,7 @@ day a phone gives a number (device row 2.8e-a is where it would come from).
 ## Consequences
 - **`core:data` now knows two of the provider's private table names** (`sms`, `pdu`) and relies on it executing a sub-select in a selection. `docs/10` §3 says only the data source knows provider
   *columns*; table names and sub-select execution are one step further, onto surface AOSP does not document and an OEM may not share. The names live in one file (`NewestPerThread.kt`).
-- **Unguarded on purpose** (above). The failure is loud, not silent.
+- **No fallback read on purpose** (above); a refusal is a blank preview that retries each emission, logged by class, not an inbox failure.
 - **Ties on date inside one thread** return either row, as the unbounded read did.
 - **What a test must keep doing:** seed ids and dates in different orders and assert the TEXT shown (TC-READ-13), through a real SQLite engine, because the fake provider can only apply a Kotlin
   re-implementation of the selection. A green row count (P1) is not evidence the read is right.
