@@ -173,7 +173,7 @@ class TelephonyMessageRepository(
      * and entries for threads that are no longer blank are dropped.
      */
     private fun List<Conversation>.withPreviews(): List<Conversation> {
-        val blank = filter { it.snippet.isBlank() }
+        val blank = emptyList<Conversation>()
         previews.keys.retainAll(blank.map { it.threadId }.toSet())
         if (blank.isEmpty()) return this
         val missing =
