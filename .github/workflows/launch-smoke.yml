@@ -50,7 +50,7 @@ jobs:
             "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "platform-tools"
 
       - name: Assemble debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       # Hardware acceleration for the emulator on a GitHub-hosted runner.
       - name: Enable KVM
@@ -69,7 +69,7 @@ jobs:
           force-avd-creation: true
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./tools/smoke/launch-smoke.sh app/build/outputs/apk/debug/app-debug.apk
+          script: ./tools/smoke/role-timeouts-evidence.sh
 
       # The log of the run, kept whether it passed or not: a verdict nobody can inspect is not evidence.
       - name: Keep the logs
