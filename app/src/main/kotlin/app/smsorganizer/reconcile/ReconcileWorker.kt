@@ -138,8 +138,10 @@ internal suspend fun runReconcile(
 private fun ReconcileLabels.Result.counts() = "examined=$examined orphans=$orphans deleted=$deleted"
 
 /**
- * The restore check before reconcile (step 2.8f, ADR-0034). Returns true only when the labels were discarded and the scan was
- * queued again; **every other answer, including a failure, returns false and reconcile runs as it always did**: a check that
+ * The restore check before reconcile (step 2.8f, ADR-0034). Returns true only when the labels were discarded and the
+ * scan was
+ * queued again; **every other answer, including a failure, returns false and reconcile runs as it always did**: a check
+ * that
  * cannot be answered (no role, no permission) is the same provider reconcile is about to ask, and reconcile has its own
  * handling of it. Counts only are logged: never an id, an address or a body (CLAUDE.md).
  */

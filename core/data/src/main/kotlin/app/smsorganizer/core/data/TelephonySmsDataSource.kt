@@ -760,7 +760,8 @@ internal class TelephonySmsDataSource(
 
     /**
      * The thread each of [ids] is filed under now, for the restore check (step 2.8f, ADR-0034): **one row per id asked
-     * about**, so the answer is bounded by the id list and not by the table, in chunks of [PREVIEW_CHUNK]. Only the id and
+     * about**, so the answer is bounded by the id list and not by the table, in chunks of [PREVIEW_CHUNK]. Only the id
+     * and
      * the thread are selected. An id that is not there is absent from the map; a null cursor throws, as above.
      */
     fun threadIdsOf(ids: List<Long>): Map<Long, Long> {
