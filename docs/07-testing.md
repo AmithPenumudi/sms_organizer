@@ -3848,6 +3848,11 @@ runner, read from the job logs; **no screenshot was opened by the session that w
   catch-up ran and labelled them. **They came out `DEFAULT`/Personal because the seeded senders were not valid headers:** `SenderParser` reads `^([A-Z]{2})-([A-Z0-9]{2,6})$` (brand of two to
   six characters), and `AX-LATERBK` and `BZ-LATERPR` have seven, so they parse as `UNKNOWN`, which the classifier labels `DEFAULT`. The early senders (`VM-TESTBK`, `BZ-SHOPLY`, six) parse and
   were classified by content. The rules were working. See "A trap" below.
+- **With valid senders (`AX-LATEBK`, `BZ-LATEPR`; run 49930231276) the catch-up did move them.** In the watch that began right after the late insert, both threads read `PERSONAL` at
+  t=1s and `TRANSACTIONAL` and `PROMOTIONAL` at t=61s, their label basis `CONTENT` (the same as the first scan gives the early senders), with `inbox-catchup` ENQUEUED at t=1s and
+  SUCCEEDED by t=61s. **That is one positive observation of step 2.8d on one API 34 image, read from the model and not a screen**, and it shows the price named in ADR-0033: a message
+  that arrives after the first scan sits in Personal for the catch-up's 60-second delay (a process start's worth, not a measurement) before it moves. It does **not** cover a message
+  at or below the checkpoint, a conversation that began before it and was never labelled, or any message that arrives through a radio rather than a provider write.
 - **The provider, read directly, keeps a thread's date as the time of the write and its snippet as the last message written**, not the newest by date (a message written as 184 minutes
   old sits in a thread row 4 minutes old; `threadSnippetIsLastWritten=true`). The app shows what the provider holds. A real arrival is in time order, so this is mostly the seeder's
   doing; whether a backup import (FR-B2) writes in that order on a real phone is not established.
