@@ -514,7 +514,9 @@ class TelephonyMessageRepository(
      * [REQUERY_DEBOUNCE_MS] before its first query. (History: this comment once said "the debounce covers the
      * re-queries, not the first read", and its next sentence said a lone trigger is emitted after the window, which was
      * the truth and the opposite; step 2.8e corrected the words, 2.8i the behaviour.) The first trigger is
-     * [Trigger.INITIAL] and its window is zero; every later one is a [Trigger.CHANGE] and gets the full window.
+     * [Trigger.INITIAL] and its window is zero; every later one is a [Trigger.CHANGE] and gets the full window. A
+     * change offered in the same instant does not hold it: both arrive, the first at once and the change after the
+     * window (characterised on a single-threaded test dispatcher; how the real dispatchers interleave is not tested).
      *
      * **The order that matters, and why it holds.** The observer is registered **before** the first read is triggered,
      * so a change that lands while the first read runs is not lost: it is held and re-read after the window, and the

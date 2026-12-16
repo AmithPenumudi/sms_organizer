@@ -3552,6 +3552,8 @@ data (docs/08 §9, ADR-0006).
 | M3 `debounce { 0L }` (no window for changes either) | **killed**: the window test, both lost-change tests and the existing burst test fail |
 | M1 as first written: a single `yield()` between the trigger and the registration | **survived, and is equivalent on this scheduler, not a kill target**: one hop is not enough to put the first query ahead of the registration, so the order the test asserts still holds. It is recorded because it is the plausible-looking reorder and it was **not** detected, which is why M1b (a `delay`, which does reorder) is the mutant that counts, and why the test also asserts the order directly (an observer is registered when the first query runs) rather than resting on a mutant |
 
+**"At once" and a change in the same instant.** It was predicted that `debounce`'s conflated upstream would let a change offered with the first trigger overwrite it and put the first read behind the window. **A characterisation of the operator (not of the repository, which cannot be made to inject that change) showed otherwise**: the first trigger arrives at virtual time 0 and the change after the window, both. The prediction was wrong and the test says so; it was seen to fail with the per-element window removed. Single-threaded test dispatcher only.
+
 **What this does not establish.** It is JVM-only, on `StandardTestDispatcher`: how the real `io` dispatcher interleaves the producer and the collector is not tested, which is the reason the
 registration and the first trigger are held in one coroutine rather than by a test of scheduling. The saving is the window once per cold open of each observed flow, and **is not measured**.
 
