@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The emulator spike's probes (docs/07 §5, "emulator seeding"). They live in the TEST apk, which is never installed on a phone
+  outside a test run, so nothing here is in a build the owner runs. Two receivers that differ in ONE thing, so that "the shell
+  could not reach the non-exported one" means something: the exported one is the control that proves the method can deliver at all.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="app.smsorganizer.spike.ProbeReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="app.smsorganizer.spike.ControlReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

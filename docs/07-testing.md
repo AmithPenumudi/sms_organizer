@@ -160,11 +160,12 @@ need a device, so the rest were moved down the pyramid to run on every push.
 | ID | Case | Expected | Level | v1 |
 |---|---|---|---|---|
 | TC-ROLE-01 | Manifest check | Package manager resolves all four required components for our package, each exported and gated by its system permission | Robolectric (API 26 + 36) | ✓ |
-| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | app leaves read-only mode on resume; the app is the role holder | Instrumented (API 29+) | ✓ |
-| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | ✓ |
+| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | the app leaves read-only mode on resume: **the inbox is on screen** (`inbox:tabs`; there is no separate "you are the default" screen, the inbox is the confirmation); the app is the role holder | Instrumented (API 29+) | re-run needed, see below |
+| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | re-run needed, see below |
 | TC-ROLE-04 | Manifest permission list | no `INTERNET` permission (NFR-1) | Robolectric | ✓ |
 | TC-ROLE-05 | Read-only mode follows the role, by broadcast and by re-check on resume | `isReadOnly` flips both ways; a change with no broadcast is still noticed on resume | Unit (JVM, fake repository) | ✓ |
 | TC-ROLE-06 | `isDefaultSmsApp` on both sides of the Android 10 API split; role availability; request intent | `RoleManager.ROLE_SMS` on API 29+, `getDefaultSmsPackage` on API 26-28; no request intent where the role is unavailable | Robolectric (API 26 + 36) | ✓ |
+| TC-ROLE-07 | The role is lost **while the inbox is on screen**, with no broadcast (docs/02 §4.5 point 2) | on the next resume the inbox is gone and the read-only banner is shown. The re-read is in `MainActivity`, outside the default/not-default branch: it used to live only in `OnboardingRoute`, composed only when the app is *not* default, so the one state where losing the role matters had no re-read | Robolectric, through the real activity (`MainActivityRoleResumeTest`) | ✓ |
 
 Notes on where these run, so the gaps are visible rather than assumed:
 
@@ -176,11 +177,25 @@ Notes on where these run, so the gaps are visible rather than assumed:
 - **TC-ROLE-02/03 need a real device or emulator and nothing else will do.** The
   role is granted with `cmd role`, and the point of them is the part a fake
   cannot have: that the role really changes hands in the platform and the UI
-  follows it across a real pause/resume. **Both ran and passed on 2026-12-04**
+  follows it across a real pause/resume. **Both ran and passed on 2026-12-04, and later could not pass at all** (see the next bullet)
   on an API 30 `aosp_atd` x86_64 emulator (twice in a row) and on an API 36
   `aosp_atd` x86_64 emulator, so both ends of the range the `@SdkSuppress` allows
   are covered. See docs/06 §1.1 for how to raise either on a machine with no KVM,
   and why `sys.boot_completed` is not a usable ready signal there.
+- **TC-ROLE-02/03 passed in step 1.1 and then stopped being able to pass, with no job to notice.** They waited for an
+  onboarding confirmation (`onboarding:isDefaultConfirmation`). A later routing change made `MainActivity` show the
+  inbox, and not onboarding, whenever the app holds the role, so that confirmation became unreachable in every shipping
+  build. On 2026-12-16 a CI emulator run failed both; a semantics dump taken at the timeout showed the **inbox**
+  (`inbox:empty`, `inbox:tabs`) on screen with the role held, so the node was absent and not merely late. Raising the
+  timeout to 30 s changed nothing while the tag was wrong, which is how the 1 s default was ruled out as the cause. The
+  tests now wait for the inbox, the dead confirmation branch and its tag are deleted, and the second failure the dump
+  led to (the banner not returning after the role was removed, 30 s) was a **real gap**: nothing re-read the role on resume
+  while the app was default. That is TC-ROLE-07's subject. The 30 s ceiling stays on the evidence that Compose's 1 s
+  default is too tight on a software-rendered emulator in general, not as a fix for any of the above.
+  **Reliability, stated plainly:** on a CI emulator `losingTheSmsRoleReturnsToReadOnlyMode` failed in 2 of 5 combined runs
+  (waiting 30 s for the inbox after the grant), with the cause **unobserved**; `grantRole()` now waits for the platform to
+  report the holder before the test waits for the screen, and 3 of 3 runs passed after it. That is consistent with the grant
+  being the cause and is **not** a flap record. It retries the setup, never an assertion.
 - **What TC-ROLE-02/03 no longer assert, and why.** They were specified to assert
   that Android grants the SMS permissions with the role and revokes them without
   it. That cannot be asserted from an instrumented test, and the first run of
@@ -3536,6 +3551,32 @@ jobs were, so that they fail independently and in parallel.
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `release` | **not built.** Arrives with the first tag | |
 
+**The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
+2026-12-14 was found by a person looking at a screen and by none of the eight steps above. The job grows stages after the launch check, in the same
+workflow, on the same emulator. **PR 1 asserts nothing and changes no verdict:** `tools/smoke/spike.sh` runs three probes and writes what it saw to the
+run's summary and to `launch-smoke-logs` (`spike-report.md`). The three questions, and what was run to answer each:
+
+1. **Can the SMS role be granted without a dialog?** `cmd role add-role-holder --user 0 android.app.role.SMS <package>`, then `dumpsys role` to see the
+   holders. (`DefaultSmsRoleTest` already uses `cmd role`; there is no `get-role-holders` subcommand.) What this costs: the role dialog and the
+   "become default" screen stay untested here, and they are device-row material.
+2. **Can `adb shell am broadcast -n` reach a NON-exported receiver?** Two receivers in the **test APK** (never installed outside a test run), identical
+   but for `android:exported`; the exported one is the control, because a negative on the other means nothing unless the method can deliver at all. This
+   decides whether a seeding receiver may exist in a debug build **the owner runs on a daily phone**: if the shell can reach a non-exported receiver,
+   the receiver cannot be non-exported, and seeding is done by instrumentation, never by an exported receiver (any app on the phone could then write
+   into the owner's inbox).
+3. **Does the emulator's provider leave a thread's snippet blank over readable messages** (TC-READ-07)? `ProviderShapeSpikeTest` writes synthetic SMS,
+   a captioned MMS, an image-only MMS and an RBM-agent MMS with a bot-message part, as the default app, and logs what the *provider* made of each
+   (counts and flags, never text). If it does not, "blank preview" is not emulator territory and the next PR shrinks to the unread badge alone.
+
+**What this will never be, and so what always needs a real phone and a real inbox:** any data shape nobody has seen yet (the owner's inbox is the
+corpus nobody else has); Google Messages, or any other app, as the default SMS app, and whether the platform refuses a write from an app that is not;
+RCS and whatever another app mirrors into the provider; a vendor's own provider changes and permission screens; real GPU, font and compositor output
+(a word drawn over a picture is Roborazzi's and the owner's, **not** approximated by comparing node bounds, which would report green without
+checking the named thing); absolute time on a phone (a software-rendered emulator gives growth with size and a step between commits, a floor, and
+**no figure here is a phone figure**); notification behaviour on a real device; an inbox of tens of thousands of threads of mixed history.
+**Every new shape the phone shows becomes one more fixture**, and a check enters the gate only after it has been seen red on a build known to be bad
+and green on one that is not, as `launch` did.
+
 **A local gate that is not this list is not a gate.** Step 1.4c added
 `message(messageId)` to `MessageRepository` and ran
 `testDebugUnitTest test detekt ktlintCheck lintDebug` -- all green, 321 tests --
@@ -3893,7 +3934,7 @@ places that could disagree about which step owns a row is one too many.
 
 | Test | Step | Result |
 |---|---|---|
-| TC-ROLE-02/03 | 1.1 | **pass**, 2026-12-04, API 30 and API 36 `aosp_atd` emulators (§3.5) |
+| TC-ROLE-02/03 | 1.1 | **passed 2026-12-04, API 30 and API 36 `aosp_atd` emulators; stale since** (a routing change made them unable to pass, §3.5). Retargeted; **not recorded as passing again until a run is quoted here** |
 | Role offered in Settings on API 26 | 1.1 | **pass**, manual, API 26 emulator (docs/06 §1.1) |
 | SMS permissions granted with the role and revoked without it | 1.1 | **pass**, manual; not assertable from an instrumented test, for the reason in §3.5 |
 | TC-PERF-01 | 1.2d | **pass**, 2026-12-04, Pixel 9 Pro (§3.23); unaffected by the fixture change |
