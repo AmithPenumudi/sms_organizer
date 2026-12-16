@@ -506,11 +506,23 @@ class TelephonyMessageRepository(
     }
 
     /**
-     * Emits [read] once, then again whenever [uri] changes.
+     * Emits [read] once, **at once**, then again whenever [uri] changes, a burst of changes collapsing to one re-read
+     * after [REQUERY_DEBOUNCE_MS].
      *
-     * The debounce covers the re-queries, not the first read: `debounce` waits
-     * for quiet before emitting, so a trigger that arrives alone is emitted
-     * after the window, and a burst collapses to one.
+     * The debounce is for change notifications, because one incoming SMS fires the observer several times (docs/03
+     * §3.3). The first read answers no notification, so it is not held for the window: a cold open used to wait
+     * [REQUERY_DEBOUNCE_MS] before its first query. (History: this comment once said "the debounce covers the
+     * re-queries, not the first read", and its next sentence said a lone trigger is emitted after the window, which was
+     * the truth and the opposite; step 2.8e corrected the words, 2.8i the behaviour.) The first trigger is
+     * [Trigger.INITIAL] and its window is zero; every later one is a [Trigger.CHANGE] and gets the full window.
+     *
+     * **The order that matters, and why it holds.** The observer is registered **before** the first read is triggered,
+     * so a change that lands while the first read runs is not lost: it is held and re-read after the window, and the
+     * inbox does not sit stale until some unrelated notification wakes it. Both the registration and the initial
+     * trigger are in this one coroutine, so the order is the **program order**, not a matter of which coroutine the
+     * dispatcher runs first. A `merge(flowOf(Unit), changes.debounce(...))` was rejected for that reason: it runs the
+     * two as separate children, and whether the registration precedes the first read is then decided by dispatch
+     * order, which a test on one scheduler cannot show to be safe on another.
      */
     @OptIn(FlowPreview::class)
     private fun <T> observe(
@@ -526,15 +538,18 @@ class TelephonyMessageRepository(
             val observer =
                 object : ContentObserver(null) {
                     override fun onChange(selfChange: Boolean) {
-                        trySend(Unit)
+                        trySend(Trigger.CHANGE)
                     }
                 }
             contentResolver.registerContentObserver(uri, true, observer)
-            trySend(Unit)
+            trySend(Trigger.INITIAL)
             awaitClose { contentResolver.unregisterContentObserver(observer) }
-        }.debounce(REQUERY_DEBOUNCE_MS)
+        }.debounce { if (it == Trigger.INITIAL) 0L else REQUERY_DEBOUNCE_MS }
             .map { read() }
             .flowOn(io)
+
+    /** What woke [observe]: the registration's own first read, or a notification from the provider. */
+    private enum class Trigger { INITIAL, CHANGE }
 
     private companion object {
         const val TAG = "SmsOrg/Db"
