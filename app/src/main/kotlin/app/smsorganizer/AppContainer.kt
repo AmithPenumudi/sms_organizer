@@ -10,6 +10,7 @@ import app.smsorganizer.core.data.PhoneLookupContactRepository
 import app.smsorganizer.core.data.RoomBlockedSenderRepository
 import app.smsorganizer.core.data.RoomConversationMetaRepository
 import app.smsorganizer.core.data.RoomLabelMaintenance
+import app.smsorganizer.core.data.RoomLabelRebuild
 import app.smsorganizer.core.data.RoomLabelRepository
 import app.smsorganizer.core.data.RoomScanStateRepository
 import app.smsorganizer.core.data.RoomScheduledMessageRepository
@@ -60,6 +61,7 @@ import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RearmScheduledMessages
+import app.smsorganizer.core.domain.RebuildAfterRestore
 import app.smsorganizer.core.domain.ReconcileLabels
 import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
@@ -263,6 +265,19 @@ class AppContainer(
     /** Reconcile (TC-DB-03, ADR-0019): run by `ReconcileWorker`. */
     val reconcileLabels: ReconcileLabels by lazy {
         ReconcileLabels(messageRepository, labelMaintenance, refreshConversationCategories)
+    }
+
+    /**
+     * The restore check (step 2.8f, ADR-0034): run by `ReconcileWorker` before reconcile. Built here and never in the
+     * benchmark build, which has no database to compare and whose scheduling returns early.
+     */
+    val rebuildAfterRestore: RebuildAfterRestore by lazy {
+        RebuildAfterRestore(
+            messageRepository,
+            labelMaintenance,
+            scanStateRepository,
+            RoomLabelRebuild({ database }, Dispatchers.IO),
+        )
     }
 
     /** "Why this category?" (step 2.2d). */
