@@ -3740,7 +3740,7 @@ synthetic data only.
   category `PERSONAL`** (run 49690881021, on `main` without the decoder of ADR-0030). The provider's own snippet for it was
   blank, and both forms of the address were present as canonical addresses side by side. The shape was written by the raw
   provider API from a *description* of the owner's phone: that the provider keeps it is observed, that it is byte-identical to
-  Google Messages' write is not. **Superseded by `InboxShapesTest` (TC-READ-08, §3.6, #95), which asserts the heading and the
+  Google Messages' write is not. **Superseded by `InboxShapesTest` (`app/src/androidTest/kotlin/app/smsorganizer/InboxShapesTest.kt`, #95), which asserts the heading and the
   sender key instead of printing them, red until the decoder is on the branch.** Re-derive nothing from the closed PR.
 
 ## 6. Manual release checklist (real phone, before each install)
