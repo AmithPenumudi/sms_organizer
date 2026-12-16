@@ -142,7 +142,14 @@ snap() { # name: a screenshot and a dump. A zero-byte screenshot is a measuremen
   adb shell uiautomator dump /sdcard/seeded-ui.xml > /dev/null 2>&1 || true
   adb shell cat /sdcard/seeded-ui.xml 2> /dev/null | tr -d '\r' > "$OUT/$1.xml"
   [ -s "$OUT/$1.png" ] || precondition "the screenshot '$1' is empty (nothing was captured, so nothing was seen)"
+  # A VALID screenshot can still be of nothing: with the keyguard up (System UI crash-looping under emulation) every capture was an
+  # identical all-black PNG and the dump failed with a null root. A capture taken over the lock screen is not a look at the app.
+  if adb shell dumpsys window 2> /dev/null | tr -d '\r' | grep -q 'isKeyguardShowing=true'; then
+    precondition "the keyguard was showing when '$1' was captured, so the image is not the app (docs/07 §5.1)"
+  fi
   note "- $1: screenshot $(wc -c < "$OUT/$1.png") bytes, $(grep -o '<node ' "$OUT/$1.xml" | wc -l) nodes in the dump"
+  # The texts the dump holds, in the log itself: artifacts are not reachable from every container (docs/07 §5.1), a log is.
+  note "  texts on screen: $(grep -o ' text="[^"]\+"' "$OUT/$1.xml" | sed 's/^ text="//; s/"$//' | tr '\n' ' ')"
 }
 
 adb logcat -b all -c

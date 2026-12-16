@@ -24,6 +24,7 @@ MUTANTS = [
     ("broken app exits 2, not 1", 'if [ "$failed" -ne 0 ]; then exit 1; fi', 'if [ "$failed" -ne 0 ]; then exit 2; fi'),
     ("role taken on trust", '[ "$(holder)" = "$PKG" ] && return 0', 'return 0'),
     ("no --no-streaming fallback", ' || adb install --no-streaming -r "$1" >> "$OUT/install.txt" 2>&1', ''),
+    ("keyguard over the capture accepted", "grep -q 'isKeyguardShowing=true'", "grep -q 'NO-SUCH-LINE'"),
     ("missing instrumentation accepted", '[ -n "$INST" ] ||', 'true ||'),
     ("failed install accepted", 'precondition "the APKs did not install"', 'true'),
 ]
