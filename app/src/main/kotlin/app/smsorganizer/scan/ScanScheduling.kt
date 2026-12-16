@@ -41,8 +41,7 @@ internal suspend fun scheduleInboxScanIfNeeded(
 
 /**
  * "Once per process" for the scan's catch-up pass (step 2.8d): true the first time it is asked and false every time
- * after,
- * however many resumes follow. One instance lives as long as the container, which is as long as the process.
+ * after, however many resumes follow. One instance lives as long as the container, which is as long as the process.
  */
 internal class CatchUpGate {
     private val asked =
