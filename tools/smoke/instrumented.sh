@@ -54,7 +54,17 @@ other = sorted(k for k, v in results.items() if v not in (0, -1, -2))
 crashed = bool(re.search(r"Process crashed|INSTRUMENTATION_RESULT: shortMsg=", text))
 print(f"ran={len(results)} ok={len(ok)} failed={len(bad)} other={len(other)} crashed={int(crashed)}")
 for k in ok: print("OK   ", k)
-for k in bad: print("FAIL ", k)
+traces = {}
+for b in blocks:
+    cls = re.search(r"^INSTRUMENTATION_STATUS: class=(.*)$", b, re.M)
+    test = re.search(r"^INSTRUMENTATION_STATUS: test=(.*)$", b, re.M)
+    stack = re.search(r"^INSTRUMENTATION_STATUS: stack=(.*?)(?=^INSTRUMENTATION_STATUS)", b, re.M | re.S)
+    if cls and test and stack:
+        traces[f"{cls.group(1)}#{test.group(1)}"] = stack.group(1).strip().splitlines()[:4]
+for k in bad:
+    print("FAIL ", k)
+    # WHY it failed, so that a red run says so in its own log (a flaky test and a broken one look the same without it).
+    for line in traces.get(k, []): print("       |", line[:240])
 for k in other: print("OTHER", k, results[k])
 PY
 cat "$OUT_DIR/instrumented-verdict.txt"
