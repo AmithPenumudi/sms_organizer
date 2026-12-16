@@ -3721,6 +3721,28 @@ that have nothing to do with the app.
 hand when a question needs the real provider. The `instrumented` row in the
 table above is still not built.
 
+### 5.2 What two emulator probes observed (quoted; nothing here is asserted by a job)
+
+Two probes were run on the CI emulator in `smoke/**` branches and closed (#91, #92); their code stays on the branches
+`smoke/emulator-read-mark-probe` and `smoke/emulator-rbm-shape-probe`. What they **observed**, under what conditions, and
+nothing about what it explains. API 34 `google_apis` x86_64 image, the GitHub-hosted KVM runner; one API level, one image;
+synthetic data only.
+
+- **The write returns normally and the provider reports `rows=0`, while the app is not the default SMS app** (run 49684110118).
+  A thread of 2 unread SMS and 1 unread MMS was seeded while the app held the role; the role was then handed to the previous
+  holder; the app's own `markConversationRead` was called, and the same write was also made directly on `content://sms` and
+  `content://mms`. `markConversationRead` returned with no exception; both direct updates returned `rows=0` with no exception;
+  every row read back as unread (`read0x2` SMS, `read0x1` MMS), unchanged. **That is the whole finding.** It was not run on a
+  phone, on another API level, or against another provider build. It says nothing about why a count does not clear on a phone
+  where the app *is* the default.
+- **A thread whose canonical address is the unpadded base32 of an agent URI, over an MMS whose `addr` holds the plain URI,
+  was kept by the provider, and the app's inbox showed the encoded string as the row heading, the text part as the preview, and
+  category `PERSONAL`** (run 49690881021, on `main` without the decoder of ADR-0030). The provider's own snippet for it was
+  blank, and both forms of the address were present as canonical addresses side by side. The shape was written by the raw
+  provider API from a *description* of the owner's phone: that the provider keeps it is observed, that it is byte-identical to
+  Google Messages' write is not. **Superseded by `InboxShapesTest` (TC-READ-08, §3.6, #95), which asserts the heading and the
+  sender key instead of printing them, red until the decoder is on the branch.** Re-derive nothing from the closed PR.
+
 ## 6. Manual release checklist (real phone, before each install)
 
 - [ ] Install over previous version; existing labels and overrides kept.
