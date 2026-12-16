@@ -136,6 +136,56 @@ Say "message rows in them   : $rowsInBlank      <- rows the unbounded query retu
 Say "biggest blank thread   : $biggestBlank rows"
 Say "rows per preview       : $(if ($blankSet.Count -gt 0) { [math]::Round($rowsInBlank / $blankSet.Count, 1) } else { 'n/a' })  (1.0 would be the fix)"
 
+# ---- 1b. does this provider accept the bounded sub-select? (row 2.8j-a) ----
+# Step 2.8j replaces two unbounded reads with one sub-select per chunk, over the
+# MMS table under its real name `pdu`. That it works is observed on one API 34
+# emulator and nowhere else. These two queries ask THIS provider the same
+# question. Only the ROW COUNT and any error line are recorded: the projection
+# returns dates and ids, and neither is written to the report.
+
+$busiest = ($perThread.GetEnumerator() | Sort-Object -Property Value -Descending | Select-Object -First 3 | ForEach-Object { $_.Key })
+Say ""
+Say "== sub-select, accepted or refused =="
+if ($busiest.Count -lt 1) {
+  Say "no thread ids to ask about; skipped"
+} else {
+  $ids = ($busiest -join ',')
+  $probe2 = @(
+    '#!/system/bin/sh',
+    'echo "## subselect_sms"',
+    'content query --uri content://sms --projection thread_id:_id:date --where "_id IN (SELECT _id FROM (SELECT _id, MAX(date) FROM sms WHERE thread_id IN (IDS) GROUP BY thread_id))"',
+    'echo "## subselect_mms"',
+    'content query --uri content://mms --projection thread_id:_id:date --where "_id IN (SELECT _id FROM (SELECT _id, MAX(date) FROM pdu WHERE thread_id IN (IDS) GROUP BY thread_id))"',
+    'echo "## end2"'
+  ) -join "`n"
+  $probe2 = $probe2.Replace('IDS', $ids) + "`n"
+  $probe2Path = Join-Path $PWD "probe2.sh"
+  [IO.File]::WriteAllText($probe2Path, $probe2, (New-Object Text.UTF8Encoding $false))
+  & $Adb push $probe2Path /data/local/tmp/probe2.sh | Out-Null
+  $raw2 = & $Adb shell sh /data/local/tmp/probe2.sh
+  & $Adb shell rm -f /data/local/tmp/probe2.sh | Out-Null
+  Remove-Item $probe2Path -Force
+
+  $cur = $null
+  $rows = @{}
+  $errs = @{}
+  foreach ($line in $raw2) {
+    if ($line -match '^## (\w+)$') { $cur = $Matches[1]; $rows[$cur] = 0; $errs[$cur] = @(); continue }
+    if (-not $cur) { continue }
+    if ($line -match '^Row: ') { $rows[$cur] = $rows[$cur] + 1 }
+    elseif ($line.Trim().Length -gt 0) { $errs[$cur] += $line.Trim() }
+  }
+  Say "asked about 3 threads (the three with the most rows)"
+  foreach ($name in @('subselect_sms', 'subselect_mms')) {
+    if ($errs.ContainsKey($name) -and $errs[$name].Count -gt 0) {
+      Say "$name : REFUSED -- $($errs[$name][0])"
+    } else {
+      $n = if ($rows.ContainsKey($name)) { $rows[$name] } else { 0 }
+      Say "$name : $n rows (3 or fewer means the sub-select is honoured)"
+    }
+  }
+}
+
 # ---- 2. launch timings -----------------------------------------------------
 
 function Launch([string] $kind) {
