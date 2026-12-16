@@ -5,7 +5,7 @@ Date: 2026-12-15 · Status: Accepted · Amends 0029 decision 3 for the encoded f
 ADR-0029 recognised the plain agent address (`<name>_<id>_agent@rbm.goog`) and kept its key unchanged. A phone then showed that **there are two forms of
 the same address**: the message's own `addr` row holds the plain one, and the **thread's canonical address** holds the **unpadded, lower-case base32 of that
 same text**. The inbox row's name comes from the canonical address, so it printed the encoded string (`mv4gc3lq...`), because the parser saw no `@` and
-returned UNKNOWN. (An earlier note here said there was no base32 at all: the query that was run happened to read the plain form.)
+returned UNKNOWN.
 
 **The user could see the inconsistency themselves, with no code reading:** on one thread, **the conversation screen's title was a correct, readable name** (it resolves from the message's plain
 address) **while the inbox row of the same thread showed the encoded string** (it resolves from the canonical address): one screen, two names, same thread, same moment.
