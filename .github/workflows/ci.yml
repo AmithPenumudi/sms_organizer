@@ -63,6 +63,22 @@ jobs:
       - name: Compile the benchmarks
         run: ./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark --stacktrace
 
+      # docs/07 §5: the release-leak check. `assembleRelease` is finalized by
+      # `verifyNoDebugToolsRelease` (app/build.gradle.kts), which reads the BUILT
+      # release APK for the debug-only SMS injector (ADR-0035) and fails the
+      # build if it is there. Nothing built release before this step, so that
+      # check had never run in CI. No signing config is needed: the release build
+      # type deliberately has none (docs/10 §2.4), the APK comes out
+      # `app-release-unsigned.apk`, and the check reads an unsigned APK as well as
+      # a signed one. The grep is the second half: a finalizer that was skipped,
+      # or that found no APK, would otherwise leave this step green having looked
+      # at nothing (the script exits 2 for that, but the log line is the proof).
+      - name: Assemble release and check no debug tool leaked
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee release-build.log
+          grep -E "check-no-debug-tools: .*app-release.*: looked in [1-9][0-9]* entries, 0 marker\(s\)" release-build.log
+
       # Assembling the APKs is NOT enough on its own: it never resolves
       # `benchmarkTestedApks`, the configuration that picks which variant of each
       # library module to install alongside the app. A missing build-type
