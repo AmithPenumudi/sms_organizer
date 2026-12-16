@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class, kotlinx.coroutines.FlowPreview::class)
 
 package app.smsorganizer.core.data
 
@@ -7,6 +7,9 @@ import android.provider.Telephony
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -139,6 +142,33 @@ class TelephonyMessageRepositoryFirstReadTest {
                 assertThat(testScheduler.currentTime).isEqualTo(REQUERY_WINDOW_MS)
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    /**
+     * **A characterisation of the operator the KDoc relies on, not a test of the repository**: when a change is
+     * offered in the same instant as the first trigger, before the collector has taken it, does the first read still
+     * go at once? It is here because `observe()`'s KDoc says the first read is "at once", and a conflated upstream
+     * would have let the change overwrite the first trigger and put the read behind the window. **It did not**: both
+     * arrive, the first at virtual time 0 and the change after the window. The repository cannot be made to inject a
+     * change between its own `trySend` and the collector, so this builds the same shape (a `callbackFlow` offering
+     * both back to back, `debounce` with a per-element window). It was predicted the other way before it was run.
+     */
+    @Test
+    fun `a change offered with the first trigger does not hold the first read`() =
+        runTest {
+            val seen = mutableListOf<Pair<String, Long>>()
+            callbackFlow {
+                trySend("INITIAL")
+                trySend("CHANGE")
+                awaitClose { }
+            }.debounce { if (it == "INITIAL") 0L else REQUERY_WINDOW_MS }
+                .test {
+                    seen += awaitItem() to testScheduler.currentTime
+                    seen += awaitItem() to testScheduler.currentTime
+                    cancelAndIgnoreRemainingEvents()
+                }
+
+            assertThat(seen).containsExactly("INITIAL" to 0L, "CHANGE" to REQUERY_WINDOW_MS).inOrder()
         }
 
     private fun TestScope.repository() =
