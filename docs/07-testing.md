@@ -3798,10 +3798,20 @@ Found at step 2.8g: `DebugOnlyBoundaryTest` stayed green (UP-TO-DATE) after a
 comment naming the injector was added to `app/src/main`, because a comment
 changes no bytecode and the file was not an input of the test task. The same
 family as `cleanTest` being a no-op and UP-TO-DATE restoring stale XMLs. `:app`
-unit tests now declare the repository's source text as an input. **Every
-source-reading test in this repository is exposed to it** -- `LockIsolationTest`
-is one -- and only the `:app` tests have been fixed; the others have not been
-audited.
+unit tests now declare the repository's source text as an input. **Audited:**
+grepping every `src/test` and `src/testDebug` source set for the pattern that
+creates the hazard (`settings.gradle.kts`, `rootDir`, `user.dir`, `absoluteFile`)
+finds `LockIsolationTest` and `DebugOnlyBoundaryTest` and nothing else, both in
+`:app`, so `:app` is the only module with such a test and the declaration covers
+both. (Roborazzi golden paths are a different mechanism, tracked as the module's
+resources; `GoldenCorpus` loads the corpus as a classpath resource, which Gradle
+tracks; `accuracyTest` carries `outputs.upToDateWhen { false }`, the established
+precedent here.) **A cost, written down so nobody reverts it:** the input is
+repo-wide (`**/src/**`), because `LockIsolationTest` reads `core/model`,
+`core/domain` and `feature/settings` sources, so every `:app` test task re-runs
+whenever any source file in any module changes, and `:app` tests will essentially
+never report UP-TO-DATE. That is the correct trade; narrowing the input to `:app`
+would silently restore this hole.
 
 **A third gate gap: the release-leak check exists and nothing runs it.** The app
 has a `release` build type (minified, unsigned; `benchmark` is `initWith(release)`),
