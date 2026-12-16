@@ -36,6 +36,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0030](0030-an-rbm-agents-encoded-address-is-the-same-sender-and-the-key-moves.md) | An RBM agent's encoded (base32) address is the same sender as its plain one, decoded and put through the same whole-host test; its key is the decoded address's, which fixes a block or move from the inbox that matched no message, and orphans any made against the old key | Accepted |
 | [0031](0031-the-rcs-bot-message-part-is-metadata-not-an-attachment.md) | The RCS bot message part (`application/vnd.gsma.botmessage.*`) is card metadata, excluded from a message's attachments in the data layer unless it is all the message has; the export still carries it | Accepted |
 | [0032](0032-opening-a-conversation-marks-it-read.md) | Opening a conversation marks the whole thread read through the existing `MarkConversationRead`, on open rather than on scroll; a message arriving into an already-open thread stays unread, and the write stays a no-op while the app is not the default | Accepted |
+| [0033](0033-the-scan-looks-again-above-its-checkpoint.md) | A completed scan looks again, forward only, above each table's checkpoint: silently, once per process, after a delay; it never un-completes the scan and deletes nothing | Accepted |
 
 Template:
 
