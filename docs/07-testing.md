@@ -260,6 +260,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-04 | New row inserted by test → list updates within 1 s (ContentObserver) | ✓ |
 | TC-READ-05 | MMS `date` in seconds and SMS `date` in ms sort correctly together | ✓ |
 | TC-READ-07 | A conversation whose provider snippet is **blank** shows the text of its newest message (SMS or MMS, sent or received); a snippet the provider filled is never replaced; a newest message with no text stays blank ("Attachment"); an unreadable message leaves it blank and is not remembered | ✓ |
+| TC-READ-08 | An agent thread whose canonical address is the unpadded base32 of the whole agent URI, over an MMS whose `addr` holds the plain URI: the row is named for the agent (not the encoded string), is the same sender as the plain address, and its preview is the text part (instrumented, `InboxShapesTest`; **two of the three are red until ADR-0030's decoder is on the branch**, see the paragraph below) | instrumented, report-only job (§5) |
 | TC-READ-09 | Opening a conversation marks the whole thread read and cancels its notification; a thread already read is not written again; a provider that refuses the write costs the badge and not the screen | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
