@@ -103,6 +103,7 @@ class SmsOrganizerApp :
 
     override fun onCreate() {
         super.onCreate()
+        app.smsorganizer.debug.SimulateIncomingSms.deliver(this, "TEST", "x")
         container = AppContainer(this)
 
         // Here rather than at the first notification, so the five channels are
