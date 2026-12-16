@@ -32,6 +32,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun labelMaintenance(): LabelMaintenanceDao
 
+    abstract fun labelRebuild(): LabelRebuildDao
+
     abstract fun conversationMeta(): ConversationMetaDao
 
     abstract fun scheduledMessages(): ScheduledMessageDao

@@ -247,6 +247,11 @@ private class BenchmarkMessageRepository : MessageRepository {
         ids: List<Long>,
     ): Set<Long> = error("The benchmark does not reconcile")
 
+    override suspend fun threadIdsOf(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Map<Long, Long> = error("The benchmark does not check for a restore")
+
     override suspend fun latestOf(threadId: Long): MessageStamp? = error("The benchmark does not reconcile")
 
     override suspend fun markSeen(message: Message) = error("The benchmark does not receive messages")
