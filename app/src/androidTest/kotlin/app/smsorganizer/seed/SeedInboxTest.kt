@@ -53,53 +53,74 @@ class SeedInboxTest {
             .isEqualTo(expected)
     }
 
-    /** Returns how many rows were written (an MMS is not one of them: it is counted from `content://mms`). */
+    /** One synthetic message: who, what, how long ago, and whether it is already read. */
+    private class Seed(
+        val address: String,
+        val body: String,
+        val minutesAgo: Int,
+        val read: Boolean,
+    )
+
+    /** Returns how many SMS rows were written (the MMS is separate: it is counted from `content://mms`). */
     private fun seedInitial(): Int {
-        var n = 0
-        // Newest first by construction: minutes ago, so the inbox order is the same on every run.
-        // A person with three unread messages: the unread badge on a row.
-        n += sms("+919000000001", "Are we still on for tomorrow?", minutesAgo = 5, read = false)
-        n += sms("+919000000001", "I can bring the documents", minutesAgo = 6, read = false)
-        n += sms("+919000000001", "Hey, it is me", minutesAgo = 7, read = false)
-        // A second person, read.
-        n += sms("+919000000002", "Call me when you are free", minutesAgo = 60 * 3, read = true)
-        // An OTP: the code must be masked in the list and offered as a chip in the thread.
-        n += sms("AD-OTPDMO", "483921 is your OTP for login to DemoApp. Valid for 10 minutes. Do not share it with anyone.", minutesAgo = 20, read = false)
-        // A bank-style transactional sender, two messages.
-        n += sms("VM-TESTBK", "Rs.2,500.00 debited from a/c XX1234 on 15-12-26 at TESTSHOP. Avl bal Rs.10,000.00. Not you? Call 1800-000-0000", minutesAgo = 45, read = false)
-        n += sms("VM-TESTBK", "Rs.1,200.00 credited to a/c XX1234 on 14-12-26 by UPI ref 000000000001. Avl bal Rs.12,500.00", minutesAgo = 60 * 26, read = false)
-        // A promotional sender.
-        n += sms("BZ-SHOPLY", "Big sale at Shoply! Flat 50% off on everything this weekend. Shop now: shoply.example/sale T&C apply", minutesAgo = 90, read = false)
-        // One thread of twenty messages (the newestByThread shape): none unread but the newest two.
-        for (i in 1..LONG_THREAD) {
-            n += sms(
-                "VM-LONGCO",
-                "Statement notice $i of $LONG_THREAD: your synthetic account summary is ready. Ref ${1000 + i}.",
-                minutesAgo = 60 * 24 * 2 + (LONG_THREAD - i) * 10,
-                read = i <= LONG_THREAD - 2,
+        // Minutes ago, so the inbox order is the same on every run.
+        val otp = "483921 is your OTP for login to DemoApp. Valid for 10 minutes. Do not share it with anyone."
+        val debit =
+            "Rs.2,500.00 debited from a/c XX1234 on 15-12-26 at TESTSHOP. " +
+                "Avl bal Rs.10,000.00. Not you? Call 1800-000-0000"
+        val credit =
+            "Rs.1,200.00 credited to a/c XX1234 on 14-12-26 by UPI ref 000000000001. " +
+                "Avl bal Rs.12,500.00"
+        val promo =
+            "Big sale at Shoply! Flat 50% off on everything this weekend. " +
+                "Shop now: shoply.example/sale T&C apply"
+        val seeds =
+            mutableListOf(
+                // A person with three unread messages: the unread badge on a row.
+                Seed(PERSON_A, "Are we still on for tomorrow?", 5, false),
+                Seed(PERSON_A, "I can bring the documents", 6, false),
+                Seed(PERSON_A, "Hey, it is me", 7, false),
+                // A second person, read.
+                Seed(PERSON_B, "Call me when you are free", 60 * 3, true),
+                // An OTP: masked in the list, offered as a chip in the thread.
+                Seed("AD-OTPDMO", otp, 20, false),
+                // A bank-style transactional sender, two messages.
+                Seed("VM-TESTBK", debit, 45, false),
+                Seed("VM-TESTBK", credit, 60 * 26, false),
+                // A promotional sender.
+                Seed("BZ-SHOPLY", promo, 90, false),
             )
+        // One thread of twenty messages (the newestByThread shape): all read but the newest two.
+        for (i in 1..LONG_THREAD) {
+            seeds +=
+                Seed(
+                    "VM-LONGCO",
+                    "Statement notice $i of $LONG_THREAD: your synthetic account summary is ready. Ref ${1000 + i}.",
+                    60 * 24 * 2 + (LONG_THREAD - i) * 10,
+                    i <= LONG_THREAD - 2,
+                )
         }
+        val n = seeds.sumOf { sms(it) }
         seedAgent()
         return n
     }
 
-    private fun seedLater(): Int =
-        sms("AX-LATERBK", "Rs.500.00 debited from a/c XX1234 on 16-12-26 at LATERSHOP. Avl bal Rs.9,500.00. Not you? Call 1800-000-0000", minutesAgo = 0, read = false) +
-            sms("BZ-LATERPR", "Flash sale at Laterpr! Up to 70% off, today only. Shop now: laterpr.example/sale T&C apply", minutesAgo = 0, read = false)
+    private fun seedLater(): Int {
+        val debit =
+            "Rs.500.00 debited from a/c XX1234 on 16-12-26 at LATERSHOP. " +
+                "Avl bal Rs.9,500.00. Not you? Call 1800-000-0000"
+        val promo = "Flash sale at Laterpr! Up to 70% off, today only. Shop now: laterpr.example/sale T&C apply"
+        return sms(Seed("AX-LATERBK", debit, 0, false)) + sms(Seed("BZ-LATERPR", promo, 0, false))
+    }
 
-    private fun sms(
-        address: String,
-        body: String,
-        minutesAgo: Int,
-        read: Boolean,
-    ): Int {
+    private fun sms(seed: Seed): Int {
         val values =
             ContentValues().apply {
-                put(Telephony.Sms.ADDRESS, address)
-                put(Telephony.Sms.BODY, body)
-                put(Telephony.Sms.DATE, System.currentTimeMillis() - minutesAgo * 60_000L)
-                put(Telephony.Sms.READ, if (read) 1 else 0)
-                put(Telephony.Sms.SEEN, if (read) 1 else 0)
+                put(Telephony.Sms.ADDRESS, seed.address)
+                put(Telephony.Sms.BODY, seed.body)
+                put(Telephony.Sms.DATE, System.currentTimeMillis() - seed.minutesAgo * 60_000L)
+                put(Telephony.Sms.READ, if (seed.read) 1 else 0)
+                put(Telephony.Sms.SEEN, if (seed.read) 1 else 0)
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
             }
         return if (resolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values) != null) 1 else 0
@@ -153,6 +174,8 @@ class SeedInboxTest {
     private companion object {
         const val TAG = "SEED"
         const val LONG_THREAD = 20
+        const val PERSON_A = "+919000000001"
+        const val PERSON_B = "+919000000002"
         const val AGENT = "demo_business_agent@rbm.goog"
 
         /** The unpadded base32 of [AGENT] (RFC 4648, upper case), which is what the thread's canonical address holds (ADR-0030). */
