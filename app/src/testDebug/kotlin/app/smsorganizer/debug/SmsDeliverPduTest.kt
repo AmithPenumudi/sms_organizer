@@ -110,6 +110,17 @@ class SmsDeliverPduTest {
         }
     }
 
+    /** The escape to the extension table is not a character of the basic alphabet: sent as one it would swallow the next. */
+    @Test
+    fun `the escape character itself is not default-alphabet, so the body goes as UCS-2 and reads back`() {
+        val body = "a\u001Bb"
+
+        val message = SmsDeliverPdu.build("AX-HDFCBK-T", body, SENT_AT)
+
+        assertThat(message.encoding).isEqualTo(SmsDeliverPdu.Encoding.UCS2)
+        assertThat(decode(message).single().displayMessageBody).isEqualTo(body)
+    }
+
     @Test
     fun `an empty body is refused`() {
         val thrown = runCatching { SmsDeliverPdu.build("AX-HDFCBK-T", "", SENT_AT) }.exceptionOrNull()
