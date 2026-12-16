@@ -66,6 +66,41 @@ android {
     }
 }
 
+// The debug-only SMS injector must not be in any build but debug (step 2.8g, ADR-0035). `DebugOnlyBoundaryTest` reads the source; this
+// reads the BUILT APK, after the build that would ship it: `assembleBenchmark` (which the gate builds) and `assembleRelease`. It fails
+// the build, and exits 2 (not 0) when it found no APK to look at, so a check that looked at nothing is not a pass.
+listOf("benchmark" to "Benchmark", "release" to "Release").forEach { (buildType, suffix) ->
+    val verify =
+        tasks.register<Exec>("verifyNoDebugTools$suffix") {
+            group = "verification"
+            description = "Fails if the $buildType APK carries the debug-only SMS injector (tools/check-no-debug-tools.py)."
+            commandLine(
+                "python3",
+                "-I",
+                rootProject.file("tools/check-no-debug-tools.py").path,
+                layout.buildDirectory
+                    .dir("outputs/apk/$buildType")
+                    .get()
+                    .asFile.path,
+            )
+        }
+    tasks.matching { it.name == "assemble$suffix" }.configureEach { finalizedBy(verify) }
+}
+
+// `DebugOnlyBoundaryTest` and `LockIsolationTest` read the repository's SOURCE TEXT, which Gradle does not know is an input of the
+// test: a leak that changes no bytecode (a comment, a string in a file R8 drops) left them UP-TO-DATE and green. Declaring the sources
+// as inputs makes them re-run when any source file changes. (docs/07 §7.4: a stale result is not a pass.)
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(
+            rootProject.fileTree(rootDir) {
+                include("**/src/**/*.kt", "**/src/**/*.kts", "**/src/**/*.xml", "**/src/**/*.pro")
+                exclude("**/build/**", "**/.gradle/**")
+            },
+        ).withPropertyName("repositorySourceText")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     implementation(projects.core.model)
     implementation(projects.core.domain)
