@@ -179,7 +179,7 @@ text (a picture alone), the snippet stays blank and the row says "Attachment" as
 leaves the snippet blank and is not remembered, so the next emission tries again. The result is remembered per thread against the thread's `date` and `message_count`, so a blank-snippet
 thread costs its extra reads once per change and not once per emission. **The reads are batched per emission, not per thread**: one query per table for the newest row of *all* the blank threads at once
 (`thread_id IN (...)`, selecting only thread, row id and date -- no body), one pass in memory (newest per thread, SMS winning on an equal date), then one query per table for the text of exactly the winning
-row ids (`_id IN (...)`, and for an MMS the parts of exactly those messages). **Four queries however many threads are blank** (three when no newest message is an MMS), where it was three per thread.
+row ids (`_id IN (...)`, and for an MMS the parts of exactly those messages). **Four queries however many threads are blank** (three when no newest message is an MMS), where it was three per thread. **That is the number of queries, not the number of rows**: the two newest-per-thread queries have no `LIMIT`, so each returns every message row of every blank thread (measured, docs/07 TC-PERF-03).
 Ids go in **chunks of 500** (`PREVIEW_CHUNK`): SQLite binds at most 999 variables per statement, 500 stays well under it and matches the batch the Room repositories already use; 501 threads is two chunks and the
 short second one is a real query. It goes in the same `snippet` field the screens already read, so OTP masking during a call (FR-S11) applies to it unchanged.
 

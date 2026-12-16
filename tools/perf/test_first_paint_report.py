@@ -172,6 +172,11 @@ class ReportTest(unittest.TestCase):
         self.assertRegex(text, r"read in a fresh process against the seeded run: end-to-end first emission x3\.00")
         self.assertRegex(text, r"threads 500 -> 1000 at 40 messages each.*end-to-end first emission x1\.\d\d")
 
+    def test_the_whole_emission_is_compared_with_the_repository_read_in_the_same_cell(self):
+        text, _ = run([fake_cell(500, 1, 100, 1)])
+        # fake_cell: end-to-end 901+500+10 = 1411 against repository 701+500+10 = 1211 -> a ratio, never the two figures.
+        self.assertRegex(text, r"500 x 1, 100% blank: the app's whole first emission against the repository's own read in the same process: x1\.17")
+
     def test_ratio_is_the_only_way_a_duration_is_formatted(self):
         self.assertEqual(r.ratio(2000, 1000), "x2.00")
         self.assertEqual(r.ratio(5, 0), "n/a")
