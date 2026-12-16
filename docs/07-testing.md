@@ -3792,6 +3792,34 @@ re-read of the role that `docs/02` §4.5 asks for is only wired inside
 `OnboardingRoute`, which is composed only while the app is **not** default --
 so while it *is* default, `onResume` re-reads call state and never the role.
 
+**A fourth way a check can lie: a test whose subject is a file it reads,
+rather than code it calls, passes stale unless that file is a declared input.**
+Found at step 2.8g: `DebugOnlyBoundaryTest` stayed green (UP-TO-DATE) after a
+comment naming the injector was added to `app/src/main`, because a comment
+changes no bytecode and the file was not an input of the test task. The same
+family as `cleanTest` being a no-op and UP-TO-DATE restoring stale XMLs. `:app`
+unit tests now declare the repository's source text as an input. **Every
+source-reading test in this repository is exposed to it** -- `LockIsolationTest`
+is one -- and only the `:app` tests have been fixed; the others have not been
+audited.
+
+**A third gate gap: the release-leak check exists and nothing runs it.** The app
+has a `release` build type (minified, unsigned; `benchmark` is `initWith(release)`),
+and `verifyNoDebugToolsRelease` checks its APK for the debug-only injector. **The
+eight-step gate builds benchmark and never release**, so until something builds
+release, the guarantee that the injector is absent from a shipped build rests on
+the benchmark build alone (and on the source test). It is named here, not closed;
+it is not fixed by adding a gate step.
+
+**What the 2.8g evidence does and does not claim.** The mutants (29 builder and
+injector, 9 checker) and the known-bad / known-good emulator pair (runs
+49774256917 and 49773466979) are evidence about **the checker and the builder**,
+which meets the promotion standard for the checker. The `instrumented` job
+itself stays report-only; nothing here promotes the job. And green here means
+**this app handles the PDUs we can construct**, never **this app handles Indian
+carrier SMS**: the builder makes only the shapes its author imagined, so no
+device row may be retired on the strength of it.
+
 **The second failure was a real app gap, and is closed.** With the right tag, a
 30 s wait still failed `onboarding:readOnlyBanner` after `remove-role-holder`
 and a resume, 3 runs in a row, and at 1 s likewise -- so the timeout was ruled
