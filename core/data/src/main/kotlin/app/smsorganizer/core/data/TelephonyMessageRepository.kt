@@ -3,6 +3,7 @@ package app.smsorganizer.core.data
 import android.content.ContentResolver
 import android.content.Context
 import android.database.ContentObserver
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.provider.Telephony
 import android.util.Log
@@ -278,6 +279,12 @@ class TelephonyMessageRepository(
             failedPreviews(missing.size, denied)
         } catch (noCursor: IllegalStateException) {
             failedPreviews(missing.size, noCursor)
+        } catch (rejected: IllegalArgumentException) {
+            // What a provider raises for a selection it will not run (ADR-0037): the preview fails open like any other
+            // refusal, rather than the exception taking the whole conversation list down with it.
+            failedPreviews(missing.size, rejected)
+        } catch (rejected: SQLiteException) {
+            failedPreviews(missing.size, rejected)
         }
 
     /** Not remembered, so the next emission tries again; a count and the exception's type are all that is logged. */
