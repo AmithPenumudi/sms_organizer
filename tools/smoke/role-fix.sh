@@ -11,10 +11,13 @@ run() {
   adb shell cmd role remove-role-holder android.app.role.SMS "$PKG" >/dev/null 2>&1; sleep 3
 }
 ./gradlew -q :app:assembleDebugAndroidTest >/dev/null 2>&1 || echo "BUILD FAILED"
-run "FIX (waits for the inbox tag)"
-run "FIX again (flap check)"
+run "FIX 1"; run "FIX 2"; run "FIX 3"
 cp "$F" /tmp/fixed.kt
 sed -i 's/const val INBOX_SHOWN = InboxTestTags.TAB_ROW/const val INBOX_SHOWN = "inbox:never-on-screen"/' "$F"
 ./gradlew -q :app:assembleDebugAndroidTest >/dev/null 2>&1 || echo "BUILD FAILED (mutant)"
-run "MUTANT (waits for a tag that is not there)"
+run "MUTANT-TAG (waits for a tag that is not there)"
+cp /tmp/fixed.kt "$F"
+sed -i 's/const val UI_TIMEOUT_MS = 30_000L/const val UI_TIMEOUT_MS = 1_000L/' "$F"
+./gradlew -q :app:assembleDebugAndroidTest >/dev/null 2>&1 || echo "BUILD FAILED (mutant 2)"
+run "MUTANT-1S 1"; run "MUTANT-1S 2"; run "MUTANT-1S 3"
 cp /tmp/fixed.kt "$F"
