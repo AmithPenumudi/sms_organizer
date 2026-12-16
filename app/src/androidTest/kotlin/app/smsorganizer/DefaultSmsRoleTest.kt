@@ -235,6 +235,9 @@ class DefaultSmsRoleTest {
      * five. **That the grant had not landed is a suspicion, not an observation**: nothing logged the holder at the time.
      * This makes a late grant impossible to confuse with an app that ignores the role, and if the holder is what is wrong
      * the failure now says so (the error names the holder it found) instead of looking like a screen problem.
+     *
+     * **This retries the SETUP, never the assertion.** Polling until the role is held establishes the precondition the
+     * test is about; polling until an assertion passes would hide a defect. Do not wrap a wait or an `assert` in this.
      */
     private fun grantRole() {
         repeat(GRANT_ATTEMPTS) {

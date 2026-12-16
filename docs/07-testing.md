@@ -192,6 +192,10 @@ Notes on where these run, so the gaps are visible rather than assumed:
   led to (the banner not returning after the role was removed, 30 s) was a **real gap**: nothing re-read the role on resume
   while the app was default. That is TC-ROLE-07's subject. The 30 s ceiling stays on the evidence that Compose's 1 s
   default is too tight on a software-rendered emulator in general, not as a fix for any of the above.
+  **Reliability, stated plainly:** on a CI emulator `losingTheSmsRoleReturnsToReadOnlyMode` failed in 2 of 5 combined runs
+  (waiting 30 s for the inbox after the grant), with the cause **unobserved**; `grantRole()` now waits for the platform to
+  report the holder before the test waits for the screen, and 3 of 3 runs passed after it. That is consistent with the grant
+  being the cause and is **not** a flap record. It retries the setup, never an assertion.
 - **What TC-ROLE-02/03 no longer assert, and why.** They were specified to assert
   that Android grants the SMS permissions with the role and revokes them without
   it. That cannot be asserted from an instrumented test, and the first run of
