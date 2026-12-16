@@ -70,6 +70,69 @@ class TelephonyMessageRepositoryReconcileReadsTest {
             for (answer in answers) assertThat(answer.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
         }
 
+    // ---- the restore check (step 2.8f, ADR-0034): the thread each label's message is in now ----
+
+    @Test
+    fun `the thread of each id that is there is answered, and an id that is gone is absent`() =
+        runTest {
+            provider.messages = listOf(sms(1, 7, 1_000), sms(3, 9, 2_000))
+            provider.mmsMessages = listOf(mms(2, 8, 5))
+
+            assertThat(repository().threadIdsOf(MessageKind.SMS, listOf(1, 2, 3, 4)))
+                .containsExactly(1L, 7L, 3L, 9L)
+            // MMS 2 exists and SMS 2 does not: the table is part of the question.
+            assertThat(repository().threadIdsOf(MessageKind.MMS, listOf(1, 2, 3))).containsExactly(2L, 8L)
+        }
+
+    /**
+     * One row per id asked about, id and thread only: nothing is read that the check does not use, and nothing wide.
+     */
+    @Test
+    fun `the check selects the id and the thread only, and only for the ids it names`() =
+        runTest {
+            provider.messages = listOf(sms(1, 7, 1_000), sms(2, 7, 2_000), sms(3, 9, 3_000))
+
+            repository().threadIdsOf(MessageKind.SMS, listOf(1, 3))
+
+            val query = provider.queries.single()
+            assertThat(query.projection).containsExactly(Telephony.Sms._ID, Telephony.Sms.THREAD_ID)
+            assertThat(query.selection).contains("${Telephony.Sms._ID} IN (")
+            assertThat(query.selection).doesNotContain(Telephony.Sms.THREAD_ID)
+        }
+
+    /** Chunks of [PREVIEW_CHUNK], the last short one included. */
+    @Test
+    fun `more ids than a chunk are asked in chunks and all answered`() =
+        runTest {
+            val count = PREVIEW_CHUNK + 1
+            provider.messages = (1L..count).map { sms(it, it + 1_000, it) }
+
+            val threads = repository().threadIdsOf(MessageKind.SMS, (1L..count).toList())
+
+            assertThat(threads).hasSize(count)
+            assertThat(threads[count.toLong()]).isEqualTo(count + 1_000L)
+            assertThat(provider.queries).hasSize(2)
+        }
+
+    @Test
+    fun `asking about no ids for their threads asks the provider nothing`() =
+        runTest {
+            assertThat(repository().threadIdsOf(MessageKind.MMS, emptyList())).isEmpty()
+            assertThat(provider.queries).isEmpty()
+        }
+
+    @Test
+    fun `a provider that returns no cursor is an error for the thread read too`() =
+        runTest {
+            provider.messages = listOf(sms(1, 7, 1_000))
+            provider.returnsNoCursor = true
+
+            for (kind in MessageKind.entries) {
+                val answer = runCatching { repository().threadIdsOf(kind, listOf(1)) }
+                assertThat(answer.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
+            }
+        }
+
     @Test
     fun `the newest message of a thread is asked for newest first and answered with its date`() =
         runTest {
