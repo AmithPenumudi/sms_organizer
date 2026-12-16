@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -142,7 +143,7 @@ class MainActivity : FragmentActivity() {
                                 )
 
                             // Coming back from the role dialog is itself a resume, and
-                            // OnboardingRoute re-reads the role on resume, so the result
+                            // The role is re-read on every resume (below), so the result
                             // carries nothing we need. The launcher exists only so the
                             // dialog can be started from inside the app.
                             val roleRequest =
@@ -152,11 +153,18 @@ class MainActivity : FragmentActivity() {
 
                             val onboarding by viewModel.uiState.collectAsStateWithLifecycle()
 
-                            // Losing the role revokes the SMS permissions and Android
-                            // kills the process (docs/07 §3.5), so this switches back to
-                            // onboarding on a fresh start rather than mid-screen. The
-                            // broadcast still covers the case where the role is granted
-                            // while this screen is open.
+                            // docs/02 §4.5: the role is re-read on EVERY resume, in either state, as well as by
+                            // the broadcast. This sits outside the `if` below on purpose: the state that matters
+                            // most is the app being default, and the only other re-read was inside
+                            // `OnboardingRoute`, which is composed only when it is not. Losing the role usually
+                            // revokes the SMS permissions and the platform then kills the process, but that is
+                            // the platform's behaviour and not the design: a process that survives must still
+                            // fall back to read-only (send and delete off) rather than keep showing the inbox.
+                            LifecycleResumeEffect(viewModel) {
+                                viewModel.refresh()
+                                onPauseOrDispose { }
+                            }
+
                             // `showsInboxWithoutRole` is false in every build that
                             // ships. It is true in the benchmark build, which must not
                             // hold the SMS role (ADR-0006).
