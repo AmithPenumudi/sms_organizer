@@ -1,14 +1,19 @@
 # 0029. An RBM agent is its own sender kind, recognised by its host and nothing else
-Date: 2026-12-15 · Status: Accepted
+Date: 2026-12-15 · Status: Accepted · Superseded in part by 0030 (the Context sentence on decoding is withdrawn below; decision 3, the key, is amended for the encoded form)
 
 ## Context
 On the owner's phone, Google Messages (the default SMS app before this one) mirrored RCS business conversations into the Telephony provider as
 MMS rows (`m_type=132`, creator `com.google.android.apps.messaging`) with readable text. Their sender is not a DLT header but a Google RBM agent
 URI of the form `<name>_<generated id>_agent@rbm.goog`. `SenderParser` read such an address as UNKNOWN, and the classifier only scores content for
-*business* senders, so a bank's debit alert landed in **Personal**, under a name that is a string of underscores. Two earlier theories were wrong and
-are dropped: that the local part encodes something (it is plain text), and that the id could be decoded (it is not an encoding).
+*business* senders, so a bank's debit alert landed in **Personal**, under a name that is a string of underscores. **Withdrawn (ADR-0030): this paragraph first said that two earlier theories were wrong, "that the local part encodes something (it is plain text), and that the id could be decoded (it is not an
+encoding)". The second half was false.** What was believed: that no encoded form of the address exists. What was observed afterwards (2026-12-15, the owner's phone): **both forms of the same agent exist, the plain
+`..._agent@rbm.goog` in the MMS `addr` table and the unpadded base32 of that same URI as the thread's canonical address**, and the inbox row printed the second. Why the wrong belief was reasonable: the
+`addr` query that was run really did return the plain URI; the mistake was concluding from that that the other form did not exist. The local part of the plain form is still plain text, readable as it stands.
+**ADR-0030 holds the decision on the encoded form.**
 
 ## Decision
+*(Decision 3 below is amended by ADR-0030 for the encoded form only: its key is now the decoded plain address's.)*
+
 **1. The kind is new, and it is not a header.** `SenderKind.RBM_AGENT`. Reusing `DLT_HEADER` was rejected: that kind promises an operator prefix,
 a brand and a DLT category that downstream code reads (`-P` means promotional). An agent has none, so all three are null and `isBusiness` is
 true. The test for it is in `SenderParserRbmTest` and asserts the kind itself.
