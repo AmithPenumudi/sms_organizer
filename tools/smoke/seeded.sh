@@ -117,11 +117,8 @@ written="$(sed -n 's/.*rowsWritten=\([0-9]*\) expected=\([0-9]*\).*/\1 \2/p' "$O
 note "Seeded: ${written% *} SMS rows, plus one MMS (the RBM agent). Written through the provider as the default app."
 
 # ---- 3. look at it -----------------------------------------------------------------------------------------------------------
-tap_text() { # label: find a node with this text in the last dump and tap its centre; prints whether it was found
-  adb shell uiautomator dump /sdcard/seeded-ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/seeded-ui.xml 2> /dev/null | tr -d '\r' > "$OUT/last-dump.xml"
-  local xy
-  xy="$(python3 -I - "$OUT/last-dump.xml" "$1" <<'PY'
+centre_of() { # label: the centre of a node whose text or content-description contains it, in the last dump; empty if none
+  python3 -I - "$OUT/last-dump.xml" "$1" <<'PY'
 import re, sys
 x = open(sys.argv[1], errors="replace").read()
 for m in re.finditer(r'<node[^>]*>', x):
@@ -132,10 +129,27 @@ for m in re.finditer(r'<node[^>]*>', x):
         if b:
             a = list(map(int, b.groups())); print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
 PY
-)"
+}
+dump_now() {
+  adb shell uiautomator dump /sdcard/seeded-ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/seeded-ui.xml 2> /dev/null | tr -d '\r' > "$OUT/last-dump.xml"
+}
+tap_text() { # label: tap the node; fails if there is none
+  dump_now
+  local xy; xy="$(centre_of "$1")"
   [ -n "$xy" ] || return 1
   # shellcheck disable=SC2086
   adb shell input tap $xy
+}
+# The tab row scrolls ("Never shortened, never wrapped: the row scrolls instead", InboxTabs.kt), so a tab can be off the screen:
+# scroll the row once, along the line the first tab is on, and look again.
+open_tab() {
+  tap_text "$1" && return 0
+  local xy; xy="$(centre_of Personal)"
+  [ -n "$xy" ] || return 1
+  adb shell input swipe 900 "${xy#* }" 100 "${xy#* }" 300
+  sleep 2
+  tap_text "$1"
 }
 snap() { # name: a screenshot and a dump. A zero-byte screenshot is a measurement that did not happen.
   adb exec-out screencap -p > "$OUT/$1.png" 2> /dev/null || true
@@ -159,9 +173,13 @@ adb shell am start -W -n "$PKG/$ACTIVITY" > "$OUT/start.txt" 2>&1 || true
 sleep "$LAUNCH_WAIT"
 note "## Screens (saved next to this report; open them, a dump is not a look)"
 snap 01-inbox-personal
-for tab in Transactional Promotional; do
-  if tap_text "$tab"; then sleep 3; snap "02-inbox-$(echo "$tab" | tr 'A-Z' 'a-z')"; else note "- tab '$tab': not found in the dump, so not opened"; fi
+opened=0
+# The labels are the app's own strings (inbox_tab_transactions, inbox_tab_promotions): the first run of this stage looked for
+# "Transactional" and "Promotional", found neither, and still exited 0 -- which is why no tab opened at all is now exit 2.
+for tab in Transactions Promotions; do
+  if open_tab "$tab"; then sleep 3; snap "02-inbox-$(echo "$tab" | tr 'A-Z' 'a-z')"; opened=$((opened+1)); else note "- tab '$tab': not found in the dump, so not opened"; fi
 done
+[ "$opened" -ge 1 ] || precondition "no category tab could be opened, so only the first tab was ever seen"
 # Only a node count: if the dump holds almost nothing, the screen was not the app (a lock screen, an ANR dialog).
 adb shell dumpsys window 2> /dev/null | tr -d '\r' | grep -E "mCurrentFocus|isKeyguardShowing" | head -2 > "$OUT/focus.txt" || true
 note "Focus at the end: $(tr '\n' ' ' < "$OUT/focus.txt")"
