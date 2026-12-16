@@ -115,6 +115,17 @@ class TelephonyMessageRepository(
             }
         }
 
+    override suspend fun threadIdsOf(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Map<Long, Long> =
+        withContext(io) {
+            when (kind) {
+                MessageKind.SMS -> source.threadIdsOf(ids)
+                MessageKind.MMS -> mmsSource.threadIdsOf(ids)
+            }
+        }
+
     /** Newest across both tables; on one date the SMS wins, which nothing depends on. */
     override suspend fun latestOf(threadId: Long): MessageStamp? =
         withContext(io) {
