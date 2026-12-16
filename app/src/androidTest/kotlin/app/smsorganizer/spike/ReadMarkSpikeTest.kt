@@ -14,15 +14,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A SPIKE, like [ProviderShapeSpikeTest]: asserts nothing, logs `SPIKE key=value` lines of counts and flags, synthetic data only.
+ * A SPIKE, like [ProviderShapeSpikeTest]: asserts nothing, logs `SPIKE key=value` lines (counts and flags), synthetic data.
  *
- * The owner's question: on a phone where this app is NOT the default SMS app, does marking a thread read change the provider?
- * Seed unread messages while the app holds the role, hand the role to the previous holder, call the app's own mark-read, and
- * report what the provider holds afterwards. It does not need the UI.
+ * The owner's question: on a phone where this app is NOT the default SMS app, does marking a thread read change the
+ * provider? Seed unread messages while the app holds the role, hand the role to the previous holder, call the app's own
+ * mark-read, and report what the provider holds afterwards. It does not need the UI.
  *
- * The role must NOT be held when this process starts, and the SMS permissions must have been granted before it was taken
- * (`spike.sh` does both): losing a role revokes the permissions the role granted and the platform then kills the process, which
- * is why `DefaultSmsRoleTest` pins them first. Permissions granted while no role is held carry no role flag and survive.
+ * The role must NOT be held when this process starts, and the SMS permissions must have been granted before it was
+ * taken (`spike.sh` does both): losing a role revokes the permissions the role granted and the platform then kills that
+ * process, which is why `DefaultSmsRoleTest` pins them first. Permissions granted while no role is held carry no role
+ * flag and survive.
  */
 @RunWith(AndroidJUnit4::class)
 class ReadMarkSpikeTest {
@@ -86,16 +87,21 @@ class ReadMarkSpikeTest {
         val number = "+15550100777"
         val sms =
             (1..2).joinToString("") { n ->
-                """<sms protocol="0" address="$number" date="${1_700_000_100_000L + n}" type="1" subject="null" """ +
-                    """body="synthetic $n" toa="null" sc_toa="null" service_center="null" read="0" status="-1" """ +
+                """<sms protocol="0" address="$number" date="${1_700_000_100_000L + n}" """ +
+                    """type="1" subject="null" """ +
+                    """body="synthetic $n" toa="null" sc_toa="null" service_center="null" """ +
+                    """read="0" status="-1" """ +
                     """locked="0" date_sent="0" sub_id="1" readable_date="x" contact_name="(Unknown)" />"""
             }
         val photo = Base64.encodeToString(ByteArray(500) { (it % 251).toByte() }, Base64.NO_WRAP)
         val mms =
-            """<mms date="1700000200000" msg_box="1" m_id="readmark-1" ct_t="application/vnd.wap.multipart.related" """ +
+            """<mms date="1700000200000" msg_box="1" m_id="readmark-1" """ +
+                """ct_t="application/vnd.wap.multipart.related" """ +
                 """read="0" seen="0" sub="null" sub_id="1" m_type="132"><parts>""" +
-                """<part seq="0" ct="text/plain" name="null" chset="106" cid="&lt;t&gt;" cl="null" text="synthetic mms"/>""" +
-                """<part seq="1" ct="image/png" name="p.png" chset="0" cid="&lt;p&gt;" cl="p.png" data="$photo"/>""" +
+                """<part seq="0" ct="text/plain" name="null" chset="106" cid="&lt;t&gt;" """ +
+                """cl="null" text="synthetic mms"/>""" +
+                """<part seq="1" ct="image/png" name="p.png" chset="0" cid="&lt;p&gt;" """ +
+                """cl="p.png" data="$photo"/>""" +
                 """</parts><addrs><addr address="$number" type="137" charset="106"/></addrs></mms>"""
         val xml = "<?xml version='1.0' encoding='UTF-8'?>\n<smses count=\"3\">$sms$mms</smses>"
         say("seed", runBlocking { container.importMessages(BackupSource { xml.byteInputStream() }) })
