@@ -3816,7 +3816,7 @@ mode, Move to..., blocking, search, settings and dark mode are not walked. (5) S
 that arrives through the radio is not tested here. (6) One API level, one image, no Google Messages, no real inbox. (7) Wall-clock seconds from a software-emulated image are not phone
 figures: the report asks for the **order** of the lines, and the 20-message thread's cost is in rows returned (§3.23), never in the emulator's milliseconds.
 
-**What was run on the script's own logic** (a cloud session, 2026-12-16): `tools/smoke/test-seeded.sh`, 25 checks against a fake `adb`, and `tools/smoke/mutants-seeded.py`, 19 mutants each applied to a copy of `seeded.sh` and each to be seen failing those tests (the count killed is recorded under "Red/green record" once the final campaign has finished). That is evidence about **the script's verdicts**, not about the app.
+**What was run on the script's own logic** (a cloud session, 2026-12-16): `tools/smoke/test-seeded.sh`, 25 checks against a fake `adb`, and `tools/smoke/mutants-seeded.py`, 19 mutants each applied to a copy of `seeded.sh` and each to be seen failing those tests (19 killed, 0 survived, 0 rejected as not parsing, on the final script). That is evidence about **the script's verdicts**, not about the app.
 
 **A way this stage lied to itself, found by its own first run: it exited 0 while observing nothing.** The first version looked for tabs named "Transactional" and
 "Promotional"; the app's own strings are "Transactions" and "Promotions" (`inbox_tab_transactions`, `inbox_tab_promotions`). It found neither, wrote "not found, so not
