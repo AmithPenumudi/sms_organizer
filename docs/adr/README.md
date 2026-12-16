@@ -35,6 +35,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0029](0029-an-rbm-agent-is-its-own-sender-kind-recognised-by-its-host.md) | A Google RBM agent address (host exactly `rbm.goog`) is its own sender kind, a business with no DLT header; its key is unchanged, its name is read from the local part and fails soft, and the classifier version rises to 2 | Accepted |
 | [0031](0031-the-rcs-bot-message-part-is-metadata-not-an-attachment.md) | The RCS bot message part (`application/vnd.gsma.botmessage.*`) is card metadata, excluded from a message's attachments in the data layer unless it is all the message has; the export still carries it | Accepted |
 | [0032](0032-opening-a-conversation-marks-it-read.md) | Opening a conversation marks the whole thread read through the existing `MarkConversationRead`, on open rather than on scroll; a message arriving into an already-open thread stays unread, and the write stays a no-op while the app is not the default | Accepted |
+| [0033](0033-the-scan-looks-again-above-its-checkpoint.md) | A completed scan looks again, forward only, above each table's checkpoint: silently, once per process, after a delay; it never un-completes the scan and deletes nothing | Accepted |
 
 Template:
 
