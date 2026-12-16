@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.inbox
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +84,11 @@ fun InboxScreen(
     // selection is empty -- a handler left on would trap the user on this
     // screen.
     BackHandler(enabled = state.isSelecting) { onEvent(InboxEvent.ClearSelection) }
+
+    // Tells the platform when this screen is usable: the first frame is the spinner, so `am start -W` stops there and
+    // says nothing about when conversations appear. With this, logcat's "Fully drawn" line (and Macrobenchmark's
+    // startup metrics) time the inbox itself. Diagnostic only: it changes nothing the user sees.
+    ReportDrawnWhen { !state.isLoading }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
