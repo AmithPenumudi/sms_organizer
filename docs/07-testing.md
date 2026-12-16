@@ -3593,6 +3593,8 @@ one row at a time at about a third of a second a row here, which would be hours;
 | production: `PREVIEW_CHUNK = 1` (one thread per query, the 525-query shape) | 6 x 3, all blank | test passes **by design** (it asserts the run measured, not the count); the report's **P2 goes red** |
 | scratch variant, not committed and **not a correct fix** (the SMS newest query as `_id IN (SELECT MAX(_id) ... GROUP BY thread_id)`, which takes the highest id, not the newest date) | 6 x 3, all blank | **P1 green** (6 rows for 6 blank threads, from 12), the other three green; the provider accepted the sub-select on API 34 |
 
+**Do not reach for that sub-select as the fix, and do not read P1 green as correctness.** `MAX(_id)` is the newest *insert*, not the newest *date*, and the two stop agreeing whenever messages are written out of date order: an import or restore writes messages that carry their original dates under newly assigned, higher ids. On such an inbox it would pick the wrong message and show the wrong preview, **and still pass P1**, because P1 counts rows and cannot see a wrong row. (The coordinating session names step 2.8f and ADR-0034 as the work that repairs exactly that inbox; neither is on this branch, so they are not cited here as fact.) A fix needs a test that seeds ids and dates in different orders and asserts the *text* shown.
+
 The unmutated build on the same cell passes and reports P1 red. The report itself has 17 tests and 14 mutants (`tools/perf/mutants_first_paint_report.py`, in CI), each run and killed; its first
 version had a survivor (a cold-cell mutant, because its fixture had the same timings as its twin and sat last in the list), strengthened until killed.
 
