@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -157,7 +159,7 @@ class DefaultSmsRoleTest {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
+        dumpOnTimeout { composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION)) }
         composeRule.onNodeWithTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertDoesNotExist()
 
@@ -181,7 +183,7 @@ class DefaultSmsRoleTest {
     fun losingTheSmsRoleReturnsToReadOnlyMode() {
         shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION))
+        dumpOnTimeout { composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.IS_DEFAULT_CONFIRMATION)) }
 
         // Asserted before the removal as well as after, so that the assertion at
         // the end cannot pass by reading nothing at all: `currentRoleHolder` is
@@ -192,7 +194,7 @@ class DefaultSmsRoleTest {
         shell("cmd role remove-role-holder $ROLE_SMS $targetPackage")
         resumeActivity()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER))
+        dumpOnTimeout { composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER)) }
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(OnboardingTestTags.SET_DEFAULT_BUTTON).assertIsDisplayed()
 
@@ -223,6 +225,17 @@ class DefaultSmsRoleTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         composeRule.waitForIdle()
+    }
+
+    private fun dumpOnTimeout(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            android.util.Log.i("SEMDUMP", "TIMEOUT holder=${currentRoleHolder()}")
+            composeRule.onRoot(useUnmergedTree = true).printToLog("SEMDUMP")
+            composeRule.onRoot(useUnmergedTree = false).printToLog("SEMDUMPMERGED")
+            throw e
+        }
     }
 
     private fun shell(command: String): String =
