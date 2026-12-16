@@ -377,6 +377,9 @@ class FakeMessageRepository : MessageRepository {
     /** Every [page] call as `(kind, afterId, limit)`, in order. */
     val pageCalls = mutableListOf<Triple<MessageKind, Long, Int>>()
 
+    /** Set so that [page] answers nothing while [count] still counts rows: a provider that is not telling the truth. */
+    var pageEmpty = false
+
     /** Called at the start of each [page]; a test throws from it to die at batch N. */
     var onPage: (Int) -> Unit = {}
 
@@ -391,6 +394,7 @@ class FakeMessageRepository : MessageRepository {
         // timeout is noise.
         check(pageCalls.size <= MAX_PAGE_CALLS) { "the scan read $MAX_PAGE_CALLS pages and did not stop" }
         onPage(pageCalls.size)
+        if (pageEmpty) return emptyList()
         return pageable
             .filter { it.kind == kind && it.id > afterId }
             .sortedBy { it.id }
@@ -530,6 +534,21 @@ class FakeMessageRepository : MessageRepository {
     override suspend fun count(kind: MessageKind): Int {
         countFailure?.let { throw it }
         return pageable.count { it.kind == kind }
+    }
+
+    /** Set to make [threadIdsOf] throw, as a provider with no role or no permission does. */
+    var threadIdsFailure: Throwable? = null
+
+    /** Every [threadIdsOf] question as `(kind, ids)`, in order. */
+    val threadIdQueries = mutableListOf<Pair<MessageKind, List<Long>>>()
+
+    override suspend fun threadIdsOf(
+        kind: MessageKind,
+        ids: List<Long>,
+    ): Map<Long, Long> {
+        threadIdsFailure?.let { throw it }
+        threadIdQueries += kind to ids
+        return pageable.filter { it.kind == kind && it.id in ids }.associate { it.id to it.threadId }
     }
 
     override suspend fun existingIds(
