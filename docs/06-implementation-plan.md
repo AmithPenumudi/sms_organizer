@@ -3055,6 +3055,10 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - `RebuildAfterRestore` (sample of the lowest 200 labels per table, one `_id IN (...)` read per table for id and thread, simple majority wrong, provider demonstrably alive); `LabelRebuild` (`LabelRebuildDao`: delete every label, null the cache columns, reset `scan_state`, one transaction, three tables and no others); run by `ReconcileWorker` before reconcile, which is unchanged.
 - **Done when:** TC-SCAN-10..16 pass with their mutants applied and each seen to kill its test.
 - **Cost, named:** the tabs read Personal until the scan finishes (the first-install state); a mass delete in another app looks like a restore when it removes most of the oldest labels and costs one re-scan. **Not covered:** a restore whose reused ids carry the same threads for more than half the sample (unfixable without a fingerprint, which row 2.8d-a decides), and a partial restore.
+### 2.8g Simulating an incoming SMS on an emulator (ADR-0035)
+- docs/07 §3.7 and docs/08 §6 planned a hidden "Simulate incoming SMS" screen that no step owned. The emulator spike found the shell cannot reach a non-exported component, which made a screen pointless and an exported one unsafe, so what was built is `SimulateIncomingSms`: a debug-source-set object that builds a real `SMS-DELIVER` PDU and calls `SmsDeliverReceiver.onReceive` in-process. No component, no screen, nothing in `main`.
+- **Done when:** TC-SIM-01..09 pass, the APK check has been seen red on a build that leaks the injector and green on one that does not, and the instrumented cases have been seen red on a known-bad PDU builder and green on a good one (docs/07 §3.7).
+- **Not covered, by design:** the `goAsync()` lifecycle (the null branch runs), MMS, `receivedAt`, and any PDU shape its author did not think of. **What this unblocks:** an alphanumeric sender's receive path on an emulator end to end; what still needs a phone is docs/07 §7 row 1.3d-h's carrier half.
 
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
