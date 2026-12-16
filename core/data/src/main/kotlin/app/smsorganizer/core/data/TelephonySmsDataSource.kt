@@ -782,21 +782,17 @@ internal class TelephonySmsDataSource(
         return threads
     }
 
-    private val newestRows by lazy { NewestPerThread(contentResolver, Telephony.Sms.CONTENT_URI, SMS_TABLE) }
-
     /**
      * For each of [threadIds], the newest message as (`_id`, date), in as many queries as there are chunks of
      * [PREVIEW_CHUNK] ids -- never one per thread -- **and one row per thread, chosen by newest date**
-     * ([NewestPerThread]
-     * says how, and why not `MAX(_id)`). **No body is selected**: only the thread, the row and the date, so nothing
-     * large is
-     * held and no text is read that the preview will not use. A thread with no row here is absent from the map. A null
-     * cursor throws, as above. A provider that refuses the narrow read is read the old way, every row of each thread.
+     * ([queryNewestPerThread] says how, and why not `MAX(_id)`). **No body is selected**: only the thread, the row and
+     * the date, so nothing large is held and no text is read that the preview will not use. A thread with no row here
+     * is absent from the map. A null cursor throws, as above.
      */
     fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> {
         val newest = mutableMapOf<Long, Pair<Long, Long>>()
         for (chunk in threadIds.chunked(PREVIEW_CHUNK)) {
-            newestRows.query(chunk).use {
+            contentResolver.queryNewestPerThread(Telephony.Sms.CONTENT_URI, SMS_TABLE, chunk).use {
                 while (it.moveToNext()) newest.putIfAbsent(it.getLong(0), it.getLong(1) to it.getLong(2))
             }
         }

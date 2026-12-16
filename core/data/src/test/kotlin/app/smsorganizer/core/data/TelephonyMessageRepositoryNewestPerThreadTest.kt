@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowContentResolver
 
 /**
- * The preview's "newest message of each blank thread" read, run by **a real SQLite engine** (the newest-per-thread fix; step and test ids are the coordinating session's to allocate).
+ * The preview's "newest message of each blank thread" read, run by **a real SQLite engine** (step 2.8j; TC-READ-13).
  *
  * The question is what the read returns and what text the row then shows. The tests that matter here put **ids and
  * dates in
@@ -96,48 +96,6 @@ class TelephonyMessageRepositoryNewestPerThreadTest {
                 }
             assertThat(rows).hasSize(1)
             assertThat(rows.single().third).isEqualTo(3)
-        }
-
-    @Test
-    fun `a provider that refuses the sub-select is read the old way and the preview is the same`() =
-        runTest {
-            provider.refuseSubselects = true
-            blankThread(7, messages = 2)
-            provider.insertSms(id = 30, thread = 7, date = 1_000L, body = "older by date, highest id")
-            provider.insertSms(id = 5, thread = 7, date = 9_000L, body = "newest by date, lowest id")
-
-            assertThat(previews()[7]).isEqualTo("newest by date, lowest id")
-            // Refused once per table, then given up for good: the unbounded read does the work.
-            assertThat(provider.refusals).isEqualTo(2)
-            val unbounded =
-                provider.recorded.filter { (uri, selection, _) ->
-                    uri == "sms" &&
-                        selection.orEmpty().startsWith("thread_id IN")
-                }
-            assertThat(unbounded.single().third).isEqualTo(2)
-        }
-
-    @Test
-    fun `a refused narrow read is not tried again on the next emission`() =
-        runTest {
-            provider.refuseSubselects = true
-            blankThread(7, messages = 1)
-            provider.insertSms(id = 1, thread = 7, date = 1_000L, body = "first")
-
-            repository().observeConversations().test {
-                awaitItem()
-                val refusalsAfterFirst = provider.refusals
-                blankThread(8, messages = 1)
-                provider.insertSms(id = 2, thread = 8, date = 2_000L, body = "second")
-                ApplicationProvider.getApplicationContext<Context>().contentResolver.notifyChange(
-                    Telephony.MmsSms.CONTENT_URI,
-                    null,
-                )
-                awaitItem()
-
-                assertThat(provider.refusals).isEqualTo(refusalsAfterFirst)
-                cancelAndIgnoreRemainingEvents()
-            }
         }
 
     // ---- helpers
