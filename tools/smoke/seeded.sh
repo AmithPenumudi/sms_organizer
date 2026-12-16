@@ -13,6 +13,7 @@
 #   3. launches the app, and saves a screenshot and a uiautomator dump of the inbox and of each tab
 #   4. asks the app's own ObserveInbox what it holds (app.smsorganizer.seed.ObserveSeededInboxTest). That is the MODEL, not a screen
 #   5. seeds two more messages AFTER the first scan, and watches whether the scan moves them out of Personal (step 2.8d, ADR-0033)
+#   6. probes WHY (ScanCatchUpProbeTest): worker states, and whether each thread has a written label or none at all
 #
 # Exit codes, so that "the app is broken" and "the emulator was not what we assumed" are different answers:
 #   0  the stage ran to the end: the inbox was seeded as asked, the app was alive after the launch, the crash buffer was empty, and the
@@ -31,6 +32,7 @@ ACTIVITY="${SMOKE_ACTIVITY:-app.smsorganizer.MainActivity}"
 OUT="${SMOKE_OUT_DIR:-build/smoke}/seeded"
 LAUNCH_WAIT="${SEEDED_LAUNCH_WAIT:-45}"      # seconds from launch to the first look: room for the first scan
 WATCH_SECONDS="${SEEDED_WATCH_SECONDS:-120}" # how long to watch for the scan to look again (step 2.8d said "about 90 s")
+PROBE_SECONDS="${SEEDED_PROBE_SECONDS:-100}" # longer than the catch-up's 60 s delay (InboxCatchUpWorker.DELAY_SECONDS)
 ROLE_ATTEMPTS="${SEEDED_ROLE_ATTEMPTS:-20}"
 ROLE_POLL="${SEEDED_ROLE_POLL:-5}"
 mkdir -p "$OUT"
@@ -216,6 +218,16 @@ adb logcat -d -s INBOXOBS:I | tr -d '\r' | sed 's/^.*INBOXOBS *: *//' > "$OUT/wa
 note "Each line is a conversation the first time it was read and again whenever its line changed; 't' is seconds since the watch began."
 note '```'; note "$(grep '^t=' "$OUT/watch.log")"; note '```'
 note "Wall-clock figures from a software-emulated image are not phone figures; read the ORDER of the lines, not the seconds."
+
+# ---- 6. why? (read-only; ends with ONE hand-called catch-up, which is an intervention and is last) ---------------------------
+note "## Why did they stay where they were? (probe; the model cannot tell 'no label' from 'labelled Personal')"
+adb logcat -c
+instrument probe app.smsorganizer.seed.ScanCatchUpProbeTest -e watchSeconds "$PROBE_SECONDS"
+clean_run probe
+adb logcat -d -s SCANPROBE:I | tr -d '\r' | sed 's/^.*SCANPROBE *: *//' > "$OUT/probe.log" 2>&1 || true
+grep -q '^t=' "$OUT/probe.log" || precondition "the probe printed no line (it observed nothing)"
+note "A line is printed when the state changes. isNeeded, the state/attempts of the two unique works, and the label basis of each thread's newest message (NOT_SORTED_YET = no label exists). The last two lines are after one catch-up called by hand."
+note '```'; note "$(cat "$OUT/probe.log")"; note '```'
 
 if [ "$failed" -ne 0 ]; then exit 1; fi
 say "DONE: seeded inbox opened, app alive, crash buffer empty, $n conversation(s) observed. This is a report, not a pass of anything."
