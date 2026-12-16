@@ -32,12 +32,6 @@ class SqliteTelephonyProvider : ContentProvider() {
     /** The thread list the provider reports, as rows keyed by column. */
     var conversations: List<Map<String, Any?>> = emptyList()
 
-    /** When set, any selection containing a sub-select is refused, as a provider that does not allow one would. */
-    var refuseSubselects = false
-
-    /** How many selections were refused for that reason. */
-    var refusals = 0
-
     init {
         db.execSQL(
             "CREATE TABLE sms (_id INTEGER PRIMARY KEY, thread_id INTEGER, address TEXT, body TEXT, " +
@@ -109,10 +103,6 @@ class SqliteTelephonyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor {
-        if (refuseSubselects && selection.orEmpty().contains("SELECT")) {
-            refusals++
-            throw IllegalArgumentException("this provider does not take a sub-select")
-        }
         val cursor =
             when (uri.authority) {
                 "mms-sms" -> {

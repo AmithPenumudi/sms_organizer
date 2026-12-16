@@ -1224,19 +1224,16 @@ internal class TelephonyMmsDataSource(
         return threads
     }
 
-    private val newestRows by lazy { NewestPerThread(contentResolver, Telephony.Mms.CONTENT_URI, MMS_TABLE) }
-
     /**
      * For each of [threadIds], the newest message as (`_id`, date in milliseconds), one query per chunk of
-     * [PREVIEW_CHUNK] -- never one per thread -- **and one row per thread, chosen by newest date** ([NewestPerThread]).
-     * Only the thread, the row and the date are selected: no part and no text is read here. A thread with no row is
-     * absent. A null cursor throws. A provider that refuses the narrow read is read the old way, every row of each
-     * thread.
+     * [PREVIEW_CHUNK] -- never one per thread -- **and one row per thread, chosen by newest date**
+     * ([queryNewestPerThread]). Only the thread, the row and the date are selected: no part and no text is read here.
+     * A thread with no row is absent. A null cursor throws.
      */
     fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> {
         val newest = mutableMapOf<Long, Pair<Long, Long>>()
         for (chunk in threadIds.chunked(PREVIEW_CHUNK)) {
-            newestRows.query(chunk).use {
+            contentResolver.queryNewestPerThread(Telephony.Mms.CONTENT_URI, MMS_TABLE, chunk).use {
                 while (it.moveToNext()) {
                     newest.putIfAbsent(it.getLong(0), it.getLong(1) to it.getLong(2) * MILLIS_PER_SECOND)
                 }
