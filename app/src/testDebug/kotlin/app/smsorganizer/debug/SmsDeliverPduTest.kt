@@ -110,7 +110,10 @@ class SmsDeliverPduTest {
         }
     }
 
-    /** The escape to the extension table is not a character of the basic alphabet: sent as one it would swallow the next. */
+    /**
+     * The escape to the extension table is not a character of the basic alphabet: sent as one it would swallow the
+     * next.
+     */
     @Test
     fun `the escape character itself is not default-alphabet, so the body goes as UCS-2 and reads back`() {
         val body = "a\u001Bb"
@@ -180,6 +183,65 @@ class SmsDeliverPduTest {
         assertThat(
             SmsDeliverPdu.build("AX-HDFCBK-T", tooLong.dropLast(1), SENT_AT).parts,
         ).hasSize(SmsDeliverPdu.MAX_PARTS)
+    }
+
+    // ---- TC-SIM-03b: what the platform parser forgives and a carrier's does not: asserted on the bytes, against
+    // 23.040 ----
+
+    /**
+     * An SMS-DELIVER user-data field is at most 140 octets, UDH included: the platform parser does not enforce it, a
+     * network does.
+     */
+    @Test
+    fun `no part carries more than 140 octets of user data`() {
+        val fixed = 24 // SMSC, first octet, 12-octet address, PID, DCS, 7-octet SCTS, UDL, for "AX-HDFCBK-T"
+        for (body in listOf("a".repeat(306), "\u0928".repeat(140), "a".repeat(1_530))) {
+            val message = SmsDeliverPdu.build("AX-HDFCBK-T", body, SENT_AT)
+
+            for (part in message.parts) assertThat(part.size - fixed).isAtMost(140)
+            // A part that is not the last is full: a part boundary one septet early would not be caught by the bound
+            // above.
+            assertThat(message.parts.first().size - fixed).isAtLeast(139)
+        }
+    }
+
+    /**
+     * TP-OA of `AX-HDFCBK-T`: 20 useful semi-octets, type 0xD0 (alphanumeric), then the packed septets (23.040
+     * 9.1.2.5).
+     */
+    @Test
+    fun `an alphanumeric originator is length 20, type D0, for eleven characters`() {
+        val pdu = SmsDeliverPdu.build("AX-HDFCBK-T", "x", SENT_AT).parts.single()
+
+        assertThat(pdu[0].toInt()).isEqualTo(0x00) // zero-length SMSC
+        assertThat(pdu[1].toInt() and 0xFF).isEqualTo(0x04) // SMS-DELIVER, no more messages
+        assertThat(pdu[2].toInt()).isEqualTo(20)
+        assertThat(pdu[3].toInt() and 0xFF).isEqualTo(0xD0)
+    }
+
+    /**
+     * TP-OA of a number: its digit count, the type, and swapped nibbles with an F filling an odd tail (23.040 9.1.2.3).
+     */
+    @Test
+    fun `a numeric originator has its digit count, type 81 or 91, and an F filling an odd tail`() {
+        val national = SmsDeliverPdu.build("12345", "x", SENT_AT).parts.single()
+        val international = SmsDeliverPdu.build("+12345", "x", SENT_AT).parts.single()
+
+        assertThat(
+            national.slice(2..6).map { it.toInt() and 0xFF },
+        ).containsExactly(5, 0x81, 0x21, 0x43, 0xF5).inOrder()
+        assertThat(
+            international.slice(2..6).map { it.toInt() and 0xFF },
+        ).containsExactly(5, 0x91, 0x21, 0x43, 0xF5).inOrder()
+    }
+
+    /** Ten parts is the limit and eleven is over it, in numbers and not in terms of the constant that defines it. */
+    @Test
+    fun `1530 default-alphabet characters are ten parts and 1531 are refused`() {
+        assertThat(SmsDeliverPdu.build("AX-HDFCBK-T", "a".repeat(1_530), SENT_AT).parts).hasSize(10)
+        val thrown = runCatching { SmsDeliverPdu.build("AX-HDFCBK-T", "a".repeat(1_531), SENT_AT) }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
     }
 
     // ---- TC-SIM-04: the timestamp ----

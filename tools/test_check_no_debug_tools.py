@@ -65,6 +65,12 @@ class CheckNoDebugTools(unittest.TestCase):
         apk(self.dir, name="b.apk", dex=CLEAN_DEX + b"SmsOrg/SimulateIncoming")
         self.assertEqual(self.run_check(self.dir), 1)
 
+    def test_apks_in_a_subdirectory_are_found(self):
+        nested = self.dir / "outputs" / "benchmark"
+        nested.mkdir(parents=True)
+        apk(nested, dex=CLEAN_DEX + b"SmsOrg/SimulateIncoming")
+        self.assertEqual(self.run_check(self.dir), 1)
+
     # The checker must not report a pass for a check that looked at nothing.
     def test_no_apk_is_exit_two_not_a_pass(self):
         self.assertEqual(self.run_check(self.dir), 2)
@@ -74,6 +80,12 @@ class CheckNoDebugTools(unittest.TestCase):
         path = self.dir / "empty.apk"
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr("res/raw/x", b"SmsOrg/SimulateIncoming")
+        self.assertEqual(self.run_check(path), 2)
+
+    def test_an_apk_with_a_manifest_but_no_dex_is_exit_two(self):
+        path = self.dir / "nodex.apk"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("AndroidManifest.xml", b"<manifest/>")
         self.assertEqual(self.run_check(path), 2)
 
     def test_a_file_that_is_not_a_zip_is_exit_two(self):
