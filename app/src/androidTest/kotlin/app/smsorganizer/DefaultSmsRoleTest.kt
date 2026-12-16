@@ -156,7 +156,7 @@ class DefaultSmsRoleTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OnboardingTestTags.READ_ONLY_BANNER), UI_TIMEOUT_MS)
         composeRule.onNodeWithTag(OnboardingTestTags.READ_ONLY_BANNER).assertIsDisplayed()
 
-        shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
+        grantRole()
         resumeActivity()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN), UI_TIMEOUT_MS)
@@ -181,7 +181,7 @@ class DefaultSmsRoleTest {
      */
     @Test
     fun losingTheSmsRoleReturnsToReadOnlyMode() {
-        shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
+        grantRole()
         resumeActivity()
         composeRule.waitUntilExactlyOneExists(hasTestTag(INBOX_SHOWN), UI_TIMEOUT_MS)
 
@@ -227,6 +227,27 @@ class DefaultSmsRoleTest {
         composeRule.waitForIdle()
     }
 
+    /**
+     * Gives the role to the app under test and WAITS until the platform says it holds it, asking again if it does not.
+     *
+     * `cmd role add-role-holder` has been seen to print a `TimeoutException` whether or not it worked, and on a CI
+     * emulator `losingTheSmsRoleReturnsToReadOnlyMode` timed out for 30 s waiting for the inbox in about two runs of
+     * five. **That the grant had not landed is a suspicion, not an observation**: nothing logged the holder at the time.
+     * This makes a late grant impossible to confuse with an app that ignores the role, and if the holder is what is wrong
+     * the failure now says so (the error names the holder it found) instead of looking like a screen problem.
+     */
+    private fun grantRole() {
+        repeat(GRANT_ATTEMPTS) {
+            shell("cmd role add-role-holder $ROLE_SMS $targetPackage")
+            val deadline = System.currentTimeMillis() + GRANT_POLL_MS
+            while (System.currentTimeMillis() < deadline) {
+                if (currentRoleHolder() == targetPackage) return
+                Thread.sleep(POLL_INTERVAL_MS)
+            }
+        }
+        error("the SMS role holder is still ${currentRoleHolder()} after $GRANT_ATTEMPTS grants, not $targetPackage")
+    }
+
     private fun shell(command: String): String =
         ParcelFileDescriptor
             .AutoCloseInputStream(
@@ -251,6 +272,9 @@ class DefaultSmsRoleTest {
          * following a role change is given time in general.
          */
         const val UI_TIMEOUT_MS = 30_000L
+        const val GRANT_ATTEMPTS = 3
+        const val GRANT_POLL_MS = 10_000L
+        const val POLL_INTERVAL_MS = 250L
 
         /**
          * The `holders=` line of the `name=android.app.role.SMS` block of
