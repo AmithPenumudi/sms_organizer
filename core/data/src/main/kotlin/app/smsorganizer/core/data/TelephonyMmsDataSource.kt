@@ -1228,6 +1228,8 @@ internal class TelephonyMmsDataSource(
      * For each of [threadIds], the newest message as (`_id`, date in milliseconds), one query per chunk of
      * [PREVIEW_CHUNK] -- never one per thread. Only the thread, the row and the date are selected: no part and no text
      * is read here. `date DESC`, first seen per thread wins; a thread with no row is absent. A null cursor throws.
+     * **One query per chunk, but every row of every thread in the chunk comes back** (no `LIMIT`; the newest is
+     * kept in memory): rows returned grow with messages per thread (TC-PERF-03).
      */
     fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> {
         val newest = mutableMapOf<Long, Pair<Long, Long>>()

@@ -215,9 +215,12 @@ class TelephonyMessageRepository(
     /**
      * The newest text of every one of [missing], **in four queries however many there are** (two per table, per chunk
      * of [PREVIEW_CHUNK] ids): the newest row of each thread in each table without any text, then the text of exactly
-     * the winning rows. Remembered per thread; a thread with no message, or a newest with no text, is remembered as
-     * blank. **Fails open and is not remembered** when the provider refuses or answers no cursor: every row stays blank
-     * and the next emission tries again; the number of threads and the exception's type are all that is logged.
+     * the winning rows. **That bounds the number of queries, not the work**: the first two have no `LIMIT`, so each
+     * returns every message row of every blank thread and keeps one per thread in memory; the rows they return grow
+     * with messages per thread, and no query count can see that (docs/07 §3.23, TC-PERF-03). Remembered per thread; a
+     * thread with no message, or a newest with no text, is remembered as blank. **Fails open and is not remembered**
+     * when the provider refuses or answers no cursor: every row stays blank and the next emission tries again; the
+     * number of threads and the exception's type are all that is logged.
      */
     private fun derivePreviews(missing: List<Conversation>): Map<Long, String> =
         try {
@@ -519,9 +522,11 @@ class TelephonyMessageRepository(
     /**
      * Emits [read] once, then again whenever [uri] changes.
      *
-     * The debounce covers the re-queries, not the first read: `debounce` waits
-     * for quiet before emitting, so a trigger that arrives alone is emitted
-     * after the window, and a burst collapses to one.
+     * **The debounce delays the first read too.** The registration's own `trySend(Unit)` goes through
+     * [REQUERY_DEBOUNCE_MS] like every later trigger, because `debounce` waits for quiet before emitting and a
+     * trigger that arrives alone is emitted after the window: a cold open pays that window before its first query
+     * (docs/07 §3.23, TC-PERF-04). A burst of later triggers collapses to one. (This comment used to open with "the
+     * debounce covers the re-queries, not the first read" and then explain the opposite in its next sentence.)
      */
     @OptIn(FlowPreview::class)
     private fun <T> observe(

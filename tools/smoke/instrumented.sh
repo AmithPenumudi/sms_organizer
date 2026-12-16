@@ -30,9 +30,11 @@ fi
 inst="$(adb shell pm list instrumentation | tr -d '\r' | sed -n "s/^instrumentation:\(.*\) (target=$PKG)\$/\1/p" | head -1)"
 if [ -z "$inst" ]; then say "PRECONDITION FAILED: no instrumentation targets $PKG"; exit 2; fi
 
-# Raw output (-r): one STATUS block per test with the class, the test, and a code. The spike package is a report-only probe,
-# not a test, so it is left out; everything else under the app's package runs.
-adb shell am instrument -w -r -e package app.smsorganizer -e notPackage app.smsorganizer.spike "$inst" \
+# Raw output (-r): one STATUS block per test with the class, the test, and a code. Two packages are left out, and for different
+# reasons: `spike` is a report-only probe and not a test; `perf` is driven by tools/perf/first-paint.sh, which passes it arguments
+# and takes the role for it, so run here with neither it would fail a precondition that is not a defect. Everything else under the
+# app's package runs.
+adb shell am instrument -w -r -e package app.smsorganizer -e notPackage app.smsorganizer.spike,app.smsorganizer.perf "$inst" \
   | tr -d '\r' > "$OUT_DIR/instrumented-raw.txt" 2>&1 || true
 adb shell cmd role remove-role-holder android.app.role.SMS "$PKG" > /dev/null 2>&1 || true
 
