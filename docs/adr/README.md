@@ -35,6 +35,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0029](0029-an-rbm-agent-is-its-own-sender-kind-recognised-by-its-host.md) | A Google RBM agent address (host exactly `rbm.goog`) is its own sender kind, a business with no DLT header; its key is unchanged, its name is read from the local part and fails soft, and the classifier version rises to 2 | Accepted |
 | [0031](0031-the-rcs-bot-message-part-is-metadata-not-an-attachment.md) | The RCS bot message part (`application/vnd.gsma.botmessage.*`) is card metadata, excluded from a message's attachments in the data layer unless it is all the message has; the export still carries it | Accepted |
 | [0032](0032-opening-a-conversation-marks-it-read.md) | Opening a conversation marks the whole thread read through the existing `MarkConversationRead`, on open rather than on scroll; a message arriving into an already-open thread stays unread, and the write stays a no-op while the app is not the default | Accepted |
+| [0036](0036-the-inbox-waits-for-the-encrypted-database-before-it-shows-anything.md) | The inbox waits for the encrypted database before it shows anything (status quo, measure first); a plaintext index of hidden threads is a disclosure decision and is rejected unless the open is shown to dominate | Proposed |
 
 Template:
 
