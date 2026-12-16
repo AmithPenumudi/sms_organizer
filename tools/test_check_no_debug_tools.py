@@ -42,6 +42,12 @@ class CheckNoDebugTools(unittest.TestCase):
     def test_the_log_tag_in_the_dex_fails(self):
         self.assertEqual(self.run_check(apk(self.dir, dex=CLEAN_DEX + b"SmsOrg/SimulateIncoming")), 1)
 
+    def test_the_stage_timing_tag_in_the_dex_fails(self):
+        self.assertEqual(self.run_check(apk(self.dir, dex=CLEAN_DEX + b"SmsOrg/Perf")), 1)
+
+    def test_the_stage_timing_tag_in_utf16_fails(self):
+        self.assertEqual(self.run_check(apk(self.dir, dex=CLEAN_DEX + "SmsOrg/Perf".encode("utf-16-le"))), 1)
+
     def test_the_class_name_in_the_dex_fails(self):
         self.assertEqual(self.run_check(apk(self.dir, dex=CLEAN_DEX + b"Lapp/smsorganizer/debug/SimulateIncomingSms;")), 1)
 

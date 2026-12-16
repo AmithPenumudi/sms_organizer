@@ -87,22 +87,12 @@ class ObserveInboxStageTraceTest {
         }
 
     @Test
-    fun `time is measured from when the inbox was first collected, in milliseconds`() =
+    fun `time is measured from when the inbox was first collected, in whole milliseconds`() =
         runTest {
             messages.conversations.value = listOf(conversation(1))
-            nowNanos = 10_000_000_000L
-            val inbox = inbox()
-            nowNanos = 20_000_000_000L
-            // Built at 10 s, collected at 20 s: what counts is the collection.
-            inbox().test {
-                awaitItem()
-                cancelAndIgnoreRemainingEvents()
-            }
-            assertThat(recorded.map { it.ms }.distinct()).containsExactly(0L)
-
-            recorded.clear()
-            nowNanos = 20_000_000_000L
-            val clock = generateSequence(20_000_000_000L) { it + 7_000_000L }.iterator()
+            var readings = 0
+            // The first reading is the start of the collection; every later one is 12 ms after it, and the inbox
+            // was built long before (nothing reads the clock then).
             val timed =
                 ObserveInbox(
                     messages = messages,
@@ -112,13 +102,13 @@ class ObserveInboxStageTraceTest {
                     meta = FakeConversationMetaRepository(),
                     dispatcher = UnconfinedTestDispatcher(testScheduler),
                     trace = StageTrace { stage, ms, counts -> recorded += Recorded(stage, ms, counts) },
-                    nanoTime = { clock.next() },
+                    nanoTime = { if (readings++ == 0) 20_000_000_000L else 20_012_000_000L },
                 )
             timed().test {
                 awaitItem()
                 cancelAndIgnoreRemainingEvents()
             }
-            // Each reading advances the clock by 7 ms, so every stage is a whole multiple of 7 and later than 0.
-            assertThat(recorded.all { it.ms > 0 && it.ms % 7 == 0L }).isTrue()
+            assertThat(recorded).hasSize(6)
+            assertThat(recorded.map { it.ms }.distinct()).containsExactly(12L)
         }
 }
