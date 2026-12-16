@@ -160,11 +160,12 @@ need a device, so the rest were moved down the pyramid to run on every push.
 | ID | Case | Expected | Level | v1 |
 |---|---|---|---|---|
 | TC-ROLE-01 | Manifest check | Package manager resolves all four required components for our package, each exported and gated by its system permission | Robolectric (API 26 + 36) | ✓ |
-| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | app leaves read-only mode on resume; the app is the role holder | Instrumented (API 29+) | ✓ |
-| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | ✓ |
+| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | the app leaves read-only mode on resume: **the inbox is on screen** (`inbox:tabs`; there is no separate "you are the default" screen, the inbox is the confirmation); the app is the role holder | Instrumented (API 29+) | re-run needed, see below |
+| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | re-run needed, see below |
 | TC-ROLE-04 | Manifest permission list | no `INTERNET` permission (NFR-1) | Robolectric | ✓ |
 | TC-ROLE-05 | Read-only mode follows the role, by broadcast and by re-check on resume | `isReadOnly` flips both ways; a change with no broadcast is still noticed on resume | Unit (JVM, fake repository) | ✓ |
 | TC-ROLE-06 | `isDefaultSmsApp` on both sides of the Android 10 API split; role availability; request intent | `RoleManager.ROLE_SMS` on API 29+, `getDefaultSmsPackage` on API 26-28; no request intent where the role is unavailable | Robolectric (API 26 + 36) | ✓ |
+| TC-ROLE-07 | The role is lost **while the inbox is on screen**, with no broadcast (docs/02 §4.5 point 2) | on the next resume the inbox is gone and the read-only banner is shown. The re-read is in `MainActivity`, outside the default/not-default branch: it used to live only in `OnboardingRoute`, composed only when the app is *not* default, so the one state where losing the role matters had no re-read | Robolectric, through the real activity (`MainActivityRoleResumeTest`) | ✓ |
 
 Notes on where these run, so the gaps are visible rather than assumed:
 
@@ -176,11 +177,25 @@ Notes on where these run, so the gaps are visible rather than assumed:
 - **TC-ROLE-02/03 need a real device or emulator and nothing else will do.** The
   role is granted with `cmd role`, and the point of them is the part a fake
   cannot have: that the role really changes hands in the platform and the UI
-  follows it across a real pause/resume. **Both ran and passed on 2026-12-04**
+  follows it across a real pause/resume. **Both ran and passed on 2026-12-04, and later could not pass at all** (see the next bullet)
   on an API 30 `aosp_atd` x86_64 emulator (twice in a row) and on an API 36
   `aosp_atd` x86_64 emulator, so both ends of the range the `@SdkSuppress` allows
   are covered. See docs/06 §1.1 for how to raise either on a machine with no KVM,
   and why `sys.boot_completed` is not a usable ready signal there.
+- **TC-ROLE-02/03 passed in step 1.1 and then stopped being able to pass, with no job to notice.** They waited for an
+  onboarding confirmation (`onboarding:isDefaultConfirmation`). A later routing change made `MainActivity` show the
+  inbox, and not onboarding, whenever the app holds the role, so that confirmation became unreachable in every shipping
+  build. On 2026-12-16 a CI emulator run failed both; a semantics dump taken at the timeout showed the **inbox**
+  (`inbox:empty`, `inbox:tabs`) on screen with the role held, so the node was absent and not merely late. Raising the
+  timeout to 30 s changed nothing while the tag was wrong, which is how the 1 s default was ruled out as the cause. The
+  tests now wait for the inbox, the dead confirmation branch and its tag are deleted, and the second failure the dump
+  led to (the banner not returning after the role was removed, 30 s) was a **real gap**: nothing re-read the role on resume
+  while the app was default. That is TC-ROLE-07's subject. The 30 s ceiling stays on the evidence that Compose's 1 s
+  default is too tight on a software-rendered emulator in general, not as a fix for any of the above.
+  **Reliability, stated plainly:** on a CI emulator `losingTheSmsRoleReturnsToReadOnlyMode` failed in 2 of 5 combined runs
+  (waiting 30 s for the inbox after the grant), with the cause **unobserved**; `grantRole()` now waits for the platform to
+  report the holder before the test waits for the screen, and 3 of 3 runs passed after it. That is consistent with the grant
+  being the cause and is **not** a flap record. It retries the setup, never an assertion.
 - **What TC-ROLE-02/03 no longer assert, and why.** They were specified to assert
   that Android grants the SMS permissions with the role and revokes them without
   it. That cannot be asserted from an instrumented test, and the first run of
@@ -245,6 +260,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-04 | New row inserted by test → list updates within 1 s (ContentObserver) | ✓ |
 | TC-READ-05 | MMS `date` in seconds and SMS `date` in ms sort correctly together | ✓ |
 | TC-READ-07 | A conversation whose provider snippet is **blank** shows the text of its newest message (SMS or MMS, sent or received); a snippet the provider filled is never replaced; a newest message with no text stays blank ("Attachment"); an unreadable message leaves it blank and is not remembered | ✓ |
+| TC-READ-09 | Opening a conversation marks the whole thread read and cancels its notification; a thread already read is not written again; a provider that refuses the write costs the badge and not the screen | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
 these on an emulator with a seeded provider, which is where TC-READ-01..04 end
@@ -274,6 +290,25 @@ P12 a failed read remembered (**it survived the first test set**, which called t
 two emissions); P14 the SMIL part counted as text (its first anchor missed after a reformat and was rejected, then re-run). **Not mutated:** the OTP masking of a derived preview (P10 in the design note):
 the text goes into the same `snippet` field the screens already mask, so there is no second path to mutate, and the existing masking tests cover that field; the cache's `retainAll` (a memory bound, not behaviour).
 **Not claimed:** that Google Messages' threads behave like the fake on a real phone (device row below).
+
+**TC-READ-09, marking read on open (step 2.8c, ADR-0032).** *(Allocated as 08 first and renumbered: #95 had already taken TC-READ-08 for the agent thread shape, on a branch this one could not see. The id went to the PR whose tests exist and whose runs are quoted; this one was a specification with no code. The same collision the step-scoped device-row ids in §7.2 were introduced to stop -- TC ids have no such rule.)* Specified after the owner reported a count that would not clear on a phone where this app **is** the default, and after
+the first explanation offered for it was wrong (the read-only no-op of run 49684110118, which is a real finding about a different case). The cause, **read from `main` at `8b25dee`
+and never run**: `MarkConversationRead` had two production call sites, neither of them the conversation screen. **This paragraph is the specification, not a record: nothing below
+has been run, and the step that builds it replaces every claim here with what it observed.**
+
+What the step must assert, in `:feature:conversation` against `FakeMessageRepository`: opening a thread calls `markThreadRead` for **that** thread id exactly once; the thread's
+notification is cancelled with it (the use case already does both -- the test is that the screen reaches the use case); a thread whose messages are all read already still goes
+through the same call, because the provider's own `read = 0` filter is what makes it free and a guard in the view model would be a second place to be wrong; a repository that
+throws leaves the thread on screen and readable, because a badge is not worth a crash. **The arriving-message case is out of scope** (ADR-0032 Consequences) and must not be
+asserted, in either direction.
+
+**Mutants to apply, each named before the test is written** (a mutant that does not compile is rejected, not a survivor -- §4 rule 6): M1 the call deleted; M2 the call made with a
+hard-coded or neighbouring thread id; M3 the call moved so it runs on every recomposition rather than once per opened thread; M4 the failure swallowed into a crash instead of a
+readable screen. A test that survives its own mutant is not evidence and is not credited.
+
+**What no JVM test here can settle, and so what the device row is for:** that a real provider accepts the write from the default app and that a real shade takes the notification
+down. Robolectric does not enforce provider permissions (`07` §5.1), so the read-only no-op cannot be reproduced in a JVM test at all -- it is not asserted anywhere and must not
+be claimed.
 
 **Measured, and then bounded by batching: the cold-start cost of the preview.** **On 2026-12-15 the owner's phone returned 175 threads whose `snippet` is NULL or empty**, by a read-only query of
 `content://mms-sms/conversations?simple=true` (equivalent command, re-runnable: `adb shell content query --uri "content://mms-sms/conversations?simple=true" --projection _id:snippet`, then count the rows
@@ -984,12 +1019,16 @@ would be asserting on our own idea of the schema.
 | Test | What it pins down |
 |---|---|
 | `an MMS date in seconds sorts correctly against an SMS date in milliseconds` | **TC-READ-05**, which 1.2a could not run for want of an MMS row. Read raw, every MMS is dated 1970 and sorts to the top of its thread |
+| `the bot message part is not an attachment, and the picture beside it is`, `every version of the bot message type is dropped, in any case`, `other application types, including other GSMA ones, stay attachments`, `a message whose only part is the bot message keeps it, so the bubble is not empty`, `a bot message beside text only drops the metadata`, `a blank text part does not count as something to show` | **ADR-0031**: the card description of an RCS business message was drawn as the word "Attachment" above its picture. See the evidence paragraph below this table |
 | `the SMIL layout part is not an attachment` | Every phone-built MMS carries one. As an attachment it is a file the user cannot open; read as text it *is* the body of the message, which is why the test asserts the body too |
 | `a sent MMS is addressed to whoever it went to` | The platform writes `insert-address-token` as the sender of our own messages, so "the from row" is the wrong answer half the time. `content://sms.address` is the other party in both directions and this has to read the same |
 | `an SMS and an MMS that share an id are two different messages` | Both tables count `_id` from 1 (docs/04 §3). This is why `MessageKind` exists |
 | `the parts of every MMS in a thread are read in one query` | A thread of photos is where an N+1 read costs most. The part table takes a `mid IN (...)`; the addr table has no table-wide uri, so those stay one per message |
 | `a thread with no MMS in it does not read the MMS tables at all` | Most threads are SMS only, and two empty queries per re-read is two IPC round trips for nothing |
 | `only unread MMS rows are touched` | Asserted on the selection *arguments*: `"thread_id = ?"` contains the string `"read"` -- it is in "th-read-_id" -- so a `contains` on the column name passes with the filter gone. A mutation had to point that out |
+
+**Evidence for the bot message part (ADR-0031): 9 mutants, each one change restored in a `finally`, same tests green on unmutated code in the same run, all killed.** Z1 the exact string `v1.0` instead of the family (a `v1.1` slips through and the word returns); Z2 and Z2b the exclusion widened to every `application/*` and to every `application/vnd.gsma.*` (a PDF, a video and a GSMA *file transfer* must stay: the reverse direction); Z3 and Z6 the only-part rule removed or the exclusion dropped altogether; Z4 case-sensitive match; Z5 a blank text part counted as something to show (the bubble would be empty); Z7 the prefix without its trailing dot; Z8 the SMIL exclusion removed. **What a message whose only part is the bot JSON shows, decided and tested: it still says "Attachment".** Excluding its only part would leave neither text nor attachment, an empty bubble, which is the outcome ruled out; a card with no picture and no text therefore stays untidy and is not blank. **The export is unchanged and a test pins it** (`the RCS bot message part is still exported though a screen no longer lists it`): the backup reads the provider's parts itself (`MmsBackupDataSource`), not `Message.attachments`, so excluding the part from a screen loses nothing from a user's export, and 2.7d's count of attachments it leaves out is unaffected. **Not claimed:** that the rendered bubble on a phone shows no word (this is the data layer; the screen's own tests are untouched and no Roborazzi baseline moved, because no screenshot fixture holds a bot part: device row 2.8-g), and any other bot payload type. **A known, unused source:** the JSON almost certainly holds the card's title and description, better preview text than "Attachment" for a card with no text; it has not been opened and is not read.
+
 
 `ConversationScreenTest` gained one, `an SMS and an MMS that share an id are both
 drawn`: a `LazyColumn` throws on a duplicate key, so the id alone in the key is a
@@ -3514,6 +3553,32 @@ jobs were, so that they fail independently and in parallel.
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `release` | **not built.** Arrives with the first tag | |
 
+**The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
+2026-12-14 was found by a person looking at a screen and by none of the eight steps above. The job grows stages after the launch check, in the same
+workflow, on the same emulator. **PR 1 asserts nothing and changes no verdict:** `tools/smoke/spike.sh` runs three probes and writes what it saw to the
+run's summary and to `launch-smoke-logs` (`spike-report.md`). The three questions, and what was run to answer each:
+
+1. **Can the SMS role be granted without a dialog?** `cmd role add-role-holder --user 0 android.app.role.SMS <package>`, then `dumpsys role` to see the
+   holders. (`DefaultSmsRoleTest` already uses `cmd role`; there is no `get-role-holders` subcommand.) What this costs: the role dialog and the
+   "become default" screen stay untested here, and they are device-row material.
+2. **Can `adb shell am broadcast -n` reach a NON-exported receiver?** Two receivers in the **test APK** (never installed outside a test run), identical
+   but for `android:exported`; the exported one is the control, because a negative on the other means nothing unless the method can deliver at all. This
+   decides whether a seeding receiver may exist in a debug build **the owner runs on a daily phone**: if the shell can reach a non-exported receiver,
+   the receiver cannot be non-exported, and seeding is done by instrumentation, never by an exported receiver (any app on the phone could then write
+   into the owner's inbox).
+3. **Does the emulator's provider leave a thread's snippet blank over readable messages** (TC-READ-07)? `ProviderShapeSpikeTest` writes synthetic SMS,
+   a captioned MMS, an image-only MMS and an RBM-agent MMS with a bot-message part, as the default app, and logs what the *provider* made of each
+   (counts and flags, never text). If it does not, "blank preview" is not emulator territory and the next PR shrinks to the unread badge alone.
+
+**What this will never be, and so what always needs a real phone and a real inbox:** any data shape nobody has seen yet (the owner's inbox is the
+corpus nobody else has); Google Messages, or any other app, as the default SMS app, and whether the platform refuses a write from an app that is not;
+RCS and whatever another app mirrors into the provider; a vendor's own provider changes and permission screens; real GPU, font and compositor output
+(a word drawn over a picture is Roborazzi's and the owner's, **not** approximated by comparing node bounds, which would report green without
+checking the named thing); absolute time on a phone (a software-rendered emulator gives growth with size and a step between commits, a floor, and
+**no figure here is a phone figure**); notification behaviour on a real device; an inbox of tens of thousands of threads of mixed history.
+**Every new shape the phone shows becomes one more fixture**, and a check enters the gate only after it has been seen red on a build known to be bad
+and green on one that is not, as `launch` did.
+
 **The `instrumented` job's red/green record** (2026-12-16, API 34 `google_apis` x86_64, GitHub-hosted KVM runner):
 
 | Build | Run | Verdict from the job's own log |
@@ -3579,6 +3644,177 @@ granted**: it does not grant a permission, reach a screen, or run a worker to co
 promoted to a gate** and nothing requires it: that is a decision for after it has run on `main` for a while and not flapped. If it does flap, the honest outcome is to say so here and leave this
 as a documented gap, not to leave it red and ignored.
 
+### 5.1 An emulator inside a cloud session
+
+A cloud session can run an Android emulator in its own container, so a change
+can be checked against the **real Telephony provider** instead of
+`FakeTelephonyProvider`. `tools/emulator/cloud-emulator.sh` brings one up. Every
+command in it was run and seen to work; everything below was observed, not
+assumed.
+
+**What it is for: the three `FakeTelephonyProvider` limits** recorded in §3 --
+Robolectric does not enforce provider permissions, the fake's NULL semantics
+were looser than SQL, and it records the sort clause without applying it. All
+three are the same defect, a fake more permissive than the thing it stands for,
+and all three are answerable here against the real provider.
+
+**What it is not for: timing, and both named gate gaps stay open.** The
+container has no hardware virtualisation (`emulator -accel-check` reports
+`KVM requires a CPU that supports vmx or svm`), so the emulator runs in pure
+software emulation and refuses to start without `ANDROID_I_WANT_MY_TCG=yes`.
+Its timings measure the host, which is why §1 keeps Macrobenchmark on a real
+phone. **The provider-cost gap and the first-paint cost are exactly as
+unmeasured as they were before this existed.**
+
+**The receive path, proven once.** On API 34, with the debug APK installed and
+holding the SMS role, `adb emu sms send AX-HDFCBK-T "Rs.2,500 debited from a/c
+XX1234 ... OTP 448120 ..."` produced the provider row
+`_id=1, address=AX-HDFCBK, read=0, type=1`, and the app showed **Transactions
+with a badge of 1** and `Nothing in Personal yet`. That is the 1.3 receive path
+and 2.2's classification exercised against the platform, not a fake.
+
+**Seeding limits, each one observed.**
+
+- **`adb emu sms send` is not a dependable seeding route here.** Across four
+  boots it delivered **once**, on the first attempt of the first boot; every
+  later attempt returned `OK` at the emulator console and never arrived. On a
+  freshly wiped boot, four sends (two alphanumeric senders and a numeric
+  control) all failed, and `logcat` held **no `InboundSmsHandler` or
+  `SMS_DELIVER` line at all**, so the platform's inbound stack was not
+  processing them. The cause is not known. **Seed by instrumentation instead**,
+  from the test APK running as the app's own uid.
+- `content insert --uri content://sms` from the adb shell is **accepted with no
+  error and inserts nothing** -- the platform rule that only the default SMS app
+  may write, visible directly. It is not a seeding route either.
+- **Rows survive a restart of the same AVD.** `-no-snapshot` does not wipe
+  userdata. This is written down because it caused a misreading in the first
+  draft of this section: a row left over from an earlier boot was read as the
+  result of a later send, and a sender-truncation "finding" was written from it
+  that the evidence never supported. **Boot with `-wipe-data` before anything
+  that reads the provider**, or check `_id` against what was there before.
+- `cmd role add-role-holder` prints `java.util.concurrent.TimeoutException`
+  whether or not it took effect, so **its exit status says nothing**. It is also
+  slow to take: on a freshly wiped device six attempts over a minute all left
+  the holder unchanged, and it succeeded about two minutes later. **Poll
+  `cmd role get-role-holders` until it reports what you asked for, and fail
+  loudly if it never does.** This is **not** a software-emulation artefact:
+  the same unreliability turned up independently on the KVM runner, where
+  `DefaultSmsRoleTest` failed 2 of 5 runs waiting for a screen that only appears
+  once the role is held, and stopped failing once the test re-issued the grant
+  and polled for the holder. Two independent observations, one of them on fast
+  hardware, so treat a single `cmd role` call as something that may silently not
+  happen.
+- Driving the UI by hand was **unreliable**: taps and swipes were dropped,
+  `screencap` once wrote a zero-byte file, and `uiautomator dump` failed
+  outright. Instrumented tests, not `input tap`, are the way to reach a screen.
+
+**API 36 does not work here, though it is what we target.** The
+`system-images;android-36;default;x86_64` image boots, but its `system_server`
+restarts repeatedly under software emulation -- an `IActivityManager` NPE, then
+`Can't find service: window`, then `DeadObjectException`. Seen at the 2048 MB
+default and again at 4096 MB. (`gsm.sim.state` was empty on API 34 boots too,
+including the one boot that did deliver a message, so it is not an indicator of
+anything here and no claim rests on it.) **API 34 is
+therefore the image, the same one the `launch` job uses, and behaviour that
+differs only on API 35 or 36 is not seen here.** Cold boot: about 5.5 minutes at
+2048 MB, about 4 at 4096.
+
+**A way a check can lie, found here: `connectedAndroidTest` reported
+`BUILD SUCCESSFUL` on a run in which no test executed.** The result XML held
+`tests="1" failures="1"` with
+`Unable to find instrumentation target package: app.smsorganizer.debug`, and
+`test-result-exit-code.txt` held `0`. The cause: **the app cannot be uninstalled
+while it holds the SMS role** (`DELETE_FAILED_INTERNAL_ERROR`), so the
+reinstall that `connectedAndroidTest` performs left no target behind. After
+handing the role to `com.android.messaging` the same command ran the tests and
+reported `BUILD FAILED` with `tests="2" failures="2"`. **Read the XML under
+`app/build/outputs/androidTest-results/`; a green `connectedAndroidTest` is not
+evidence that a test ran.** `cloud-emulator.sh release` is the step that avoids
+it.
+
+**`DefaultSmsRoleTest` fails on an emulator, and the two obvious causes are
+both excluded.** Both tests fail with
+`ComposeTimeoutException: ... isDefaultConfirmation ... after 1000 ms` -- the
+three `waitUntilExactlyOneExists` call sites pass no `timeoutMillis`, so they
+take Compose's 1 s default. That looks like a slow device and is not:
+
+- **Raising the timeout does not fix it.** On the KVM runner (API 34
+  `google_apis`, run 49681193417) all three sites at **30 s still failed 2 of
+  2**, on the same node. A 1 ms mutant failed after 1 ms, which proves the
+  parameter is wired through and no more than that.
+- **The role had moved.** A follow-up run (49682106028) sampled `dumpsys role`
+  during the test: the app **held the SMS role for about 60 s** and
+  `MainActivity` was the top resumed activity, and the 30 s wait still expired
+  with no `isDefaultConfirmation` node. So the flaky `cmd role` behaviour above
+  is not the cause either.
+
+**Cause found, by a `printToLog` of the semantics tree on timeout** (run
+49688009431): with the role held, the tree is the **inbox** -- `inbox:empty`,
+`inbox:tabs`, `inbox:search`, `inbox:menu`. The node is not mistagged; the whole
+screen is a different one. `MainActivity` composes `SmsOrganizerNavHost` when
+`isDefaultSmsApp` is true and `OnboardingRoute` only when it is false, while
+`onboarding:isDefaultConfirmation` is the "you are default" branch **inside**
+`OnboardingScreen`. **That branch is unreachable in every shipping build, and
+both tests wait for it, so neither could ever pass against the current
+routing.** A test that waits for `InboxTestTags.TAB_ROW` passes the same wait,
+and a mutant naming a tag never on screen fails 2 of 2 (run 49689581122).
+
+**A third way a check can lie, and the most expensive kind.** TC-ROLE-02/03 were
+recorded as passing on the owner's phone at step 1.1 and were never run again.
+A later step moved the routing, which made them impossible to pass, and
+**nothing noticed, because no job runs instrumented tests** (the `instrumented`
+row above is still not built). A green record of a device run is evidence about
+the build it ran on and nothing after it. Two live elements were also lost in
+the same silence: the confirmation `Text` became dead UI, and the resume
+re-read of the role that `docs/02` §4.5 asks for is only wired inside
+`OnboardingRoute`, which is composed only while the app is **not** default --
+so while it *is* default, `onResume` re-reads call state and never the role.
+
+**The second failure was a real app gap, and is closed.** With the right tag, a
+30 s wait still failed `onboarding:readOnlyBanner` after `remove-role-holder`
+and a resume, 3 runs in a row, and at 1 s likewise -- so the timeout was ruled
+out for that one too. The cause was that **nothing re-read the role on resume
+while the app was default**: the only re-read lived in `OnboardingRoute`, which
+is composed only while it is *not*. The fix moves it into `MainActivity` outside
+that branch (`docs/02` §4.5 point 2), and the mutant is the test itself -- with
+the re-read removed the banner wait fails 2 of 2 on the emulator, and a
+Robolectric test through the real activity fails the same way. The harness
+pinning permissions, and a lost broadcast, are both excluded as the cause; the
+broadcast path was not tested in isolation and is not needed, since the re-read
+is what flips the screen. See §3.5 TC-ROLE-07.
+
+**Two operational rules.** Build **before** starting the emulator: Gradle and
+the emulator share the container's four CPUs, and running both at once ANR'd the
+system UI. And set `settings put global hide_error_dialogs 1`, because software
+emulation misses frame deadlines often enough that Android raises ANR dialogs
+that have nothing to do with the app.
+
+**This is not a gate and nothing requires it.** It is a thing a session does by
+hand when a question needs the real provider. The `instrumented` row in the
+table above is still not built.
+
+### 5.2 What two emulator probes observed (quoted; nothing here is asserted by a job)
+
+Two probes were run on the CI emulator in `smoke/**` branches and closed (#91, #92); their code stays on the branches
+`smoke/emulator-read-mark-probe` and `smoke/emulator-rbm-shape-probe`. What they **observed**, under what conditions, and
+nothing about what it explains. API 34 `google_apis` x86_64 image, the GitHub-hosted KVM runner; one API level, one image;
+synthetic data only.
+
+- **The write returns normally and the provider reports `rows=0`, while the app is not the default SMS app** (run 49684110118).
+  A thread of 2 unread SMS and 1 unread MMS was seeded while the app held the role; the role was then handed to the previous
+  holder; the app's own `markConversationRead` was called, and the same write was also made directly on `content://sms` and
+  `content://mms`. `markConversationRead` returned with no exception; both direct updates returned `rows=0` with no exception;
+  every row read back as unread (`read0x2` SMS, `read0x1` MMS), unchanged. **That is the whole finding.** It was not run on a
+  phone, on another API level, or against another provider build. It says nothing about why a count does not clear on a phone
+  where the app *is* the default.
+- **A thread whose canonical address is the unpadded base32 of an agent URI, over an MMS whose `addr` holds the plain URI,
+  was kept by the provider, and the app's inbox showed the encoded string as the row heading, the text part as the preview, and
+  category `PERSONAL`** (run 49690881021, on `main` without the decoder of ADR-0030). The provider's own snippet for it was
+  blank, and both forms of the address were present as canonical addresses side by side. The shape was written by the raw
+  provider API from a *description* of the owner's phone: that the provider keeps it is observed, that it is byte-identical to
+  Google Messages' write is not. **Superseded by `InboxShapesTest` (`app/src/androidTest/kotlin/app/smsorganizer/InboxShapesTest.kt`, #95), which asserts the heading and the
+  sender key instead of printing them, red until the decoder is on the branch.** Re-derive nothing from the closed PR.
+
 ## 6. Manual release checklist (real phone, before each install)
 
 - [ ] Install over previous version; existing labels and overrides kept.
@@ -3597,6 +3833,13 @@ test, collected so one session with a phone on USB can clear it. It is a
 **living list**: a step that defers something to a device adds a row here in the
 same PR, and whoever runs it records the date and the result in the step's own
 section above rather than only ticking the box.
+
+**Some rows no longer need the owner's phone.** A question about what the
+Telephony provider *does* -- permissions, NULL semantics, sort order -- can be
+answered on the emulator a cloud session can run (§5.1). A question about **how
+long something takes** cannot: that emulator has no hardware virtualisation and
+its timings measure the host. Rows about timing, about the owner's own 175
+blank-snippet threads, and about Android 17 behaviour stay here.
 
 Why a list at all: each of these needs a phone, a cable and twenty minutes of
 attention, and that is a worse fit for "at the end of every step" than for one
@@ -3716,13 +3959,15 @@ places that could disagree about which step owns a row is one too many.
 | 2.8-c | **Returning through the lock: a cold start, or a live process re-gated?** (ADR-0027 decision 3) | Open a conversation, leave beyond the grace period, unlock, and see where you land. Do it once with the process alive and once after `adb shell am kill app.smsorganizer.debug`. The question: does coming back through the lock behave like a **cold start** (activity torn down, ViewModels gone, navigation back at the inbox) or does it **re-gate a live process with the ViewModels intact**? Those are different costs and only a phone says which ships. Tap a notification while locked: after the unlock that thread must open. With **Every time**, rotate the phone: no prompt. **Draft loss is pre-existing and not caused by the lock** (`ComposeViewModel` keeps its draft in a plain `MutableStateFlow`, nothing writes the provider's draft box, no document requires persistence): do not look for a regression there | Whether the gate leaves ViewModels alive is a lifecycle fact a JVM test does not settle |
 | 2.8-d | **A fresh install launches** (the contacts-observer start-up crash; docs/08 §7) | Uninstall the app. Install a debug build. **Do not grant anything.** `adb shell pm revoke app.smsorganizer.debug android.permission.READ_CONTACTS` (and `READ_PHONE_STATE`, `POST_NOTIFICATIONS`) if the image grants any, then `adb shell am start -n app.smsorganizer.debug/app.smsorganizer.MainActivity` and `adb logcat -b crash`: the app must reach the onboarding screen and the crash buffer must be empty. Then make it the default SMS app and grant contacts when asked: a saved contact's name must appear in the inbox **without restarting the app**, and saving a new contact must update a name already shown | A refusal to open a provider is the platform's, and a JVM test cannot cause one (Robolectric does not enforce it); the lazy registration after a grant is the part that needs a real permission dialog |
 | 2.8-e | **The inbox preview on the owner's phone** (TC-READ-07) | With Google Messages as the default app, open this app: a thread the list currently shows as "Attachment" whose messages open with readable text, and another such thread, must show the text of their newest message in the list, not "Attachment"; open one and compare with the preview. A picture-only thread must still say "Attachment". Receive a new message in one of them: the preview must change without restarting the app | A fake provider cannot say what Google Messages writes into the threads table or when it updates it |
+| 2.8-g | **A picture card from a business has no "Attachment" word above its picture** (ADR-0031) | Open an RCS business thread whose messages are pictures. The picture shows with no word above it. Open a message with a real non-image attachment (a PDF, a video): it still says "Attachment". TalkBack on a picture bubble still announces a photo | A fake provider cannot say what Google Messages writes into the part table; the screen's rendering is not asserted by the data-layer tests |
 | 2.8b-a | **An RBM agent's messages are labelled and named on the owner's phone, and whether new ones arrive** (ADR-0029) | After updating, let the re-scan finish (classifier version 2). Open the Transactional and Promotional tabs: the threads whose sender is a `..._agent@rbm.goog` address must be there, not in Personal, and the row title must read as a name (*Example Bank Ltd* style) rather than an address. Saving one as a contact must change the title to the contact's name. Then, **with this app as the default SMS app**, ask a business that uses RCS to message you (or trigger an alert) and record whether a new row appears in the provider (`adb shell content query` on `content://mms` and its `addr` table) from an `@rbm.goog` address, or arrives as an SMS with a DLT header | The test is on a synthetic address; that the real owner's threads move, and whether such messages keep arriving once Google Messages is not the default, are device facts |
+| 2.8c-a | **Opening a thread clears its badge on a phone** (TC-READ-09, device half; FR-M10, ADR-0032) | With this app as the default SMS app and a thread showing an unread count, open it and go back: the row's count and its tab's count must both be gone, and the thread's notification must have left the shade. Kill the app and reopen: still read. Then make another app the default and repeat: the count must **stay**, and the read-only banner must be the explanation on screen -- the app must not pretend the write happened. Open a thread that was already fully read: nothing changes and nothing breaks | Robolectric does not enforce provider permissions (§5.1), so the read-only no-op cannot be reproduced in a JVM test at all and is asserted nowhere. That a real provider accepts the write from the default app, and that a real shade takes the notification down, are the platform's |
 
 ### 7.3 Already cleared, for the record
 
 | Test | Step | Result |
 |---|---|---|
-| TC-ROLE-02/03 | 1.1 | **pass**, 2026-12-04, API 30 and API 36 `aosp_atd` emulators (§3.5) |
+| TC-ROLE-02/03 | 1.1 | **passed 2026-12-04, API 30 and API 36 `aosp_atd` emulators; stale since** (a routing change made them unable to pass, §3.5). Retargeted; **not recorded as passing again until a run is quoted here** |
 | Role offered in Settings on API 26 | 1.1 | **pass**, manual, API 26 emulator (docs/06 §1.1) |
 | SMS permissions granted with the role and revoked without it | 1.1 | **pass**, manual; not assertable from an instrumented test, for the reason in §3.5 |
 | TC-PERF-01 | 1.2d | **pass**, 2026-12-04, Pixel 9 Pro (§3.23); unaffected by the fixture change |

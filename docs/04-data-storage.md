@@ -77,6 +77,8 @@ What reading that actually involves (step 1.5a):
 - **One part is not content.** Every MMS a phone builds carries an
   `application/smil` part holding the slideshow layout. Shown as an attachment it
   is a file the user cannot open; read as text it becomes the body of the message.
+- **Another part is metadata, not content.** A mirrored RCS business message carries `application/vnd.gsma.botmessage.v1.0+json`, the description of the brand's card (ADR-0031). It is not an
+  attachment: it is excluded from `Message.attachments` (the family `application/vnd.gsma.botmessage.*`), unless it is all the message has, so a bubble is never empty. The backup still reads it.
 - **An attachment is addressed by `content://mms/part/{id}`**, not by `_data`:
   that column is a path inside the messaging provider's own storage, which this
   app cannot open.
