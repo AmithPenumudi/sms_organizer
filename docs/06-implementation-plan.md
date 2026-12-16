@@ -3073,6 +3073,11 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-SIM-01..09 pass, the APK check has been seen red on a build that leaks the injector and green on one that does not, and the instrumented cases have been seen red on a known-bad PDU builder and green on a good one (docs/07 §3.7).
 - **Not covered, by design:** the `goAsync()` lifecycle (the null branch runs), MMS, `receivedAt`, and any PDU shape its author did not think of. **What this unblocks:** an alphanumeric sender's receive path on an emulator end to end; what still needs a phone is docs/07 §7 row 1.3d-h's carrier half.
 
+### 2.8l A provider placeholder is not a name (ADR-0038, TC-READ-14)
+- **Seen on the owner's phone, 2026-12-16** (two screenshots, not reproduced elsewhere): the inbox lists a thread headed `'UNKNOWN_SENDER!'`; opened, it says "Unknown sender" over "No messages in this conversation".
+- **Built:** the placeholder is dropped where `canonical-addresses` is read, so the inbox and the conversation screen both say "Unknown sender". **Not built, deliberately:** dropping the thread, or changing its preview; what a listed thread with no readable message *is* is an open position in the ADR (device row 2.8l-a).
+- **Done when:** TC-READ-14's tests and mutants are green with CI run ids in `docs/07`.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

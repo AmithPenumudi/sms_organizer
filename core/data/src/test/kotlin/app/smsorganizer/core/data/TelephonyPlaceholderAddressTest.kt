@@ -66,6 +66,15 @@ class TelephonyPlaceholderAddressTest {
             assertThat(inbox().single { it.threadId == 7L }.addresses).containsExactly("AX-HDFCBK-T")
         }
 
+    @Test
+    fun `an address that only resembles the placeholder is kept`() =
+        runTest {
+            provider.conversations = listOf(thread(7, recipients = "2"))
+            provider.canonicalAddresses = mapOf(2L to "AX-UNKNOWN-T")
+
+            assertThat(inbox().single { it.threadId == 7L }.addresses).containsExactly("AX-UNKNOWN-T")
+        }
+
     private suspend fun TestScope.inbox(): List<Conversation> {
         var seen = emptyList<Conversation>()
         TelephonyMessageRepository(

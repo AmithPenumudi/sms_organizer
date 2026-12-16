@@ -67,11 +67,18 @@ internal fun ContentResolver.canonicalAddresses(ids: Set<Long>): Map<Long, Strin
             val address = cursor.getColumnIndexOrThrow(Telephony.CanonicalAddressesColumns.ADDRESS)
             buildMap {
                 while (cursor.moveToNext()) {
-                    cursor.getString(address)?.let { put(cursor.getLong(id), it) }
+                    cursor.getString(address)?.takeIf { it != UNKNOWN_SENDER_PLACEHOLDER }?.let { put(cursor.getLong(id), it) }
                 }
             }
         }.orEmpty()
 }
+
+/**
+ * What the platform writes into a recipient's address when it has none (seen on a real phone, step 2.8l, ADR-0038):
+ * quotes and exclamation mark included. It is a provider artifact, not an address, so it is dropped here and a thread
+ * with no other recipient has no address -- which every screen already names "Unknown sender".
+ */
+private const val UNKNOWN_SENDER_PLACEHOLDER = "'UNKNOWN_SENDER!'"
 
 /** `recipient_ids` is a space-separated list, even when it holds one id. */
 private fun String?.toRecipientIds(): List<Long> = orEmpty().split(" ").mapNotNull { it.trim().toLongOrNull() }
