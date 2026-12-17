@@ -10,6 +10,10 @@ it (docs/05 §8: no port without a model).
 > of defence). What comes back to us is **one `model.tflite` file and the numbers the script prints** — counts
 > and an accuracy figure, never a message, a number or a code.
 
+> **What was and was not run.** The Python scripts and the training were run on Linux, on invented data. **The PowerShell
+> lines, the `adb` step and the Excel import instructions were not run**: there is no Windows machine, phone or Excel
+> where this was written. If a line does not work as written, that is a finding to report, not a mistake of yours.
+
 ## What you need
 
 - Windows with **Python 3.11** (3.9–3.11 only: Model Maker does not install on 3.12 or 3.13). `py -3.11 --version`
@@ -24,8 +28,8 @@ PowerShell, from the repository root. `~` is expanded by these scripts themselve
 
 1. **Export your SMS.** On the phone, in *SMS Backup & Restore*, back up **SMS only** to the phone's storage. Copy
    the XML to the laptop:
-   `mkdir ~/sms-corpus; adb pull /sdcard/SMSBackupRestore/ ~/sms-corpus/export/` (or copy it in File Explorer),
-   and name the file `~/sms-corpus/backup.xml`.
+   copy it to the laptop in File Explorer (the app shows where it saved the file; `adb pull <that path> ~/sms-corpus/`
+   also works), and name the file `~/sms-corpus/backup.xml`.
 2. **List the names to hide**, one per line, in `~/sms-corpus/names.txt`: your own name and the people you text.
    (Names in the export's own contact field are hidden automatically; this file is for names *inside* messages.)
 3. **Anonymise.** `py -3 tools/corpus/anonymise.py ~/sms-corpus/backup.xml -o ~/sms-corpus/to-label.csv --names ~/sms-corpus/names.txt`
@@ -61,7 +65,7 @@ If a step fails, send the last few lines of its output: they contain no message 
 - The app would consult the model only for the rows the rules are unsure about (docs/05 §8: business sender, no
   DLT suffix, no OTP, `|promo − txn| ≤ 1`), but this script trains on **all** your labelled rows. Whether to
   train on that residue only is a decision for when the Kotlin side can say which rows they are.
-- **An eight-digit sender such as `REDACTED` never reaches content scoring** (`SenderParser` calls it a phone
+- **An eight-digit sender such as `51234567` never reaches content scoring** (`SenderParser` calls it a phone
   number, and `Classifier` answers `PERSONAL` for a phone number before it looks at the text), so the model
   would not move those rows as the design stands. See the step 2.4 report; it is a decision for the owner.
 - The tokenizer inside the model splits on `[^\w']+`. Whether Devanagari words (which contain combining marks)
