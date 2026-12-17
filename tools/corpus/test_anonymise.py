@@ -16,11 +16,13 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
 import sys
 import tempfile
 import tracemalloc
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -541,6 +543,61 @@ class ValidateLabelsTest(unittest.TestCase):
             self.assertEqual(1, validate_labels.main([str(path)]))
             path.write_text(GOOD_CSV, encoding="utf-8")
             self.assertEqual(0, validate_labels.main([str(path)]))
+
+    def test_a_file_saved_by_a_spreadsheet_as_csv_utf8_is_read(self) -> None:
+        # The byte-order mark a spreadsheet's "CSV UTF-8" save writes made the first column read as
+        # "\ufeffaddress" and the check report "missing column(s): address".
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "labelled.csv"
+            path.write_bytes(b"\xef\xbb\xbf" + GOOD_CSV.replace("\n", "\r\n").encode("utf-8"))
+            self.assertEqual(0, validate_labels.main([str(path)]))
+
+    def test_a_tilde_path_is_expanded_for_the_program(self) -> None:
+        # PowerShell and cmd hand `~/x` to a program unexpanded.
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / "labelled.csv").write_text(GOOD_CSV, encoding="utf-8")
+            with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+                self.assertEqual(0, validate_labels.main(["~/labelled.csv"]))
+
+
+class CommandLineTest(ExportCase):
+    def test_a_tilde_path_is_expanded_for_the_program(self) -> None:
+        (self.tmp / "export.xml").write_text(
+            export_xml([{"address": "AX-HDFCBK-T", "body": "Dear Asha, hello"}]), encoding="utf-8"
+        )
+        (self.tmp / "names.txt").write_text("Asha\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"HOME": str(self.tmp), "USERPROFILE": str(self.tmp)}):
+            code = anonymise.main(["~/export.xml", "-o", "~/out/labelling.csv", "--names", "~/names.txt"])
+        self.assertEqual(0, code)
+        written = (self.tmp / "out" / "labelling.csv").read_text(encoding="utf-8")
+        # The names file was found through the same expansion: the name it lists is gone from the body.
+        self.assertIn("Dear <NAME>", written)
+
+    def test_a_missing_export_leaves_no_output_directory_behind(self) -> None:
+        out = self.tmp / "not-yet" / "labelling.csv"
+        code = anonymise.main([str(self.tmp / "no-such-export.xml"), "-o", str(out)])
+        self.assertEqual(2, code)
+        self.assertFalse(out.parent.exists())
+
+    def test_the_stylesheet_line_and_attributes_of_a_real_export_are_read(self) -> None:
+        # The shape SMS Backup & Restore writes: an xml-stylesheet processing instruction, `(Unknown)` contact
+        # names, `&#10;` for a newline, a character reference for an emoji, and an <mms> with nested parts.
+        xml = (
+            "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n"
+            '<?xml-stylesheet type="text/xsl" href="sms.xsl"?>\n'
+            '<smses count="2" backup_set="x" backup_date="1" type="full">\n'
+            '  <sms protocol="0" address="VM-EXAMPL" date="1" type="1" subject="null" body="Pay now&#10;&#128512;"'
+            ' toa="null" sc_toa="null" service_center="null" read="1" status="-1" locked="0" date_sent="0"'
+            ' sub_id="1" readable_date="x" contact_name="(Unknown)" />\n'
+            '  <mms date="2" address="+919876500123" msg_box="1" contact_name="Asha Rao">\n'
+            '    <parts><part seq="0" ct="text/plain" text="mms body" /></parts>\n'
+            '    <addrs><addr address="+919876500123" type="137" charset="106" /></addrs>\n'
+            "  </mms>\n"
+            "</smses>\n"
+        )
+        rows, summary = self.run_export(xml)
+        self.assertEqual([("VM-EXAMPL", "Pay now\n\U0001f600")], [(r["address"], r["body"]) for r in rows])
+        self.assertEqual(1, summary.skipped_mms)
 
 
 if __name__ == "__main__":
