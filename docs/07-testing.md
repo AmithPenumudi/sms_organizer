@@ -4230,6 +4230,58 @@ synthetic data only.
   Google Messages' write is not. **Superseded by `InboxShapesTest` (`app/src/androidTest/kotlin/app/smsorganizer/InboxShapesTest.kt`, #95), which asserts the heading and the
   sender key instead of printing them, red until the decoder is on the branch.** Re-derive nothing from the closed PR.
 
+### 5.3 One pass of structural measurements on the owner's phone
+
+`tools/device/device-report.ps1` runs the device checks this app cannot answer
+anywhere else: the owner's phone is the only place with a real inbox at scale,
+and the owner runs it, because a cloud session cannot reach it. It writes
+`device-report.txt` and six `shot-*.png` beside itself.
+
+**Why a script and not pasted commands.** Three of the one-liners this replaces
+failed on quoting, twice, in ways that printed a plausible answer rather than an
+error: `content query --where` needs a predicate with spaces, PowerShell will
+not pass one through `adb shell` intact, and `--%` hands the pipe to PowerShell
+instead of the phone, so `| wc -l` ran on the wrong machine. The script pushes a
+small shell file and lets the **device's** shell do the quoting and the
+counting. The lesson is the §5 one again: a command that cannot match the thing
+sought still prints something.
+
+**What it reads, and the limit on that.** Every query asks for `_id`,
+`thread_id` or `read`, and the section 1b probe also for `date`, and nothing
+else. No body, no snippet and no address is read, printed or written to a file.
+A refused sub-select is recorded as the provider's own error line, which can
+echo the query and so the thread ids inside it; thread ids are the provider's
+own row numbers, not addresses. That is a property of the projections, which
+is why the script says so at the top of itself: it will be run long after this
+paragraph is read, by someone holding the only copy of the data it touches.
+
+**What it is for.** The provider counts (threads, blank-snippet threads,
+zero-message threads, SMS and MMS rows, unread) and, from them, the number of
+message rows that live inside the blank-snippet threads. That last figure is the
+number of rows the cold open's preview derivation returns from SQLite, because
+`newestByThread` has no `LIMIT` (§3.23, TC-PERF-03): the script prints it as
+**rows per preview**, where `1.0` is what a bounded query would read and
+anything above it is what step 2.8j would remove. It then launches the app twice
+cold and twice warm and reports `Displayed` and `Fully drawn` for each, and
+echoes any `SmsOrg/Perf` line, which is silent until step 2.8k is in the build.
+It also asks this provider whether it honours step 2.8j's bounded sub-select,
+over the MMS table under its real name `pdu` (device row 2.8j-a). That it is
+honoured is observed on one API 34 emulator and nowhere else, and that query
+carries a predicate with spaces, nested parentheses and quoted names -- which is
+exactly the shape that failed three times when pasted into PowerShell, so it
+goes through the pushed shell file like the rest. **Only the row count and any
+error line are recorded**: the projection returns ids and dates, and neither
+reaches the report.
+
+**What it is not.** It is not a gate and nothing runs it automatically. The
+screenshots are taken behind a prompt, so the figures and the images come from
+whatever the phone was showing, which is the owner's word, not the script's. A
+warm launch here finishes in a fraction of a cold one and **that difference does
+not locate the cost**: the repository that caches derived previews is held for
+the life of the process, so the database open and the preview derivation both
+sit on the cold side of it and cannot be told apart by this script. Step 2.8k
+exists because of that.
+
 ## 6. Manual release checklist (real phone, before each install)
 
 - [ ] Install over previous version; existing labels and overrides kept.
