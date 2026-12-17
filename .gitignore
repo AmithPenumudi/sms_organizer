@@ -33,6 +33,12 @@ corpus/real/
 # not cover.
 tools/corpus/*.csv
 tools/corpus/*.xml
+# ... and the names tools/corpus/README.md itself uses, wherever the command was run from (found by trying them:
+# only `tools/corpus/` was covered, and `backup.xml` in the repository root was not).
+sms-corpus/
+backup.xml
+**/to-label*.csv
+**/labelled*.csv
 
 # Worktrees that background agents create for parallel work; never part of the repo.
 .claude/worktrees/
