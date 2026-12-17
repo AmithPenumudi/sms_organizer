@@ -65,6 +65,7 @@ internal fun Basis.reasonRes(): Int =
         Basis.CONTACT -> R.string.conversation_why_contact
         Basis.DLT_SUFFIX -> R.string.conversation_why_dlt
         Basis.CONTENT -> R.string.conversation_why_content
+        Basis.NUMBER_CONTENT -> R.string.conversation_why_number_content
         Basis.ML -> R.string.conversation_why_ml
         Basis.PHONE_NUMBER -> R.string.conversation_why_phone_number
         Basis.DEFAULT -> R.string.conversation_why_default
