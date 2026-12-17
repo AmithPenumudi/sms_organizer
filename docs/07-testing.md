@@ -3932,12 +3932,17 @@ had been written by the same hand with the same belief, so the fake and the scri
 confirm the author's picture**, and it took one run against the real app to correct it (the fake now mirrors the real dump). Neither the tests nor their mutants could have found it.
 
 **A lead found alongside, and not fixed here: an imported backup is ordered by the order it is written.** `ImportOrderProbeTest` runs the app's real `ImportMessages` on a synthetic file of six
-threads in two orders, and reads the provider and the inbox. In both groups **every thread's provider row was dated at the time of the write** (`providerThreadAgeMin=0` for threads whose newest message was
-1, 5 and 10 days old). In the group the file wrote oldest thread first (and, inside a thread, the newer message first) the app's inbox listed the threads in the order they were written
-(`A1,A2,A3`) against a date order of `A3,A2,A1`, and the provider's thread snippet was **not** the newest message; in the group the file wrote newest thread first, the inbox order and the
-snippet were right, by coincidence of the same rule. **Established:** on one emulator provider, through the app's real import path, the inbox order after an import follows the order threads are
-written and a thread's preview is the last message written. **Not established:** what order SMS Backup & Restore (or any real app) writes its file in, so whether a real restore is
-mis-ordered; and whether a phone vendor's provider behaves the same. It would be its own step.
+threads in two orders, and reads the provider and then the app's inbox (run 50101487266).
+
+1. **The provider stamps every imported thread row "now".** `providerThreadAgeMin=0` for threads whose newest message was 1, 5 and 10 days old (`newestMessageAgeMin` 1440, 7200 and 14400),
+   in both groups. This is its own fact and does not depend on the file: on this provider, an imported inbox cannot be ordered by message date unless the file's own order happens to match
+   it, whatever app wrote the backup.
+2. **Group A and group D are one rule, not two behaviours.** The inbox lists threads in the order they were **written**, and a thread's preview is the last message **written**, not the
+   newest by date. Group A (the file writes the oldest thread first, and inside a thread the newer message first) came out `A1,A2,A3` against a date order of `A3,A2,A1`, with a preview that was
+   not the newest message. Group D (the file writes the newest thread first, and inside a thread the older message first) came out right, **by coincidence of a newest-first file**, not because
+   anything sorted it.
+3. **Not established:** what order SMS Backup & Restore or any other real backup app writes its file in, so **no claim is made that a real restore is mis-ordered**; and anything beyond **one emulator
+   provider** (an API 34 `google_apis` image): a phone vendor's provider may behave differently. It would be its own step if it reaches a real inbox.
 
 **What it does not prove.** Selection mode beyond starting one, block, search, settings, dark mode, the copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
