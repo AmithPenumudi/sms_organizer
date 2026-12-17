@@ -18,6 +18,14 @@ enum class Reason {
     /** Decided by what the message says: keyword scores, or an OTP in the body. */
     CONTENT,
 
+    /**
+     * A sender that is a plain number (no saved contact, no code in the body), decided by what the message says
+     * **because the content was decisive** (step 2.8m, ADR-0039). Kept apart from [CONTENT] so the accuracy report and
+     * "Why this category?" can tell it from a business sender's content score, and from [PHONE_NUMBER], which is
+     * "a number, and nothing in the text overruled it".
+     */
+    NUMBER_CONTENT,
+
     /** Decided by the on-device model (phase 2.4). */
     ML,
 

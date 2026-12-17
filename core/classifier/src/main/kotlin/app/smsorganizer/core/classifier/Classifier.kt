@@ -9,7 +9,7 @@ import app.smsorganizer.core.model.SmsInput
  * Bumped whenever a rule or keyword change can alter the category a message would
  * get, so a stored classification can be told apart from a current one (docs/05 §10).
  */
-const val CLASSIFIER_VERSION = 2
+const val CLASSIFIER_VERSION = 3
 
 /** A user override is a fact, not a guess. */
 private const val CONFIDENCE_CERTAIN = 1.0f
@@ -37,6 +37,13 @@ private val MASKED_ACCOUNT = Regex("""\b[x*]{2,}[0-9]{3,}\b""", RegexOption.IGNO
  * pair with a verb in the next.
  */
 private const val AMOUNT_VERB_WINDOW = 40
+
+/**
+ * How many signals the winning side of a **numeric** sender's text must lead by (step 2.8m, ADR-0039). It is the
+ * complement of the band docs/05 §8 hands to the model (`|promo - txn| <= 1`): the rules are only "sure" at 2 or more,
+ * and one number serves both places.
+ */
+private const val DECISIVE_MARGIN = 2
 
 /**
  * The rules classifier: sender shape and keywords only, no model and no network
@@ -89,7 +96,7 @@ class Classifier {
             }
 
             sender.isPhoneNumber -> {
-                Classification(Category.PERSONAL, Reason.PHONE_NUMBER, CONFIDENCE_HIGH, otp)
+                byNumberContent(body, otp)
             }
 
             else -> {
@@ -135,14 +142,55 @@ class Classifier {
      * among the alerts is cheaper than hiding an alert among the offers (docs/05 §3).
      */
     private fun byContent(body: String): Classification {
-        val promotional = body.countSignalsIn(allPromotional)
-        val transactional = body.countSignalsIn(keywords.transactional) + bonuses(body)
+        val score = scoreContent(body)
         return Classification(
-            category = if (promotional > transactional) Category.PROMOTIONAL else Category.TRANSACTIONAL,
+            category = if (score.promotional > score.transactional) Category.PROMOTIONAL else Category.TRANSACTIONAL,
             reason = Reason.CONTENT,
-            confidence = if (promotional == transactional) CONFIDENCE_LOW else CONFIDENCE_MEDIUM,
+            confidence = if (score.promotional == score.transactional) CONFIDENCE_LOW else CONFIDENCE_MEDIUM,
         )
     }
+
+    /**
+     * A sender that is a plain number (no saved contact, no OTP in the body), whose text is read **but only believed
+     * when it is decisive** (step 2.8m, ADR-0039): the winning side leads by at least [DECISIVE_MARGIN] signals.
+     * Anything closer stays Personal as a phone number, which is what every number did before.
+     *
+     * The two mistakes cost different things. A person's message filed away as Promotional or Transactional is
+     * missed; a promotion left in Personal is only noise, which is the state this replaces. So the bar is a clear
+     * lead, not "the higher score wins" as for a business sender, and a tie is Personal, not Transactional. A saved
+     * contact never gets here (the branch above this is `isContact`), which is what bounds the damage.
+     */
+    private fun byNumberContent(
+        body: String,
+        otp: String?,
+    ): Classification {
+        val score = scoreContent(body)
+        val lead = score.promotional - score.transactional
+        return when {
+            lead >= DECISIVE_MARGIN -> {
+                Classification(Category.PROMOTIONAL, Reason.NUMBER_CONTENT, CONFIDENCE_MEDIUM, otp)
+            }
+
+            -lead >= DECISIVE_MARGIN -> {
+                Classification(Category.TRANSACTIONAL, Reason.NUMBER_CONTENT, CONFIDENCE_MEDIUM, otp)
+            }
+
+            else -> {
+                Classification(Category.PERSONAL, Reason.PHONE_NUMBER, CONFIDENCE_HIGH, otp)
+            }
+        }
+    }
+
+    private fun scoreContent(body: String): ContentScore =
+        ContentScore(
+            promotional = body.countSignalsIn(allPromotional),
+            transactional = body.countSignalsIn(keywords.transactional) + bonuses(body),
+        )
+
+    private class ContentScore(
+        val promotional: Int,
+        val transactional: Int,
+    )
 
     /** The two shapes docs/05 §6 weighs above a single keyword. */
     private fun bonuses(body: String): Int {
