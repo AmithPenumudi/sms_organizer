@@ -160,16 +160,22 @@ def train(prepared: Prepared, out_dir: Path, epochs: int, batch_size: int) -> fl
             part_path = Path(scratch) / f"{name}.csv"
             _write(rows, part_path)
             parts[name] = text_classifier.Dataset.from_csv(
-                filename=str(part_path), text_column="body", label_column="label", delimiter=","
+                filename=str(part_path),
+                csv_params=text_classifier.CSVParams(text_column="body", label_column="label", delimiter=","),
             )
         options = text_classifier.TextClassifierOptions(
             supported_model=text_classifier.SupportedModels.AVERAGE_WORD_EMBEDDING_CLASSIFIER,
-            hparams=text_classifier.HParams(
+            hparams=text_classifier.AverageWordEmbeddingHParams(
                 epochs=epochs, batch_size=batch_size, learning_rate=0.003, export_dir=str(out_dir)
             ),
         )
         model = text_classifier.TextClassifier.create(parts["train"], parts["validation"], options)
-        loss, accuracy = model.evaluate(parts["test"])
+        # Model Maker returns the Keras metrics in the order its progress line prints them (observed on
+        # mediapipe-model-maker 0.2.1.4: loss, accuracy, precision, recall); the first two are used.
+        result = list(model.evaluate(parts["test"]))
+        if len(result) < 2:
+            raise TrainError(f"unexpected evaluate() result of length {len(result)}")
+        loss, accuracy = result[0], result[1]
         model.export_model()
     (out_dir / "labels.txt").write_text("\n".join(sorted(CATEGORIES)) + "\n", encoding="utf-8")
     print(f"rows: train {len(train_rows)}, validation {len(validation_rows)}, test {len(test_rows)}")
