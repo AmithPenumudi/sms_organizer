@@ -240,7 +240,7 @@ erDiagram
     TEXT sender_kind "BRAND | NUMBER | OTHER (SenderBlockKind)"
     TEXT sender_key "normalised sender, e.g. HDFCBK or 9876543210"
     TEXT category "PERSONAL | TRANSACTIONAL | PROMOTIONAL"
-    TEXT reason "USER_OVERRIDE | CONTACT | DLT_SUFFIX | CONTENT | ML | PHONE_NUMBER | DEFAULT"
+    TEXT reason "USER_OVERRIDE | CONTACT | DLT_SUFFIX | CONTENT | NUMBER_CONTENT | ML | PHONE_NUMBER | DEFAULT"
     REAL confidence "0..1"
     TEXT otp "nullable"
     INTEGER classifier_version

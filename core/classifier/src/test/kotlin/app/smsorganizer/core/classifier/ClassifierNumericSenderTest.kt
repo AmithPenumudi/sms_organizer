@@ -117,6 +117,29 @@ class ClassifierNumericSenderTest {
     }
 
     @Test
+    fun `TC-CL-23 - an ordinary person's message from a number stays Personal`() {
+        // The message the ADR names as the case to protect: a friend's text that merely mentions money. No signal.
+        val result = classify(NUMERIC, "your payment of 500 is done, thanks")
+
+        assertThat(result.category).isEqualTo(Category.PERSONAL)
+        assertThat(result.reason).isEqualTo(Reason.PHONE_NUMBER)
+    }
+
+    /**
+     * **A known cost, pinned so it is visible if it ever changes:** a person who is not a saved contact and who
+     * writes like a bill (two transactional signals) is filed as Transactional. ADR-0039 accepts this: it is the
+     * price of reading a number's text at all, it is bounded by the saved-contact check, and the user can move the
+     * sender back, which is a USER_OVERRIDE that outranks the text.
+     */
+    @Test
+    fun `TC-CL-23 - known cost - a non-contact who writes like a bill is filed as Transactional`() {
+        val result = classify(NUMERIC, "Hi, the bill statement is attached")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.NUMBER_CONTENT)
+    }
+
+    @Test
     fun `TC-CL-23 - a saved contact is Personal whatever the text says`() {
         val result = classify(NUMERIC, "Exclusive offer: flat off today, shop now", isContact = true)
 
