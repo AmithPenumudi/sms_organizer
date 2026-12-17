@@ -3745,6 +3745,7 @@ jobs were, so that they fail independently and in parallel.
 | `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **report only; gates nothing.** Same triggers as `launch`. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts against a fake `adb`, six mutants run, all killed); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `first-paint` (`.github/workflows/launch-smoke.yml`, third job) | **report only; gates nothing.** Same triggers as `launch` | `tools/perf/test_first_paint_report.py` and `mutants_first_paint_report.py` (the report's own tests, and 14 mutants that must each fail them); then a clean API 34 emulator: `tools/perf/first-paint.sh` seeds a synthetic inbox of the cross of cells in §3.23 into the real provider, reads it as a cold open does, and writes counts, growth ratios and a verdict to the run's summary and to `first-paint-logs`. **Counts are the measurement; no duration is printed and no figure is a phone figure.** **Not yet run in CI**: its first run is the evidence that it works there |
+| `seeded` (`.github/workflows/launch-smoke.yml`, fourth job) | **report only; gates nothing.** Same triggers as `launch` | `tools/smoke/test-seeded.sh` (the script's verdicts against a fake `adb`) and `tools/smoke/mutants-seeded.py` (19 mutants that must each fail them); then a clean API 34 emulator: `tools/smoke/seeded.sh` seeds a synthetic inbox through instrumentation, opens the app on it, saves a screenshot and a `uiautomator` dump of the inbox and of each tab, reads the app's own `ObserveInbox`, then inserts two messages **after** the first scan and watches whether the scan moves them. Exit 1 = the app is broken on a non-empty inbox, exit 2 = a precondition failed or nothing was measured (zero tests, zero rows, an empty screenshot, no conversation observed). See "The seeded-inbox stage" below for what it proves and does not. |
 | `release` | **not built.** Arrives with the first tag | |
 
 **The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
@@ -3786,6 +3787,78 @@ and green on one that is not, as `launch` did.
 | `smoke/instrumented-good`: the same plus #93 | 49694494607 | `ran=2 ok=2 failed=0`: both OK; exit 0 |
 
 That is the standard `launch` met: red on a build known to be bad, green on one that is not. **It does not make the job a gate.** Until it has run on `main` without flapping it stays report-only, and TC-ROLE-02/03 stay "re-run needed" in §3.5 and §7.3 until #93 is on `main` and a run of `main` is quoted there. **What this job still cannot say:** one API level, one image, and the tests it runs are only those that exist (two, today); a defect on a shape nobody has seeded is still the owner's phone's to find.
+
+### The seeded-inbox stage (`seeded`, report only)
+
+`launch` opens the app on an empty inbox; every defect the owner found in the week of 2026-12-14 was found on a screen with messages on it. `seeded` opens it on a
+non-empty one. **It asserts nothing about what the app shows and gates nothing.** It enters the gate only after a run has been seen **red on a build known to be wrong
+and green on one that is not**, and that run is recorded here. **That record does not exist yet** (see "Red/green record" below).
+
+**What it does.** `app.smsorganizer.seed.SeedInboxTest` (a fixture, in the test APK) writes, as the default SMS app, 28 SMS rows and one MMS: a bank-style sender with a DLT
+header (two messages), an OTP, a promotional sender, two plain numbers (three unread on one), one thread of **20** messages (the `newestByThread` shape), and an RBM agent
+(ADR-0029, ADR-0030) as a base32-addressed MMS thread. Everything is invented; the senders are DLT-shaped and name no brand. `tools/smoke/seeded.sh` then opens the app, saves
+`01-inbox-personal`, `02-inbox-transactions`, `02-inbox-promotions` (a PNG and a dump each) and a report to `build/smoke/seeded/`, reads the app's own inbox through
+`ObserveSeededInboxTest` (one `INBOXOBS` line per conversation: category, unread count, name, whether the OTP code is still in the preview), seeds two more messages and watches
+for `WATCH_SECONDS` whether they leave Personal. That last part is the question step 2.8d (ADR-0033) is meant to answer and that nothing but JVM tests has asserted.
+
+**The fixture has no `TC-` id and is not a test of the app.** It asserts only that it seeded what it was asked to; a `TC-` id is a claim about the app's behaviour, and a fixture
+that checks itself would inflate the record. A test that asserts something the *app* does on the seeded inbox gets an id, allocated by the owner of the catalogue.
+
+**What it proves, when green:** the debug build installs, takes the role, survives a first scan over 28 rows and an RBM-shaped MMS thread, is still running with an empty crash
+buffer after the inbox, the Transactional tab and the Promotional tab were opened, and the model the screens are drawn from returned at least one conversation. Exit 0 is
+**"the stage ran"**, not "the inbox looks right".
+
+**What it does not prove.** (1) **A screenshot is evidence only once a person has opened it, and a cloud session may not be able to** (§5.1: artifacts are served from a host the proxy refuses). So the
+screenshots are uploaded for a person with a browser, **and nothing the stage reports depends on them**: the texts each dump holds and the `INBOXOBS` lines are in the job log,
+which a session can read. A capture taken with the keyguard up is a precondition failure (exit 2), not a screenshot. (2) `INBOXOBS` is the **model, not a screen**: it can say which tab a conversation is in and not how anything is drawn.
+(3) **Opening a thread clears its badge (TC-READ-09, ADR-0032) is not exercised**: it needs a tap into a thread and a read-back of the row, which the stage does not do. (4) Selection
+mode, Move to..., blocking, search, settings and dark mode are not walked. (5) Seeding is raw provider writes: it is **not** the receive path (`SimulateIncomingSms` is), and a message
+that arrives through the radio is not tested here. (6) One API level, one image, no Google Messages, no real inbox. (7) Wall-clock seconds from a software-emulated image are not phone
+figures: the report asks for the **order** of the lines, and the 20-message thread's cost is in rows returned (§3.23), never in the emulator's milliseconds.
+
+**What was run on the script's own logic** (a cloud session, 2026-12-16): `tools/smoke/test-seeded.sh`, 25 checks against a fake `adb`, and `tools/smoke/mutants-seeded.py`, 19 mutants each applied to a copy of `seeded.sh` and each to be seen failing those tests (19 killed, 0 survived, 0 rejected as not parsing, on the final script). That is evidence about **the script's verdicts**, not about the app.
+
+**A way this stage lied to itself, found by its own first run: it exited 0 while observing nothing.** The first version looked for tabs named "Transactional" and
+"Promotional"; the app's own strings are "Transactions" and "Promotions" (`inbox_tab_transactions`, `inbox_tab_promotions`). It found neither, wrote "not found, so not
+opened" into the report, and **the job went green** (run 49913692160): every tab but the first was silently unvisited, and the report still ended "7 conversation(s) observed".
+A stage that reports success while it has looked at a third of what it was built to look at is the §5 pattern again. **It is now exit 2 when no category tab could be opened**,
+the labels are the app's own, and the tab row is scrolled once when a tab is off screen (it scrolls, `InboxTabs.kt`). Neither a test nor a mutant existed for this until the run
+exposed it; both do now. **The general rule:** a stage that is meant to look at N things must fail when it looks at none of the ones it was added for, not only when something
+crashes.
+
+**A trap, and the best one this stage found: a seeded sender one character off the DLT shape is classified *correctly*, and the result looks exactly like a labelling bug in a feature
+that was just shipped.** Two late senders with a seven-character brand sat in Personal after a catch-up that had demonstrably run, and the first reading was that step 2.8d did not reach
+provider-inserted messages. It was test data. **The giveaway is `Reason.DEFAULT`, not a missing label:** an unlabelled conversation reads `NOT_SORTED_YET` through `ExplainCategory`, a
+sender the parser cannot read reads `DEFAULT`, and `ObserveInbox` shows `PERSONAL` for both. The `ScanCatchUpProbeTest` reading is what told them apart and is the first thing to reach for
+next time. **Read `SenderParser` before seeding a header** (two letters, a hyphen, a brand of two to six letters or digits, optionally `-T|S|P|G`); `SeedInboxTest` now asserts that every
+sender it writes parses as something other than `UNKNOWN`, so this cannot recur silently. The corrected senders (`AX-LATEBK`, `BZ-LATEPR`) and what they did are recorded below.
+
+**What the first runs observed** (the `seeded` job on `smoke/seeded-inbox-stage`, runs 49913692160, 49918749983 and 49923751281, API 34 `google_apis` x86_64, GitHub-hosted KVM
+runner, read from the job logs; **no screenshot was opened by the session that wrote this, so every screen statement is a `uiautomator` dump's text**; one image, three runs, report only):
+
+- The seeded inbox opened, the app stayed alive, the crash buffer was empty. The Personal, Transactions and Promotions dumps carried the seeded rows; the Promotions tab's own
+  badge text read "Promotions 1" only once that tab was open (the tab row scrolls; whether it was off screen before is not established).
+- `ObserveInbox` (the **model**, not a screen) put the DLT-style bank sender, the OTP and the 20-message thread in Transactional, the promotional sender in Promotional, the two plain
+  numbers in Personal, and the RBM agent (ADR-0029/0030) in Transactional **under the name "Demo Business Agent"**, not in Personal.
+- **The OTP row showed its code in the list** (the dump text and the model's preview). FR-S11 masks only while a call is in progress and only when the setting is on, so this is the
+  specified behaviour; whether it should be is a product decision and no test asserts masking in the list.
+- **Two messages inserted after the first scan (step 2.8d, ADR-0033) stayed in Personal, and that was the seeder's doing, not the app's.** The probe (`ScanCatchUpProbeTest`, read-only,
+  ending in one hand-called `catchUp()`) read, from WorkManager and `ExplainCategory`: `isNeeded=false`; `inbox-scan` SUCCEEDED; `inbox-catchup` ENQUEUED then SUCCEEDED 60 s later; the two
+  late threads had a **written label whose basis is `DEFAULT`**, not "not sorted yet"; and a hand-called `catchUp()` labelled 0 messages (the checkpoint was already past them). So the
+  catch-up ran and labelled them. **They came out `DEFAULT`/Personal because the seeded senders were not valid headers:** `SenderParser` reads `^([A-Z]{2})-([A-Z0-9]{2,6})$` (brand of two to
+  six characters), and `AX-LATERBK` and `BZ-LATERPR` have seven, so they parse as `UNKNOWN`, which the classifier labels `DEFAULT`. The early senders (`VM-TESTBK`, `BZ-SHOPLY`, six) parse and
+  were classified by content. The rules were working. See "A trap" below.
+- **With valid senders (`AX-LATEBK`, `BZ-LATEPR`; run 49930231276) the catch-up did move them.** In the watch that began right after the late insert, both threads read `PERSONAL` at
+  t=1s and `TRANSACTIONAL` and `PROMOTIONAL` at t=61s, their label basis `CONTENT` (the same as the first scan gives the early senders), with `inbox-catchup` ENQUEUED at t=1s and
+  SUCCEEDED by t=61s. **That is one positive observation of step 2.8d on one API 34 image, read from the model and not a screen**, and it shows the price named in ADR-0033: a message
+  that arrives after the first scan sits in Personal for the catch-up's 60-second delay (a process start's worth, not a measurement) before it moves. It does **not** cover a message
+  at or below the checkpoint, a conversation that began before it and was never labelled, or any message that arrives through a radio rather than a provider write.
+- **The provider, read directly, keeps a thread's date as the time of the write and its snippet as the last message written**, not the newest by date (a message written as 184 minutes
+  old sits in a thread row 4 minutes old; `threadSnippetIsLastWritten=true`). The app shows what the provider holds. A real arrival is in time order, so this is mostly the seeder's
+  doing; whether a backup import (FR-B2) writes in that order on a real phone is not established.
+
+**Red/green record: not yet recorded.** Until a `smoke/**` run of this job has been seen to fail on a build that is wrong on a seeded inbox and pass on one that is not, it stays
+report-only, as `launch` and `instrumented` did before it.
 
 **A local gate that is not this list is not a gate.** Step 1.4c added
 `message(messageId)` to `MessageRepository` and ran
@@ -3906,6 +3979,29 @@ and 2.2's classification exercised against the platform, not a fake.
 - Driving the UI by hand was **unreliable**: taps and swipes were dropped,
   `screencap` once wrote a zero-byte file, and `uiautomator dump` failed
   outright. Instrumented tests, not `input tap`, are the way to reach a screen.
+
+- **A shell `content insert` into the SMS provider exits 0, prints nothing and stores nothing.** Observed a second time, on an API 34 `google_apis` image in a cloud session
+  (an empty `content query` after `adb shell content insert --uri content://sms/inbox ...` with the app holding the SMS role): the shell is not the default SMS app, and the
+  provider drops its write without an error. **The exit status is 0, which is what makes it dangerous**: a seed script written on this route reads success and produces an
+  empty inbox that looks fine. Seed from instrumentation, as the app's uid, and check the row count afterwards (`SeedInboxTest` fails when it wrote fewer rows than it was asked to).
+- **`com.android.phone` is ANR-killed under load, and the symptom is `Failed to find provider info for sms` from whatever is seeding.** It looks exactly like a code defect and is
+  not one. `com.android.phone` hosts the Telephony provider; on a software-emulated image it was killed with `bg anr` repeatedly (guest load average above 12) while Gradle had just
+  run or the emulator had just been resumed, and any provider call in that window failed. **The answer is to wait until `service check package` and `activity` hold and
+  `com.android.phone` has stayed up, and retry; not to debug the code.** The same load kills the app process itself (`ActivityManager: Killing ... bg anr`, reported by the
+  instrumentation as `Process crashed` with nothing in the crash buffer) and, in one boot, crash-looped `com.android.systemui` until the keyguard never cleared: every screenshot
+  was an identical black PNG and `uiautomator dump` failed with `null root node`. **That boot could not produce any screen**, and the screen pass moves to the KVM job.
+- **A setup that leaves something out costs the next session an hour.** `tools/emulator/cloud-emulator.sh setup` did not install `build-tools;36.0.0`, and Gradle fails with
+  `Failed to find Build Tools revision 36.0.0` without it; it does now. A container with no SDK needs the command-line tools unzipped into `$ANDROID_HOME/cmdline-tools/latest` first.
+  Retry note, not a finding: Maven Central returned HTTP 429 once during a build, and a rerun with `--max-workers=2` succeeded.
+- **`actions/upload-artifact` succeeds and the artifact cannot be opened from a cloud session.** Reported by another session of this project, from two containers: artifacts are
+  served from `*.blob.core.windows.net`, which the agent proxy refuses with 403. The job goes green, the artifact exists, and nobody in a container can read it. **So a finding
+  must not depend on one**: put the verdict, or the evidence, in the job log (as `launch` does), and upload images only for a person with a browser. (Not re-tested by the session
+  that wrote the seeded stage; it relied on that report.)
+- **A screenshot that is a valid, identical, all-black PNG on every capture is a success-shaped failure.** `screencap` exits 0 and writes a non-empty file while the keyguard is up
+  over the app (`dumpsys window` says `isKeyguardShowing=true`, the app window still has focus) and `uiautomator dump` fails with `null root node`. Seen on a boot where
+  `com.android.systemui` crash-looped ("crashed too many times, killing!"). **Check `isKeyguardShowing` before believing any pixel**; `seeded.sh` does, and treats it as exit 2.
+- `adb install` can fail with a `NullPointerException` in the storage service on this image where `adb install --no-streaming` works, and either can fail with `Broken pipe` when
+  `system_server` restarts mid-command: wait for the services to hold, then retry.
 
 **API 36 does not work here, though it is what we target.** The
 `system-images;android-36;default;x86_64` image boots, but its `system_server`
