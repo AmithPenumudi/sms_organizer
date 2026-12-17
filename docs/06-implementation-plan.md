@@ -3087,6 +3087,11 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Debug only:** constructed in `AppContainer` behind `BuildConfig.DEBUG`; `tools/check-no-debug-tools.py` now also fails a benchmark or release APK that contains the tag `SmsOrg/Perf`.
 - **Done when:** TC-PERF-06 passes, the new mutants are killed, the tag is seen absent from benchmark and release APKs and present in the debug one, and the owner has one cold run's lines (device row 2.8k-a). **Not decided here, and no ADR:** which stage to change; that is the next step, after the numbers.
 
+### 2.8m A numeric sender's text is read (ADR-0039, TC-CL-22, TC-CL-23)
+- **Observed (owner's phone, 2026-12-16, photographed):** the Personal tab holds an operator's spam warnings, a government-service alert and an alert service's threads, from eight-digit senders. Eight digits is a phone number to `SenderParser`, and `Classifier.bySender` answered `PERSONAL` / `PHONE_NUMBER` before reading the text. The owner decided the text should be scored.
+- **Done:** the body of a numeric sender (no saved contact, no override, no OTP) is scored with the business scorer and **believed only when one side leads by 2 or more** (`DECISIVE_MARGIN`, the complement of docs/05 §8's "unsure" band); anything closer, a tie or no signal stays Personal. New `Reason.NUMBER_CONTENT` (and a basis and a string for "Why this category?"), `CLASSIFIER_VERSION` 2 → 3 so every install re-scans once and re-decides its Personal labels. `isContact` and a user's own move stay above all of it. docs/05 §3, §3.1, §10 and docs/04's reason list updated.
+- **Not decided here, and not measured:** the effect on the owner's real corpus (run `accuracyTest -Pcorpus=…` after this; `NUMBER_CONTENT` has its own line in the per-reason breakdown); whether 2 is the right margin; eight-digit senders whose text carries fewer than two signals stay in Personal.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
