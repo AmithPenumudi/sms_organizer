@@ -22,6 +22,9 @@ data class CategoryExplanation(
         /** What the message says (`Reason.CONTENT`). */
         CONTENT,
 
+        /** The sender is a plain number, but what the message says clearly pointed one way (`Reason.NUMBER_CONTENT`). */
+        NUMBER_CONTENT,
+
         /** The on-device model (`Reason.ML`). */
         ML,
 
