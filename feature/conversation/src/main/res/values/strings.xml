@@ -21,6 +21,7 @@
     <string name="conversation_why_contact">The sender is in your contacts, so this is a person.</string>
     <string name="conversation_why_dlt">The sender\'s header ends in a code that says what kind of message it is.</string>
     <string name="conversation_why_content">What the latest message says points here.</string>
+    <string name="conversation_why_number_content">The sender is a phone number that is not in your contacts, but what the latest message says clearly points here.</string>
     <string name="conversation_why_ml">The on-device model put it here.</string>
     <string name="conversation_why_phone_number">The sender is a phone number and the message has no code in it, so this is a person.</string>
     <string name="conversation_why_default">Nothing about it stood out, so it stays in Personal rather than being hidden.</string>

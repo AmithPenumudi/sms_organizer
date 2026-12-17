@@ -45,11 +45,16 @@ flowchart TD
   F -- no --> J{OTP found?}
   J -- yes --> Z4
   J -- no --> I{Phone number?}
-  I -- yes --> Z6[PERSONAL<br/>reason PHONE_NUMBER]
+  I -- yes --> K{"Text decisive?<br/>one side leads by 2 or more"}
+  K -- "promo ahead" --> Z8[PROMOTIONAL<br/>reason NUMBER_CONTENT]
+  K -- "txn ahead" --> Z9[TRANSACTIONAL<br/>reason NUMBER_CONTENT]
+  K -- no --> Z6[PERSONAL<br/>reason PHONE_NUMBER]
   I -- no --> Z7[PERSONAL<br/>reason DEFAULT]
 ```
 
 The OTP check sits above the sender-shape branches, not inside the business and phone-number ones: an OTP is never a personal message, and a sender of ten or more characters parses as UNKNOWN, so a bank's login code would otherwise land in Personal (TC-CL-18).
+
+**A phone number is read, but not believed on one keyword** (step 2.8m, ADR-0039). A numeric sender such as an eight-digit one (not a short code, which is 3 to 6 digits) has its body scored like a business sender's, and the text decides only when one side leads by **2 or more**, which is also where §8 says the rules stop being "unsure". A closer result, a tie or no signal stays Personal as a phone number; the safe default for a number is the one that cannot hide a person, the opposite of the business rule's tie. A saved contact and a user's own move of the sender are above all of this, which is what bounds it.
 
 Why the tie goes to Transactional: wrongly hiding a bank alert in Promotional is worse than showing an offer in Transactional.
 
@@ -64,7 +69,8 @@ Why the tie goes to Transactional: wrongly hiding a bank alert in Promotional is
 | OTP found, any sender shape | TRANSACTIONAL | `CONTENT` | 0.9 |
 | Content score with a winner | the winner | `CONTENT` | 0.7 |
 | Content score tied | TRANSACTIONAL | `CONTENT` | 0.5 |
-| Phone number, no OTP | PERSONAL | `PHONE_NUMBER` | 0.9 |
+| Phone number, no OTP, text **decisive** (one side leads by ≥ 2, ADR-0039) | the leader | `NUMBER_CONTENT` | 0.7 |
+| Phone number, no OTP, text not decisive (closer, tied, or no signal) | PERSONAL | `PHONE_NUMBER` | 0.9 |
 | Nothing recognised | PERSONAL | `DEFAULT` | 0.5 |
 
 An OTP-driven result records `CONTENT`, not a reason of its own: the OTP *is* content, and `Reason` exists to tell the user which signal decided the category ("because the sender is in your contacts"), which is already true of `CONTENT`. The extracted code travels in `Classification.otp` regardless of which branch decided, so a `-T` bank message that carries a code still shows the copy chip.
@@ -184,4 +190,4 @@ Prior art for on-device SMS categorisation at this scale: *On-Device Information
 
 ## 10. Versioning
 
-`const val CLASSIFIER_VERSION = 2` (2: RBM agent senders, ADR-0029; raising it makes every install re-scan once, because labels made at 1 put agents in Personal). Bump it whenever keywords, regexes, the decision order or the model change. Stored on every label so we can re-label only stale rows.
+`const val CLASSIFIER_VERSION = 3` (3: a numeric sender's text is read when it is decisive, ADR-0039, which re-decides every Personal label made at 2; 2: RBM agent senders, ADR-0029; raising it makes every install re-scan once, because labels made at 1 put agents in Personal). Bump it whenever keywords, regexes, the decision order or the model change. Stored on every label so we can re-label only stale rows.

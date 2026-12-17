@@ -42,6 +42,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0036](0036-the-inbox-waits-for-the-encrypted-database-before-it-shows-anything.md) | The inbox waits for the encrypted database before it shows anything (status quo, measure first); a plaintext index of hidden threads is a disclosure decision and is rejected unless the open is shown to dominate | Proposed |
 | [0037](0037-finding-each-blank-threads-newest-message-with-one-sub-select-per-chunk.md) | Each blank thread's newest message is found with one sub-select per chunk, by newest date (never `MAX(_id)`), relying on the provider's private table names, with no fallback until a refusal is observed; per-thread `LIMIT 1` weighed and not chosen | Proposed |
 | [0038](0038-a-provider-placeholder-is-not-an-address-and-an-unreadable-thread-stays-listed.md) | The provider's `'UNKNOWN_SENDER!'` is dropped where the canonical-addresses table is read, so every screen says "Unknown sender"; a listed thread with no readable message stays listed, and what it is stays an open position | Proposed |
+| [0039](0039-a-numeric-senders-text-is-read-and-believed-only-when-decisive.md) | A numeric sender's text is scored with the business scorer, and believed only when one side leads by 2 or more; otherwise it stays Personal. New `Reason.NUMBER_CONTENT`; `CLASSIFIER_VERSION` 2 → 3 | Accepted |
 
 Template:
 
