@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.smsorganizer.core.model.PerfStage
+import app.smsorganizer.core.model.stage
 import app.smsorganizer.core.telephony.ComposeRequest
 import app.smsorganizer.core.telephony.ComposeRequestFromIntent
 import app.smsorganizer.feature.onboarding.OnboardingRoute
@@ -121,6 +123,7 @@ class MainActivity : FragmentActivity() {
         pendingCompose.value = composeToOpen(intent)
 
         val container = (application as SmsOrganizerApp).container
+        container.stageTrace.stage(PerfStage.ActivityCreated, 0L)
 
         watchLockSettings(container)
 

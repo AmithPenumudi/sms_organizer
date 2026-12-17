@@ -1,11 +1,18 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.ConversationSummary
+import app.smsorganizer.core.model.PerfCount
+import app.smsorganizer.core.model.PerfStage
+import app.smsorganizer.core.model.StageTrace
+import app.smsorganizer.core.model.stage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 
 /**
  * The inbox: conversations from the provider, with their recipients resolved to
@@ -29,7 +36,11 @@ import kotlinx.coroutines.flow.flowOn
  * requirement are one predicate, [blockedBy]: a conversation the Blocked folder
  * shows is a conversation this one does not, so neither list can drift into
  * showing a thread the other one also shows.
+ *
+ * It takes the five sources, the dispatcher, and (step 2.8k) the debug-only trace with its clock: each is a different
+ * thing it builds on, which is why the parameter list is long.
  */
+@Suppress("LongParameterList")
 class ObserveInbox(
     private val messages: MessageRepository,
     private val contacts: ContactRepository,
@@ -38,24 +49,58 @@ class ObserveInbox(
     private val meta: ConversationMetaRepository,
     /** Where the lists are built: **never the collector's thread**, which is Main for a screen (docs/10 §6 rule 6). */
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Debug-only stage timings of the first emission (step 2.8k); [StageTrace.Off] in a build that ships. */
+    private val trace: StageTrace = StageTrace.Off,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) {
     operator fun invoke(): Flow<List<ConversationSummary>> =
-        combine(
-            messages.observeConversations(),
-            blockedSenders.observeBlocked(),
-            labels.observeConversationCategories(),
-            labels.observeSenderOverrides(),
-            meta.observeOrganised(),
-        ) { conversations, blocked, cached, overrides, organised ->
-            conversations
-                .filter { it.blockedBy(blocked).isEmpty() && organised[it.threadId]?.archived != true }
-                .map {
-                    it.summarise(contacts).copy(
-                        category = it.categoryIn(cached, overrides),
-                        sender = it.soleSender(),
-                        isPinned = organised[it.threadId]?.pinned == true,
-                        isMuted = organised[it.threadId]?.muted == true,
-                    )
-                }.pinnedFirst(organised)
+        flow {
+            // Per collection, so a second collector is timed from its own start.
+            val startedAt = nanoTime()
+            val inboxSeen = Once()
+
+            fun <T> Flow<T>.firstValueTimed(stage: PerfStage): Flow<T> {
+                val seen = Once()
+                return onEach { if (seen.first()) trace.stage(stage, (nanoTime() - startedAt) / NANOS_PER_MS) }
+            }
+            emitAll(
+                combine(
+                    messages.observeConversations().firstValueTimed(PerfStage.FirstProvider),
+                    blockedSenders.observeBlocked().firstValueTimed(PerfStage.FirstBlocked),
+                    labels.observeConversationCategories().firstValueTimed(PerfStage.FirstCategories),
+                    labels.observeSenderOverrides().firstValueTimed(PerfStage.FirstOverrides),
+                    meta.observeOrganised().firstValueTimed(PerfStage.FirstOrganised),
+                ) { conversations, blocked, cached, overrides, organised ->
+                    conversations
+                        .filter { it.blockedBy(blocked).isEmpty() && organised[it.threadId]?.archived != true }
+                        .map {
+                            it.summarise(contacts).copy(
+                                category = it.categoryIn(cached, overrides),
+                                sender = it.soleSender(),
+                                isPinned = organised[it.threadId]?.pinned == true,
+                                isMuted = organised[it.threadId]?.muted == true,
+                            )
+                        }.pinnedFirst(organised)
+                }.onEach { rows ->
+                    if (inboxSeen.first()) {
+                        trace.stage(
+                            PerfStage.FirstInbox,
+                            (nanoTime() - startedAt) / NANOS_PER_MS,
+                            mapOf(PerfCount.Rows to rows.size),
+                        )
+                    }
+                },
+            )
         }.flowOn(dispatcher)
+
+    /** True the first time it is asked, false after. One per source per collection. */
+    private class Once {
+        private var done = false
+
+        fun first(): Boolean = !done.also { done = true }
+    }
+
+    private companion object {
+        const val NANOS_PER_MS = 1_000_000L
+    }
 }
