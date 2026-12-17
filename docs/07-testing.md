@@ -3935,17 +3935,19 @@ assertion was wrong, not the app**: it looked for the code in a *text* node, and
 had been written by the same hand with the same belief, so the fake and the script agreed with each other and were both wrong: **a fake that models the app as its author imagined it can only
 confirm the author's picture**, and it took one run against the real app to correct it (the fake now mirrors the real dump). Neither the tests nor their mutants could have found it.
 
-**A lead found alongside, and not fixed here: an imported backup is ordered by the order it is written.** `ImportOrderProbeTest` runs the app's real `ImportMessages` on a synthetic file of six
-threads in two orders, and reads the provider and then the app's inbox (run 50101487266).
+**A lead found alongside, and not fixed here: after an import, message dates play no part in the inbox order.** `ImportOrderProbeTest` runs the app's real `ImportMessages` on a synthetic
+file of six threads in two orders, and reads the provider and then the app's inbox. **Two runs** (50101487266 and 50110410619, the second on the merged head); read this in that light.
 
-1. **The provider stamps every imported thread row "now".** `providerThreadAgeMin=0` for threads whose newest message was 1, 5 and 10 days old (`newestMessageAgeMin` 1440, 7200 and 14400),
-   in both groups. This is its own fact and does not depend on the file: on this provider, an imported inbox cannot be ordered by message date unless the file's own order happens to match
-   it, whatever app wrote the backup.
-2. **Group A and group D are one rule, not two behaviours.** The inbox lists threads in the order they were **written**, and a thread's preview is the last message **written**, not the
-   newest by date. Group A (the file writes the oldest thread first, and inside a thread the newer message first) came out `A1,A2,A3` against a date order of `A3,A2,A1`, with a preview that was
-   not the newest message. Group D (the file writes the newest thread first, and inside a thread the older message first) came out right, **by coincidence of a newest-first file**, not because
-   anything sorted it.
-3. **Not established:** what order SMS Backup & Restore or any other real backup app writes its file in, so **no claim is made that a real restore is mis-ordered**; and anything beyond **one emulator
+1. **Repeated in both runs, all six threads each: the provider stamps every imported thread row "now".** `providerThreadAgeMin=0` for threads whose newest message was 1, 5 and 10 days old
+   (`newestMessageAgeMin` 1440, 7200 and 14400). This is its own fact and does not depend on the file: on this provider, message dates cannot order an imported inbox.
+2. **Repeated: a thread's preview is the last message written**, not the newest by date (`providerSnippetIsNewestByDate=false` for all three threads of group A, whose file wrote the newer
+   message first; `true` for group D, whose file wrote it last).
+3. **NOT repeated, and so not established: which order the inbox shows.** Group A (the file writes the oldest thread first) came out `A1,A2,A3` both times, against a date order of `A3,A2,A1`.
+   Group D (the file writes the newest thread first) came out `D3,D2,D1` in the first run and **`D2,D1,D3`** in the second. **An earlier version of this paragraph said the inbox follows the order
+   threads are written and that D was right by coincidence; the second run contradicts that and it is withdrawn.** What the two runs support is only that the order is not the date order and
+   is not reliably the write order either. The hypothesis, **untested when this was written**, is that threads written in one batch get (nearly) equal stamps and the order among equal stamps is not
+   defined; the probe now also logs each thread's stamp in milliseconds after the import began (`providerThreadMsAfterImportStart`) to test it.
+4. **Not established:** what order SMS Backup & Restore or any other real backup app writes its file in, so **no claim is made that a real restore is mis-ordered**; and anything beyond **one emulator
    provider** (an API 34 `google_apis` image): a phone vendor's provider may behave differently. It would be its own step if it reaches a real inbox.
 
 **What it does not prove.** Selection mode beyond starting one, block, search, settings, dark mode, the copy action of the chip (the clipboard is not read), the conversation screen's send path,

@@ -78,6 +78,7 @@ class ImportOrderProbeTest {
                 a.flatMap { listOf(it.sms(now, it.newerAgo, "newer"), it.sms(now, it.olderAgo, "older")) } +
                     d.flatMap { listOf(it.sms(now, it.olderAgo, "older"), it.sms(now, it.newerAgo, "newer")) },
             )
+        val started = System.currentTimeMillis()
         val result = runBlocking { container.importMessages(BackupSource { xml.byteInputStream() }) }
         assertWithMessage("the import ran and wrote the file").that(result).isInstanceOf(ImportResult.Done::class.java)
         assertWithMessage(
@@ -85,7 +86,7 @@ class ImportOrderProbeTest {
         ).that((result as ImportResult.Done).imported).isEqualTo(a.size * 2 + d.size * 2)
 
         for ((group, specs) in listOf("A" to a, "D" to d)) {
-            specs.forEach { Log.i(TAG, "group=$group " + thread(it, now)) }
+            specs.forEach { Log.i(TAG, "group=$group " + thread(it, now, started)) }
             val expected = specs.sortedBy { it.newerAgo }.map { it.tag }
             val inbox =
                 runBlocking {
@@ -126,6 +127,7 @@ class ImportOrderProbeTest {
     private fun thread(
         spec: Spec,
         now: Long,
+        started: Long,
     ): String {
         val resolver = context.contentResolver
         val newest =
@@ -159,7 +161,10 @@ class ImportOrderProbeTest {
                 )?.use { if (it.moveToFirst()) it.getLong(0) to it.getString(1).orEmpty() else null }
         val newestAge = (now - newest.first) / MINUTE_MS
         val threadAge = row?.first?.let { (now - it) / MINUTE_MS }
+        // The provider's own thread date in ms after the import began: equal values are a tie the inbox must break somehow.
+        val threadMsAfterStart = row?.first?.minus(started)
         return "tag=${spec.tag} newestMessageAgeMin=$newestAge providerThreadAgeMin=$threadAge " +
+            "providerThreadMsAfterImportStart=$threadMsAfterStart " +
             "providerSnippetIsNewestByDate=${row?.second == newest.third}"
     }
 
