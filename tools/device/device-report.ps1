@@ -1,10 +1,11 @@
 <#
   device-report.ps1 -- one pass of structural measurements on a real phone.
 
-  Privacy: every provider query below asks for ID COLUMNS ONLY (_id, thread_id,
-  read). No message body, no snippet and no phone number is ever read, printed
-  or written to a file by this script. Do not add a projection that returns
-  `body`, `snippet` or `address`.
+  Privacy: every provider query below asks for STRUCTURAL COLUMNS ONLY (_id,
+  thread_id, read, and `date` in the section 1b probe). No message body, no
+  snippet and no phone number is ever read, printed or written to a file by
+  this script. Do not add a projection that returns `body`, `snippet` or
+  `address`.
 
   Usage, from the folder that holds adb.exe:
 
