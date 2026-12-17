@@ -173,7 +173,8 @@ expect "otp: the chip offers the seeded code (labelled)" "Copy 483921"
 # The code the chip offers must be the one in the body: read it from the chip's own description, then find the same digits in a node
 # that is not the chip. Hard-coding 483921 above is the assertion about the seed; this one is about the relationship.
 chip_code="$("${UIA[@]}" texts "$CUR" | sed -n 's/^d:Copy code \([0-9]*\)$/\1/p' | head -1)"
-if [ -n "$chip_code" ] && "${UIA[@]}" texts "$CUR" | grep -v '^[td]:Copy' | grep -q "^t:.*$chip_code.* OTP"; then
+# A bubble is a content-description ("Received: <body>, <time>") in the real dump, not a text node: the first run of this walk found that.
+if [ -n "$chip_code" ] && "${UIA[@]}" texts "$CUR" | grep -v '^[td]:Copy' | grep -q "^[td]:.*$chip_code.* OTP"; then
   pass "otp: the code the chip offers ($chip_code) is the code in the body"
 else
   fail "otp: the code the chip offers ('${chip_code:-none}') is NOT found in a body node"
@@ -197,6 +198,17 @@ expect_gone "move: the row has left Transactions" "VM-TESTBK" "Transactions"
 tap "Promotions"
 show "07-promotions"
 expect "move: the row is in Promotions" "VM-TESTBK"
+
+# ---- 4. a lead, not a verdict: does an IMPORTED backup order threads by import order? (ImportOrderProbeTest; asserts nothing) -------------------
+note "## 4. Does an imported backup order the inbox by import order? (report only; no assertion)"
+adb logcat -c
+adb shell am instrument -w -r -e class app.smsorganizer.seed.ImportOrderProbeTest "$INST" | tr -d '\r' > "$OUT/import-raw.txt" 2>&1 || true
+iran="$(grep -c '^INSTRUMENTATION_STATUS_CODE: 0' "$OUT/import-raw.txt")"
+ibad="$(grep -c '^INSTRUMENTATION_STATUS_CODE: -[12]\|Process crashed' "$OUT/import-raw.txt")"
+{ [ "${iran:-0}" -ge 1 ] && [ "${ibad:-0}" -eq 0 ]; } || not_measured "the import probe did not run clean (ok=${iran:-0}, bad=${ibad:-0}); the instrumentation's own words are in $OUT/import-raw.txt"
+adb logcat -d -s IMPORTORDER:I | tr -d '\r' | sed 's/^.*IMPORTORDER *: *//' > "$OUT/import.log" 2>&1 || true
+{ grep -q '^group=A inboxOrder' "$OUT/import.log" && grep -q '^group=D inboxOrder' "$OUT/import.log"; } || not_measured "the import probe printed no inbox order for a group (it observed nothing)"
+note '```'; note "$(cat "$OUT/import.log")"; note '```'
 
 note "## Verdict"
 if [ "$failures" -ne 0 ]; then

@@ -36,12 +36,13 @@ def screen():
     if st["mode"] == "none":
         return [("", "")]
     if st["mode"] == "conv_a":
-        n = [("+919000000001", ""), ("Hey, it is me", ""), ("Are we still on for tomorrow?", "")]
-        if SC != "conv_missing_body": n.insert(2, ("I can bring the documents", ""))
+        # In the real dump a bubble is a content-description, "Received: <body>, <time>", not a text node.
+        n = [("+919000000001", ""), ("", "Received: Hey, it is me, 3:58 PM"), ("", "Received: Are we still on for tomorrow?, 4:00 PM")]
+        if SC != "conv_missing_body": n.insert(2, ("", "Received: I can bring the documents, 3:59 PM"))
         return n
     if st["mode"] == "conv_otp":
-        n = [("AD-OTPDMO", ""), ("483921 is your OTP for login to DemoApp. Valid for 10 minutes.", "")]
-        if SC == "body_differs": n[1] = ("999999 is your OTP for login to DemoApp. Valid for 10 minutes.", "")
+        n = [("AD-OTPDMO", ""), ("", "Received: 483921 is your OTP for login to DemoApp. Valid for 10 minutes., 3:45 PM")]
+        if SC == "body_differs": n[1] = ("", "Received: 999999 is your OTP for login to DemoApp. Valid for 10 minutes., 3:45 PM")
         if SC == "chip_mismatch": n += [("Copy 111111", "Copy code 111111")]
         elif SC != "no_chip": n += [("Copy 483921", "Copy code 483921")]
         return n
@@ -88,6 +89,11 @@ if cmd == "install":
     if os.environ.get("FAKE_INSTALL") == "bad": print("INSTALL_FAILED"); sys.exit(1)
     print("Success"); sys.exit(0)
 if cmd == "logcat":
+    if "IMPORTORDER:I" in a:
+        if os.environ.get("FAKE_IMPORT") != "none":
+            print("I/IMPORTORDER: group=A inboxOrder=A3,A2,A1 dateOrder=A3,A2,A1 matches=true")
+            print("I/IMPORTORDER: group=D inboxOrder=D1,D2,D3 dateOrder=D3,D2,D1 matches=false")
+        sys.exit(0)
     if "SEED:I" in a:
         w = os.environ.get("FAKE_SEED", "ok")
         print("I/SEED: phase=initial rowsBefore=0 rowsAfter=28 rowsWritten=%s expected=%s" % (("28", "28") if w == "ok" else ("20", "28") if w == "short" else ("0", "0")))
@@ -187,13 +193,15 @@ class Verdicts(unittest.TestCase):
     def test_seeder_that_wrote_less_is_2(self): self.check(2, FAKE_SEED="short")
     def test_seeder_that_wrote_nothing_is_2(self): self.check(2, FAKE_SEED="zero")
     def test_empty_screenshot_is_2(self): self.check(2, FAKE_SHOT="empty")
+    def test_import_probe_that_printed_nothing_is_2(self): self.check(2, FAKE_IMPORT="none")
 
     def test_the_log_carries_the_evidence(self):
         code, log, report = run_walk("ok")
         self.assertEqual(code, 0)
         for needle in ("PASS  TC-READ-09: the tab's unread count is gone", "Copy code 483921", "PASS  move: the row is in Promotions"):
             self.assertIn(needle, log, "the job log must carry the evidence itself: %r" % needle)
-        self.assertIn("t:Hey, it is me", log)
+        self.assertIn("d:Received: Hey, it is me, 3:58 PM", log)
+        self.assertIn("group=D inboxOrder=D1,D2,D3", log, "the import probe's lines are in the log too")
 
     def test_a_failure_prints_what_was_on_screen(self):
         _, log, _ = run_walk("badge_stays")

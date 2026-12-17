@@ -39,6 +39,8 @@ MUTANTS = [
     ("the row arriving in Promotions is not checked", [('expect "move: the row is in Promotions" "VM-TESTBK"', 'expect "move: the row is in Promotions" "Promotions"')]),
     ("the chip's code is not the seeded one", [('expect "otp: the chip offers the seeded code (described)" "Copy code 483921"', 'expect "otp: the chip offers the seeded code (described)" "Copy code"')]),
     ("the conversation's header is not checked", [('expect "conversation: the header names the sender" "+919000000001"', 'expect "conversation: the header names the sender" "+91"')]),
+    ("an import probe that printed nothing is accepted", [('{ grep -q \'^group=A inboxOrder\' "$OUT/import.log" && grep -q \'^group=D inboxOrder\' "$OUT/import.log"; } ||', 'true ||')]),
+    ("an import probe that ran no test is accepted", [('{ [ "${iran:-0}" -ge 1 ] && [ "${ibad:-0}" -eq 0 ]; } ||', 'true ||')]),
     ("an unreadable dump is not retried or refused", [('"${UIA[@]}" usable "$CUR" && return 0', 'return 0')]),
 ]
 
