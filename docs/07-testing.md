@@ -3942,11 +3942,13 @@ file of six threads in two orders, and reads the provider and then the app's inb
    (`newestMessageAgeMin` 1440, 7200 and 14400). This is its own fact and does not depend on the file: on this provider, message dates cannot order an imported inbox.
 2. **Repeated: a thread's preview is the last message written**, not the newest by date (`providerSnippetIsNewestByDate=false` for all three threads of group A, whose file wrote the newer
    message first; `true` for group D, whose file wrote it last).
-3. **NOT repeated, and so not established: which order the inbox shows.** Group A (the file writes the oldest thread first) came out `A1,A2,A3` both times, against a date order of `A3,A2,A1`.
-   Group D (the file writes the newest thread first) came out `D3,D2,D1` in the first run and **`D2,D1,D3`** in the second. **An earlier version of this paragraph said the inbox follows the order
-   threads are written and that D was right by coincidence; the second run contradicts that and it is withdrawn.** What the two runs support is only that the order is not the date order and
-   is not reliably the write order either. The hypothesis, **untested when this was written**, is that threads written in one batch get (nearly) equal stamps and the order among equal stamps is not
-   defined; the probe now also logs each thread's stamp in milliseconds after the import began (`providerThreadMsAfterImportStart`) to test it.
+3. **After an import, message dates play no part in the inbox order, and the order that results is not reproducible on this provider.** Group A (the file writes the oldest thread first) came
+   out `A1,A2,A3` in every run, against a date order of `A3,A2,A1`. Group D (the file writes the newest thread first) came out `D3,D2,D1`, then `D2,D1,D3`, then `D3,D2,D1` (runs 50101487266,
+   50110410619, 50135736800) from the same file and the same code. **An earlier version of this paragraph said the inbox follows the order threads are written, and that D was right by
+   coincidence; that is withdrawn, after the second run contradicted it.** *The tie, observed in the third run:* the probe logged each thread's provider stamp in milliseconds relative to the start
+   of the import, and **all six threads, in both groups, carry exactly the same stamp (`-380` ms, that is, 380 ms before the import began)**: a six-way tie, so nothing in the stamps orders them.
+   That fits an unstable order among them and is all it says. **Not established:** why the stamp precedes the import (a whole-second truncation of the clock is a guess, untested), and what the app's
+   sort does with equal stamps (not read). One run of the stamps; one emulator provider.
 4. **Not established:** what order SMS Backup & Restore or any other real backup app writes its file in, so **no claim is made that a real restore is mis-ordered**; and anything beyond **one emulator
    provider** (an API 34 `google_apis` image): a phone vendor's provider may behave differently. It would be its own step if it reaches a real inbox.
 
