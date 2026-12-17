@@ -4238,8 +4238,11 @@ counting. The lesson is the §5 one again: a command that cannot match the thing
 sought still prints something.
 
 **What it reads, and the limit on that.** Every query asks for `_id`,
-`thread_id` or `read` and nothing else. No body, no snippet and no address is
-read, printed or written to a file. That is a property of the projections, which
+`thread_id` or `read`, and the section 1b probe also for `date`, and nothing
+else. No body, no snippet and no address is read, printed or written to a file.
+A refused sub-select is recorded as the provider's own error line, which can
+echo the query and so the thread ids inside it; thread ids are the provider's
+own row numbers, not addresses. That is a property of the projections, which
 is why the script says so at the top of itself: it will be run long after this
 paragraph is read, by someone holding the only copy of the data it touches.
 
