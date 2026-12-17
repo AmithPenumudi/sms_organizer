@@ -36,6 +36,7 @@ class ClassifierNumericSenderTest {
 
         assertThat(result.category).isEqualTo(Category.PROMOTIONAL)
         assertThat(result.reason).isEqualTo(Reason.NUMBER_CONTENT)
+        assertThat(result.confidence).isEqualTo(0.7f)
     }
 
     @Test
@@ -45,6 +46,7 @@ class ClassifierNumericSenderTest {
 
         assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
         assertThat(result.reason).isEqualTo(Reason.NUMBER_CONTENT)
+        assertThat(result.confidence).isEqualTo(0.7f)
     }
 
     @Test
@@ -53,6 +55,24 @@ class ClassifierNumericSenderTest {
         val result = classify(NUMERIC, "Exclusive offer: flat off today, shop now")
 
         assertThat(result.category).isEqualTo(Category.PROMOTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.NUMBER_CONTENT)
+    }
+
+    @Test
+    fun `TC-CL-22 - an amount beside a money verb counts for a numeric sender as it does for a business one`() {
+        // transactional: "debited" = 1, plus the amount-next-to-a-money-verb bonus of 2 = 3. Without the bonus, 1.
+        val result = classify(NUMERIC, "Rs 500 debited today")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
+        assertThat(result.reason).isEqualTo(Reason.NUMBER_CONTENT)
+    }
+
+    @Test
+    fun `TC-CL-22 - a masked account counts for a numeric sender`() {
+        // transactional: "a/c" = 1, plus the masked-account bonus of 1 = 2. Without the bonus, 1.
+        val result = classify(NUMERIC, "Alert on a/c XX1234 today")
+
+        assertThat(result.category).isEqualTo(Category.TRANSACTIONAL)
         assertThat(result.reason).isEqualTo(Reason.NUMBER_CONTENT)
     }
 
@@ -68,6 +88,7 @@ class ClassifierNumericSenderTest {
         for (result in listOf(promotional, transactional)) {
             assertThat(result.category).isEqualTo(Category.PERSONAL)
             assertThat(result.reason).isEqualTo(Reason.PHONE_NUMBER)
+            assertThat(result.confidence).isEqualTo(0.9f)
         }
     }
 
@@ -139,6 +160,16 @@ class ClassifierNumericSenderTest {
         assertThat(shortCode.reason).isEqualTo(Reason.CONTENT)
         assertThat(header.category).isEqualTo(Category.TRANSACTIONAL)
         assertThat(header.reason).isEqualTo(Reason.CONTENT)
+    }
+
+    /**
+     * The decision order changed, so every stored label is stale (docs/05 §10): raising the version is what makes
+     * every install re-scan once and re-decide the numeric senders it had filed under Personal. This pins the number
+     * and nothing more; it cannot tell that a bump was needed, only that this one was made.
+     */
+    @Test
+    fun `TC-CL-23 - the classifier version was raised for this change`() {
+        assertThat(CLASSIFIER_VERSION).isEqualTo(3)
     }
 
     private companion object {
