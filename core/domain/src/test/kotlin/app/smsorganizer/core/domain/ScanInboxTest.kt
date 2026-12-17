@@ -253,6 +253,36 @@ class ScanInboxTest {
             ).isEqualTo(Category.TRANSACTIONAL)
         }
 
+    /**
+     * ADR-0039 (step 2.8m): a number's promotion was once filed under Personal. The state is the literal version 2 that
+     * shipped, not `CLASSIFIER_VERSION - 1`, so forgetting to raise the version leaves it "current" and this fails.
+     */
+    @Test
+    fun `a numeric sender's label stored before its text was read is replaced by the next scan`() =
+        runTest {
+            val number = "51234567"
+            state.current = ScanState(100, 100, 2, completedAt = 9)
+            messages.pageable += received(1, address = number, body = "Flat off on everything today, shop now")
+            labels.save(
+                app.smsorganizer.core.model.MessageLabel(
+                    message = MessageRef(1, MessageKind.SMS),
+                    threadId = 1,
+                    sender = SenderParser.blockKey(number),
+                    classification = Classification(Category.PERSONAL, Reason.PHONE_NUMBER, 0.9f),
+                    classifierVersion = 2,
+                    classifiedAt = 1,
+                ),
+                messageDate = 1,
+            )
+
+            assertThat(scan().isNeeded()).isTrue()
+            scan()()
+
+            val relabelled = labels.saved.single().classification
+            assertThat(relabelled.category).isEqualTo(Category.PROMOTIONAL)
+            assertThat(relabelled.reason).isEqualTo(Reason.NUMBER_CONTENT)
+        }
+
     /** TC-UC-09's other half: the user's own verdict is kept. */
     @Test
     fun `a sender the user moved is labelled as the user chose, and a stored user verdict stays`() =
