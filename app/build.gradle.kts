@@ -8,6 +8,9 @@ plugins {
 android {
     namespace = "app.smsorganizer"
 
+    // Only for `BuildConfig.DEBUG`, which gates the cold-open stage timings (step 2.8k).
+    buildFeatures.buildConfig = true
+
     defaultConfig {
         applicationId = "app.smsorganizer"
         versionCode = 1

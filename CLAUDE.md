@@ -8,5 +8,10 @@
   CI is green. Never force-push `main`, and never merge your own PR unless asked
   to. If a push to a feature branch is rejected because the remote has moved,
   merge `origin/<branch>` and push again rather than force-pushing.
+- Hand a task to a session that already knows the area before starting a new
+  one. A fresh session re-reads `docs/` and the code it needs from nothing, and
+  `docs/07-testing.md` alone is large; a session that did the neighbouring step
+  already holds that reading. Start a new one when nothing idle fits the area,
+  or when the work needs a container the warm sessions do not have.
 - Never commit real SMS data. Test data is synthetic or anonymised.
 - Never log message bodies or full phone numbers outside debug builds.
