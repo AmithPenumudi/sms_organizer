@@ -44,6 +44,7 @@ class ExplainCategory(
             Reason.CONTACT -> Basis.CONTACT
             Reason.DLT_SUFFIX -> Basis.DLT_SUFFIX
             Reason.CONTENT -> Basis.CONTENT
+            Reason.NUMBER_CONTENT -> Basis.NUMBER_CONTENT
             Reason.ML -> Basis.ML
             Reason.PHONE_NUMBER -> Basis.PHONE_NUMBER
             Reason.DEFAULT -> Basis.DEFAULT

@@ -255,10 +255,15 @@ class ClassifierTest {
         assertThat(result.reason).isEqualTo(Reason.CONTENT)
     }
 
-    /** Both directions: the same words from a phone number are a person's, so only the sender kind differs. */
+    /**
+     * The sender kind still matters. It used to be shown with a debit text (a phone number was Personal whatever it
+     * said); since step 2.8m a decisive text from a number is read (ClassifierNumericSenderTest), so the difference
+     * now shows on a text that is **not** decisive: a tie is a person's from a phone number, and Transactional from
+     * an agent, whose tie rule is the business one (docs/05 §3).
+     */
     @Test
-    fun `the same debit text from a phone number stays personal`() {
-        val body = "Rs 2,500 debited from a/c XX1234. Avl bal Rs 10,000"
+    fun `the same undecided text is a person's from a phone number and Transactional from an agent`() {
+        val body = "Shop now, bill later"
 
         assertThat(classify("+919876543210", body).category).isEqualTo(Category.PERSONAL)
         assertThat(classify(agent, body).category).isEqualTo(Category.TRANSACTIONAL)

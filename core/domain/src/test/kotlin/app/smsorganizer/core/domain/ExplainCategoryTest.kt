@@ -33,6 +33,7 @@ class ExplainCategoryTest {
                     Reason.CONTENT to Basis.CONTENT,
                     Reason.ML to Basis.ML,
                     Reason.PHONE_NUMBER to Basis.PHONE_NUMBER,
+                    Reason.NUMBER_CONTENT to Basis.NUMBER_CONTENT,
                     Reason.DEFAULT to Basis.DEFAULT,
                 )
             assertThat(expected.keys).containsExactlyElementsIn(Reason.entries)
