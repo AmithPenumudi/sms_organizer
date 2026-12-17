@@ -80,6 +80,14 @@ note '```'; note "$(sed 's/^.*SPIKE *: *//' "$OUT/spike-provider.txt" | grep -v 
 blank="$(grep -o 'blank-snippet-threads=[0-9]*' "$OUT/spike-provider.txt" | tail -1)"
 note "**Q3 answer: ${blank:-the test produced no answer (see the instrument result above)}.** A count above 0 means the provider itself left a snippet blank over messages that exist."
 
+# ---- Q5: the agent shape, a thread whose canonical address is base32 of the whole URI --------------------------------------
+note "## Q5 An agent thread whose canonical address is the encoded URI: what the provider holds, and what the app's inbox shows"
+adb logcat -c
+adb shell am instrument -w -e class app.smsorganizer.spike.RbmShapeSpikeTest "$inst" > "$OUT/spike-rbm-instrument.txt" 2>&1
+adb logcat -d -s SPIKE:I > "$OUT/spike-rbm.txt" 2>&1
+note "instrument result: \`$(tail -3 "$OUT/spike-rbm-instrument.txt" | tr '\n' ' ')\`"
+note '```'; note "$(sed 's/^.*SPIKE *: *//' "$OUT/spike-rbm.txt" | grep -v receiver-reached)"; note '```'
+
 # ---- Q4: marking read when the app is NOT the default (the owner's setup) ---------------------------------------------------
 note "## Q4 Does the provider change when the app marks a thread read after losing the role?"
 # The role must be absent when the permissions are pinned, and absent when the test process starts: taking it away from a running
