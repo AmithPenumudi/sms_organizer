@@ -403,6 +403,8 @@ def anonymise_export(
 
     # Write to a temp file in the destination directory and rename at the end,
     # so a malformed export never leaves a half-written corpus behind.
+    # The input is looked at first: a path that does not exist must not leave an empty output directory behind.
+    _refuse_doctype(xml_path)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     handle = tempfile.NamedTemporaryFile(
         "w",
@@ -470,9 +472,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    # `~` is the shell's, and PowerShell and cmd do not expand it for a program (bash does), so a path
+    # written as in the README arrived here literally and `~/sms-corpus/` was created in the current directory.
+    export, out = args.export.expanduser(), args.out.expanduser()
     try:
-        names = _read_names(args.names) if args.names else []
-        summary = anonymise_export(args.export, args.out, names)
+        names = _read_names(args.names.expanduser()) if args.names else []
+        summary = anonymise_export(export, out, names)
     except AnonymiseError as exc:
         print(f"anonymise: {exc}", file=sys.stderr)
         return 2
@@ -481,7 +486,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     # Counts only: never a body, never a number (CLAUDE.md).
-    print(f"wrote {args.out}", file=sys.stderr)
+    print(f"wrote {out}", file=sys.stderr)
     for line in summary.as_lines():
         print(f"  {line}", file=sys.stderr)
     print(

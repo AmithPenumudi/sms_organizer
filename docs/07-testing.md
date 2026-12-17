@@ -286,6 +286,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-10 | A change that lands **after the observer is registered and before the first read finishes** is read again: the inbox and a thread do not sit stale until an unrelated notification (step 2.8i) | ✓ |
 | TC-READ-11 | `ObserveInbox` emits nothing until **each** of its five sources (provider conversations, block list, cached categories, sender overrides, organised flags) has emitted once; releasing the held source brings the row (ADR-0036) | ✓ |
 | TC-READ-13 | The newest message of each blank-snippet thread is chosen **by date**, not by id, and read as **one row per thread**: with ids and dates in different orders the preview is the newest message's TEXT (SMS, MMS, and across the two tables, seconds against milliseconds), and a thread of many messages contributes one row (step 2.8j, ADR-0037) | ✓ |
+| TC-READ-14 | A recipient whose provider address is the placeholder `'UNKNOWN_SENDER!'` has no address, in a group only the placeholder is dropped, and an address that merely resembles it is kept (ADR-0038) | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
 these on an emulator with a seeded provider, which is where TC-READ-01..04 end
@@ -324,6 +325,14 @@ keeping it and measuring). **TC-READ-12 (no blocked or archived thread visible i
 emission), G2 block list, G3 cached categories (also fails `a changed conversation list is re-emitted`), G4 sender overrides (same), G5 organised flags. **5 of 5 killed by the test written for them; none survived, none was equivalent.**
 Each mutant needed `import kotlinx.coroutines.flow.onStart` added beside the call, because an extension function cannot be called by its qualified name. **Not claimed:** how long the database open takes on a phone, or whether it is
 still running when the inbox first collects (device row 2.8h-a).
+
+**TC-READ-14, a provider placeholder is not an address (step 2.8l, ADR-0038).** `TelephonyPlaceholderAddressTest`, four tests in `:core:data`: the placeholder alone leaves the thread with no address; in a group only it goes; an ordinary address is untouched; `AX-UNKNOWN-T` is kept.
+**Run in CI by `workflow_dispatch` on the branch (no local Android SDK), `head_sha` checked against the branch head each time. Red before the fix: run 49856352561 at `a3e6915`, 2 of 497 failed, both the placeholder tests. Green after: run 49897461273 at `16f2d03`, `test`, `lint` and `build` all success.**
+**Which tests were watched failing:** two of the four. `an ordinary address is untouched` is a **control that passed before and after**: it catches a fix that drops too much, and is not red-first evidence. The lookalike test was added **after** the red run, so its evidence is mutant M2, not a red. The coordinating session also saw the same two red in its own container on 2026-12-16 (3 tests, 2 failed, before the lookalike test existed); the CI run id above is the one anybody can re-run. **Not run:** a mutant that strips *any* address, which is what would validate the ordinary-address control.
+(An earlier green `test` at `7586cdc` failed `lint` on a 121-character line; fixed in `16f2d03`.)
+**Mutants:** M1 the filter absent (this is the pre-fix code, the red run above): killed by 2 tests. M2 `contains("UNKNOWN")` instead of the exact string, run 49898591058 on a throwaway branch: killed by exactly `an address that only resembles the placeholder is kept`, and nothing else failed.
+**Not mutated:** the group case has no mutant of its own (a filter that dropped the whole thread's addresses would fail it, but was not applied). **TC-READ-15 is not used:** the thread itself is not changed (ADR-0038 decision 2).
+**Not claimed:** that the row on the owner's phone now reads "Unknown sender" (device row 2.8l-a), or what a listed thread with no readable message is (ADR-0038, open position).
 
 **TC-READ-09, marking read on open (step 2.8c, ADR-0032).** *(Allocated as 08 first and renumbered: #95 had already taken TC-READ-08 for the agent thread shape, on a branch this one could not see. The id went to the PR whose tests exist and whose runs are quoted; this one was a specification with no code. The same collision the step-scoped device-row ids in §7.2 were introduced to stop -- TC ids have no such rule.)* Specified after the owner reported a count that would not clear on a phone where this app **is** the default, and after
 **TC-READ-09, marking read on open (step 2.8c, ADR-0032).** *(Allocated as 08 first and renumbered: #95 had already taken TC-READ-08 for the agent thread shape, on a branch this one could not see. The id went to the PR whose tests exist and whose runs are quoted; this one was a specification with no code. The same collision the step-scoped device-row ids in §7.2 were introduced to stop; §2 now carries the rule this collision produced, that a `TC-` id is allocated and not grepped for.)* Specified after the owner reported a count that would not clear on a phone where this app **is** the default, and after
@@ -3786,7 +3795,7 @@ jobs were, so that they fail independently and in parallel.
 |---|---|---|
 | `build` | every push / PR | `assembleDebug`; then **`:benchmark:assembleBenchmark :app:assembleBenchmark`**; then **`:app:assembleRelease`** (its finalizer `verifyNoDebugToolsRelease` fails the build if the release APK carries the debug-only injector, and the step greps for the checker's `0 marker(s)` line so a check that looked at nothing is not a pass); then `:benchmark:connectedBenchmarkAndroidTest --dry-run` (resolves `benchmarkTestedApks`, which assembling does not); then `apksigner` on both benchmark APKs |
 | `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
-| `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `ktlintCheck`, `detekt`, `lint` |
+| `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `tools/ml/test_train_text_classifier.py` (data preparation only; training needs TensorFlow and the owner's corpus and is never run in CI), `ktlintCheck`, `detekt`, `lint` |
 | `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **report only; gates nothing.** Same triggers as `launch`. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts against a fake `adb`, six mutants run, all killed); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `first-paint` (`.github/workflows/launch-smoke.yml`, third job) | **report only; gates nothing.** Same triggers as `launch` | `tools/perf/test_first_paint_report.py` and `mutants_first_paint_report.py` (the report's own tests, and 14 mutants that must each fail them); then a clean API 34 emulator: `tools/perf/first-paint.sh` seeds a synthetic inbox of the cross of cells in §3.23 into the real provider, reads it as a cold open does, and writes counts, growth ratios and a verdict to the run's summary and to `first-paint-logs`. **Counts are the measurement; no duration is printed and no figure is a phone figure.** **Not yet run in CI**: its first run is the evidence that it works there |
@@ -3921,7 +3930,7 @@ before pushing, run what CI runs:
 ./gradlew :benchmark:connectedBenchmarkAndroidTest --dry-run
 ./gradlew test verifyRoborazziDebug
 ./gradlew ktlintCheck detekt lint
-python3 tools/check-module-boundaries.py && python3 -I tools/corpus/test_anonymise.py
+python3 tools/check-module-boundaries.py && python3 -I tools/corpus/test_anonymise.py && python3 -I tools/ml/test_train_text_classifier.py
 python3 -I tools/test_check_adr_index.py && python3 -I tools/check-adr-index.py
 ```
 
@@ -4225,6 +4234,58 @@ synthetic data only.
   Google Messages' write is not. **Superseded by `InboxShapesTest` (`app/src/androidTest/kotlin/app/smsorganizer/InboxShapesTest.kt`, #95), which asserts the heading and the
   sender key instead of printing them, red until the decoder is on the branch.** Re-derive nothing from the closed PR.
 
+### 5.3 One pass of structural measurements on the owner's phone
+
+`tools/device/device-report.ps1` runs the device checks this app cannot answer
+anywhere else: the owner's phone is the only place with a real inbox at scale,
+and the owner runs it, because a cloud session cannot reach it. It writes
+`device-report.txt` and six `shot-*.png` beside itself.
+
+**Why a script and not pasted commands.** Three of the one-liners this replaces
+failed on quoting, twice, in ways that printed a plausible answer rather than an
+error: `content query --where` needs a predicate with spaces, PowerShell will
+not pass one through `adb shell` intact, and `--%` hands the pipe to PowerShell
+instead of the phone, so `| wc -l` ran on the wrong machine. The script pushes a
+small shell file and lets the **device's** shell do the quoting and the
+counting. The lesson is the §5 one again: a command that cannot match the thing
+sought still prints something.
+
+**What it reads, and the limit on that.** Every query asks for `_id`,
+`thread_id` or `read`, and the section 1b probe also for `date`, and nothing
+else. No body, no snippet and no address is read, printed or written to a file.
+A refused sub-select is recorded as the provider's own error line, which can
+echo the query and so the thread ids inside it; thread ids are the provider's
+own row numbers, not addresses. That is a property of the projections, which
+is why the script says so at the top of itself: it will be run long after this
+paragraph is read, by someone holding the only copy of the data it touches.
+
+**What it is for.** The provider counts (threads, blank-snippet threads,
+zero-message threads, SMS and MMS rows, unread) and, from them, the number of
+message rows that live inside the blank-snippet threads. That last figure is the
+number of rows the cold open's preview derivation returns from SQLite, because
+`newestByThread` has no `LIMIT` (§3.23, TC-PERF-03): the script prints it as
+**rows per preview**, where `1.0` is what a bounded query would read and
+anything above it is what step 2.8j would remove. It then launches the app twice
+cold and twice warm and reports `Displayed` and `Fully drawn` for each, and
+echoes any `SmsOrg/Perf` line, which is silent until step 2.8k is in the build.
+It also asks this provider whether it honours step 2.8j's bounded sub-select,
+over the MMS table under its real name `pdu` (device row 2.8j-a). That it is
+honoured is observed on one API 34 emulator and nowhere else, and that query
+carries a predicate with spaces, nested parentheses and quoted names -- which is
+exactly the shape that failed three times when pasted into PowerShell, so it
+goes through the pushed shell file like the rest. **Only the row count and any
+error line are recorded**: the projection returns ids and dates, and neither
+reaches the report.
+
+**What it is not.** It is not a gate and nothing runs it automatically. The
+screenshots are taken behind a prompt, so the figures and the images come from
+whatever the phone was showing, which is the owner's word, not the script's. A
+warm launch here finishes in a fraction of a cold one and **that difference does
+not locate the cost**: the repository that caches derived previews is held for
+the life of the process, so the database open and the preview derivation both
+sit on the cold side of it and cannot be told apart by this script. Step 2.8k
+exists because of that.
+
 ## 6. Manual release checklist (real phone, before each install)
 
 - [ ] Install over previous version; existing labels and overrides kept.
@@ -4378,6 +4439,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.8j-a | **Does the owner's provider accept the one-row-per-thread selection, on `sms` and on `pdu`?** (ADR-0037; docs/06 2.8j) | Waiting for a phone. **The device report script carries the query** (`tools/device/device-report.ps1`, described in §5.3; on `claude/serene-pasteur-ms6be0` when this was written): it runs the SMS form and the MMS form through a shell file on the device, so the quoting is the device's own and not PowerShell's, and reports **only** `N rows` or the exact error line per form, no ids or dates. **Expected: at most three rows per form, one per thread.** **An error line is the observation that brings the refusal fallback back**; a success is the first observation off the emulator. Do not hand-type the predicate through PowerShell: a `--where` with spaces does not survive it, and one such attempt printed a plausible `0` rather than an error | The emulator's provider accepted both forms; no other provider has been seen. The private table names and the sub-select are AOSP behaviour nothing documents, and `docs/10` §4 rule 11 is why there is no fallback until this is run |
 | 2.8h-a | **How long the encrypted database takes to open on the owner's phone, and whether it is still running when the inbox first collects** (ADR-0036) | With #102's harness or a debug build that logs elapsed time (counts and durations only, never bodies or numbers): time `openEncryptedDatabase` alone from process start, and note whether it has completed before `InboxViewModel`'s first collection. Cold-start the app on the real inbox several times | A fake has no SQLCipher and no key derivation; the emulator's CPU is the host's. The ADR's recommendation (keep the wait, measure) stands or falls on this number |
 | 2.8k-a | **Which stage of a cold open is the slow one, on the owner's phone** (TC-PERF-06; docs/06 2.8k) | Install the debug build. `adb logcat -c`; `adb shell am force-stop app.smsorganizer.debug`; `adb shell am start -W -n app.smsorganizer.debug/app.smsorganizer.MainActivity`; wait for the inbox to be drawn; `adb logcat -d -s SmsOrg/Perf`. Do it three times cold. Send the lines (they hold only stage names and numbers, nothing to redact) | Whether `db.open` or the first Room `first.*` line or `derive.previews` or `first.provider` carries most of the 6-9 s, and whether the Room sources answer before or after the provider. The JVM tests use a fake clock and cannot say |
+| 2.8l-a | **The `'UNKNOWN_SENDER!'` row reads "Unknown sender", and how many threads list with no readable message** (TC-READ-14, ADR-0038) | After updating, open the inbox: the row that was headed `'UNKNOWN_SENDER!'` must be headed "Unknown sender" and open to the same words. Run `tools/device/device-report.ps1` (on `claude/serene-pasteur-ms6be0`) and record `threads_zero_messages`; for one such thread read its `sms` and `pdu` rows by thread id | A fake provider cannot say what this phone writes into `canonical-addresses`, and only a device can say whether those threads are empty or our reader is missing messages |
 
 ### 7.3 Already cleared, for the record
 

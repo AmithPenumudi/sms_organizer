@@ -2772,6 +2772,7 @@ claim a user would make.
 ### 2.4 ML fallback (2b)
 - Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
+- **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Open for the owner:** an eight-digit sender is classified as a phone number before its text is read, so as specified this step would not move such rows (decision order, docs/05 §3).
 
 ### 2.5 Organise: archive, pin, mute
 - Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.2 (2.1 built the database; 2.2 creates this table, for the tabs' cached category).
@@ -3086,6 +3087,11 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **No body, snippet, phone number or thread id can be in a line**: the stage and count names are closed enums (`PerfStage`, `PerfCount` in `core/model`) and every value is a number.
 - **Debug only:** constructed in `AppContainer` behind `BuildConfig.DEBUG`; `tools/check-no-debug-tools.py` now also fails a benchmark or release APK that contains the tag `SmsOrg/Perf`.
 - **Done when:** TC-PERF-06 passes, the new mutants are killed, the tag is seen absent from benchmark and release APKs and present in the debug one, and the owner has one cold run's lines (device row 2.8k-a). **Not decided here, and no ADR:** which stage to change; that is the next step, after the numbers.
+
+### 2.8l A provider placeholder is not a name (ADR-0038, TC-READ-14)
+- **Seen on the owner's phone, 2026-12-16** (two screenshots, not reproduced elsewhere): the inbox lists a thread headed `'UNKNOWN_SENDER!'`; opened, it says "Unknown sender" over "No messages in this conversation".
+- **Built:** the placeholder is dropped where `canonical-addresses` is read, so the inbox and the conversation screen both say "Unknown sender". **Not built, deliberately:** dropping the thread, or changing its preview; what a listed thread with no readable message *is* is an open position in the ADR (device row 2.8l-a).
+- **Done when:** TC-READ-14's tests and mutants are green with CI run ids in `docs/07`.
 
 ### 2.8m A numeric sender's text is read (ADR-0039, TC-CL-22, TC-CL-23)
 - **Observed (owner's phone, 2026-12-16, photographed):** the Personal tab holds an operator's spam warnings, a government-service alert and an alert service's threads, from eight-digit senders. Eight digits is a phone number to `SenderParser`, and `Classifier.bySender` answered `PERSONAL` / `PHONE_NUMBER` before reading the text. The owner decided the text should be scored.
