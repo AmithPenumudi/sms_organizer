@@ -83,6 +83,9 @@ import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.domain.UnblockSenders
+import app.smsorganizer.core.model.PerfStage
+import app.smsorganizer.core.model.StageTrace
+import app.smsorganizer.core.model.stage
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.notifications.SystemScheduledNotifier
 import app.smsorganizer.core.telephony.AlarmManagerScheduler
@@ -92,6 +95,7 @@ import app.smsorganizer.core.telephony.PlatformMmsFetcher
 import app.smsorganizer.core.telephony.PlatformSimRepository
 import app.smsorganizer.core.telephony.SmsSender
 import app.smsorganizer.core.telephony.SmsStatusReceiver
+import app.smsorganizer.perf.LogcatStageTrace
 import app.smsorganizer.reconcile.ReconcileWorker
 import app.smsorganizer.reconcile.scheduleReconcileIfScanned
 import app.smsorganizer.scan.CatchUpGate
@@ -120,6 +124,13 @@ class AppContainer(
     private val application: Application,
 ) {
     /**
+     * Where the cold open's stage timings go (step 2.8k, TC-PERF-06): logcat under `SmsOrg/Perf` in the debug build,
+     * nowhere in any other. `BuildConfig.DEBUG` is a constant, so R8 removes the branch and the logger with it, and
+     * `verifyNoDebugTools*` fails a shipped APK that still carries the tag.
+     */
+    val stageTrace: StageTrace = if (BuildConfig.DEBUG) LogcatStageTrace.forThisProcess() else StageTrace.Off
+
+    /**
      * Typed as the implementation, not as `DefaultSmsAppRepository`, because the
      * composition root is the one place that may know a concrete type and
      * [MainActivity] needs [PlatformDefaultSmsAppRepository.createRequestRoleIntent],
@@ -142,7 +153,7 @@ class AppContainer(
     val showsInboxWithoutRole: Boolean get() = overrides?.showsInboxWithoutRole == true
 
     private val messageRepository: MessageRepository by lazy {
-        overrides?.messages ?: TelephonyMessageRepository(application, Dispatchers.IO)
+        overrides?.messages ?: TelephonyMessageRepository(application, Dispatchers.IO, stageTrace)
     }
 
     private val contactRepository: ContactRepository by lazy {
@@ -156,7 +167,12 @@ class AppContainer(
      * `Lazy` does not remember a failure, so a failed open is tried again on the
      * next message.
      */
-    private val database: AppDatabase by lazy { openEncryptedDatabase(application) }
+    private val database: AppDatabase by lazy {
+        val startedAt = System.nanoTime()
+        openEncryptedDatabase(application).also {
+            stageTrace.stage(PerfStage.DbOpen, (System.nanoTime() - startedAt) / NANOS_PER_MS)
+        }
+    }
 
     /**
      * What the receive path saves each verdict to and reads a sender's override
@@ -346,7 +362,14 @@ class AppContainer(
      * than a test needs to swap it.
      */
     val observeInbox: ObserveInbox by lazy {
-        ObserveInbox(messageRepository, contactRepository, blockedSenderRepository, labelRepository, conversationMeta)
+        ObserveInbox(
+            messageRepository,
+            contactRepository,
+            blockedSenderRepository,
+            labelRepository,
+            conversationMeta,
+            trace = stageTrace,
+        )
     }
 
     /**
@@ -705,3 +728,5 @@ class AppContainer(
         DownloadWaitingMms(messageRepository, PlatformMmsFetcher(application))
     }
 }
+
+private const val NANOS_PER_MS = 1_000_000L

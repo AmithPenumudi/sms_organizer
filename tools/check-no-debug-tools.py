@@ -11,7 +11,9 @@ its strings in either):
 
 * the log tag `SmsOrg/SimulateIncoming`, a string constant, which **survives R8 renaming** (a class name does not, which is why the
   tag is the primary marker);
-* the class names `SimulateIncomingSms` and `SmsDeliverPdu`, which catch an unminified build.
+* the class names `SimulateIncomingSms` and `SmsDeliverPdu`, which catch an unminified build;
+* the log tag `SmsOrg/Perf` of the cold-open stage timings (step 2.8k): debug-only, removed by R8 with the `BuildConfig.DEBUG` branch
+  that constructs it, so its presence in a shipped APK means the gate was bypassed.
 
 Exit codes: 0 clean; 1 a marker was found (names the APK, the entry and the marker); **2 the check could not look** (no APK, an APK
 with no dex, a path that is not there). **A check that looked at nothing must not read as a pass**, the lesson of `instrumented.sh`.
@@ -27,7 +29,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-MARKERS = ("SmsOrg/SimulateIncoming", "SimulateIncomingSms", "SmsDeliverPdu")
+MARKERS = ("SmsOrg/SimulateIncoming", "SimulateIncomingSms", "SmsDeliverPdu", "SmsOrg/Perf")
 
 
 def encodings(marker: str) -> list[bytes]:

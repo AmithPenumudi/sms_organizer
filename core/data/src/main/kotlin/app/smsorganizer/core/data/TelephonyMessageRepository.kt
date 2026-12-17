@@ -3,6 +3,7 @@ package app.smsorganizer.core.data
 import android.content.ContentResolver
 import android.content.Context
 import android.database.ContentObserver
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.provider.Telephony
 import android.util.Log
@@ -22,8 +23,12 @@ import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.MessageStamp
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.OutgoingSms
+import app.smsorganizer.core.model.PerfCount
+import app.smsorganizer.core.model.PerfStage
 import app.smsorganizer.core.model.SendOutcome
+import app.smsorganizer.core.model.StageTrace
 import app.smsorganizer.core.model.StoredMessage
+import app.smsorganizer.core.model.stage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.awaitClose
@@ -61,6 +66,11 @@ import java.util.concurrent.ConcurrentHashMap
 class TelephonyMessageRepository(
     context: Context,
     private val io: CoroutineDispatcher,
+    /**
+     * Debug-only stage timings (step 2.8k); [StageTrace.Off] in a build that ships. Counts and durations, nothing else.
+     */
+    private val trace: StageTrace = StageTrace.Off,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) : MessageRepository {
     private val contentResolver: ContentResolver = context.contentResolver
     private val source = TelephonySmsDataSource(contentResolver)
@@ -191,7 +201,13 @@ class TelephonyMessageRepository(
             blank.filterNot { conversation ->
                 previews[conversation.threadId]?.isCurrentFor(conversation) == true
             }
+        val startedAt = nanoTime()
         val derived = if (missing.isEmpty()) emptyMap() else derivePreviews(missing)
+        trace.stage(
+            PerfStage.DerivePreviews,
+            (nanoTime() - startedAt) / NANOS_PER_MS,
+            mapOf(PerfCount.Blank to blank.size, PerfCount.Cached to blank.size - missing.size),
+        )
         return map { conversation ->
             when {
                 conversation.snippet.isNotBlank() -> {
@@ -278,6 +294,12 @@ class TelephonyMessageRepository(
             failedPreviews(missing.size, denied)
         } catch (noCursor: IllegalStateException) {
             failedPreviews(missing.size, noCursor)
+        } catch (rejected: IllegalArgumentException) {
+            // What a provider raises for a selection it will not run (ADR-0037): the preview fails open like any other
+            // refusal, rather than the exception taking the whole conversation list down with it.
+            failedPreviews(missing.size, rejected)
+        } catch (rejected: SQLiteException) {
+            failedPreviews(missing.size, rejected)
         }
 
     /** Not remembered, so the next emission tries again; a count and the exception's type are all that is logged. */
@@ -569,6 +591,8 @@ class TelephonyMessageRepository(
 
     private companion object {
         const val TAG = "SmsOrg/Db"
+
+        const val NANOS_PER_MS = 1_000_000L
 
         /** `03-code-structure.md` §3.3: a single incoming SMS fires the observer several times. */
         const val REQUERY_DEBOUNCE_MS = 150L

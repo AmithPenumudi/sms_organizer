@@ -14,6 +14,8 @@
 #   tools/emulator/cloud-emulator.sh release   # hand the SMS role back (needed before tests)
 #   tools/emulator/cloud-emulator.sh stop
 #
+# build-tools 36.0.0 is installed too: Gradle fails with "Failed to find Build Tools revision 36.0.0" without it (observed 2026-12-16).
+#
 # Build BEFORE starting the emulator. Gradle and the emulator share the
 # container's four CPUs, and running both at once ANR'd the system UI.
 
@@ -39,7 +41,7 @@ setup() {
   export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
   yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install \
     "platform-tools" "emulator" "$IMAGE" \
-    "platforms;android-37.2" "build-tools;37.0.0"
+    "platforms;android-37.2" "build-tools;37.0.0" "build-tools;36.0.0"
   echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd \
     -n "$AVD" -k "$IMAGE" -d pixel_6 --force
 }
