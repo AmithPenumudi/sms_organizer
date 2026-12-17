@@ -3087,6 +3087,11 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Debug only:** constructed in `AppContainer` behind `BuildConfig.DEBUG`; `tools/check-no-debug-tools.py` now also fails a benchmark or release APK that contains the tag `SmsOrg/Perf`.
 - **Done when:** TC-PERF-06 passes, the new mutants are killed, the tag is seen absent from benchmark and release APKs and present in the debug one, and the owner has one cold run's lines (device row 2.8k-a). **Not decided here, and no ADR:** which stage to change; that is the next step, after the numbers.
 
+### 2.8l A provider placeholder is not a name (ADR-0038, TC-READ-14)
+- **Seen on the owner's phone, 2026-12-16** (two screenshots, not reproduced elsewhere): the inbox lists a thread headed `'UNKNOWN_SENDER!'`; opened, it says "Unknown sender" over "No messages in this conversation".
+- **Built:** the placeholder is dropped where `canonical-addresses` is read, so the inbox and the conversation screen both say "Unknown sender". **Not built, deliberately:** dropping the thread, or changing its preview; what a listed thread with no readable message *is* is an open position in the ADR (device row 2.8l-a).
+- **Done when:** TC-READ-14's tests and mutants are green with CI run ids in `docs/07`.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
