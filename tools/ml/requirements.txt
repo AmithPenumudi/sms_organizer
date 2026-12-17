@@ -1,0 +1,3 @@
+# Python 3.9 - 3.11 only. On 3.13 the install fails building an old pyyaml (observed); 3.12 is not supported by the
+# TensorFlow 2.x this pins. Install in a virtual environment: it pulls TensorFlow (large).
+mediapipe-model-maker==0.2.1.4
