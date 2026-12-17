@@ -217,6 +217,11 @@ jobs:
       - name: Corpus tools tests
         run: python3 -I tools/corpus/test_anonymise.py
 
+      # Step 2.4's laptop-side training script: only its data preparation, which is standard library. Training
+      # needs TensorFlow and the owner's corpus and is never run here.
+      - name: ML training script tests
+        run: python3 -I tools/ml/test_train_text_classifier.py
+
       - name: ktlint
         run: ./gradlew ktlintCheck --stacktrace
 
