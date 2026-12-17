@@ -7,7 +7,7 @@ Step **0.3a** of `docs/06-implementation-plan.md`. The scheme is `docs/05-classi
 > the labelled corpus. They live on Naruto's machine (`~/sms-corpus/`), are passed to the
 > accuracy test by path, and `.gitignore` blocks the obvious filenames as a second line of
 > defence — not as permission to put them in the tree. The only corpus in git is the small
-> *synthetic* one at `core/testing/corpus/sample-anonymised.csv` (docs/05 §9).
+> *synthetic* one at `core/classifier/src/test/resources/corpus/sample-anonymised.csv` (docs/05 §9).
 
 Python 3.11+ (3.13 in CI), standard library only. Nothing to install.
 
@@ -61,8 +61,31 @@ Python 3.11+ (3.13 in CI), standard library only. Nothing to install.
    phone number the anonymiser missed. Output is row numbers and counts, so it is safe to
    paste anywhere. Exit code 1 means there are problems.
 
-7. **Measure.** `accuracyTest` and the ≥ 80 % gate are step **0.3b**; they need the
-   `Classifier` from step 0.2. Until then this directory ends at a checked labelled CSV.
+7. **Measure.** From the repository root:
+
+   ```sh
+   ./gradlew :core:classifier:accuracyTest -Pcorpus=~/sms-corpus/labelled.csv
+   ```
+
+   (`gradlew.bat` on Windows. A leading `~/` is expanded by the test itself.) It prints overall accuracy, a
+   confusion matrix and the misclassified rows **by row number** — never a body, an address or a code — and fails
+   below the gate in docs/05 §9. It reads the file as it is: a byte-order mark and Windows line endings are fine.
+
+## On Windows
+
+The commands above are written for a shell like bash. On Windows (PowerShell or cmd):
+
+- Use `py -3` or `python` where this says `python3`; `python3` is usually not on the path.
+- PowerShell and cmd do **not** expand `~` for a program. The scripts here expand a leading `~` themselves, so
+  `~/sms-corpus/backup.xml` works; a full path such as `C:\Users\you\sms-corpus\backup.xml` works too.
+- **Opening the anonymised CSV in Excel by double-click reads it as the local code page**, not UTF-8, so Devanagari
+  and `₹` can show as garbage — **this is Excel's usual behaviour for a CSV with no byte-order mark, and was not
+  observed here (no Excel in the build container)**. If it happens, do not save over the file: use *Data → From
+  Text/CSV*, set *File Origin* to *65001: Unicode (UTF-8)*, and import `expected_otp` as **Text**. LibreOffice and
+  Google Sheets ask for the encoding on import.
+- If you save the labelled sheet as *CSV UTF-8*, Excel prepends a byte-order mark. `validate_labels.py`, the
+  accuracy test and the training script (`tools/ml`) all accept it. (`validate_labels.py` did not until this was
+  fixed: it reported the misleading "missing column(s): address".)
 
 ## What gets replaced, and why not everything
 
@@ -126,7 +149,7 @@ Say it plainly, because the output is only as safe as the assumptions:
 ## Tests
 
 ```sh
-python3 -I tools/corpus/test_anonymise.py          # 51 tests, ~1 s
+python3 -I tools/corpus/test_anonymise.py          # about a second
 python3 -I -m unittest discover -s tools/corpus    # same, via discovery
 ```
 

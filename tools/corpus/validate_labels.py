@@ -128,7 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        with args.csv_path.open(newline="", encoding="utf-8") as handle:
+        # `utf-8-sig`: a spreadsheet's "CSV UTF-8" save starts the file with a byte-order mark, which would
+        # otherwise glue itself to the first column name and report "missing column: address".
+        with args.csv_path.expanduser().open(newline="", encoding="utf-8-sig") as handle:
             report = validate(handle)
     except OSError as exc:
         print(f"validate-labels: {exc}", file=sys.stderr)
