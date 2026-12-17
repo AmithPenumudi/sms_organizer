@@ -1,0 +1,9 @@
+# Python 3.9 - 3.11 only. Install in a virtual environment: it pulls TensorFlow (large).
+#
+# Observed (2026-12, Linux, Python 3.11): `pip install mediapipe-model-maker` ALONE installs a `mediapipe` that is too
+# new (1.4.0), and importing Model Maker then fails with "No module named 'mediapipe.tasks.cc'" -- hence the pin.
+# `tensorflow-metadata` newer than 1.15 prints a protobuf "runtime_version" traceback on every run (harmless, but it
+# looks like a failure) -- hence that pin. On Python 3.13 the install fails building an old pyyaml.
+mediapipe==0.10.21
+mediapipe-model-maker==0.2.1.4
+tensorflow-metadata==1.15.0
