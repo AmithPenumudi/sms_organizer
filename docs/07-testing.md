@@ -3800,6 +3800,7 @@ jobs were, so that they fail independently and in parallel.
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `first-paint` (`.github/workflows/launch-smoke.yml`, third job) | **report only; gates nothing.** Same triggers as `launch` | `tools/perf/test_first_paint_report.py` and `mutants_first_paint_report.py` (the report's own tests, and 14 mutants that must each fail them); then a clean API 34 emulator: `tools/perf/first-paint.sh` seeds a synthetic inbox of the cross of cells in §3.23 into the real provider, reads it as a cold open does, and writes counts, growth ratios and a verdict to the run's summary and to `first-paint-logs`. **Counts are the measurement; no duration is printed and no figure is a phone figure.** **Not yet run in CI**: its first run is the evidence that it works there |
 | `seeded` (`.github/workflows/launch-smoke.yml`, fourth job) | **report only; gates nothing.** Same triggers as `launch` | `tools/smoke/test-seeded.sh` (the script's verdicts against a fake `adb`) and `tools/smoke/mutants-seeded.py` (19 mutants that must each fail them); then a clean API 34 emulator: `tools/smoke/seeded.sh` seeds a synthetic inbox through instrumentation, opens the app on it, saves a screenshot and a `uiautomator` dump of the inbox and of each tab, reads the app's own `ObserveInbox`, then inserts two messages **after** the first scan and watches whether the scan moves them. Exit 1 = the app is broken on a non-empty inbox, exit 2 = a precondition failed or nothing was measured (zero tests, zero rows, an empty screenshot, no conversation observed). See "The seeded-inbox stage" below for what it proves and does not. |
+| `walk` (`.github/workflows/launch-smoke.yml`, fifth job) | **report only; gates nothing, but unlike `seeded` it asserts.** Same triggers as `launch` | `tools/smoke/test_walk.py` (30 tests against a fake `adb` that behaves like a small app, one scenario per way the app can be wrong) and `tools/smoke/mutants-walk.py` (24 mutants that must each fail them); then a clean API 34 emulator: `tools/smoke/walk.sh` seeds the inbox, opens the conversation screen, the OTP chip and Move to, and asserts what each shows. Exit 1 = a screen was reached and showed the wrong thing; exit 2 = not measured (a label it had to tap was not found, a keyguard, an unreadable dump, a seeder that wrote less). Every dump's text and every PASS/FAIL line is in the job log. See "The screen walk" below. |
 | `release` | **not built.** Arrives with the first tag | |
 
 **The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
@@ -3913,6 +3914,48 @@ runner, read from the job logs; **no screenshot was opened by the session that w
 
 **Red/green record: not yet recorded.** Until a `smoke/**` run of this job has been seen to fail on a build that is wrong on a seeded inbox and pass on one that is not, it stays
 report-only, as `launch` and `instrumented` did before it.
+
+### The screen walk (`walk`, step 2.8n)
+
+`seeded` looked at the model; nothing had looked at a screen. `walk` asserts three: the **conversation screen** of a seeded thread (it opens, shows its messages, names its sender, and on leaving
+it **the thread's unread badge and its tab's count are gone: the emulator half of TC-READ-09**), the **OTP chip** (present, offers `483921`, and that is the code in the body), and **Move to**
+(a long press, "More actions", "Move to Promotions": the row leaves Transactions and is in Promotions). **No new `TC-` id**: the walk uses the existing TC-READ-09 and refers to
+TC-OTPUI-01 and the Move-to cases' subject without claiming them; an id is allocated, not grepped for.
+
+**The evidence is the job log.** GitHub Actions artifacts cannot be fetched from a cloud session (§5.1), so a screenshot is saved for a person with a browser and **nothing the walk decides
+depends on it**: every step prints the texts and content-descriptions the `uiautomator` dump holds, and every assertion prints `PASS`/`FAIL` with what it looked for.
+
+**A label not found is not a pass.** Run 49913692160 of the `seeded` stage looked for tabs the app does not have and exited 0. So here: a label the walk must *tap* and cannot find is exit 2
+(not measured); an **absence** (a badge gone, a row left a tab) is asserted only **next to a guard** that must be on the same screen (a missing node on the wrong screen is not an absence: a
+test, `back_stays`, is a "back" that goes nowhere and must be exit 2); a dump that does not parse is not an empty screen; and the first scan having finished is a precondition, not an assumption.
+
+**What the first real runs showed** (runs 50094577752 and 50101487266 on `smoke/2.8n-screen-walk`, API 34 `google_apis` x86_64, KVM runner; **every statement is a `uiautomator` dump's text from the
+job log; no screenshot was opened**; one image): the second run passed all 17 assertions and the three screens behaved as asserted. In the first run the walk failed one assertion, and **the
+assertion was wrong, not the app**: it looked for the code in a *text* node, and the real dump exposes a message bubble as a **content-description** (`Received: <body>, <time>`). The fake `adb`
+had been written by the same hand with the same belief, so the fake and the script agreed with each other and were both wrong: **a fake that models the app as its author imagined it can only
+confirm the author's picture**, and it took one run against the real app to correct it (the fake now mirrors the real dump). Neither the tests nor their mutants could have found it.
+
+**A lead found alongside, and not fixed here: after an import, message dates play no part in the inbox order.** `ImportOrderProbeTest` runs the app's real `ImportMessages` on a synthetic
+file of six threads in two orders, and reads the provider and then the app's inbox. **Two runs** (50101487266 and 50110410619, the second on the merged head); read this in that light.
+
+1. **Repeated in both runs, all six threads each: the provider stamps every imported thread row "now".** `providerThreadAgeMin=0` for threads whose newest message was 1, 5 and 10 days old
+   (`newestMessageAgeMin` 1440, 7200 and 14400). This is its own fact and does not depend on the file: on this provider, message dates cannot order an imported inbox.
+2. **Repeated: a thread's preview is the last message written**, not the newest by date (`providerSnippetIsNewestByDate=false` for all three threads of group A, whose file wrote the newer
+   message first; `true` for group D, whose file wrote it last).
+3. **After an import, message dates play no part in the inbox order, and the order that results is not reproducible on this provider.** Group A (the file writes the oldest thread first) came
+   out `A1,A2,A3` in every run, against a date order of `A3,A2,A1`. Group D (the file writes the newest thread first) came out `D3,D2,D1`, then `D2,D1,D3`, then `D3,D2,D1` (runs 50101487266,
+   50110410619, 50135736800) from the same file and the same code. **An earlier version of this paragraph said the inbox follows the order threads are written, and that D was right by
+   coincidence; that is withdrawn, after the second run contradicted it.** *The tie, observed in the third run:* the probe logged each thread's provider stamp in milliseconds relative to the start
+   of the import, and **all six threads, in both groups, carry exactly the same stamp (`-380` ms, that is, 380 ms before the import began)**: a six-way tie, so nothing in the stamps orders them.
+   That fits an unstable order among them and is all it says. **Not established:** why the stamp precedes the import (a whole-second truncation of the clock is a guess, untested), and what the app's
+   sort does with equal stamps (not read). One run of the stamps; one emulator provider.
+4. **Not established:** what order SMS Backup & Restore or any other real backup app writes its file in, so **no claim is made that a real restore is mis-ordered**; and anything beyond **one emulator
+   provider** (an API 34 `google_apis` image): a phone vendor's provider may behave differently. It would be its own step if it reaches a real inbox.
+
+**What it does not prove.** Selection mode beyond starting one, block, search, settings, dark mode, the copy action of the chip (the clipboard is not read), the conversation screen's send path,
+a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
+them wrongly (clipping, contrast, a count right in the dump and wrong on glass) is not seen by a dump. **Not a gate:** its red/green record (red on a build known to be wrong, green on one that is not)
+is not made; the tests above are evidence about the script's verdicts, not about the app.
 
 **A local gate that is not this list is not a gate.** Step 1.4c added
 `message(messageId)` to `MessageRepository` and ran
