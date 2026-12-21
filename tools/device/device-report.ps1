@@ -7,9 +7,13 @@
   this script. Do not add a projection that returns `body`, `snippet` or
   `address`.
 
-  Read-only on the phone's messages: nothing here writes, deletes, marks read or
-  opens a thread. (Rows that would need that are refused in docs/07 section 7.2,
-  not scripted.)
+  What it changes on the phone: the script's own commands only READ the provider
+  (and read dumpsys output), with ONE opt-in exception, -IncludeReadMutation, which
+  is OFF by default and asks the owner to open one named thread, which marks it
+  read (row 2.8c-a, badge-clear half). The screenshot steps below also ask the
+  owner to open threads in the app, and a build with step 2.8c marks an opened
+  thread read; -SkipShots avoids that. Rows that would need a delete-all, a seeded
+  inbox, a fresh install or a role change are refused in docs/07 section 7.2.
 
   The report starts with "== build and script identity ==": which build is on
   the phone and which copy of THIS script ran. A device row was lost twice
@@ -29,7 +33,9 @@ param(
   [string] $Pkg  = "app.smsorganizer.debug",
   [string] $Act  = "app.smsorganizer.MainActivity",
   [string] $Out  = "device-report.txt",
-  [switch] $SkipShots
+  [switch] $SkipShots,
+  # OFF by default. Marks ONE thread read on this phone (row 2.8c-a, badge-clear half); see the section it guards.
+  [switch] $IncludeReadMutation
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,6 +75,8 @@ echo "## last_update"
 dumpsys package $P 2>/dev/null | grep -m1 'lastUpdateTime='
 echo "## signing"
 dumpsys package $P 2>/dev/null | grep -m3 -i 'signatures'
+echo "## sms_role"
+cmd role get-role-holders android.app.role.SMS 2>/dev/null | head -1
 echo "## end_identity"
 '@
 
@@ -139,6 +147,29 @@ rm -f $Q
 echo "## end3"
 '@
 
+# Row 2.8c-a: unread messages per thread (SMS inbox and MMS inbox), as COUNTS keyed by thread id, plus how many
+# notifications this package has posted. Only `thread_id` is projected; counting is done on the phone with sort and uniq.
+$ProbeUnreadByThread = @'
+#!/system/bin/sh
+Q=/data/local/tmp/dr-unread.out
+echo "## unread_sms"
+content query --uri content://sms/inbox --projection thread_id --where "read=0" > $Q 2>&1
+grep -o 'thread_id=[0-9]*' $Q | sort | uniq -c
+grep -v '^Row:' $Q | grep -v '^No result found' | head -1 | sed 's/^/ERROR: /'
+echo "## unread_mms"
+content query --uri content://mms/inbox --projection thread_id --where "read=0" > $Q 2>&1
+grep -o 'thread_id=[0-9]*' $Q | sort | uniq -c
+grep -v '^Row:' $Q | grep -v '^No result found' | head -1 | sed 's/^/ERROR: /'
+rm -f $Q
+echo "## notifications"
+N=/data/local/tmp/dr-notif.out
+dumpsys notification > $N 2>/dev/null
+total=$(grep -c 'NotificationRecord' $N)
+if [ "$total" -eq 0 ]; then echo "UNANSWERABLE: dumpsys notification listed no records at all"; else grep 'NotificationRecord' $N | grep -c 'pkg=%PKG%'; fi
+rm -f $N
+echo "## end_unread"
+'@
+
 # Pushes a device script, runs it, removes it, and returns the output lines.
 function Invoke-DeviceScript([string] $name, [string] $body) {
   $path = Join-Path $PWD "$name.sh"
@@ -203,6 +234,10 @@ if ($installed) {
   Say "version / signing       : UNANSWERABLE: the package is not installed, so every section that needs the app is NOT ASKED"
 }
 
+$roleHolder = Line 'sms_role'
+$holdsRole = ($roleHolder -and $roleHolder.Trim() -eq $Pkg)
+Say "SMS role holder         : $(if ($roleHolder) { $roleHolder.Trim() } else { 'UNANSWERABLE: cmd role printed no holder on this Android version' })$(if ($holdsRole) { '  (this app)' })"
+
 $scriptHash = 'UNANSWERABLE'
 try { $scriptHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $PSCommandPath).Hash.Substring(0, 12).ToLower() } catch { }
 Say "script file             : $(if ($PSCommandPath) { Split-Path -Leaf $PSCommandPath } else { 'UNANSWERABLE: not run from a file' })  sha256 $scriptHash"
@@ -213,7 +248,7 @@ if ($sc) {
 } else {
   Say "script commit           : UNKNOWN - not run from a checkout"
 }
-Say "probes in this copy     : provider counts; preview cost; sub-select (row 2.8j-a); zero-message thread detail (row 2.8l-a); launch with SmsOrg/Perf lines (rows 2.8k-a, 2.8h-a)"
+Say "probes in this copy     : provider counts; preview cost; sub-select (row 2.8j-a); zero-message thread detail (row 2.8l-a); launch with SmsOrg/Perf lines (rows 2.8k-a, 2.8h-a); badge clear (row 2.8c-a, badge-clear half, only with -IncludeReadMutation)"
 Say ""
 
 # ---- 1. provider probe -----------------------------------------------------
@@ -401,6 +436,107 @@ function Shot([string] $name, [string] $instruction) {
   & $Adb pull /sdcard/shot.png "shot-$name.png" | Out-Null
   & $Adb shell rm -f /sdcard/shot.png | Out-Null
   Say "shot-$name.png written"
+}
+
+# ---- 2b. badge clear (row 2.8c-a, badge-clear half) --------------------------
+# The one place this script asks for a change on the phone, so it is OFF by default.
+# Only the first half of the row is here: open a thread, come back, and see that the provider's unread count for it
+# is gone and stays gone after a restart. The second half ("make another app the default and repeat") is NOT scripted:
+# it is a role change, not a read mutation. While another app holds the role this app stops receiving the owner's
+# messages, and getting the role back is a system dialog.
+# Evidence is the provider's own counts per thread id (and a count of this package's notifications), before and after.
+# The screenshots are not the evidence. Counts only: no body, no address, no snippet, no name.
+
+function Get-UnreadSurvey {
+  $sec = Split-Sections (Invoke-DeviceScript 'dr-unread' $ProbeUnreadByThread.Replace('%PKG%', $Pkg))
+  $counts = @{}
+  $errors = @()
+  foreach ($name in @('unread_sms', 'unread_mms')) {
+    foreach ($line in $sec[$name]) {
+      if ($line -match '^\s*(\d+)\s+thread_id=(\d+)\s*$') {
+        $t = [int] $Matches[2]
+        $c = [int] $Matches[1]
+        if ($counts.ContainsKey($t)) { $counts[$t] = $counts[$t] + $c } else { $counts[$t] = $c }
+      } elseif ($line -match '^ERROR: ') { $errors += $line.Trim() }
+    }
+  }
+  $notif = ($sec['notifications'] | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+  return @{ Counts = $counts; Errors = $errors; Notifications = $notif; Ran = $sec.ContainsKey('end_unread') }
+}
+
+# The thread to name: among threads with unread messages, one whose unread count NO OTHER thread shares, the smallest
+# such count. The owner can see a badge number but not a thread id, so "the conversation whose badge shows K" is only an
+# explicit instruction when K is unique.
+function Get-BadgeCandidate($counts) {
+  $byCount = @{}
+  foreach ($kv in $counts.GetEnumerator()) {
+    if ($kv.Value -ge 1) {
+      if (-not $byCount.ContainsKey($kv.Value)) { $byCount[$kv.Value] = @() }
+      $byCount[$kv.Value] += $kv.Key
+    }
+  }
+  $unique = @($byCount.GetEnumerator() | Where-Object { $_.Value.Count -eq 1 } | Sort-Object -Property Key)
+  if ($unique.Count -lt 1) { return $null }
+  return @{ Thread = [int] $unique[0].Value[0]; Count = [int] $unique[0].Key }
+}
+
+function Show-Count($counts, [int] $thread) { if ($counts.ContainsKey($thread)) { $counts[$thread] } else { 0 } }
+
+Say ""
+Say "== badge clear (row 2.8c-a, badge-clear half) =="
+if (-not $IncludeReadMutation) {
+  Say "SKIPPED: off by default. It marks ONE thread read on this phone and takes its notification down, and nothing in this script undoes that. Re-run with -IncludeReadMutation to include it. Only the badge-clear half is scripted; making another app the default is not."
+} elseif (-not $installed) {
+  Say "NOT ASKED: $Pkg is not installed"
+} else {
+  $before = Get-UnreadSurvey
+  if (-not $before.Ran -or $before.Errors.Count -gt 0) {
+    Say "NOT ASKED: the unread survey did not answer ($(if ($before.Errors.Count -gt 0) { $before.Errors[0] } else { 'its device script stopped early' }))"
+  } else {
+    $cand = Get-BadgeCandidate $before.Counts
+    if (-not $cand) {
+      Say "NOT ASKED: no thread has an unread count that no other thread shares, so an instruction cannot name one thread by its badge"
+    } else {
+      $t = $cand.Thread
+      $k = $cand.Count
+      Say "candidate thread id $t, unread count $k (the only thread with that count)"
+      Say "SMS role holder: $(if ($holdsRole) { 'this app, so opening the thread can write' } else { 'NOT this app, so opening the thread cannot write (FR-M13); an unchanged count is then expected, and that is the row''s second half, which is not scripted' })"
+      Write-Host ""
+      Write-Host "  ABOUT TO CHANGE: opening thread id $t in the app will mark its $k unread message(s) READ on this phone and take its notification down." -ForegroundColor Yellow
+      Write-Host "  Nothing in this script undoes that. To go ahead type $t and press Enter; anything else skips." -ForegroundColor Yellow
+      $typed = Read-Host "  thread id"
+      if ($typed.Trim() -ne "$t") {
+        Say "SKIPPED by the owner at the prompt: nothing was changed"
+      } else {
+        Say "notifications posted by this package, before: $(if ($before.Notifications) { $before.Notifications.Trim() } else { 'UNANSWERABLE' })"
+        Write-Host ""
+        Write-Host "  Open the ONE conversation whose unread badge shows $k (provider thread id $t), then press Back to the list. Do not open any other conversation." -ForegroundColor Cyan
+        Read-Host "  press Enter when you are back on the list"
+        $after = Get-UnreadSurvey
+        & $Adb shell am force-stop $Pkg | Out-Null
+        Start-Sleep -Seconds 2
+        & $Adb shell am start -W -n "$Pkg/$Act" | Out-Null
+        Start-Sleep -Seconds 15
+        $relaunch = Get-UnreadSurvey
+        Say "thread id $t unread, before            : $(Show-Count $before.Counts $t)"
+        Say "thread id $t unread, after opening     : $(if ($after.Ran) { Show-Count $after.Counts $t } else { 'UNANSWERABLE' })"
+        Say "thread id $t unread, after force-stop and relaunch : $(if ($relaunch.Ran) { Show-Count $relaunch.Counts $t } else { 'UNANSWERABLE' })"
+        Say "notifications posted by this package, after opening: $(if ($after.Notifications) { $after.Notifications.Trim() } else { 'UNANSWERABLE' })"
+        foreach ($other in (@($after.Counts.Keys) + @($before.Counts.Keys) | Sort-Object -Unique)) {
+          if ($other -ne $t -and (Show-Count $before.Counts $other) -ne (Show-Count $after.Counts $other)) {
+            Say "ALSO CHANGED: thread id $other went $(Show-Count $before.Counts $other) -> $(Show-Count $after.Counts $other) (another thread was opened, or a message arrived)"
+          }
+        }
+        if ($after.Ran -and $relaunch.Ran -and (Show-Count $after.Counts $t) -eq 0 -and (Show-Count $relaunch.Counts $t) -eq 0) {
+          Say "reading                : the provider holds no unread message for thread id $t after opening, and still none after a restart"
+        } elseif ($after.Ran -and (Show-Count $after.Counts $t) -eq 0) {
+          Say "reading                : cleared by opening; the count after the restart is not 0 or UNANSWERABLE, so it did not survive it"
+        } else {
+          Say "reading                : NOT cleared in the provider (a different thread was opened, the write was refused, or the app is not the role holder)"
+        }
+      }
+    }
+  }
 }
 
 if ($SkipShots) {

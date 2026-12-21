@@ -23,10 +23,17 @@ MUTANTS = [
     ("an error line is reported as the count it happens to produce", ERRORS, 'echo "$n"', 2),
     ("a package that only starts with the name is called installed", 'grep -qx "package:$P"', 'grep -q "package:$P"', 1),
     ("the sub-select projects a body", "--projection thread_id:_id:date", "--projection _id:body", 2),
-    ("the scratch file is left on the phone", "rm -f $Q", ":", 2),
+    ("the scratch file is left on the phone", "rm -f $Q", ":", 3),
     ("the MMS table is asked for under the wrong name", "FROM pdu WHERE", "FROM mms WHERE", 1),
     ("the sub-select ids are not substituted", "IN (%IDS%)", "IN (IDS)", 2),
     ("the thread token is never substituted", ".Replace('%THREAD%', \"$zt\")", ".Replace('%THREAD_X%', \"$zt\")", 1),
+    ("unread counts are not sorted before uniq -c", "| sort | uniq -c", "| uniq -c", 2),
+    ("an empty dumpsys notification is reported as a count of 0", '[ "$total" -eq 0 ]', '[ "$total" -eq 99999 ]', 1),
+    ("notifications are counted for every package", "grep -c 'pkg=%PKG%'", "grep -c 'pkg='", 1),
+    ("the unread survey asks for read messages", '--where "read=0" > $Q', '--where "read=1" > $Q', 2),
+    ("the read mutation is always on", "if (-not $IncludeReadMutation) {", "if ($false) {", 1),
+    ("the owner is not asked to type the thread id", 'if ($typed.Trim() -ne "$t") {', "if ($false) {", 1),
+    ("the role change is scripted", "$Adb shell am force-stop $Pkg | Out-Null\n        Start-Sleep -Seconds 2", "$Adb shell cmd role add-role-holder android.app.role.SMS $Pkg | Out-Null\n        Start-Sleep -Seconds 2", 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 

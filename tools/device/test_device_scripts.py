@@ -33,7 +33,8 @@ case "$uri|$where" in
   'content://mms-sms/conversations?simple=true|') rows _id=1 _id=2 _id=3 _id=4 _id=5;;
   content://mms-sms/conversations*snippet*) rows _id=2 _id=4;;
   content://mms-sms/conversations*message_count*) rows _id=5;;
-  'content://sms/inbox|read=0') none;;
+  'content://sms/inbox|read=0') if [ "$FAKE_SCENARIO" = unread ]; then rows thread_id=4 thread_id=9 thread_id=4 thread_id=4; else none; fi;;
+  'content://mms/inbox|read=0') if [ "$FAKE_SCENARIO" = unread ]; then rows thread_id=9 thread_id=9; else none; fi;;
   'content://sms|') rows thread_id=1 thread_id=1 thread_id=2;;
   'content://mms|') rows thread_id=2 thread_id=3;;
   'content://sms|thread_id=5') if [ "$FAKE_SCENARIO" = nonzero ]; then rows _id=9 _id=10; else none; fi;;
@@ -42,6 +43,10 @@ case "$uri|$where" in
   content://mms*SELECT*) rows thread_id=2;;
   *) echo "fake content: unexpected query: $uri | $where" >&2; exit 2;;
 esac
+"""
+
+CMD_FAKE = r"""#!/usr/bin/env bash
+if [ "$1 $2" = "role get-role-holders" ]; then echo "app.smsorganizer.debug"; fi
 """
 
 PM_FAKE = r"""#!/usr/bin/env bash
@@ -53,6 +58,15 @@ fi
 """
 
 DUMPSYS_FAKE = r"""#!/usr/bin/env bash
+if [ "$1" = notification ]; then
+  if [ "$FAKE_SCENARIO" = nonotif ]; then echo "Notification Manager state:"; exit 0; fi
+  cat <<'EOF'
+  NotificationRecord(0x1: pkg=app.smsorganizer.debug user=UserHandle{0} id=1 tag=null)
+  NotificationRecord(0x2: pkg=app.smsorganizer.debug user=UserHandle{0} id=2 tag=null)
+  NotificationRecord(0x3: pkg=com.example.one user=UserHandle{0} id=3 tag=null)
+EOF
+  exit 0
+fi
 if [ "$FAKE_SCENARIO" = notinstalled ]; then exit 0; fi
 cat <<'EOF'
 Packages:
@@ -90,7 +104,7 @@ class DeviceScriptsTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         bindir = self.tmp / "bin"
         bindir.mkdir()
-        for name, body in (("content", CONTENT_FAKE), ("pm", PM_FAKE), ("dumpsys", DUMPSYS_FAKE)):
+        for name, body in (("content", CONTENT_FAKE), ("pm", PM_FAKE), ("dumpsys", DUMPSYS_FAKE), ("cmd", CMD_FAKE)):
             (bindir / name).write_text(body)
             (bindir / name).chmod(0o755)
         self.bindir = bindir
@@ -114,7 +128,7 @@ class DeviceScriptsTest(unittest.TestCase):
 
     def test_every_probe_is_found_and_parses_with_sh_n(self):
         found = probes()
-        self.assertEqual(set(found), {"ProbeIdentity", "ProbeCounts", "ProbeSubselect", "ProbeZeroThread"})
+        self.assertEqual(set(found), {"ProbeIdentity", "ProbeCounts", "ProbeSubselect", "ProbeZeroThread", "ProbeUnreadByThread"})
         for name, body in found.items():
             path = self.tmp / f"{name}-syntax.sh"
             path.write_text(body.replace("%PKG%", "app.smsorganizer.debug").replace("%IDS%", "1,2,3").replace("%THREAD%", "5") + "\n")
@@ -156,6 +170,7 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertIn("versionName=0.1.0", sec["version_name"][0])
         self.assertIn("lastUpdateTime=2026-12-17 09:30:00", sec["last_update"][0])
         self.assertIn("5f1d9e8a", sec["signing"][0])
+        self.assertEqual(sec["sms_role"], ["app.smsorganizer.debug"])
         self.assertIn("end_identity", sec)
 
     def test_a_package_that_is_only_a_prefix_of_another_is_not_installed(self):
@@ -208,6 +223,56 @@ class DeviceScriptsTest(unittest.TestCase):
         sec, _ = self.run_probe("ProbeZeroThread", "errors", THREAD="5")
         self.assertTrue(sec["zt_sms"][0].startswith("ERROR: "))
         self.assertTrue(sec["zt_pdu"][0].startswith("ERROR: "))
+
+    # ---- unread per thread (row 2.8c-a, badge-clear half) -----------------------------------------------------------
+
+    def test_unread_counts_are_per_thread_and_counts_only(self):
+        # The rows are interleaved (4, 9, 4, 4): without `sort`, uniq -c would split thread 4 into two groups.
+        sec, out = self.run_probe("ProbeUnreadByThread", "unread", PKG="app.smsorganizer.debug")
+        self.assertEqual([ln.split() for ln in sec["unread_sms"]], [["3", "thread_id=4"], ["1", "thread_id=9"]])
+        self.assertEqual([ln.split() for ln in sec["unread_mms"]], [["2", "thread_id=9"]])
+        self.assertNotIn("Row:", out)
+        self.assertIn("end_unread", sec)
+        self.assertFalse((self.tmp / "dr-unread.out").exists())
+        self.assertFalse((self.tmp / "dr-notif.out").exists())
+
+    def test_no_unread_is_an_empty_list_and_a_refusal_is_an_error_line(self):
+        sec, _ = self.run_probe("ProbeUnreadByThread", PKG="app.smsorganizer.debug")
+        self.assertEqual(sec["unread_sms"], [])
+        self.assertEqual(sec["unread_mms"], [])
+        sec, _ = self.run_probe("ProbeUnreadByThread", "errors", PKG="app.smsorganizer.debug")
+        self.assertTrue(sec["unread_sms"][0].startswith("ERROR: "))
+        self.assertTrue(sec["unread_mms"][0].startswith("ERROR: "))
+
+    def test_notifications_are_counted_for_this_package_only(self):
+        sec, _ = self.run_probe("ProbeUnreadByThread", PKG="app.smsorganizer.debug")
+        self.assertEqual(sec["notifications"], ["2"])
+
+    def test_a_dumpsys_that_lists_no_records_is_unanswerable_not_zero(self):
+        sec, _ = self.run_probe("ProbeUnreadByThread", "nonotif", PKG="app.smsorganizer.debug")
+        self.assertTrue(sec["notifications"][0].startswith("UNANSWERABLE"), sec["notifications"])
+
+    # ---- the opt-in mutation: lexical checks on the PowerShell, NOT a parse ------------------------------------------
+
+    def test_the_mutation_switch_is_declared_and_guards_its_section_with_a_visible_skip(self):
+        text = PS1.read_text()
+        self.assertRegex(text, r"\[switch\] \$IncludeReadMutation")
+        self.assertIn("if (-not $IncludeReadMutation) {", text)
+        self.assertRegex(text, r"SKIPPED: off by default[^\n]*-IncludeReadMutation")
+
+    def test_the_mutation_names_the_thread_and_asks_the_owner_to_type_it_before_anything_is_opened(self):
+        text = PS1.read_text()
+        warn = text.index("ABOUT TO CHANGE")
+        confirm = text.index("$typed.Trim() -ne")
+        instruction = text.index("Open the ONE conversation whose unread badge shows")
+        self.assertLess(warn, confirm)
+        self.assertLess(confirm, instruction)
+        self.assertIn("thread id $t in the app will mark", text)
+        self.assertIn("Nothing in this script undoes that", text)
+
+    def test_the_role_change_half_is_not_scripted(self):
+        text = PS1.read_text()
+        self.assertNotRegex(text, r"add-role-holder|remove-role-holder")
 
     # ---- the sub-select (row 2.8j-a) --------------------------------------------------------------------------------
 
