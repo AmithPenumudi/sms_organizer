@@ -2441,7 +2441,14 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-09 | Settings screenshot: light, dark, and font scale 2.0. Step **1.8**. The dark one is taken from the *setting* on a phone in light mode, which is TC-THEME-04 | ✓ |
 | TC-UI-10 | Dark baselines for the screens that had none: Archived (3), Scheduled (4), "Why this category?", the app lock (3), auto-clean and its confirmation dialog (2). Step **2.8p** | ✓ |
 | TC-UI-11 | Dark baselines for the states whose screen had a dark base and they did not: the inbox's three undo snackbars, selection bar, pinned row, scan and unread badges (7); the conversation's selection mode, OTP chip, MMS and MMS-waiting (4). Step **2.8p** | ✓ |
+| TC-UI-12 | Archived folder screenshot: the folder with threads in it, empty, and the un-archive undo (3). Step **2.5a**. `ArchivedScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-13 | Scheduled screen screenshot: the list, empty, the exact-alarm notice, and a file it cannot read (4). Step **2.6b**. `ScheduledScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-14 | App-lock section screenshot: on, off, and the state where the phone has no screen lock to gate on (3). Step **2.8**. `LockScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-15 | Auto-clean screenshot: the Settings section and its confirmation dialog (2). Step **2.3c**. `SettingsScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-16 | "Why this category?" screenshot: light and font scale 2.0 (2). Step **2.2d**. `ConversationScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
+
+**TC-UI-12 to TC-UI-16 claim baselines that already existed.** They record no new test and no new capture: the 14 images they name were recorded between steps 2.2d and 2.8, have been compared by `verifyRoborazziDebug` on every pull request since, and would have failed one the day a screen changed. What was missing was the row that says so, which is why 2.8p could document those screens' dark halves (TC-UI-10) while their light halves were claimed by no id at all. **The shape is now five steps deep (2.2d, 2.3c, 2.5a, 2.6b, 2.8):** a step adds a baseline beside the code it belongs to and does not add the §3.12 row, so the table reads as the coverage and is not it. **The check that would catch it** -- every file under a `screenshots/` directory named by some row of this table -- is not written, and is not written here either: it is recorded as an open position rather than claimed.
 
 **The dark half (TC-UI-10, TC-UI-11, step 2.8p), and which of it is a colour role rather than a composition.**
 Before 2.8p, dark existed only for the base state of each screen: `inbox_dark` held the inbox and not its snackbars,
