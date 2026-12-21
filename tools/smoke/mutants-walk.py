@@ -175,6 +175,8 @@ def kill(mutant, scratch):
 
 
 def main():
+    only = sys.argv[1:]                      # `mutants-walk.py SUBSTRING...` judges only the mutants whose name contains one of them (the identity control still runs)
+    mutants = [m for m in MUTANTS if not only or any(o in m[0] for o in only)]
     results = []
     with tempfile.TemporaryDirectory() as scratch:
         wrong = identity_control(scratch)
@@ -185,11 +187,11 @@ def main():
             return 3
         print("identity control: an unmutated copy gives every intended verdict (%d scenarios)" % len(tw.CASES), flush=True)
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(2, (os.cpu_count() or 2))) as pool:
-            for name, verdict, why in pool.map(lambda m: kill(m, scratch), MUTANTS):
+            for name, verdict, why in pool.map(lambda m: kill(m, scratch), mutants):
                 print("%-9s %s %s" % (verdict, name, why), flush=True)
                 results.append(verdict)
     k, s, r = results.count("killed"), results.count("SURVIVED"), results.count("REJECTED")
-    print("%d mutants: %d killed, %d survived, %d rejected" % (len(MUTANTS), k, s, r))
+    print("%d mutants: %d killed, %d survived, %d rejected" % (len(mutants), k, s, r))
     return 1 if s or r else 0
 
 

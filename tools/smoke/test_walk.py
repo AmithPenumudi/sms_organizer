@@ -67,7 +67,7 @@ def visible():
     out = []
     for t in T:
         hidden = key_of(t[0]) in [key_of(b) for b in st["blocked"]]
-        if sc("block_keeps_self") and t[0] in st["blocked"]: hidden = False      # the blocked thread itself stays, its other route goes
+        if sc("block_keeps_self") and t[0] == "VM-BLKTST": hidden = False      # the blocked thread itself stays, its other route goes
         if sc("short_block_noop") and t[0] == "56767": hidden = False
         if hidden or t[0] in st["deleted"]: continue
         out.append(t)
@@ -151,7 +151,7 @@ def screen():
         if shown: rows += [("", "%d unread message%s" % (shown, "" if shown == 1 else "s"))]
         if t[0] in st["sel"]: rows += [("", "Selected")]
     top = [("", "Search"), ("", "More options")]
-    if st["sel_on"]: top = [("", "Leave selection"), ("%d selected" % len(st["sel"]), ""), ("", "Archive"), ("", "Delete"), ("", "More actions")]
+    if st["sel_on"]: top = [("", "Leave selection"), ("%d selected" % (1 if sc("selected_count_wrong") else len(st["sel"])), ""), ("", "Archive"), ("", "Delete"), ("", "More actions")]
     extra = []
     if st["menu"] == "inbox": extra = [(x, "") for x in ("Archived", "Scheduled", "Blocked", "Mark everything read", "Settings")]
     if st["menu"] == "sel": extra = [("This conversation", ""), ("Pin", ""), ("Mute", ""), ("Mark read", ""), ("Move to Personal", ""), ("Move to Promotions", "")]
@@ -207,8 +207,9 @@ def tap(lab):
             if sc("delete_noop"): return
             gone = [n for n in st["sel"] if n not in kept("delete_keeps")]
             st["deleted"] = st["deleted"] + gone; st["pending"] = list(gone); st["sel"], st["sel_on"] = [], False
+            said = len(gone) + len(kept("delete_keeps")) if sc("announces_selected") else (len(gone) - 1 if sc("announces_wrong") else len(gone))
             if not sc("delete_silent"):
-                st["snack"] = "%d conversations deleted" % len(gone) if len(gone) > 1 else "Conversation deleted"
+                st["snack"] = "%d conversations deleted" % said if said > 1 else "Conversation deleted"
             return
         if lab == "Undo":
             back = [n for n in st.get("pending", []) if n not in kept("undo_skips")]
@@ -345,9 +346,11 @@ CASES = [
     ("TC-SEL-04: back that does not deselect", "sel_back_noop", {}, 1),
     ("TC-SEL-01: a tap in selection mode that does not extend it", "sel_tap_does_not_extend", {}, 1),
     ("TC-SEL-01: a deletion that says nothing", "delete_silent", {}, 1),
-    ("TC-SEL-01: the first of three not deleted", "delete_keeps:longco", {}, 1),
-    ("TC-SEL-01: the second of three not deleted", "delete_keeps:agent", {}, 1),
-    ("TC-SEL-01: the third of three not deleted", "delete_keeps:otp", {}, 1),
+    ("TC-SEL-01: a deletion announced with the wrong count", "announces_wrong", {}, 1),
+    ("TC-SEL-01: a selection label that miscounts", "selected_count_wrong", {}, 1),
+    ("TC-SEL-01: the first of three not deleted", "delete_keeps:longco,announces_selected", {}, 1),
+    ("TC-SEL-01: the second of three not deleted", "delete_keeps:agent,announces_selected", {}, 1),
+    ("TC-SEL-01: the third of three not deleted", "delete_keeps:otp,announces_selected", {}, 1),
     ("TC-SEL-01: undo that skips the first", "undo_skips:longco", {}, 1),
     ("TC-SEL-01: undo that skips the second", "undo_skips:agent", {}, 1),
     ("TC-SEL-01: undo that skips the third", "undo_skips:otp", {}, 1),
