@@ -286,6 +286,18 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertIn("thread id $t in the app will mark", text)
         self.assertIn("Nothing in this script undoes that", text)
 
+    def test_a_run_that_cannot_prompt_says_so_and_changes_nothing(self):
+        # Lexical, NOT a run of the PowerShell: the guard exists, comes before the survey and the warning, and no bare
+        # Read-Host is left in the mutation section (Read-Host throws under -NonInteractive).
+        text = PS1.read_text()
+        section = text[text.index("== badge clear"):text.index("if ($SkipShots) {")]
+        self.assertIn("elseif (-not (Test-CanPrompt)) {", section)
+        self.assertLess(section.index("Test-CanPrompt"), section.index("Get-UnreadSurvey"))
+        self.assertLess(section.index("Test-CanPrompt"), section.index("ABOUT TO CHANGE"))
+        self.assertNotRegex(section, r"(?<!-)Read-Host\b(?!\s+\$prompt)")
+        self.assertIn("function Read-Safe", text)
+        self.assertRegex(text, r"NOT ASKED: this run cannot prompt[^\n]*Nothing was changed")
+
     def test_the_role_change_half_is_not_scripted(self):
         text = PS1.read_text()
         self.assertNotRegex(text, r"add-role-holder|remove-role-holder")

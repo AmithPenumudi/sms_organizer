@@ -452,6 +452,22 @@ function Shot([string] $name, [string] $instruction) {
 # Evidence is the provider's own counts per thread id (and a count of this package's notifications), before and after.
 # The screenshots are not the evidence. Counts only: no body, no address, no snippet, no name.
 
+# Read-Host throws under -NonInteractive and when input is redirected or piped, and this section needs the owner at the
+# keyboard. Ask first, so a run that cannot prompt says why and changes nothing, instead of throwing mid-run.
+function Test-CanPrompt {
+  try {
+    if ([Console]::IsInputRedirected) { return $false }
+    if (-not [Environment]::UserInteractive) { return $false }
+    if ([Environment]::GetCommandLineArgs() | Where-Object { $_ -match '(?i)^-noni' }) { return $false }
+    return $true
+  } catch { return $false }
+}
+
+# Read-Host that returns $null instead of throwing.
+function Read-Safe([string] $prompt) {
+  try { return (Read-Host $prompt) } catch { return $null }
+}
+
 function Get-UnreadSurvey {
   $sec = Split-Sections (Invoke-DeviceScript 'dr-unread' $ProbeUnreadByThread.Replace('%PKG%', $Pkg))
   $counts = @{}
@@ -493,6 +509,8 @@ if (-not $IncludeReadMutation) {
   Say "SKIPPED: off by default. It marks ONE thread read on this phone and takes its notification down, and nothing in this script undoes that. Re-run with -IncludeReadMutation to include it. Only the badge-clear half is scripted; making another app the default is not."
 } elseif (-not $installed) {
   Say "NOT ASKED: $Pkg is not installed"
+} elseif (-not (Test-CanPrompt)) {
+  Say "NOT ASKED: this run cannot prompt (non-interactive, or input is redirected), and this section needs the owner at the keyboard to confirm and to open the thread. Nothing was changed."
 } else {
   $before = Get-UnreadSurvey
   if (-not $before.Ran -or $before.Errors.Count -gt 0) {
@@ -509,14 +527,15 @@ if (-not $IncludeReadMutation) {
       Write-Host ""
       Write-Host "  ABOUT TO CHANGE: opening thread id $t in the app will mark its $k unread message(s) READ on this phone and take its notification down." -ForegroundColor Yellow
       Write-Host "  Nothing in this script undoes that. To go ahead type $t and press Enter; anything else skips." -ForegroundColor Yellow
-      $typed = Read-Host "  thread id"
-      if ($typed.Trim() -ne "$t") {
-        Say "SKIPPED by the owner at the prompt: nothing was changed"
+      $typed = Read-Safe "  thread id"
+      if ($null -eq $typed -or $typed.Trim() -ne "$t") {
+        Say "SKIPPED: no answer, or a different answer, at the prompt: nothing was changed"
       } else {
         Say "notifications posted by this package, before: $(if ($before.Notifications) { $before.Notifications.Trim() } else { 'UNANSWERABLE' })"
         Write-Host ""
         Write-Host "  Open the ONE conversation whose unread badge shows $k (provider thread id $t), then press Back to the list. Do not open any other conversation." -ForegroundColor Cyan
-        Read-Host "  press Enter when you are back on the list"
+        $waited = Read-Safe "  press Enter when you are back on the list"
+        if ($null -eq $waited) { Say "WARNING: could not wait for the owner after the thread was named; the counts below were taken at once and may show no change, and whether the thread was opened is unknown" }
         $after = Get-UnreadSurvey
         & $Adb shell am force-stop $Pkg | Out-Null
         Start-Sleep -Seconds 2
