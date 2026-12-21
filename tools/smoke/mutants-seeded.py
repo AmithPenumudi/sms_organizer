@@ -4,6 +4,11 @@
 A test is not credited until its mutant has been applied and seen to fail it. A mutant that does not parse (`bash -n`) is rejected
 and reported as REJECTED, never counted as killed or as a survivor. Exit 0 only if every mutant was killed.
 Run: python3 -I tools/smoke/mutants-seeded.py
+
+**The identity control.** Before any mutant is judged, an UNMUTATED copy of seeded.sh, in a directory of its own, must pass test-seeded.sh; if it
+does not, the runner stops with exit 3 ("harness broken"). Without it, a mutated copy that fails for a reason unrelated to its mutation (a helper
+file left behind, a path that moved) reads as "killed". That happened to tools/smoke/mutants-walk.py in step 2.8n and went unnoticed; seeded.sh
+has no sibling helper today, so its results were sound, but nothing would have caught the day it gained one.
 """
 import os, subprocess, sys, tempfile
 
@@ -35,6 +40,15 @@ MUTANTS = [
 def main() -> int:
     survivors = rejected = 0
     with tempfile.TemporaryDirectory() as tmp:
+        ctl = os.path.join(tmp, "identity", "seeded.sh")
+        os.makedirs(os.path.dirname(ctl))
+        open(ctl, "w").write(SRC); os.chmod(ctl, 0o755)
+        control = subprocess.run([os.path.join(HERE, "test-seeded.sh")], env={**os.environ, "SEEDED_SCRIPT": ctl}, capture_output=True, text=True)
+        if control.returncode != 0:
+            print("IDENTITY CONTROL FAILED: an UNMUTATED copy does not pass test-seeded.sh, so no mutant result would mean anything")
+            print(control.stdout[-1500:])
+            return 3
+        print("identity control: an unmutated copy passes every decision", flush=True)
         for name, old, new in MUTANTS:
             if SRC.count(old) != 1:
                 print(f"REJECTED  {name}: pattern occurs {SRC.count(old)} times, not once"); rejected += 1; continue
