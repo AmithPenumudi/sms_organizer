@@ -3,8 +3,11 @@ Date: 2026-12-16 · Status: Proposed
 
 ## Context
 Seen on the owner's phone on 2026-12-16, in two screenshots a minute apart (not reproduced anywhere else yet): the inbox lists a row headed with the literal string `'UNKNOWN_SENDER!'` (single quotes and exclamation mark
-included, as the provider stores it) with preview "Attachment"; opening it shows the title "Unknown sender" over "No messages in this conversation". The provider holds 2,518 threads and the three tabs account for roughly 1,775. That is a
-count, not a claim about cause.
+included, as the provider stores it) with preview "Attachment"; opening it shows the title "Unknown sender" over "No messages in this conversation". **An earlier draft of this paragraph compared two numbers that do not compare**, and the comparison is withdrawn: it set the
+provider's thread count beside the three tab badges. The badges count **unread conversations** (`InboxUiState.unreadByTab`,
+FR-S2), not conversations, so the difference between them was never a count of threads the inbox fails to list. One run on the
+owner's phone (2026-12-17, `docs/07` §5.3) reported 2,521 provider threads, 1,774 unread conversations across the three tabs,
+and **3** threads holding no message rows at all.
 
 Two defects are in that one row, and they are separate.
 
