@@ -298,6 +298,26 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertIn("function Read-Safe", text)
         self.assertRegex(text, r"NOT ASKED: this run cannot prompt[^\n]*Nothing was changed")
 
+    def test_the_report_is_written_even_when_the_run_throws(self):
+        # Lexical, NOT a run: the saved report is written in a `finally`, after a `catch` that says where the run stopped,
+        # and nothing else writes it (so a throw before the end cannot lose it).
+        text = PS1.read_text()
+        self.assertRegex(text, r"\} catch \{[^}]*ABORTED[^}]*\} finally \{[^}]*Out-File")
+        self.assertEqual(text.count("Out-File"), 1)
+        self.assertIn("if ($aborted) { exit 1 }", text)
+
+    def test_no_prompt_is_a_bare_read_host_so_a_run_that_cannot_prompt_cannot_throw_there(self):
+        text = PS1.read_text()
+        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        self.assertEqual(code.count("Read-Host"), 1, "Read-Host may appear only inside Read-Safe")
+        self.assertRegex(code, r"function Read-Safe[^\n]*\n[^\n]*Read-Host \$prompt")
+        self.assertIn("elseif (-not (Test-CanPrompt)) {", text[text.index("== screenshots =="):])
+
+    def test_what_the_run_deliberately_changed_is_in_the_saved_report_and_not_only_on_the_console(self):
+        text = PS1.read_text()
+        self.assertIn('Note "ABOUT TO CHANGE:', text)
+        self.assertIn("the owner confirmed by typing thread id", text)
+
     def test_the_role_change_half_is_not_scripted(self):
         text = PS1.read_text()
         self.assertNotRegex(text, r"add-role-holder|remove-role-holder")

@@ -45,6 +45,15 @@ function Say([string] $line) {
   Write-Host $line
   [void] $report.Add($line)
 }
+# Into the saved report only: for a line the console already shows in colour. The saved report is the artefact that gets
+# pasted into docs/07 as evidence, so it must say what a run deliberately CHANGED as well as what it measured.
+function Note([string] $line) { [void] $report.Add($line) }
+$aborted = $false
+
+# Everything from here to the end runs inside try/catch/finally, so a throw anywhere (a phone unplugged mid-run, a prompt
+# that cannot be read) still writes the report with what had been measured, and says where it stopped. The body is not
+# re-indented, to keep this change readable.
+try {
 
 # ---- 0. device -------------------------------------------------------------
 
@@ -436,7 +445,8 @@ if (-not $installed) {
 function Shot([string] $name, [string] $instruction) {
   Write-Host ""
   Write-Host "  $instruction" -ForegroundColor Cyan
-  Read-Host "  press Enter when the screen is showing it"
+  $ready = Read-Safe "  press Enter when the screen is showing it"
+  if ($null -eq $ready) { Say "shot-$name NOT TAKEN: could not read the prompt"; return }
   & $Adb shell screencap -p /sdcard/shot.png | Out-Null
   & $Adb pull /sdcard/shot.png "shot-$name.png" | Out-Null
   & $Adb shell rm -f /sdcard/shot.png | Out-Null
@@ -527,10 +537,12 @@ if (-not $IncludeReadMutation) {
       Write-Host ""
       Write-Host "  ABOUT TO CHANGE: opening thread id $t in the app will mark its $k unread message(s) READ on this phone and take its notification down." -ForegroundColor Yellow
       Write-Host "  Nothing in this script undoes that. To go ahead type $t and press Enter; anything else skips." -ForegroundColor Yellow
+      Note "ABOUT TO CHANGE: opening thread id $t in the app will mark its $k unread message(s) READ on this phone and take its notification down. Nothing in this script undoes that."
       $typed = Read-Safe "  thread id"
       if ($null -eq $typed -or $typed.Trim() -ne "$t") {
         Say "SKIPPED: no answer, or a different answer, at the prompt: nothing was changed"
       } else {
+        Say "the owner confirmed by typing thread id $t: the thread is about to be opened and marked read"
         Say "notifications posted by this package, before: $(if ($before.Notifications) { $before.Notifications.Trim() } else { 'UNANSWERABLE' })"
         Write-Host ""
         Write-Host "  Open the ONE conversation whose unread badge shows $k (provider thread id $t), then press Back to the list. Do not open any other conversation." -ForegroundColor Cyan
@@ -571,6 +583,10 @@ if ($SkipShots) {
   Say ""
   Say "== screenshots =="
   Say "NOT ASKED: $Pkg is not installed"
+} elseif (-not (Test-CanPrompt)) {
+  Say ""
+  Say "== screenshots =="
+  Say "NOT ASKED: this run cannot prompt (non-interactive, or input is redirected), and the screenshots need the owner at the keyboard. Re-run in a terminal, or with -SkipShots."
 } else {
   Say ""
   Say "== screenshots =="
@@ -582,6 +598,14 @@ if ($SkipShots) {
   Shot 'promotions'     'Select the Promotions tab.'
 }
 
-$report -join "`r`n" | Out-File -Encoding utf8 $Out
-Write-Host ""
-Write-Host "wrote $Out and the shot-*.png files in $PWD" -ForegroundColor Green
+} catch {
+  Say ""
+  Say "ABORTED: the script stopped before it finished: $($_.Exception.Message)"
+  Say "(everything above this line is what had been measured)"
+  $aborted = $true
+} finally {
+  $report -join "`r`n" | Out-File -Encoding utf8 $Out
+  Write-Host ""
+  Write-Host "wrote $Out and the shot-*.png files in $PWD" -ForegroundColor Green
+}
+if ($aborted) { exit 1 }

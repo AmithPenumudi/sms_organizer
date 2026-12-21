@@ -33,10 +33,14 @@ MUTANTS = [
     ("the unread survey asks for read messages", '--where "read=0" > $Q', '--where "read=1" > $Q', 2),
     ("the read mutation is always on", "if (-not $IncludeReadMutation) {", "if ($false) {", 1),
     ("the owner is not asked to type the thread id", 'if ($null -eq $typed -or $typed.Trim() -ne "$t") {', "if ($false) {", 1),
-    ("the prompt guard is removed", "} elseif (-not (Test-CanPrompt)) {", "} elseif ($false) {", 1),
+    ("the switch section's prompt guard is removed", "} elseif (-not (Test-CanPrompt)) {\n  Say \"NOT ASKED: this run cannot prompt (non-interactive, or input is redirected), and this section", "} elseif ($false) {\n  Say \"NOT ASKED: this run cannot prompt (non-interactive, or input is redirected), and this section", 1),
     ("the confirmation prompt is a bare Read-Host again", '$typed = Read-Safe "  thread id"', '$typed = Read-Host "  thread id"', 1),
     ("the role change is scripted", "$Adb shell am force-stop $Pkg | Out-Null\n        Start-Sleep -Seconds 2", "$Adb shell cmd role add-role-holder android.app.role.SMS $Pkg | Out-Null\n        Start-Sleep -Seconds 2", 1),
     ("an empty count is defaulted to 0 instead of reported", 'if [ -z "$n" ]; then echo "ERROR: could not read the query output"; return; fi', 'n=${n:-0}', 2),
+    ("the report is written in a second catch, not a finally", "} finally {\n  $report -join", "} catch {\n  $report -join", 1),
+    ("the screenshot prompt is a bare Read-Host again", '$ready = Read-Safe "  press Enter when the screen is showing it"', '$ready = Read-Host "  press Enter when the screen is showing it"', 1),
+    ("the screenshots do not check they can prompt", "} elseif (-not (Test-CanPrompt)) {\n  Say \"\"\n  Say \"== screenshots ==\"", "} elseif ($false) {\n  Say \"\"\n  Say \"== screenshots ==\"", 1),
+    ("the change warning reaches the console but not the saved report", 'Note "ABOUT TO CHANGE:', 'Write-Host "ABOUT TO CHANGE:', 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 
