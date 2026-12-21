@@ -329,3 +329,16 @@ jobs:
 
       - name: Test the walk's verdicts
         run: python3 -I tools/smoke/test_walk.py
+
+  # The walk's MUTANTS, on the final scenario set: 58 mutants behind a mandatory identity control (an unmutated copy must give every intended verdict,
+  # else exit 3, "harness broken"). A campaign takes a couple of hours on four CPUs, which is why it is a job of its own and not a step in front of the
+  # emulator run. Exit 0 only if every survivor is a documented open position (KNOWN_OPEN in the runner, docs/07 §5) and none was rejected.
+  walk-mutants:
+    name: walk mutants (no emulator, long)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the walk's mutants
+        run: python3 -I tools/smoke/mutants-walk.py

@@ -147,6 +147,19 @@ LIKELY = {
 }
 
 
+# Survivors that are DOCUMENTED open positions (docs/07 §5, "The screen walk"): a redundant or unreachable guard, or an assertion pinned only jointly
+# with a neighbour. A survivor NOT in this list, or a rejected mutant, fails the run; a name here that is now KILLED is reported, so the list cannot rot.
+KNOWN_OPEN = {
+    "a seeder that ran no test is accepted": "redundant: the rows-written check catches the same defect",
+    "an import probe that ran no test is accepted": "redundant: the printed-inbox-order check catches the same defect",
+    "an unreadable dump is not refused": "equivalent: an unparseable dump answers 'no' to everything, so the verdict is the same",
+    "an unreadable brightness is not refused (dark)": "unreachable: the baseline check fires first",
+    "TC-SEL-01: an absence in the delete snackbar needs no guard": "redundant: the Undo tap needs the same snackbar",
+    "the chip's code is not the seeded one": "pinned only jointly: the code must also match the body",
+    "TC-THEME-01: Dark applying at once, not checked": "pinned only jointly: the inbox being dark afterwards is asserted too",
+}
+
+
 def order_for(name):
     """The scenario list, the likely killers first."""
     want = list(LIKELY.get(next((k for k in LIKELY if name.startswith(k)), ""), []))
@@ -192,7 +205,16 @@ def main():
                 results.append(verdict)
     k, s, r = results.count("killed"), results.count("SURVIVED"), results.count("REJECTED")
     print("%d mutants: %d killed, %d survived, %d rejected" % (len(mutants), k, s, r))
-    return 1 if s or r else 0
+    surv = [n for n, v in zip([m[0] for m in mutants], results) if v == "SURVIVED"]
+    unknown = [n for n in surv if n not in KNOWN_OPEN]
+    for n in surv:
+        if n in KNOWN_OPEN:
+            print("OPEN      %s -- %s" % (n, KNOWN_OPEN[n]))
+    for n in [n for n, v in zip([m[0] for m in mutants], results) if v == "killed" and n in KNOWN_OPEN]:
+        print("NOTE      '%s' is listed as an open position and is now killed: remove it from KNOWN_OPEN" % n)
+    for n in unknown:
+        print("UNEXPECTED SURVIVOR  %s" % n)
+    return 1 if unknown or r else 0
 
 
 sys.exit(main())
