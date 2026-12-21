@@ -4392,10 +4392,23 @@ any other thread whose count changed (`ALSO CHANGED`, which means another thread
 cannot write, FR-M13, and an unchanged count is then expected). The screenshots are not the evidence; the provider's counts are. **The second half of the row, "make another app the default and repeat", is not scripted:**
 it is a role change, not a read mutation: while another app holds the role this app stops receiving the owner's messages, and getting the role back is a system dialog. It stays an open position in the row.
 
-**What has and has not been run.** The shell inside each device script (`$ProbeIdentity`, `$ProbeCounts`, `$ProbeSubselect`, `$ProbeZeroThread`) is extracted and run by `tools/device/test_device_scripts.py` under `sh -n` and against **fake**
-`content`, `pm` and `dumpsys` commands (20 tests), and `tools/device/mutants_device_scripts.py` applies sixteen mutants, each of which must fail it. **The fakes imitate
-`Row: N col=value`, `No result found.` and a `dumpsys package` layout; the real ones are not run.** **The PowerShell around them has never been parsed or run by anything in this repository's environment**: there is no
-PowerShell interpreter there, and a lexical bracket-balance check is all that stands in for a parse. The first run on a phone is the first execution of that part.
+**What has and has not been run.** The shell inside each device script (`$ProbeIdentity`, `$ProbeCounts`, `$ProbeSubselect`, `$ProbeZeroThread`, `$ProbeUnreadByThread`) is extracted and run by `tools/device/test_device_scripts.py` under `sh -n`
+and against **fake** `content`, `pm`, `dumpsys` and `cmd` commands (21 tests), and `tools/device/mutants_device_scripts.py` applies seventeen mutants, each of which must fail it. **The fakes imitate `Row: N col=value`,
+`No result found.` and one `dumpsys package` layout; the real ones are not run.** **The PowerShell:** the coordinating session reports that it **parses with no errors under `pwsh` 7.4.22** (the real parser, both before and
+after this change) and that it **ran the script end to end against a fake `adb`** with `-SkipShots`, exit 0, with the new sections and their `NOT ASKED` / `UNANSWERABLE` labels printing as designed. That is their observation and
+is not reproduced by anything in this repository; the bracket-balance and token tests here are the stand-ins that remain in the test file. **Still executed by nothing:** a real `adb` and a real phone's `content` and `dumpsys` output
+(including the signing line's layout on the owner's Android version); the interactive paths (the screenshot prompts and the whole `-IncludeReadMutation` section: its prompt, thread selection and relaunch); and git provenance
+on a copy outside a checkout. The first run on a phone is the first execution of those.
+
+**What it leaves on the phone.** Each device script it pushes is removed with `adb shell rm -f` after it runs, and each scratch file a device script writes (`dr-query.out`, `dr-thread.out`, `dr-unread.out`, `dr-notif.out`) is
+removed by that script at the end of the step that wrote it (a test checks the first four and a mutant that leaves one is killed). **Limit:** a run that is interrupted (the cable pulled, the phone locked mid-step) can leave
+`dr-*.sh` or `dr-*.out` in `/data/local/tmp`. They hold structural columns only (row numbers, thread ids, `read`), never a body or an address, and `adb shell rm -f /data/local/tmp/dr-*` clears them. **One guard is
+seen only in a harness (`docs/10` §4 rule 11, said in those words):** a count that comes back empty because the scratch file could not be written is reported as `ERROR: could not read the query output` and not as 0
+(defaulting it to 0 would be exactly the plausible number this script exists to avoid). It was found with a fake that has no `/data/local/tmp`; on a real phone `> file` creates the file even when the query fails, so the case
+has **not** been observed on one.
+
+**Before running it on the owner's machine:** PowerShell sends its own usage telemetry to Microsoft unless `POWERSHELL_TELEMETRY_OPTOUT=1` is set (the coordinating session's run attempted it and this container's proxy refused).
+It carries no script content and no phone data, so this is a note and not a leak; set it first anyway, given what the script touches. The script's usage comment says so.
 
 **What it is not.** It is not a gate and nothing runs it automatically. The
 screenshots are taken behind a prompt, so the figures and the images come from

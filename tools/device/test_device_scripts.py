@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Runs the device-side shell scripts embedded in device-report.ps1 against FAKE `content`, `pm` and `dumpsys` commands.
 
-WHAT THIS DOES AND DOES NOT COVER. The PowerShell around those scripts has never been parsed or run by anything in this
-repository's environment (no PowerShell interpreter). The shell inside each `$Probe...` here-string can be, and is: it is
+WHAT THIS DOES AND DOES NOT COVER. This file does not parse or run the PowerShell: no PowerShell interpreter is available to it.
+(The coordinating session separately parsed the script with pwsh 7.4.22 and ran it against a fake adb; that is its observation,
+not something this file reproduces.) The shell inside each `$Probe...` here-string can be, and is: it is
 extracted, checked with `sh -n`, and run here against fakes of the three phone commands it calls. That covers the quoting and
 the counting, which is where the earlier one-liners died. It does NOT cover the real `content` command's output format
 beyond the `Row: N col=value` lines and "No result found." the fakes imitate, the real `dumpsys package` layout, or any of the
@@ -198,6 +199,21 @@ class DeviceScriptsTest(unittest.TestCase):
         sec, _ = self.run_probe("ProbeCounts", "errors")
         for name in ("threads_total", "sms_total", "sms_unread", "mms_total"):
             self.assertTrue(sec[name][0].startswith("ERROR: "), f"{name}: {sec[name]}")
+
+    def test_an_unreadable_query_output_is_an_error_not_a_zero(self):
+        # Provenance, in the repo's own terms (docs/10 section 4 rule 11): this guard is for a fault seen ONLY in a harness
+        # (a phone whose scratch directory cannot be written). On a real phone `> file` creates the file even when the query
+        # fails, so grep returns a real 0. It has NOT been observed on a phone. It is kept because the cost is one test and
+        # the alternative, defaulting an empty count to 0, would print the plausible number this script exists to avoid.
+        body = probes()["ProbeCounts"].replace("/data/local/tmp", str(self.tmp / "no-such-dir"))
+        script = self.tmp / "unwritable.sh"
+        script.write_text(body + "\n")
+        env = dict(os.environ, PATH=f"{self.bindir}:{os.environ['PATH']}", FAKE_SCENARIO="normal", FAKE_LOG=str(self.log))
+        run = subprocess.run(["sh", str(script)], capture_output=True, text=True, env=env)
+        sec = sections(run.stdout)
+        for name in ("threads_total", "sms_total", "sms_unread", "mms_total"):
+            self.assertTrue(sec[name][0].startswith("ERROR: "), f"{name}: {sec[name]}")
+            self.assertNotEqual(sec[name][0].strip(), "0")
 
     def test_the_scratch_file_is_removed(self):
         self.run_probe("ProbeCounts")

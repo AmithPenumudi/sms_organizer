@@ -23,6 +23,7 @@
 
   Usage, from the folder that holds adb.exe:
 
+      $env:POWERSHELL_TELEMETRY_OPTOUT = "1"   # PowerShell's own usage telemetry; no script content or phone data
       .\device-report.ps1
 
   Writes device-report.txt (counts and timings) and shot-*.png beside itself.
@@ -88,7 +89,8 @@ Q=/data/local/tmp/dr-query.out
 ask() {
   if [ -n "$3" ]; then content query --uri "$1" --projection "$2" --where "$3" > $Q 2>&1
   else content query --uri "$1" --projection "$2" > $Q 2>&1; fi
-  n=$(grep -c '^Row:' $Q)
+  n=$(grep -c '^Row:' $Q 2>/dev/null)
+  if [ -z "$n" ]; then echo "ERROR: could not read the query output"; return; fi
   bad=$(grep -v '^Row:' $Q | grep -v '^No result found' | head -1)
   if [ "$n" -eq 0 ] && [ -n "$bad" ]; then echo "ERROR: $bad"; else echo "$n"; fi
 }
@@ -135,7 +137,8 @@ T=%THREAD%
 Q=/data/local/tmp/dr-thread.out
 ask() {
   content query --uri "$1" --projection _id --where "thread_id=$T" > $Q 2>&1
-  n=$(grep -c '^Row:' $Q)
+  n=$(grep -c '^Row:' $Q 2>/dev/null)
+  if [ -z "$n" ]; then echo "ERROR: could not read the query output"; return; fi
   bad=$(grep -v '^Row:' $Q | grep -v '^No result found' | head -1)
   if [ "$n" -eq 0 ] && [ -n "$bad" ]; then echo "ERROR: $bad"; else echo "$n"; fi
 }
@@ -164,8 +167,10 @@ rm -f $Q
 echo "## notifications"
 N=/data/local/tmp/dr-notif.out
 dumpsys notification > $N 2>/dev/null
-total=$(grep -c 'NotificationRecord' $N)
-if [ "$total" -eq 0 ]; then echo "UNANSWERABLE: dumpsys notification listed no records at all"; else grep 'NotificationRecord' $N | grep -c 'pkg=%PKG%'; fi
+total=$(grep -c 'NotificationRecord' $N 2>/dev/null)
+if [ -z "$total" ]; then echo "UNANSWERABLE: could not read the dumpsys output"
+elif [ "$total" -eq 0 ]; then echo "UNANSWERABLE: dumpsys notification listed no records at all"
+else grep 'NotificationRecord' $N | grep -c 'pkg=%PKG%'; fi
 rm -f $N
 echo "## end_unread"
 '@

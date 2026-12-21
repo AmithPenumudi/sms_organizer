@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SOURCE = (HERE / "device-report.ps1").read_text()
 
-COUNT = "n=$(grep -c '^Row:' $Q)"
+COUNT = "n=$(grep -c '^Row:' $Q 2>/dev/null)"
 ERRORS = 'if [ "$n" -eq 0 ] && [ -n "$bad" ]; then echo "ERROR: $bad"; else echo "$n"; fi'
 
 # (name, old, new, how many times old must occur)
@@ -34,6 +34,7 @@ MUTANTS = [
     ("the read mutation is always on", "if (-not $IncludeReadMutation) {", "if ($false) {", 1),
     ("the owner is not asked to type the thread id", 'if ($typed.Trim() -ne "$t") {', "if ($false) {", 1),
     ("the role change is scripted", "$Adb shell am force-stop $Pkg | Out-Null\n        Start-Sleep -Seconds 2", "$Adb shell cmd role add-role-holder android.app.role.SMS $Pkg | Out-Null\n        Start-Sleep -Seconds 2", 1),
+    ("an empty count is defaulted to 0 instead of reported", 'if [ -z "$n" ]; then echo "ERROR: could not read the query output"; return; fi', 'n=${n:-0}', 2),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 
