@@ -54,7 +54,8 @@ T = [
 BODIES = {"Hey, it is me": "+919000000001", "Statement notice 1 of 20": "VM-LONGCO", "Big sale at Shoply": "BZ-SHOPLY"}
 st = json.load(open(S)) if os.path.exists(S) else dict(
     mode="none", tab="personal", conv="", sel=[], sel_on=False, menu="", snack="", deleted=[], blocked=[], moved={}, read=[],
-    q="", focus=False, theme="light", applied="light", night="auto", raw=False, contact=False, allread=False)
+    q="", focus=False, theme="dark" if "starts_dark" in SC else "light", applied="dark" if "starts_dark" in SC else "light",
+    night="auto", raw=False, contact=False, allread=False)
 def save(): json.dump(st, open(S, "w"))
 
 def key_of(name):
@@ -266,6 +267,7 @@ if cmd == "logcat":
             print("I/IMPORTORDER: group=D inboxOrder=D1,D2,D3 dateOrder=D3,D2,D1 matches=false")
     elif "SEED:I" in a:
         w = os.environ.get("FAKE_SEED", "ok")
+        if w == "zero_tests": sys.exit(0)        # no test ran, so nothing logged: a real run cannot print a count it never computed
         print("I/SEED: phase=initial rowsBefore=0 rowsAfter=32 rowsWritten=%s expected=%s" % (("32", "32") if w == "ok" else ("20", "32") if w == "short" else ("0", "0")))
     sys.exit(0)
 if cmd == "exec-out":
@@ -358,6 +360,7 @@ CASES = [
     ("no tabs", "no_tabs", {}, 2),
     ("a keyguard", "keyguard", {}, 2),
     ("an unreadable dump", "unreadable", {}, 2),
+    ("a device that starts dark, where a switch to Dark could not be seen", "starts_dark", {}, 2),
     ("a contact that could not be inserted", "no_contact", {}, 2),
     ("a failed install", "ok", {"FAKE_INSTALL": "bad"}, 2),
     ("a role that never moves", "ok", {"FAKE_HOLDER": "com.android.messaging"}, 2),
