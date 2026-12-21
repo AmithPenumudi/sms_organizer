@@ -79,7 +79,8 @@ def unread(t):
     if st["allread"] and not (sc("allread_partial") and tab_of(t) == "promo"): return 0
     return 0 if t[0] in st["read"] else t[2]
 def count(tab):
-    if sc("tab_count_stays"): return len([t for t in visible() if tab_of(t) == tab and t[2] > 0])   # the tab ignores what was read
+    # The tab ignores what OPENING a thread read, and still honours "mark everything read": a scenario must break one thing, not two sections.
+    if sc("tab_count_stays"): return len([t for t in visible() if tab_of(t) == tab and (0 if st["allread"] else t[2]) > 0])
     return len([t for t in visible() if tab_of(t) == tab and unread(t) > 0])
 def title(tab, name):
     n = count(tab)
@@ -147,7 +148,7 @@ def screen():
         copied = sc("move_copied") and t[0] in st["moved"] and t[1] == st["tab"]   # moved, and still in the tab it left
         if tab_of(t) != st["tab"] and not copied: continue
         rows += [(t[0], ""), (t[3], "")]
-        shown = t[2] if sc("row_badge_stays") else unread(t)                       # the row ignores what was read
+        shown = (0 if st["allread"] else t[2]) if sc("row_badge_stays") else unread(t)   # the row ignores what OPENING read, not "mark everything read"
         if sc("allread_rows_promo") and st["allread"] and tab_of(t) == "promo": shown = t[2]   # the Promotions rows keep their badges (the tab counts clear)
         if shown: rows += [("", "%d unread message%s" % (shown, "" if shown == 1 else "s"))]
         if t[0] in st["sel"]: rows += [("", "Selected")]
