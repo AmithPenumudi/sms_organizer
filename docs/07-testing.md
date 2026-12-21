@@ -4371,7 +4371,7 @@ cost a whole phone session, and **neither was visible in the report**: it printe
 provider section says whether its device script ran to its end marker; `== sub-select, accepted or refused ==` says `NOT ASKED` (no thread ids) or `NOT ANSWERED` (the device script stopped early) before it says
 `N rows` or `REFUSED`; `== launch ==` prints `no SmsOrg/Perf lines - installed build predates step 2.8k` when no stage line appears, and `NOT ASKED` when the package is not installed. **The counts themselves changed:**
 they count only `Row:` lines, because `wc -l` counted the one line `No result found.` as a row and an error line as one too, which is exactly a plausible number standing in for an answer. The figures in the 2026-12-17 table below were
-taken with `wc -l`; a count of zero rows could have read 1 then, and none of the table's counts is zero.
+taken with `wc -l`, which read the single line `No result found.` as one row: **a true zero would therefore have been recorded as 1**, never as 0. What clears the table is that **no count in it is 1** (the smallest is 3, the threads with no message rows), so none of its figures can be a disguised zero. A zero in a future report is now a real 0, and an error is an `ERROR:` line.
 
 **Row 2.8l-a's second half is scripted.** From the threads the provider lists with no messages, the script picks one and reports **the number of rows in `sms` and in `pdu` for that thread id, and nothing else**: no body,
 no address, no date, no id but the thread id. Both 0 means the thread really holds no message; either non-zero means this app's reader is missing messages, which is the row's actual question.
