@@ -162,7 +162,18 @@ expect_gone() { # name needle guard: the needle must go, and the guard must be o
   while :; do
     dump_now
     "${UIA[@]}" has "$CUR" "$guard" || { show "guard-missing"; not_measured "$name: the guard '$guard' is not on screen, so the absence of '$needle' would prove nothing"; }
-    "${UIA[@]}" has "$CUR" "$needle" || { pass "$name  ('$needle' gone, '$guard' present)"; return; }
+    if ! "${UIA[@]}" has "$CUR" "$needle"; then
+      # A dump holds only what is VISIBLE, so a row scrolled out of view reads as gone (a real run lost VM-TESTBK below the fold when equal provider
+      # stamps shuffled the list). Look one screen further down, then put the list back, before calling it absent.
+      adb shell input swipe 540 1800 540 600 300; sleep "$SETTLE"
+      dump_now
+      if "${UIA[@]}" has "$CUR" "$needle"; then
+        adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
+        fail "$name  ('$needle' is below the fold: not gone)"; return
+      fi
+      adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
+      pass "$name  ('$needle' gone, '$guard' present, nothing below the fold)"; return
+    fi
     [ "$SECONDS" -ge "$end" ] && break
     sleep "$POLL"
   done
