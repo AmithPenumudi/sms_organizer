@@ -4037,6 +4037,10 @@ that gets killed is reported so the list cannot rot, and **a survivor that is no
 were killed in the second, **after a scenario had to be corrected because it had also broken the later mark-everything-read check and hidden them**: a scenario must break one thing, and the audit that now lists the
 assertions each scenario fails is how that was looked for. **What this does not establish:** a mutant killed in the first campaign was killed against the scenarios as they stood then, and a few scenarios were
 changed afterwards, so **"every mutant killed except seven" is the claim of a full campaign on the final scenario set, which runs as the `walk-mutants` job and is not claimed here until a run of it is quoted.**
+**What the one CI run of that job (run 50861289261, on the head merged with `main`) established before it was cancelled** (at 58 minutes, by the force-push of the branch during the history rewrite, not by a failure):
+the identity control passed on the runner, and **21 of the 58 mutants were judged: 17 killed, 4 survived, and all four are among the seven documented open positions** (the seeder's and the import probe's "ran at
+least one test" checks, the unreadable-dump refusal, the brightness guard in the dark check); no unexpected survivor among them. **The other 37 were not judged**, so this is partial evidence and not the full
+campaign, and a complete run of `walk-mutants` is still to be quoted here.
 
 **What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
