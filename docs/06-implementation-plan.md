@@ -3118,6 +3118,35 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** the scenarios and every mutant are green with CI run ids in `docs/07`, and the PR says what it did not walk.
 - **Not built, and why:** **TC-SEL-02** (an unread count dropping when messages are marked read in a thread) is **not walkable on this harness**: opening a thread already marks it all read, so there is no unread message left to select. The muted and archived part of **TC-SEL-03**; scroll-to-message on a search result (TC-SRCH-01); notification suppression for a blocked sender (TC-BLK-01); TC-THEME-04 (a baseline from the setting, which is Roborazzi's and **step 2.8p covers by baseline: the two read as halves of one gap**, this walk covering the running app and 2.8p the drawn pixels); and anything needing a phone. **The job is not promoted to a gate.**
 
+### 2.8p The dark baselines that were never taken (`TC-UI-10`, `TC-UI-11`)
+- **Why:** 53 committed baselines, and dark existed only for the *base* state of each screen. Whole screens had no dark
+  baseline at all -- Archived, Scheduled, "Why this category?", the app lock, auto-clean -- and screens that had one
+  had it only for themselves: `inbox_dark` holds the inbox, not its three undo snackbars, its selection bar, its scan
+  or its badges. Snackbars, dialogs and the selection bar are the surfaces that carry their *own* colour roles, and
+  they were exactly what nothing drew in dark. 2.8n's walk says plainly that dark mode is not what it covers; this is
+  the half that pixels can cover and a walk cannot.
+- **This is coverage of a decision already made, not a guard for a fault nobody has seen** (`docs/10` §4 rule 11).
+  TC-THEME-04 settled in step 1.8 that dark rendering is worth pinning with an image; what 2.8p does is finish applying
+  that decision to the states it was never applied to. No hardcoded colour was found first and none is claimed: the
+  only `Color.Black` in the app is a Material vector path that `Icon`'s tint overrides, and there is no
+  `Color.Unspecified` anywhere.
+- **Built:** 24 captures across three modules -- `feature:inbox` (Archived 3, Scheduled 4, the inbox's own 7),
+  `feature:settings` (app lock 3, auto-clean 2), `feature:conversation` (the why-category dialog, and 4 thread states).
+  **No baseline was re-recorded.** Every `recordRoborazziDebug` ran under a `--tests` filter so only the named class
+  could write, and `git status` was read after each for a modified `.png`. None ever appeared.
+- **What the mutants showed, and it is not what the step assumed.** Each claim was tested by mutating one role of the
+  dark scheme and reading which baselines fail (`docs/10` §4 rule 6). Three of the new captures close a **colour-role**
+  gap: `inverseSurface` fails the four undo snackbars and nothing older; `error` fails `scheduled_list_dark` and
+  `inbox_scanning_dark` and nothing older in that module; `surfaceContainerHigh` fails
+  `settings_auto_clean_confirm_dark` and nothing else in `feature:settings`. The rest close **composition** gaps and
+  say so: `secondaryContainer` was already in `inbox_dark`, `surfaceContainerHigh` already in `message_details_dark`,
+  and `error` already in `conversation_dark`. Each test's comment carries the narrower claim its run supports, because
+  the first draft of all three claimed more.
+- **Done when:** TC-UI-10 and TC-UI-11 verify, every existing baseline verifies untouched, and each new claim has a
+  mutant beside it (`docs/07` §3.12).
+- **Not built:** the emulator walk (2.8o's), any new screen, any change to the comparison's strictness, and the
+  font-scale half of these states -- dark was the gap that was asked for and the only one measured.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

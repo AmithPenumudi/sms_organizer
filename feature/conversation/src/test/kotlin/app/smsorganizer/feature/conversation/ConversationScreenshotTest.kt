@@ -178,6 +178,48 @@ class ConversationScreenshotTest {
      * button at all.
      */
     @Test
+    fun groupConversationWithAttachmentsInDarkTheme() =
+        capture("conversation_mms_dark") {
+            SmsOrganizerTheme(darkTheme = true, dynamicColor = false) {
+                ConversationScreen(
+                    state =
+                        ConversationUiState(
+                            title = "Sakura, Ravi",
+                            messages = SEEDED_GROUP_MESSAGES,
+                            isLoading = false,
+                            senderNames = SEEDED_SENDERS,
+                        ),
+                    onBack = {},
+                    onDraftChange = {},
+                    onSelectSim = {},
+                    onSend = {},
+                    onRetry = {},
+                    onDownload = {},
+                    onBlockSender = {},
+                    onForward = {},
+                    onToggleSelection = {},
+                    onClearSelection = {},
+                    onDeleteSelected = {},
+                    onMarkSelectedRead = {},
+                    onUndoDelete = {},
+                    now = NOW,
+                    zone = UTC,
+                )
+            }
+        }
+
+    /**
+     * Step 1.5d-ii's half of TC-MMS-03: the three things a thread can say about
+     * a message that has not been downloaded, on one screen.
+     *
+     * All three at once because they differ by a word and a colour, and the
+     * thing a baseline is for is that the three are *distinguishable*: one
+     * waiting with a Download beside it, one whose fetch failed drawn in the
+     * error colour with Try again, and one the carrier no longer holds with no
+     * button at all.
+     */
+
+    @Test
     fun waitingMmsStates() =
         capture("conversation_mms_waiting") {
             SmsOrganizerTheme(darkTheme = false, dynamicColor = false) {
@@ -222,6 +264,51 @@ class ConversationScreenshotTest {
      * TC-DET-01 is about and what a blank would look like if it came back.
      */
     @Test
+    fun waitingMmsStatesInDarkTheme() =
+        capture("conversation_mms_waiting_dark") {
+            SmsOrganizerTheme(darkTheme = true, dynamicColor = false) {
+                ConversationScreen(
+                    state =
+                        ConversationUiState(
+                            title = "Sakura",
+                            messages = SEEDED_WAITING_MESSAGES,
+                            isLoading = false,
+                        ),
+                    onBack = {},
+                    onDraftChange = {},
+                    onSelectSim = {},
+                    onSend = {},
+                    onRetry = {},
+                    onDownload = {},
+                    onBlockSender = {},
+                    onForward = {},
+                    onToggleSelection = {},
+                    onClearSelection = {},
+                    onDeleteSelected = {},
+                    onMarkSelectedRead = {},
+                    onUndoDelete = {},
+                    now = NOW,
+                    zone = UTC,
+                )
+            }
+        }
+
+    /**
+     * TC-UI-06 (step 1.7a): what is known about one message, which is the only
+     * visible thing this step adds.
+     *
+     * Captured as the dialog's own node rather than through `onRoot`, because a
+     * dialog is a window of its own: the root is the thread behind it, with no
+     * dialog in it at all.
+     *
+     * The seeded message is the interesting one and not the tidy one -- a
+     * received message whose sender's network gave no `date_sent`, carried by a
+     * SIM that is no longer in the phone, with no delivery report. All three
+     * lines therefore read as words rather than values, which is exactly what
+     * TC-DET-01 is about and what a blank would look like if it came back.
+     */
+
+    @Test
     fun messageDetailsInLightTheme() = captureDialog("message_details_light") { Details(darkTheme = false) }
 
     @Test
@@ -258,6 +345,52 @@ class ConversationScreenshotTest {
     @Config(fontScale = 2f)
     fun whyThisCategoryAtDoubleFontScale() = captureDialog("why_category_font_scale_2") { Why() }
 
+    // ---- TC-UI-10 and TC-UI-11 (step 2.8p): the dark half of this screen's other states. ----
+    //
+    // `conversation_dark` holds the thread and its bubbles, and not a dialog, a selection bar, a
+    // photo or a message still at the carrier. Which of those is a *colour role* this module had
+    // never drawn in dark was measured, one role of the dark scheme mutated at a time:
+    //
+    //   secondaryContainer -> conversation_selection_dark alone. New: nothing here had it.
+    //   surfaceContainerHigh -> why_category_dark **and message_details_dark**, which already had
+    //                     it. So the second dialog is not a new role, it is a second dialog.
+    //   error -> conversation_mms_waiting_dark and conversation_selection_dark, **and
+    //                     conversation_dark**, which already had a failed send in it.
+    //
+    // So only the selection bar closes a role gap here. The rest close composition gaps -- a
+    // photo's bubble, three carrier states that must stay distinguishable (docs/07 §3.12), a code
+    // meant to be read at a glance -- which is a smaller claim than the one this comment made in
+    // its first draft, and the one the runs support.
+
+    /**
+     * "Why this category?" in dark (TC-UI-10). It had a light baseline and a font-scale one and no
+     * dark, which for a dialog is the gap worth closing first: a dialog is its own window on
+     * `surfaceContainerHigh`, a role the thread behind it never draws.
+     */
+    @Test
+    fun whyThisCategoryInDarkTheme() = captureDialog("why_category_dark") { Why(darkTheme = true) }
+
+    /** Selection mode in dark (TC-UI-11): the bar that replaces the top bar, and two tinted bubbles. */
+    @Test
+    fun conversationInSelectionModeInDarkTheme() =
+        capture("conversation_selection_dark") {
+            Conversation(
+                darkTheme = true,
+                selected = setOf(MessageRef(4, MessageKind.SMS), MessageRef(5, MessageKind.SMS)),
+            )
+        }
+
+    /** The OTP chip in dark (TC-UI-11): the one element in a thread that exists to be read at a glance. */
+    @Test
+    fun conversationWithAnOtpChipInDarkTheme() =
+        capture("conversation_otp_chip_dark") {
+            Conversation(
+                darkTheme = true,
+                messages = listOf(SEEDED_DETAILS_MESSAGE),
+                otps = mapOf(SEEDED_DETAILS_MESSAGE.ref to "482913"),
+            )
+        }
+
     /**
      * The OTP chip (FR-S4, step 2.3a) under a bank's code, in the thread a user
      * would be reading with the code in hand.
@@ -273,8 +406,8 @@ class ConversationScreenshotTest {
         }
 
     @Composable
-    private fun Why() {
-        SmsOrganizerTheme(darkTheme = false, dynamicColor = false) {
+    private fun Why(darkTheme: Boolean = false) {
+        SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
             WhyCategoryDialog(
                 explanation = CategoryExplanation(Category.TRANSACTIONAL, CategoryExplanation.Basis.DLT_SUFFIX),
                 onDismiss = {},
