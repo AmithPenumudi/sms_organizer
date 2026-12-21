@@ -270,12 +270,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The walk's own verdicts against a fake `adb` that behaves like a small app, and the mutants that must each make those tests fail.
-      - name: Test the walk's verdicts and run its mutants
-        run: |
-          python3 -I tools/smoke/test_walk.py
-          python3 -I tools/smoke/mutants-walk.py
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -322,3 +316,16 @@ jobs:
           name: walk-logs
           path: build/smoke/walk/
           if-no-files-found: warn
+
+  # The walk's OWN verdicts, against a fake `adb` that behaves like a small app, and (below) the mutants that must each make those tests fail.
+  # No emulator: it runs beside the `walk` job and is quick, and it is its own job because a campaign of this size does not belong in front of a
+  # 20-minute emulator run. It says whether the SCRIPT decides as intended; it says nothing about the app (the fake is the author's picture).
+  walk-verdicts:
+    name: walk verdicts and mutants (no emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the walk's verdicts
+        run: python3 -I tools/smoke/test_walk.py

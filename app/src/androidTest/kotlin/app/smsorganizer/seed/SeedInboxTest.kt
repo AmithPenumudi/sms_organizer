@@ -73,6 +73,9 @@ class SeedInboxTest {
         val credit =
             "Rs.1,200.00 credited to a/c XX1234 on 14-12-26 by UPI ref 000000000001. " +
                 "Avl bal Rs.12,500.00"
+        val bank2 =
+            "Rs.300.00 debited from a/c XX1234 on 15-12-26 at TESTSHOP. " +
+                "Avl bal Rs.9,700.00. Not you? Call 1800-000-0000"
         val promo =
             "Big sale at Shoply! Flat 50% off on everything this weekend. " +
                 "Shop now: shoply.example/sale T&C apply"
@@ -91,6 +94,13 @@ class SeedInboxTest {
                 Seed("VM-TESTBK", credit, 60 * 26, false),
                 // A promotional sender.
                 Seed("BZ-SHOPLY", promo, 90, false),
+                // Senders for the blocking walk (step 2.8o): one brand reached by two operator routes (TC-BLK-02), and the short
+                // code 56767 beside a DLT header whose brand is the same digits (TC-BLK-03, docs/04 §3). Both brands are two to
+                // six characters, because a header outside that shape is classified DEFAULT (docs/07 §5, the seven-character trap).
+                Seed("VM-BLKTST", bank2, 55, false),
+                Seed("AX-BLKTST", bank2, 56, false),
+                Seed("AX-56767-T", bank2, 57, false),
+                Seed("56767", promo, 58, false),
             )
         // One thread of twenty messages (the newestByThread shape): all read but the newest two.
         for (i in 1..LONG_THREAD) {
