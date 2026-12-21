@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Runs the device-side shell scripts embedded in device-report.ps1 against FAKE `content`, `pm` and `dumpsys` commands.
+
+WHAT THIS DOES AND DOES NOT COVER. The PowerShell around those scripts has never been parsed or run by anything in this
+repository's environment (no PowerShell interpreter). The shell inside each `$Probe...` here-string can be, and is: it is
+extracted, checked with `sh -n`, and run here against fakes of the three phone commands it calls. That covers the quoting and
+the counting, which is where the earlier one-liners died. It does NOT cover the real `content` command's output format
+beyond the `Row: N col=value` lines and "No result found." the fakes imitate, the real `dumpsys package` layout, or any of the
+PowerShell. Every fixture is synthetic. Run: python3 -I tools/device/test_device_scripts.py
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PS1 = Path(os.environ.get("DEVICE_REPORT_PS1", HERE / "device-report.ps1"))
+
+CONTENT_FAKE = r"""#!/usr/bin/env bash
+echo "$*" >> "$FAKE_LOG"
+uri=""; where=""
+while [ $# -gt 0 ]; do
+  case "$1" in --uri) uri="$2"; shift 2;; --where) where="$2"; shift 2;; *) shift;; esac
+done
+if [ "$FAKE_SCENARIO" = errors ]; then echo "Error while accessing provider: simulated refusal"; exit 1; fi
+rows() { i=0; for v in "$@"; do echo "Row: $i $v"; i=$((i+1)); done; }
+none() { echo "No result found."; }
+case "$uri|$where" in
+  'content://mms-sms/conversations?simple=true|') rows _id=1 _id=2 _id=3 _id=4 _id=5;;
+  content://mms-sms/conversations*snippet*) rows _id=2 _id=4;;
+  content://mms-sms/conversations*message_count*) rows _id=5;;
+  'content://sms/inbox|read=0') none;;
+  'content://sms|') rows thread_id=1 thread_id=1 thread_id=2;;
+  'content://mms|') rows thread_id=2 thread_id=3;;
+  'content://sms|thread_id=5') if [ "$FAKE_SCENARIO" = nonzero ]; then rows _id=9 _id=10; else none; fi;;
+  'content://mms|thread_id=5') none;;
+  content://sms*SELECT*) rows thread_id=1 thread_id=2;;
+  content://mms*SELECT*) rows thread_id=2;;
+  *) echo "fake content: unexpected query: $uri | $where" >&2; exit 2;;
+esac
+"""
+
+PM_FAKE = r"""#!/usr/bin/env bash
+if [ "$FAKE_SCENARIO" = notinstalled ]; then
+  printf 'package:com.example.one\npackage:app.smsorganizer.debug.test\n'
+else
+  printf 'package:com.example.one\npackage:app.smsorganizer.debug\npackage:app.smsorganizer.debug.test\n'
+fi
+"""
+
+DUMPSYS_FAKE = r"""#!/usr/bin/env bash
+if [ "$FAKE_SCENARIO" = notinstalled ]; then exit 0; fi
+cat <<'EOF'
+Packages:
+  Package [app.smsorganizer.debug] (abc123):
+    versionCode=1 minSdk=26 targetSdk=36
+    versionName=0.1.0
+    firstInstallTime=2026-12-01 10:00:00
+    lastUpdateTime=2026-12-17 09:30:00
+    signatures=PackageSignatures{1a2b3c4 version:3, signatures:[5f1d9e8a], past signatures:[]}
+EOF
+"""
+
+
+def probes() -> dict[str, str]:
+    text = PS1.read_text()
+    found = dict(re.findall(r"^\$(Probe\w+) = @'\n(.*?)\n'@", text, re.S | re.M))
+    return found
+
+
+def sections(output: str) -> dict[str, list[str]]:
+    result: dict[str, list[str]] = {}
+    current = None
+    for line in output.splitlines():
+        m = re.match(r"^## (\w+)$", line)
+        if m:
+            current = m.group(1)
+            result[current] = []
+        elif current:
+            result[current].append(line)
+    return result
+
+
+class DeviceScriptsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        bindir = self.tmp / "bin"
+        bindir.mkdir()
+        for name, body in (("content", CONTENT_FAKE), ("pm", PM_FAKE), ("dumpsys", DUMPSYS_FAKE)):
+            (bindir / name).write_text(body)
+            (bindir / name).chmod(0o755)
+        self.bindir = bindir
+        self.log = self.tmp / "invocations.log"
+        self.log.write_text("")
+
+    def run_probe(self, name: str, scenario: str = "normal", **tokens: str) -> tuple[dict[str, list[str]], str]:
+        body = probes()[name]
+        for key, value in tokens.items():
+            body = body.replace(f"%{key}%", value)
+        # The phone's scratch directory does not exist here.
+        body = body.replace("/data/local/tmp", str(self.tmp))
+        script = self.tmp / f"{name}.sh"
+        script.write_text(body.rstrip("\n") + "\n")
+        env = dict(os.environ, PATH=f"{self.bindir}:{os.environ['PATH']}", FAKE_SCENARIO=scenario, FAKE_LOG=str(self.log))
+        run = subprocess.run(["sh", str(script)], capture_output=True, text=True, env=env)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return sections(run.stdout), run.stdout
+
+    # ---- they parse -------------------------------------------------------------------------------------------------
+
+    def test_every_probe_is_found_and_parses_with_sh_n(self):
+        found = probes()
+        self.assertEqual(set(found), {"ProbeIdentity", "ProbeCounts", "ProbeSubselect", "ProbeZeroThread"})
+        for name, body in found.items():
+            path = self.tmp / f"{name}-syntax.sh"
+            path.write_text(body.replace("%PKG%", "app.smsorganizer.debug").replace("%IDS%", "1,2,3").replace("%THREAD%", "5") + "\n")
+            run = subprocess.run(["sh", "-n", str(path)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, f"{name}: {run.stderr}")
+
+    # ---- the PowerShell: a lexical sanity check, NOT a parse -------------------------------------------------------
+
+    def test_powershell_brackets_balance_outside_the_device_scripts(self):
+        # Not a parser: it catches a lost or extra brace, bracket or parenthesis, nothing subtler. Braces and parentheses
+        # inside the script's own strings are written in pairs, so they do not disturb the count.
+        text = re.sub(r"^\$Probe\w+ = @'\n.*?\n'@", "", PS1.read_text(), flags=re.S | re.M)
+        text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        for opener, closer in ("{}", "()", "[]"):
+            self.assertEqual(text.count(opener), text.count(closer), f"unbalanced {opener}{closer}")
+
+    def test_every_token_a_probe_uses_is_substituted_before_it_is_pushed(self):
+        text = PS1.read_text()
+        for name, body in probes().items():
+            for token in set(re.findall(r"%([A-Z]+)%", body)):
+                self.assertIn(f".Replace('%{token}%'", text, f"{name} uses %{token}% and nothing replaces it")
+        self.assertNotIn("%27", text)
+
+    # ---- privacy: structural columns only ---------------------------------------------------------------------------
+
+    def test_no_probe_projects_a_body_a_snippet_or_an_address(self):
+        allowed = {"_id", "thread_id", "thread_id:_id:date", '"$2"'}
+        for name, body in probes().items():
+            for projection in re.findall(r"--projection\s+(\S+)", body):
+                self.assertIn(projection, allowed, f"{name} projects {projection}")
+            self.assertNotRegex(body, r"--projection\s+\S*(body|snippet|address)", name)
+
+    # ---- identity ---------------------------------------------------------------------------------------------------
+
+    def test_identity_reports_what_is_installed(self):
+        sec, _ = self.run_probe("ProbeIdentity", PKG="app.smsorganizer.debug")
+        self.assertEqual(sec["installed"], ["yes"])
+        self.assertIn("versionCode=1", sec["version_code"][0])
+        self.assertIn("versionName=0.1.0", sec["version_name"][0])
+        self.assertIn("lastUpdateTime=2026-12-17 09:30:00", sec["last_update"][0])
+        self.assertIn("5f1d9e8a", sec["signing"][0])
+        self.assertIn("end_identity", sec)
+
+    def test_a_package_that_is_only_a_prefix_of_another_is_not_installed(self):
+        # Only `app.smsorganizer.debug.test` is present: a substring match would call the app installed.
+        sec, _ = self.run_probe("ProbeIdentity", "notinstalled", PKG="app.smsorganizer.debug")
+        self.assertEqual(sec["installed"], ["no"])
+        self.assertEqual(sec["version_code"], [])
+        self.assertEqual(sec["signing"], [])
+
+    # ---- counts: a plausible number must not stand in for an error ---------------------------------------------------
+
+    def test_counts_count_rows_and_nothing_else(self):
+        sec, _ = self.run_probe("ProbeCounts")
+        self.assertEqual(sec["threads_total"], ["5"])
+        self.assertEqual(sec["threads_blank_snippet"], ["2"])
+        self.assertEqual(sec["threads_zero_messages"], ["1"])
+        self.assertEqual(sec["sms_total"], ["3"])
+        # "No result found." is one line and zero rows: wc -l called it 1.
+        self.assertEqual(sec["sms_unread"], ["0"])
+        self.assertEqual(sec["mms_total"], ["2"])
+        self.assertIn("end", sec)
+        self.assertEqual(len([ln for ln in sec["zero_message_thread_ids"] if ln.startswith("Row:")]), 1)
+
+    def test_a_refused_count_is_an_error_line_not_a_number(self):
+        sec, _ = self.run_probe("ProbeCounts", "errors")
+        for name in ("threads_total", "sms_total", "sms_unread", "mms_total"):
+            self.assertTrue(sec[name][0].startswith("ERROR: "), f"{name}: {sec[name]}")
+
+    def test_the_scratch_file_is_removed(self):
+        self.run_probe("ProbeCounts")
+        self.assertFalse((self.tmp / "dr-query.out").exists())
+
+    # ---- the one zero-message thread (row 2.8l-a) -------------------------------------------------------------------
+
+    def test_zero_thread_reports_two_counts(self):
+        sec, out = self.run_probe("ProbeZeroThread", THREAD="5")
+        self.assertEqual(sec["zt_sms"], ["0"])
+        self.assertEqual(sec["zt_pdu"], ["0"])
+        self.assertIn("end3", sec)
+        self.assertFalse((self.tmp / "dr-thread.out").exists())
+        self.assertNotIn("Row:", out)
+
+    def test_zero_thread_reports_rows_that_exist_as_a_count_only(self):
+        sec, out = self.run_probe("ProbeZeroThread", "nonzero", THREAD="5")
+        self.assertEqual(sec["zt_sms"], ["2"])
+        self.assertEqual(sec["zt_pdu"], ["0"])
+        self.assertNotIn("_id=", out)  # no row content leaves the phone
+
+    def test_zero_thread_refusal_is_an_error_line(self):
+        sec, _ = self.run_probe("ProbeZeroThread", "errors", THREAD="5")
+        self.assertTrue(sec["zt_sms"][0].startswith("ERROR: "))
+        self.assertTrue(sec["zt_pdu"][0].startswith("ERROR: "))
+
+    # ---- the sub-select (row 2.8j-a) --------------------------------------------------------------------------------
+
+    def test_subselect_probe_substitutes_the_ids_and_asks_both_tables(self):
+        sec, _ = self.run_probe("ProbeSubselect", IDS="3,1,2")
+        log = self.log.read_text()
+        self.assertIn("thread_id IN (3,1,2)", log)
+        self.assertNotIn("%IDS%", log)
+        self.assertIn("FROM sms WHERE", log)
+        self.assertIn("FROM pdu WHERE", log)
+        self.assertEqual(len([ln for ln in sec["subselect_sms"] if ln.startswith("Row:")]), 2)
+        self.assertIn("end2", sec)
+
+
+if __name__ == "__main__":
+    unittest.main()
