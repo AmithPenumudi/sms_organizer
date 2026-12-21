@@ -234,6 +234,14 @@ open_tab_with() { # label: the first tab that shows a node with this label (the 
   not_measured "no tab shows '$1'"
 }
 open_inbox_menu_item() { tap "More options"; tap "$1"; }
+holds() { # name needle: judged on the dump JUST TAKEN, no waiting (for a screen that does not stay: a snackbar)
+  if "${UIA[@]}" has "$CUR" "$2"; then pass "$1  ('$2' on screen)"; else fail "$1  ('$2' NOT on screen)"; note '```'; note "$("${UIA[@]}" texts "$CUR" | tr '\n' '|')"; note '```'; fi
+}
+lacks() { # name needle guard: the needle is not on the dump just taken, and the guard is (same screen)
+  "${UIA[@]}" has "$CUR" "$3" || { show "guard-missing"; not_measured "$1: the guard '$3' is not on screen, so the absence of '$2' would prove nothing"; }
+  if "${UIA[@]}" has "$CUR" "$2"; then fail "$1  ('$2' STILL on screen)"; note '```'; note "$("${UIA[@]}" texts "$CUR" | tr '\n' '|')"; note '```'
+  else pass "$1  ('$2' gone, '$3' present)"; fi
+}
 expect_in_some_tab() { # name needle: it must be in one of the three tabs. Used where an earlier step proved it WAS in one, so "not found" is a FAIL
   local t
   for t in Personal Transactions Promotions; do
@@ -330,11 +338,13 @@ section_selection() {
   show "08-three-selected"
   expect "TC-SEL-01: three conversations are selected" "3 selected"
   tap "Delete"
-  show "09-deleted"
-  expect "TC-SEL-01: the deletion is announced" "3 conversations deleted"
-  expect_gone "TC-SEL-01: the first of the three is gone" "VM-LONGCO" "Undo"
-  expect_gone "TC-SEL-01: the second of the three is gone" "Demo Business Agent" "Undo"
-  expect_gone "TC-SEL-01: the third of the three is gone" "AD-OTPDMO" "Undo"
+  # The Undo snackbar does not stay (the first real run lost it between two checks, and the three threads were then really deleted): everything
+  # about it is judged on ONE dump, taken at once, and Undo is tapped straight after.
+  dump_now
+  holds "TC-SEL-01: the deletion is announced" "3 conversations deleted"
+  lacks "TC-SEL-01: the first of the three is gone" "VM-LONGCO" "Undo"
+  lacks "TC-SEL-01: the second of the three is gone" "Demo Business Agent" "Undo"
+  lacks "TC-SEL-01: the third of the three is gone" "AD-OTPDMO" "Undo"
   tap "Undo"
   show "10-undone"
   expect "TC-SEL-01: one undo restores the first" "VM-LONGCO"
@@ -444,11 +454,13 @@ section_mark_all_read() {
 run_section "1. The conversation screen (and TC-READ-09: leaving it, the unread counts are gone)" section_conversation
 run_section "2. The OTP chip" section_otp
 run_section "3. Move to, from the inbox" section_move
-run_section "4. Selection past starting it (TC-SEL-04, TC-SEL-01)" section_selection
-run_section "5. Block a sender (TC-BLK-01, TC-BLK-02)" section_block_brand
-run_section "6. Block a short code (TC-BLK-03)" section_block_short_code
-run_section "7. Search (TC-SRCH-01, TC-SRCH-04)" section_search
-run_section "8. Settings and dark mode (TC-THEME-01, -02, -03)" section_theme
+run_section "4. Block a sender (TC-BLK-01, TC-BLK-02)" section_block_brand
+run_section "5. Block a short code (TC-BLK-03)" section_block_short_code
+run_section "6. Search (TC-SRCH-01, TC-SRCH-04)" section_search
+run_section "7. Settings and dark mode (TC-THEME-01, -02, -03)" section_theme
+# Selection is the one section that deletes (and undoes): if the Undo is ever missed, the threads are really gone, so it comes after every section
+# that looks for them (the first real run searched for a body that this section had really deleted).
+run_section "8. Selection past starting it (TC-SEL-04, TC-SEL-01)" section_selection
 run_section "9. Mark everything read (TC-SEL-03)" section_mark_all_read
 
 # ---- 10. a lead, not a verdict: does an IMPORTED backup order threads by import order? (ImportOrderProbeTest; asserts nothing) -----

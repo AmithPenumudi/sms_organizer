@@ -77,6 +77,7 @@ MUTANTS = [
     ("TC-SEL-04: back leaving the screen, not checked", remove('"TC-SEL-04: back deselects rather than leaving the screen"')),
     ("TC-SEL-01: three selected, not checked", remove('"TC-SEL-01: three conversations are selected"')),
     ("TC-SEL-01: the deletion's announcement, not checked", remove('"TC-SEL-01: the deletion is announced"')),
+    ("TC-SEL-01: an absence in the delete snackbar needs no guard", [('"${UIA[@]}" has "$CUR" "$3" || { show "guard-missing"', 'true || { show "guard-missing"')]),
     ("TC-SEL-01: the first deleted, not checked", remove('"TC-SEL-01: the first of the three is gone"')),
     ("TC-SEL-01: the second deleted, not checked", remove('"TC-SEL-01: the second of the three is gone"')),
     ("TC-SEL-01: the third deleted, not checked", remove('"TC-SEL-01: the third of the three is gone"')),
