@@ -318,6 +318,18 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertIn('Note "ABOUT TO CHANGE:', text)
         self.assertIn("the owner confirmed by typing thread id", text)
 
+    def test_no_variable_is_followed_by_a_colon_that_powershell_reads_as_a_scope(self):
+        # Regression for one real fault, NOT a parse and NOT a substitute for one: `"... id $t: the thread ..."` is read as
+        # a drive- or scope-qualified variable (like $env:PATH), is a syntax error, and stopped the whole script from
+        # compiling. 25 string-position tests and 23 killed mutants did not see it, because none of them parses. Write
+        # `${t}:` instead. Only this shape is checked; the real guard against the class is a pwsh parse (docs/07 section 5.3).
+        scopes = r"(?:env|script|global|using|local|private|function|variable|alias|cert)"
+        shape = re.compile(r"(?<!\{)\$(?!" + scopes + r":)(\w+):(?!:)")
+        for number, line in enumerate(PS1.read_text().splitlines(), 1):
+            if line.lstrip().startswith("#"):
+                continue
+            self.assertIsNone(shape.search(line), f"line {number}: {line.strip()[:80]}")
+
     def test_the_role_change_half_is_not_scripted(self):
         text = PS1.read_text()
         self.assertNotRegex(text, r"add-role-holder|remove-role-holder")

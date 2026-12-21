@@ -41,6 +41,7 @@ MUTANTS = [
     ("the screenshot prompt is a bare Read-Host again", '$ready = Read-Safe "  press Enter when the screen is showing it"', '$ready = Read-Host "  press Enter when the screen is showing it"', 1),
     ("the screenshots do not check they can prompt", "} elseif (-not (Test-CanPrompt)) {\n  Say \"\"\n  Say \"== screenshots ==\"", "} elseif ($false) {\n  Say \"\"\n  Say \"== screenshots ==\"", 1),
     ("the change warning reaches the console but not the saved report", 'Note "ABOUT TO CHANGE:', 'Write-Host "ABOUT TO CHANGE:', 1),
+    ("a variable is followed by a colon again (the syntax error that stopped the whole script)", "thread id ${t}: the thread is about to be opened", "thread id $t: the thread is about to be opened", 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 

@@ -542,7 +542,7 @@ if (-not $IncludeReadMutation) {
       if ($null -eq $typed -or $typed.Trim() -ne "$t") {
         Say "SKIPPED: no answer, or a different answer, at the prompt: nothing was changed"
       } else {
-        Say "the owner confirmed by typing thread id $t: the thread is about to be opened and marked read"
+        Say "the owner confirmed by typing thread id ${t}: the thread is about to be opened and marked read"
         Say "notifications posted by this package, before: $(if ($before.Notifications) { $before.Notifications.Trim() } else { 'UNANSWERABLE' })"
         Write-Host ""
         Write-Host "  Open the ONE conversation whose unread badge shows $k (provider thread id $t), then press Back to the list. Do not open any other conversation." -ForegroundColor Cyan
