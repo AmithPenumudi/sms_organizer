@@ -125,6 +125,38 @@ def identity_control(scratch):
     return [(c[0], c[3], code) for c in tw.CASES for _n, _s, _e, _w, code, _l in [tw.run_case(c, script=path)] if code != c[3]]
 
 
+# Which scenarios to try FIRST for a mutant. Only the ORDER depends on this: a mutant is killed when ANY scenario gives a verdict it should not,
+# so a poor guess here costs time and never a result. The full list is always tried before a mutant is called a survivor.
+LIKELY = {
+    "a label that cannot be found": ["a back that goes nowhere", "no tabs"],
+    "a failed assertion is not recorded": ["TC-READ-09: a thread"],
+    "failures do not decide": ["TC-READ-09: a thread"],
+    "a failed assertion exits 2": ["TC-READ-09: a thread"],
+    "an unmeasured section is a pass": ["a back that goes nowhere"],
+    "a section's status is lost": ["a back that goes nowhere"],
+    "an absence needs no guard": ["a back that goes nowhere"],
+    "an expectation is always met": ["no OTP chip"],
+    "the chip is not compared": ["a chip code that is not"],
+    "the keyguard": ["a keyguard"], "a failed install": ["a failed install"], "the role is taken": ["a role that never"],
+    "a seeder that ran no test": ["a seeder that ran no test"], "rows written": ["a seeder that wrote less"],
+    "an empty screenshot": ["an empty screenshot"], "an unreadable dump": ["an unreadable dump"],
+    "an import probe that printed": ["an import probe that printed"], "an import probe that ran": ["an import probe that printed"],
+    "a contact that could not be inserted": ["a contact that could not"], "an unreadable brightness": ["a brightness that cannot"],
+    "the baseline need not be light": ["a brightness that cannot"],
+    "an absence in the delete snackbar": ["TC-SEL-01: a deletion that says nothing"],
+}
+
+
+def order_for(name):
+    """The scenario list, the likely killers first."""
+    want = list(LIKELY.get(next((k for k in LIKELY if name.startswith(k)), ""), []))
+    if name.startswith("TC-"):
+        want.append(name.split(":")[0])          # every scenario written for the same test case
+    first = [c for c in tw.CASES if any(w in c[0] for w in want)]
+    rest = [c for c in tw.CASES if c not in first]
+    return first + rest
+
+
 def kill(mutant, scratch):
     name, edits = mutant
     text = SRC
@@ -135,7 +167,7 @@ def kill(mutant, scratch):
     path = place(text, scratch, "m%d" % abs(hash(name)))
     if subprocess.run(["bash", "-n", path], capture_output=True).returncode != 0:
         return name, "REJECTED", "does not parse"
-    for case in tw.CASES:                    # 'everything right' is first
+    for case in order_for(name):
         _, _, _, want, code, _ = tw.run_case(case, script=path)
         if code != want:
             return name, "killed", "by '%s'" % case[0]
