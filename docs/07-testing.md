@@ -4011,11 +4011,17 @@ list shows both operator routes of a blocked brand; a saved contact's name is th
 fits the provider stamping a thread "now" (the import-order finding above) while search shows the message's own date. **A destructive step (a delete with an undo window) is judged on one dump and runs last among the
 sections that need its data.**
 
+**Recorded as an observation of its own, not only as a test defect (run 50754581590):** the walk expected the Undo snackbar to still be on screen at its third check and it was not, and **three seeded conversations were
+really deleted**. By design the snackbar stays ten seconds and the delete reaches the provider after that (ADR-0009), and the walk's checks, each of them a dump, a screenshot and a brightness read on a slow emulator,
+outlasted it. So the assumption that failed was the test's. **Open position, no claim:** whether ten seconds is long enough for a person on a slow phone is ADR-0009's decision and the owner's; on a seeded emulator
+inbox it cost nothing, on a real inbox it would be three conversations.
+
 **The first controlled mutant campaign for the walk (identity control passed): 58 mutants, 37 killed, 21 survived, 0 rejected.** That is the number; what follows is what the survivors were. They are
 information about what the scenarios pin, and the campaign was run on the scenarios as they stood.
 - **Masked by a neighbouring assertion** (the scenario broke two things at once, so removing one assertion changed no verdict): the TC-READ-09 tab count and row badge; the move's "left Transactions" and "arrived in
   Promotions"; the conversation header; the chip's label against its description; "three selected" and the three "gone" checks of TC-SEL-01; TC-BLK-01's thread leaving; TC-SRCH-01's no-match control; the
-  TC-SEL-03 control and its last tab. **Scenarios that break exactly one of each were added after the survivors were seen** (`tab_count_stays`, `row_badge_stays`, `move_lost`, `move_copied`, `conv_no_header`,
+  TC-SEL-03 control and its last tab. **This is the same failure mode as the vacuous campaign in a different costume: a harness agreeing with itself, caught by a control, and caught twice.** Two scenarios (`block_keeps_self`, `tab_count_stays`) had also broken a later
+section's assertion, so a second failure masked the first, and two mutants "survived" for a reason that was the fake's and not the script's. **Scenarios that break exactly one of each were added after the survivors were seen** (`tab_count_stays`, `row_badge_stays`, `move_lost`, `move_copied`, `conv_no_header`,
   `chip_label_wrong`, `selected_count_wrong`, `announces_selected` with `delete_keeps:*`, `block_keeps_self` narrowed to the one thread, `search_never_says_empty`, `all_read_at_start`, `allread_rows_promo`),
   each modelling a defect the app could have (the counts and the badges are separate computations; a move can lose or copy a row), **not a case chosen to move the figure.**
 - **A real gap:** "the baseline must be light" was pinned by no scenario; **`starts_dark`** (a device already in night mode, where a switch to Dark could not be seen) was added.
