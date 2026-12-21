@@ -19,6 +19,8 @@ import org.robolectric.annotation.GraphicsMode
  * (`settings_lock_*`):
  * the existing `settings_*` baselines are the 2.7 chain's to keep, so these are new files. On a tall screen, as
  * `settings_auto_clean` is, because a section below the fold is never looked at otherwise.
+ *
+ * **TC-UI-10 (step 2.8p) added the dark half of all three.**
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -42,9 +44,35 @@ class LockScreenshotTest {
             Settings(SettingsUiState(lockCapability = DeviceLockCapability.NEEDS_SCREEN_LOCK))
         }
 
+    // TC-UI-10 (step 2.8p): the dark half. This section had no dark baseline, and the state below
+    // is the one worth having one for -- "this phone has no screen lock" is the only thing in
+    // Settings that tells the user they cannot have a feature, and it is drawn in a colour.
+    @Test
+    fun lockOffInDarkTheme() = capture("settings_lock_off_dark") { Settings(SettingsUiState(), darkTheme = true) }
+
+    @Test
+    fun lockOnWithTheGracePeriodsInDarkTheme() =
+        capture("settings_lock_on_dark") {
+            Settings(
+                SettingsUiState(appLock = AppLockSettings(enabled = true, graceSeconds = 300)),
+                darkTheme = true,
+            )
+        }
+
+    @Test
+    fun noScreenLockOnThePhoneInDarkTheme() =
+        capture("settings_lock_needs_screen_lock_dark") {
+            Settings(SettingsUiState(lockCapability = DeviceLockCapability.NEEDS_SCREEN_LOCK), darkTheme = true)
+        }
+
     @Composable
-    private fun Settings(state: SettingsUiState) {
-        SmsOrganizerTheme(dynamicColor = false) { SettingsScreen(state = state, onEvent = {}) }
+    private fun Settings(
+        state: SettingsUiState,
+        darkTheme: Boolean = false,
+    ) {
+        SmsOrganizerTheme(darkTheme = darkTheme, dynamicColor = false) {
+            SettingsScreen(state = state, onEvent = {})
+        }
     }
 
     private fun capture(
