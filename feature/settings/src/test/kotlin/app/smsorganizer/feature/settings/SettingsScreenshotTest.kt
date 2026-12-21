@@ -91,6 +91,49 @@ class SettingsScreenshotTest {
             }
         }
 
+    // TC-UI-10 (step 2.8p): the dark half of the auto-clean section and its dialog. The dialog is
+    // the one that matters: an `AlertDialog` draws on `surfaceContainerHigh`, a role no dark
+    // baseline in this module held, and it is where the app asks before deleting the user's
+    // messages -- the last screen that should be unreadable in a theme nobody checked.
+    @Test
+    @Config(qualifiers = "w360dp-h900dp")
+    fun settingsWithAutoCleanOnInDarkTheme() =
+        capture("settings_auto_clean_dark") {
+            SmsOrganizerTheme(darkTheme = true, dynamicColor = false) {
+                SettingsScreen(
+                    state =
+                        SettingsUiState(
+                            autoClean =
+                                AutoCleanSettings(
+                                    otpEnabled = true,
+                                    otpDays = 7,
+                                    promoEnabled = true,
+                                    promoDays = 30,
+                                ),
+                        ),
+                    onEvent = {},
+                )
+            }
+        }
+
+    @Test
+    fun autoCleanConfirmationInDarkTheme() =
+        captureDialog("settings_auto_clean_confirm_dark") {
+            SmsOrganizerTheme(darkTheme = true, dynamicColor = false) {
+                SettingsScreen(
+                    state =
+                        SettingsUiState(
+                            confirming =
+                                AutoCleanConfirmation(
+                                    AutoCleanSettings(otpEnabled = true),
+                                    AutoClean.Count(otps = 1_284, promotions = 9_710),
+                                ),
+                        ),
+                    onEvent = {},
+                )
+            }
+        }
+
     /** The number, before the change (ADR-0021), in the dialog the user sees. */
     @Test
     fun autoCleanConfirmation() =

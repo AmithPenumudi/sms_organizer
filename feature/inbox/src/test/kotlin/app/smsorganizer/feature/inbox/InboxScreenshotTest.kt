@@ -200,6 +200,88 @@ class InboxScreenshotTest {
             Inbox(darkTheme = false, conversations = SEEDED_CONVERSATIONS.drop(1), archived = ArchivedNotice(1))
         }
 
+    // ---- TC-UI-11 (step 2.8p): the dark half of the states that had only a light one. ----
+    //
+    // Which of these closes a *colour role* gap and which only a composition gap was measured, not
+    // assumed, by mutating one role of the dark scheme at a time and reading which baselines fail:
+    //
+    //   inverseSurface -> the three undo snackbars here and Archived's, and nothing that existed
+    //                     before. No dark baseline in this module contained a snackbar.
+    //   error          -> inbox_scanning_dark and scheduled_list_dark, and nothing that existed
+    //                     before. No dark baseline contained error-coloured text.
+    //   secondaryContainer -> nine of these **and `inbox_dark`**, which already had it. So the
+    //                     selection bar is *not* a new role: what inbox_selection_dark adds is the
+    //                     composition -- a bar that replaces the top bar and a row tinted under it.
+    //
+    // The first draft of this comment claimed every state below was a role drawn in dark nowhere.
+    // The secondaryContainer run disproved it, and the claim is narrowed to what the run supports.
+
+    /**
+     * The three undo snackbars in dark. They are separate captures rather than one because the
+     * three carry different text and only one of them (move) also recolours the row behind it,
+     * and a single capture would pin whichever happened to be chosen.
+     */
+    @Test
+    fun inboxWithAPendingDeleteInDarkTheme() =
+        capture("inbox_delete_undo_dark") {
+            Inbox(darkTheme = true, conversations = SEEDED_CONVERSATIONS.drop(1), pendingCount = 1)
+        }
+
+    @Test
+    fun inboxWithAnArchiveToUndoInDarkTheme() =
+        capture("inbox_archive_undo_dark") {
+            Inbox(darkTheme = true, conversations = SEEDED_CONVERSATIONS.drop(1), archived = ArchivedNotice(1))
+        }
+
+    @Test
+    fun inboxWithAMoveToUndoInDarkTheme() =
+        capture("inbox_move_undo_dark") {
+            Inbox(
+                darkTheme = true,
+                conversations = SEEDED_CONVERSATIONS.drop(1),
+                moved = MovedNotice(Category.PROMOTIONAL),
+            )
+        }
+
+    /** Selection mode in dark: the bar is `secondaryContainer`, and the selected row is tinted with it. */
+    @Test
+    fun inboxInSelectionModeInDarkTheme() =
+        capture("inbox_selection_dark") { Inbox(darkTheme = true, selected = setOf(1L), canMove = true) }
+
+    /** The scan in dark: a determinate `primary` indicator over the tab row. */
+    @Test
+    fun inboxWhileTheScanRunsInDarkTheme() =
+        capture("inbox_scanning_dark") {
+            Inbox(
+                darkTheme = true,
+                unreadByTab = mapOf(Category.PERSONAL to 2, Category.TRANSACTIONAL to 14, Category.PROMOTIONAL to 120),
+                scan = ScanProgress(processed = 4_000, total = 10_000),
+            )
+        }
+
+    @Test
+    fun inboxWithAPinnedConversationInDarkTheme() =
+        capture("inbox_pinned_dark") {
+            val pinned = SEEDED_CONVERSATIONS[2].copy(isPinned = true)
+            Inbox(darkTheme = true, conversations = listOf(pinned) + SEEDED_CONVERSATIONS.filter { it.threadId != 3L })
+        }
+
+    /** The unread badges in dark, including the quieter muted one, which is the pair most alike in light. */
+    @Test
+    fun inboxWithUnreadCountsInDarkTheme() =
+        capture("inbox_unread_counts_dark") {
+            Inbox(
+                darkTheme = true,
+                conversations =
+                    listOf(
+                        SEEDED_CONVERSATIONS[0].copy(unreadCount = 3),
+                        SEEDED_CONVERSATIONS[1].copy(isRead = false, unreadCount = 250),
+                        SEEDED_CONVERSATIONS[2].copy(isRead = false, unreadCount = 12, isMuted = true, isPinned = true),
+                        SEEDED_CONVERSATIONS[3],
+                    ),
+            )
+        }
+
     @Composable
     private fun Inbox(
         darkTheme: Boolean,
