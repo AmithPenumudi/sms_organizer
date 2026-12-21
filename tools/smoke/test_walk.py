@@ -55,7 +55,7 @@ BODIES = {"Hey, it is me": "+919000000001", "Statement notice 1 of 20": "VM-LONG
 st = json.load(open(S)) if os.path.exists(S) else dict(
     mode="none", tab="personal", conv="", sel=[], sel_on=False, menu="", snack="", deleted=[], blocked=[], moved={}, read=[],
     q="", focus=False, theme="dark" if "starts_dark" in SC else "light", applied="dark" if "starts_dark" in SC else "light",
-    night="auto", raw=False, contact=False, allread=False)
+    night="auto", raw=False, contact=False, allread="all_read_at_start" in SC)
 def save(): json.dump(st, open(S, "w"))
 
 def key_of(name):
@@ -134,7 +134,7 @@ def screen():
         n = [("", "Back"), ((st["q"] or "Search messages"), "")]
         if st["q"]: n.append(("", "Clear"))
         r = results()
-        if st["q"] and not r: n += [("No messages found", "")]
+        if st["q"] and not r and not sc("search_never_says_empty"): n += [("No messages found", "")]
         for sender, body in r: n += [(sender, ""), (body, "")]
         return n
     # the inbox
@@ -148,6 +148,7 @@ def screen():
         if tab_of(t) != st["tab"] and not copied: continue
         rows += [(t[0], ""), (t[3], "")]
         shown = t[2] if sc("row_badge_stays") else unread(t)                       # the row ignores what was read
+        if sc("allread_rows_promo") and st["allread"] and tab_of(t) == "promo": shown = t[2]   # the Promotions rows keep their badges (the tab counts clear)
         if shown: rows += [("", "%d unread message%s" % (shown, "" if shown == 1 else "s"))]
         if t[0] in st["sel"]: rows += [("", "Selected")]
     top = [("", "Search"), ("", "More options")]
@@ -372,6 +373,9 @@ CASES = [
     ("TC-THEME-01: Dark that needs a restart", "theme_needs_restart", {}, 1),
     ("TC-THEME-02: a choice lost on restart", "theme_lost_on_restart", {}, 1),
     ("TC-SEL-03: mark everything read that leaves a count", "allread_partial", {}, 1),
+    ("TC-SEL-03: mark everything read that leaves row badges in one tab", "allread_rows_promo", {}, 1),
+    ("TC-SEL-03: an inbox with nothing unread to begin with, so an absence proves nothing", "all_read_at_start", {}, 1),
+    ("TC-SRCH-01: a search that never says nothing matched", "search_never_says_empty", {}, 1),
     # something the walk had to tap was not there, or nothing could be measured: 2, never 0
     ("a back that goes nowhere", "back_stays", {}, 2),
     ("no tabs", "no_tabs", {}, 2),
