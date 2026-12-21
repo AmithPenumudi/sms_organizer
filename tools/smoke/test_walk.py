@@ -34,6 +34,8 @@ import json, os, struct, sys
 S = os.environ["FAKE_STATE"]
 SC = os.environ.get("FAKE_SCENARIO", "ok").split(",")
 def sc(name): return name in SC
+SHORT = {"longco": "VM-LONGCO", "agent": "Demo Business Agent", "otp": "AD-OTPDMO"}
+def kept(prefix): return [SHORT[x.split(":")[1]] for x in SC if x.startswith(prefix + ":")]
 
 # name, tab, unread messages, preview text, block kind/value
 T = [
@@ -60,7 +62,15 @@ def key_of(name):
     if sc("block_conflates") and k[0] in "NB": return ("X", k[1])      # a number and a brand with the same digits are one sender
     if sc("block_one_route") and k[0] == "B": return ("B", name)       # the brand is blocked by its full header, not by brand
     return k
-def visible(): return [t for t in T if key_of(t[0]) not in [key_of(b) for b in st["blocked"]] and t[0] not in st["deleted"]]
+def visible():
+    out = []
+    for t in T:
+        hidden = key_of(t[0]) in [key_of(b) for b in st["blocked"]]
+        if sc("block_keeps_self") and t[0] in st["blocked"]: hidden = False      # the blocked thread itself stays, its other route goes
+        if sc("short_block_noop") and t[0] == "56767": hidden = False
+        if hidden or t[0] in st["deleted"]: continue
+        out.append(t)
+    return out
 def tab_of(t): return st["moved"].get(t[0], t[1])
 def unread(t):
     if st["allread"] and not (sc("allread_partial") and tab_of(t) == "promo"): return 0
@@ -71,7 +81,10 @@ def title(tab, name):
     return ("%s, %d unread" % (name, n)) if n else name
 def dark():
     th = st["applied"]
-    if th == "system": return st["night"] == "yes"
+    if th == "system":
+        if sc("system_ignores_night"): return False
+        if sc("system_stuck_dark") and st.get("was_dark"): return True
+        return st["night"] == "yes"
     return th == "dark"
 
 def bubbles(name):
@@ -87,6 +100,8 @@ def results():
     if sc("search_gibberish_finds"): return [("+919000000002", "Call me when you are free")]
     out = []
     for body, sender in BODIES.items():
+        if sc("search_misses:body") and q in body.lower() and q not in sender.lower(): continue
+        if sc("search_misses:sender") and q in sender.lower(): continue
         if q in body.lower() or q in sender.lower(): out.append((sender, body))
     if q in "sakura demo" and st["contact"] and not sc("search_ignores_contacts"): out.append(("+919000000002", "Call me when you are free"))
     if sc("search_finds_nothing"): return []
@@ -107,7 +122,7 @@ def screen():
     if m == "settings":
         return [("", "Back"), ("Settings", ""), ("Appearance", "")] + [(l, "") for l in ("Light", "Dark", "Follow the system")]
     if m == "blocked":
-        return [("", "Back"), ("Blocked", "")] + [(b, "") for b in st["blocked"]]
+        return [("", "Back"), ("Blocked", "")] + ([] if sc("blocked_list_empty") else [(b, "") for b in st["blocked"]])
     if m == "search":
         n = [("", "Back"), ((st["q"] or "Search messages"), "")]
         if st["q"]: n.append(("", "Clear"))
@@ -117,7 +132,7 @@ def screen():
         return n
     # the inbox
     tabs = []
-    if not sc("no_tabs"):
+    if not sc("no_tabs") and not (sc("theme_breaks_inbox") and st["theme"] != "light"):
         for tab, nm in (("personal", "Personal"), ("trans", "Transactions"), ("promo", "Promotions")):
             tabs += [("", title(tab, nm)), (nm, "")]
     rows = []
@@ -139,7 +154,7 @@ def xml():
     for i, (t, d) in enumerate(screen()):
         fl = ""
         if st["mode"] == "settings" and t in ("Light", "Dark", "Follow the system"):
-            on = {"Light": "light", "Dark": "dark", "Follow the system": "system"}[t] == st["theme"]
+            on = {"Light": "light", "Dark": "dark", "Follow the system": "system"}[t] == st["theme"] and not sc("radio_unchecked")
             fl = ' checked="%s"' % ("true" if on else "false")
         out.append('<node text="%s" content-desc="%s" bounds="[0,%d][1000,%d]"%s/>' % (t.replace("&", "&amp;"), d, i * 100, i * 100 + 90, fl))
     out.append("</hierarchy>")
@@ -181,16 +196,19 @@ def tap(lab):
         if lab == "Leave selection": st["sel"], st["sel_on"] = [], False; return
         if lab == "Delete" and st["sel_on"]:
             if sc("delete_noop"): return
-            st["deleted"] = st["deleted"] + st["sel"]; st["pending"] = list(st["sel"]); st["sel"], st["sel_on"] = [], False
-            st["snack"] = "%d conversations deleted" % len(st["pending"]) if len(st["pending"]) > 1 else "Conversation deleted"
+            gone = [n for n in st["sel"] if n not in kept("delete_keeps")]
+            st["deleted"] = st["deleted"] + gone; st["pending"] = list(gone); st["sel"], st["sel_on"] = [], False
+            if not sc("delete_silent"):
+                st["snack"] = "%d conversations deleted" % len(gone) if len(gone) > 1 else "Conversation deleted"
             return
         if lab == "Undo":
-            back = st.get("pending", [])
+            back = [n for n in st.get("pending", []) if n not in kept("undo_skips")]
             if sc("undo_restores_one"): back = back[:1]
             st["deleted"] = [d for d in st["deleted"] if d not in back]; st["snack"] = ""; return
         names = [t[0] for t in T]
         if lab in names:
             if st["sel_on"]:
+                if sc("sel_tap_does_not_extend"): return
                 st["sel"] = [x for x in st["sel"] if x != lab] if lab in st["sel"] else st["sel"] + [lab]
             else:
                 st["mode"], st["conv"] = "conv", lab
@@ -226,6 +244,7 @@ def back():
     m = st["mode"]
     if m == "inbox" and st["menu"]: st["menu"] = ""; return
     if m == "inbox" and st["sel_on"]:
+        if sc("sel_back_noop"): return
         if sc("sel_back_leaves"): st["mode"] = "none"
         else: st["sel"], st["sel_on"] = [], False
         return
@@ -254,6 +273,7 @@ if cmd == "exec-out":
         if os.environ.get("FAKE_SHOT") != "empty": sys.stdout.write("PNG")
     else:
         v = 20 if dark() else 240
+        if dark() and not st.get("was_dark"): st["was_dark"] = True; save()
         sys.stdout.buffer.write(struct.pack("<IIII", 8, 8, 1, 0) + bytes([v, v, v, 255]) * 64 if os.environ.get("FAKE_RAW") != "bad" else b"junk")
     sys.exit(0)
 line = " ".join(a[1:]) if cmd == "shell" else ""
@@ -306,6 +326,24 @@ CASES = [
     ("TC-SEL-01: undo that restores only one", "undo_restores_one", {}, 1),
     ("TC-SEL-01: delete that deletes nothing", "delete_noop", {}, 1),
     ("TC-SEL-04: back that leaves the screen", "sel_back_leaves", {}, 1),
+    ("TC-SEL-04: back that does not deselect", "sel_back_noop", {}, 1),
+    ("TC-SEL-01: a tap in selection mode that does not extend it", "sel_tap_does_not_extend", {}, 1),
+    ("TC-SEL-01: a deletion that says nothing", "delete_silent", {}, 1),
+    ("TC-SEL-01: the first of three not deleted", "delete_keeps:longco", {}, 1),
+    ("TC-SEL-01: the second of three not deleted", "delete_keeps:agent", {}, 1),
+    ("TC-SEL-01: the third of three not deleted", "delete_keeps:otp", {}, 1),
+    ("TC-SEL-01: undo that skips the first", "undo_skips:longco", {}, 1),
+    ("TC-SEL-01: undo that skips the second", "undo_skips:agent", {}, 1),
+    ("TC-SEL-01: undo that skips the third", "undo_skips:otp", {}, 1),
+    ("TC-BLK-01: the blocked thread itself stays", "block_keeps_self", {}, 1),
+    ("TC-BLK-01: an empty Blocked list", "blocked_list_empty", {}, 1),
+    ("TC-BLK-03: a short code block that blocks nothing", "short_block_noop", {}, 1),
+    ("TC-SRCH-01: a body word that finds nothing", "search_misses:body", {}, 1),
+    ("TC-SRCH-01: a sender that finds nothing", "search_misses:sender", {}, 1),
+    ("TC-THEME-01: a Dark choice that is not shown as selected", "radio_unchecked", {}, 1),
+    ("TC-THEME-01: an inbox that does not read after the switch", "theme_breaks_inbox", {}, 1),
+    ("TC-THEME-03: a system theme that ignores night mode", "system_ignores_night", {}, 1),
+    ("TC-THEME-03: a system theme stuck dark", "system_stuck_dark", {}, 1),
     ("TC-BLK-01: a block that blocks nothing", "block_noop", {}, 1),
     ("TC-BLK-02: a block that covers one operator route only", "block_one_route", {}, 1),
     ("TC-BLK-03: a short code that blocks the header with its digits", "block_conflates", {}, 1),
@@ -334,7 +372,7 @@ CASES = [
 ]
 
 
-def run_walk(scenario="ok", **env):
+def run_walk(scenario="ok", script=None, **env):
     with tempfile.TemporaryDirectory() as tmp:
         adb = os.path.join(tmp, "adb")
         with open(adb, "w") as f:
@@ -344,7 +382,7 @@ def run_walk(scenario="ok", **env):
              "FAKE_SCENARIO": scenario, "SMOKE_OUT_DIR": os.path.join(tmp, "out"), "WALK_WAIT": "0", "WALK_SCAN_WAIT": "0",
              "WALK_POLL": "0", "WALK_SETTLE": "0", "WALK_ROLE_ATTEMPTS": "2", "WALK_ROLE_POLL": "0"}
         e.update(env)
-        r = subprocess.run(["bash", WALK, "/dev/null", "/dev/null"], env=e, capture_output=True, text=True, timeout=600)
+        r = subprocess.run(["bash", script or WALK, "/dev/null", "/dev/null"], env=e, capture_output=True, text=True, timeout=600)
         report = os.path.join(tmp, "out", "walk", "walk-report.md")
         text = ""
         if os.path.exists(report):
@@ -353,9 +391,9 @@ def run_walk(scenario="ok", **env):
         return r.returncode, r.stdout + r.stderr, text
 
 
-def run_case(case):
+def run_case(case, script=None):
     name, scenario, env, want = case
-    code, log, _ = run_walk(scenario, **env)
+    code, log, _ = run_walk(scenario, script=script, **env)
     return name, scenario, env, want, code, log
 
 

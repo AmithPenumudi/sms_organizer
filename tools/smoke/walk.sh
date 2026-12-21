@@ -418,7 +418,7 @@ section_theme() {
   expect_dark "TC-THEME-01: the inbox itself is dark"
   restart_app
   expect_dark "TC-THEME-02: the choice survives a restart"
-  expect "TC-THEME-02: the inbox reads after the restart" "Transactions"
+  # (the inbox reading after the restart is already shown by restart_app, which does not return until the tabs are on screen)
   open_inbox_menu_item "Settings"
   tap "Follow the system"
   adb shell cmd uimode night yes > /dev/null 2>&1 || true
