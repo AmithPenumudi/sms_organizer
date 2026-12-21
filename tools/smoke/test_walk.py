@@ -72,11 +72,15 @@ def visible():
         if hidden or t[0] in st["deleted"]: continue
         out.append(t)
     return out
-def tab_of(t): return st["moved"].get(t[0], t[1])
+def tab_of(t):
+    if sc("move_lost") and t[0] in st["moved"]: return "nowhere"          # it left Transactions and arrived nowhere
+    return st["moved"].get(t[0], t[1])
 def unread(t):
     if st["allread"] and not (sc("allread_partial") and tab_of(t) == "promo"): return 0
     return 0 if t[0] in st["read"] else t[2]
-def count(tab): return len([t for t in visible() if tab_of(t) == tab and unread(t) > 0])
+def count(tab):
+    if sc("tab_count_stays"): return len([t for t in visible() if tab_of(t) == tab and t[2] > 0])   # the tab ignores what was read
+    return len([t for t in visible() if tab_of(t) == tab and unread(t) > 0])
 def title(tab, name):
     n = count(tab)
     return ("%s, %d unread" % (name, n)) if n else name
@@ -113,9 +117,11 @@ def screen():
     if m == "none": return [("Home", "")]
     if m == "conv":
         n = [("", "Back"), (st["conv"], ""), ("", "More options")] + bubbles(st["conv"])
+        if sc("conv_no_header"): del n[1]
         if st["conv"] == "AD-OTPDMO" and not sc("no_chip"):
             code = "111111" if sc("chip_mismatch") else "483921"
-            n += [("Copy " + code, "Copy code " + code)]
+            label = "111111" if sc("chip_label_wrong") else code
+            n += [("Copy " + label, "Copy code " + code)]
         if st["conv"] == "AD-OTPDMO" and sc("body_differs"): n[3] = ("", "Received: 999999 is your OTP for login to DemoApp., 3:45 PM")
         if sc("conv_missing_body") and st["conv"] == "+919000000001": del n[4]
         if st["menu"] == "conv": n += [("Why this category?", ""), ("Block sender", ""), ("Details", "")]
@@ -138,9 +144,11 @@ def screen():
             tabs += [("", title(tab, nm)), (nm, "")]
     rows = []
     for t in visible():
-        if tab_of(t) != st["tab"]: continue
+        copied = sc("move_copied") and t[0] in st["moved"] and t[1] == st["tab"]   # moved, and still in the tab it left
+        if tab_of(t) != st["tab"] and not copied: continue
         rows += [(t[0], ""), (t[3], "")]
-        if unread(t): rows += [("", "%d unread message%s" % (unread(t), "" if unread(t) == 1 else "s"))]
+        shown = t[2] if sc("row_badge_stays") else unread(t)                       # the row ignores what was read
+        if shown: rows += [("", "%d unread message%s" % (shown, "" if shown == 1 else "s"))]
         if t[0] in st["sel"]: rows += [("", "Selected")]
     top = [("", "Search"), ("", "More options")]
     if st["sel_on"]: top = [("", "Leave selection"), ("%d selected" % len(st["sel"]), ""), ("", "Archive"), ("", "Delete"), ("", "More actions")]
@@ -324,6 +332,12 @@ CASES = [
     ("a chip that offers another code", "chip_mismatch", {}, 1),
     ("a chip code that is not the body's", "body_differs", {}, 1),
     ("a move that does not move", "move_noop", {}, 1),
+    ("a move that loses the row", "move_lost", {}, 1),
+    ("a move that copies the row", "move_copied", {}, 1),
+    ("TC-READ-09: a tab count that ignores what was read", "tab_count_stays", {}, 1),
+    ("TC-READ-09: a row badge that ignores what was read", "row_badge_stays", {}, 1),
+    ("a conversation with no header", "conv_no_header", {}, 1),
+    ("a chip whose label offers another code than its description", "chip_label_wrong", {}, 1),
     ("a long press that starts no selection", "no_selection", {}, 1),
     ("TC-SEL-01: undo that restores only one", "undo_restores_one", {}, 1),
     ("TC-SEL-01: delete that deletes nothing", "delete_noop", {}, 1),
