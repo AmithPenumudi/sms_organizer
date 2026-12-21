@@ -3098,6 +3098,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done:** the body of a numeric sender (no saved contact, no override, no OTP) is scored with the business scorer and **believed only when one side leads by 2 or more** (`DECISIVE_MARGIN`, the complement of docs/05 §8's "unsure" band); anything closer, a tie or no signal stays Personal. New `Reason.NUMBER_CONTENT` (and a basis and a string for "Why this category?"), `CLASSIFIER_VERSION` 2 → 3 so every install re-scans once and re-decides its Personal labels. `isContact` and a user's own move stay above all of it. docs/05 §3, §3.1, §10 and docs/04's reason list updated.
 - **Not decided here, and not measured:** the effect on the owner's real corpus (run `accuracyTest -Pcorpus=…` after this; `NUMBER_CONTENT` has its own line in the per-reason breakdown); whether 2 is the right margin; eight-digit senders whose text carries fewer than two signals stay in Personal.
 
+### 2.8n A screen is looked at (step id allocated by the coordinator; no new `TC-` id)
+- **Why:** the emulator stage (2.8g and `seeded`) proved the catch-up relabels and nothing about any screen; no screen had been observed by anyone on this project. The owner's defects of 2026-12-14 were all found by looking.
+- **Built:** `tools/smoke/walk.sh`, a `walk` job in `launch-smoke.yml`, `tools/smoke/uia.py` (reads a `uiautomator dump`), and a fake-`adb` test (`tools/smoke/test_walk.py`) with a mutant runner (`tools/smoke/mutants-walk.py`). It walks the **conversation screen** on a seeded thread (and TC-READ-09's badge/count clearing on leaving it), the **OTP chip**, and **Move to** from the inbox, and asserts each; **evidence is the job log** (artifacts are not reachable from a cloud session), and **a label it must tap and cannot find is exit 2, never a pass**. A report-only `ImportOrderProbeTest` asks whether an imported backup orders threads by import order.
+- **Done when:** the walk's tests and every mutant are green with CI run ids in `docs/07` (§5, "The screen walk"), and the PR says what it did not walk.
+- **Not built:** selection mode beyond starting it, block, search, settings, dark mode, a real tap on the chip's copy (the clipboard is not read), any look at a screenshot. **The job is not promoted to a gate**; its red/green record is not made.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

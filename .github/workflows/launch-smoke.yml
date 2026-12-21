@@ -260,3 +260,65 @@ jobs:
           name: seeded-logs
           path: build/smoke/seeded/
           if-no-files-found: warn
+
+  # REPORT ONLY in what requires it, but unlike `seeded` this one ASSERTS (tools/smoke/walk.sh, step 2.8n): the conversation screen, the
+  # OTP chip and Move to on a seeded inbox. Its verdict is in the job log: artifacts are not reachable from a cloud session (docs/07 §5.1).
+  walk:
+    name: screen walk (report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # The walk's own verdicts against a fake `adb` that behaves like a small app, and the mutants that must each make those tests fail.
+      - name: Test the walk's verdicts and run its mutants
+        run: |
+          python3 -I tools/smoke/test_walk.py
+          python3 -I tools/smoke/mutants-walk.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null < <(yes)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "platform-tools"
+
+      - name: Assemble the debug APK and its test APK
+        run: ./gradlew assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Walk the screens on a seeded inbox
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./tools/smoke/walk.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+      - name: Put the report on the run's summary
+        if: always()
+        run: cat build/smoke/walk/walk-report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      # Screenshots are for a person with a browser; nothing the walk decides depends on them.
+      - name: Keep the logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walk-logs
+          path: build/smoke/walk/
+          if-no-files-found: warn
