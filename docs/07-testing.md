@@ -4087,7 +4087,7 @@ seen this affect one. The seeder still produces ties (the fix was withdrawn), so
 **A campaign can lose coverage while looking green-to-whoever-did-not-look (run 51089255536).** A mutant patches a line of `walk.sh`; if that line is edited, the pattern no longer matches, the mutant is **REJECTED** and
 tests nothing. The scroll fix of step 2.8o edited the line "an expectation is always met" patches, and the campaign on that tree read **58 mutants: 50 killed, 7 survived, 1 rejected** and failed. It was not read before the
 merge: the job takes about two hours and does not run on pull requests. **The guard:** `test_walk.py` checks that every mutant pattern occurs exactly once in `walk.sh`, and `ci.yml` runs that one check on every pull request
-(`--patterns-only`, under a second). Seen failing with the stale pattern put back, passing with the fix. **Before merging a change to `walk.sh`, read the job list of its run, not only the walk job.**
+(`--patterns-only`, under a second). Seen failing with the stale pattern put back, passing with the fix. **The full campaign on the final scenario set, repaired (run 51152934354, job `walk mutants`, `56624aef`): 66 scenarios, identity control passed, 58 mutants: 51 killed, 7 survived, 0 rejected** (this replaces "still not been quoted" above). **Before merging a change to `walk.sh`, read the job list of its run, not only the walk job.**
 
 **What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
