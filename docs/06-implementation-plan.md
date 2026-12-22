@@ -3147,6 +3147,10 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Not built:** the emulator walk (2.8o's), any new screen, any change to the comparison's strictness, and the
   font-scale half of these states -- dark was the gap that was asked for and the only one measured.
 
+### 2.8q Say which language the classifier reads (ADR-0040)
+
+- `docs/05` had no position on language. It now says English only in v1, and ADR-0040 records what that costs. No behaviour changes, so no test ids.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

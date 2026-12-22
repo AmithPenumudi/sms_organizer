@@ -129,7 +129,7 @@ Spoofing note: a lookalike header (`AX-HDFCBX-T`) still gets `-T`. In phase 5 th
 3. Pick the candidate closest to the first trigger word.
 4. Return `null` if no candidate.
 
-Edge cases that must be in the test corpus: alphanumeric OTPs (`A1B2C3`, v1.1), two numbers in one message ("OTP 482913 for txn of Rs 1500"), OTP before the trigger ("482913 is your OTP"), Hindi/Hinglish bodies ("aapka OTP 4821 hai").
+Edge cases that must be in the test corpus: alphanumeric OTPs (`A1B2C3`, v1.1), two numbers in one message ("OTP 482913 for txn of Rs 1500"), OTP before the trigger ("482913 is your OTP"). Hindi and Hinglish bodies were listed here too; that requirement is withdrawn (§6.1, ADR-0040). Hindi is out of scope, and "aapka OTP 4821 hai" (TC-OTP-07) passes only because `OTP` is English, which is not coverage of Hinglish.
 
 ## 6. Content scoring (rules)
 
@@ -150,6 +150,10 @@ Both lists count equally in the content score; the split only gates the `-S` bra
 Scores count **distinct signals**, and the larger wins. A matched entry that is contained in a longer matched entry is the same signal seen twice, so only the longest form counts: "Exclusive offer" matches `offer`, `exclusive offer` and `exclusive` but scores 1, not 3. Counting the raw matches let one marketing phrase outscore a real transactional word and filed a bill as Promotional (TC-CL-19). For the same reason the two promotional lists are scored as one list, since a strong entry and a weak one often nest.
 
 Weights are tuned against the labelled corpus, not by guessing (see §9).
+
+### 6.1 Language: English only in v1
+
+**The classifier reads English only** (the owner's decision, ADR-0040). The keyword lists, the OTP trigger words (§5) and the money verbs are English. Words in any other language or script carry no signal; English words inside such a message still count, which is all that happens with Hinglish. The sender rules of §3 apply whatever the language. ADR-0040 lists what this costs and what would reopen it.
 
 ## 7. Conversation category
 
