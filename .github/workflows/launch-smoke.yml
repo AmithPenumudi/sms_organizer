@@ -1,14 +1,16 @@
 name: Launch smoke
 
-# REPORT ONLY. Not a pull request check, and nothing requires it: it runs on pushes to `main`, by hand, and on scratch `smoke/**`
-# branches (which exist to prove the job can FAIL on bad code, docs/07 §5). It becomes a step in docs/07 §5 only after a run of it
-# has been seen to go red on a build known to crash on launch and green on one that does not, and been recorded there.
+# TWO jobs run on pull requests and can go red there: `launch` and `instrumented` (step 2.8s, docs/07 §5). A red check on the PR is all that
+# "gate" means here: nothing blocks a merge (no required status check, and the ruleset is not enforced). Every other job is report only, does
+# not run on pull requests, and cannot fail one. All jobs also run on pushes to `main`, by hand, and on scratch `smoke/**` branches, which
+# exist to prove that a job can FAIL.
 #
 # Why it exists: every other job passed over a build that crashed at launch on a fresh install, because nothing installs or launches
 # the app and a JVM test cannot make the platform refuse a provider the app does not own (docs/08 §7).
 on:
   push:
     branches: [main, "smoke/**"]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +27,7 @@ env:
 
 jobs:
   launch:
-    name: launch smoke (report only)
+    name: launch smoke
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -49,8 +51,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "platform-tools"
 
-      - name: Assemble debug APK and its test APK
-        run: ./gradlew assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Assemble the debug APK
+        run: ./gradlew assembleDebug --stacktrace
 
       # Hardware acceleration for the emulator on a GitHub-hosted runner.
       - name: Enable KVM
@@ -69,9 +71,7 @@ jobs:
           force-avd-creation: true
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            ./tools/smoke/launch-smoke.sh app/build/outputs/apk/debug/app-debug.apk
-            ./tools/smoke/spike.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          script: ./tools/smoke/launch-smoke.sh app/build/outputs/apk/debug/app-debug.apk
 
       # The log of the run, kept whether it passed or not: a verdict nobody can inspect is not evidence.
       - name: Keep the logs
@@ -82,11 +82,11 @@ jobs:
           path: build/smoke/
           if-no-files-found: warn
 
-  # REPORT ONLY, like `launch`. Runs the app's instrumented tests (TC-ROLE-02/03 are the first) on the same kind of clean emulator.
+  # Runs on pull requests, like `launch`. Runs the app's instrumented tests (TC-ROLE-02/03 are the first) on the same kind of clean emulator.
   # The verdict is read from what each test reported (tools/smoke/instrumented.sh), never from Gradle's exit code: a run in which
   # nothing executed is exit 2, not a pass.
   instrumented:
-    name: instrumented tests (report only)
+    name: instrumented tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -139,6 +139,7 @@ jobs:
 
   first-paint:
     name: inbox first-emission cost (report only)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -203,6 +204,7 @@ jobs:
   # looks again. It asserts nothing about what the app shows and nothing requires it (docs/07 §5, "The seeded-inbox stage").
   seeded:
     name: seeded inbox (report only)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -265,6 +267,7 @@ jobs:
   # OTP chip and Move to on a seeded inbox. Its verdict is in the job log: artifacts are not reachable from a cloud session (docs/07 §5.1).
   walk:
     name: screen walk (report only)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -322,6 +325,7 @@ jobs:
   # 20-minute emulator run. It says whether the SCRIPT decides as intended; it says nothing about the app (the fake is the author's picture).
   walk-verdicts:
     name: walk verdicts and mutants (no emulator)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -335,6 +339,7 @@ jobs:
   # emulator run. Exit 0 only if every survivor is a documented open position (KNOWN_OPEN in the runner, docs/07 §5) and none was rejected.
   walk-mutants:
     name: walk mutants (no emulator, long)
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
