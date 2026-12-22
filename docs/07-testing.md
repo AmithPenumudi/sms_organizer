@@ -4041,6 +4041,17 @@ changed afterwards, so **"every mutant killed except seven" is the claim of a fu
 the identity control passed on the runner, and **21 of the 58 mutants were judged: 17 killed, 4 survived, and all four are among the seven documented open positions** (the seeder's and the import probe's "ran at
 least one test" checks, the unreadable-dump refusal, the brightness guard in the dark check); no unexpected survivor among them. **The other 37 were not judged**, so this is partial evidence and not the full
 campaign, and a complete run of `walk-mutants` is still to be quoted here.
+**The complete run (run 50873367826, on `d428428a`, the rewritten base): `walk-mutants` succeeded. The identity control passed (64 scenarios), and of 58 mutants 51 were killed, 7 survived, 0 were rejected.**
+The seven are exactly the documented open positions (the seeder's and the import probe's "ran at least one test" checks, the unreadable-dump refusal, the brightness guard in the dark check, the chip's code
+being the seeded one, the delete snackbar's absence guard, TC-THEME-01's "Dark applies at once"); none is unexpected. **This is a full campaign, but on the scenario set of that head (64 scenarios).** Two
+scenarios were added afterwards (`stays_below` and `testbk_below`, below), so **a full 58-mutant campaign on the final scenario set has still not been quoted**; the two new mutants (the swipe in the absence
+check, and the scroll in the lookup) were each applied and seen to fail their scenario locally.
+**The same run's `walk` job was red, for one named reason:** section 3 failed `move: the row to move is in Transactions ('VM-TESTBK' NOT on screen after 45s)` and reported 3 as not measured (48 PASS, 1 FAIL).
+The Transactions dump held six rows while the tab said "Transactions, 7 unread" (a count of threads, not messages: seven threads and nine messages read 7 in an earlier run), and all six read the same 6:59 PM.
+**What is established:** a seventh Transactions thread was counted and not drawn, the rows are in a provider tie whose order changes from run to run, and the conversation's time is the provider's thread date, not its
+oldest message's (an earlier probe on VM-TESTBK read thread age 4 min against a newest message of 49). **What is not established:** that the missing row was VM-TESTBK and that it sat below the fold; no dump after a
+scroll has been seen. The lookup now looks one screen down once and says so in the log when that is what found the row; an absence is also re-checked below the fold. **No assertion was relaxed.** If a run
+still cannot find the row after scrolling, that is not a fixture problem and goes to the owner.
 
 **What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
