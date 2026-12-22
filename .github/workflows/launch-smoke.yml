@@ -270,12 +270,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The walk's own verdicts against a fake `adb` that behaves like a small app, and the mutants that must each make those tests fail.
-      - name: Test the walk's verdicts and run its mutants
-        run: |
-          python3 -I tools/smoke/test_walk.py
-          python3 -I tools/smoke/mutants-walk.py
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -322,3 +316,29 @@ jobs:
           name: walk-logs
           path: build/smoke/walk/
           if-no-files-found: warn
+
+  # The walk's OWN verdicts, against a fake `adb` that behaves like a small app, and (below) the mutants that must each make those tests fail.
+  # No emulator: it runs beside the `walk` job and is quick, and it is its own job because a campaign of this size does not belong in front of a
+  # 20-minute emulator run. It says whether the SCRIPT decides as intended; it says nothing about the app (the fake is the author's picture).
+  walk-verdicts:
+    name: walk verdicts and mutants (no emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the walk's verdicts
+        run: python3 -I tools/smoke/test_walk.py
+
+  # The walk's MUTANTS, on the final scenario set: 58 mutants behind a mandatory identity control (an unmutated copy must give every intended verdict,
+  # else exit 3, "harness broken"). A campaign takes a couple of hours on four CPUs, which is why it is a job of its own and not a step in front of the
+  # emulator run. Exit 0 only if every survivor is a documented open position (KNOWN_OPEN in the runner, docs/07 §5) and none was rejected.
+  walk-mutants:
+    name: walk mutants (no emulator, long)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the walk's mutants
+        run: python3 -I tools/smoke/mutants-walk.py

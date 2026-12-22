@@ -3833,7 +3833,7 @@ jobs were, so that they fail independently and in parallel.
 | `launch` (`.github/workflows/launch-smoke.yml`) | **report only; not a pull request check and gates nothing.** Pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `first-paint` (`.github/workflows/launch-smoke.yml`, third job) | **report only; gates nothing.** Same triggers as `launch` | `tools/perf/test_first_paint_report.py` and `mutants_first_paint_report.py` (the report's own tests, and 14 mutants that must each fail them); then a clean API 34 emulator: `tools/perf/first-paint.sh` seeds a synthetic inbox of the cross of cells in §3.23 into the real provider, reads it as a cold open does, and writes counts, growth ratios and a verdict to the run's summary and to `first-paint-logs`. **Counts are the measurement; no duration is printed and no figure is a phone figure.** **Not yet run in CI**: its first run is the evidence that it works there |
 | `seeded` (`.github/workflows/launch-smoke.yml`, fourth job) | **report only; gates nothing.** Same triggers as `launch` | `tools/smoke/test-seeded.sh` (the script's verdicts against a fake `adb`) and `tools/smoke/mutants-seeded.py` (19 mutants that must each fail them); then a clean API 34 emulator: `tools/smoke/seeded.sh` seeds a synthetic inbox through instrumentation, opens the app on it, saves a screenshot and a `uiautomator` dump of the inbox and of each tab, reads the app's own `ObserveInbox`, then inserts two messages **after** the first scan and watches whether the scan moves them. Exit 1 = the app is broken on a non-empty inbox, exit 2 = a precondition failed or nothing was measured (zero tests, zero rows, an empty screenshot, no conversation observed). See "The seeded-inbox stage" below for what it proves and does not. |
-| `walk` (`.github/workflows/launch-smoke.yml`, fifth job) | **report only; gates nothing, but unlike `seeded` it asserts.** Same triggers as `launch` | `tools/smoke/test_walk.py` (30 tests against a fake `adb` that behaves like a small app, one scenario per way the app can be wrong) and `tools/smoke/mutants-walk.py` (24 mutants that must each fail them); then a clean API 34 emulator: `tools/smoke/walk.sh` seeds the inbox, opens the conversation screen, the OTP chip and Move to, and asserts what each shows. Exit 1 = a screen was reached and showed the wrong thing; exit 2 = not measured (a label it had to tap was not found, a keyguard, an unreadable dump, a seeder that wrote less). Every dump's text and every PASS/FAIL line is in the job log. See "The screen walk" below. |
+| `walk` (`.github/workflows/launch-smoke.yml`, fifth job) | **report only; gates nothing, but unlike `seeded` it asserts.** Same triggers as `launch` | `tools/smoke/test_walk.py` (a fake `adb` that behaves like a small app, one scenario per way the app can be wrong: 64 scenarios) and `tools/smoke/mutants-walk.py` (58 mutants, **behind a mandatory identity control**; **the "24 mutants killed" this row used to carry, from step 2.8n, was vacuous** -- see "The screen walk"); the scenarios in the separate `walk-verdicts` job and the mutants in `walk-mutants` (a couple of hours on four CPUs), neither with an emulator; then a clean API 34 emulator: `tools/smoke/walk.sh` seeds the inbox and walks nine sections (conversation screen with TC-READ-09, OTP chip, Move to, blocking, a short-code block, search, settings and dark mode, selection, mark-everything-read), asserting what each shows. Exit 1 = a screen was reached and showed the wrong thing; exit 2 = not measured (a label it had to tap was not found, a keyguard, an unreadable dump, a seeder that wrote less). Every dump's text and every PASS/FAIL line is in the job log. See "The screen walk" below. |
 | `release` | **not built.** Arrives with the first tag | |
 
 **The emulator job's next stage: seeding a synthetic inbox (PR 1 is a spike, report only).** Every defect found by the owner's phone in the week of
@@ -3985,7 +3985,105 @@ file of six threads in two orders, and reads the provider and then the app's inb
 4. **Not established:** what order SMS Backup & Restore or any other real backup app writes its file in, so **no claim is made that a real restore is mis-ordered**; and anything beyond **one emulator
    provider** (an API 34 `google_apis` image): a phone vendor's provider may behave differently. It would be its own step if it reaches a real inbox.
 
-**What it does not prove.** Selection mode beyond starting one, block, search, settings, dark mode, the copy action of the chip (the clipboard is not read), the conversation screen's send path,
+**A correction, and the reason this section now has an identity control: the mutant figure first recorded here ("24 of 24 killed", step 2.8n, PR #116) was vacuous.** `mutants-walk.py` wrote each mutated
+copy of `walk.sh` into a temporary directory, `walk.sh` finds `uia.py` relative to itself, and so every copy ran with no helper, read every dump as unreadable, and failed the scenario that must pass.
+"Killed" meant "the harness is broken". It was found by the control that had been missing: **an unmutated copy of the script, run through the same scenarios, did not give the intended verdicts.** What that
+claim never established is that any single assertion in `walk.sh` is pinned by a test. Not affected: the fake-`adb` scenarios themselves (they run on the real tree), the real-emulator runs, and the
+`seeded.sh` mutants (`mutants-seeded.py` has no sibling helper; an unmutated copy passes). **Both runners now stop with exit 3 ("harness broken") unless an unmutated copy gives every intended verdict
+first**; `mutants-seeded.py` has the same control although its results were sound, because nothing would have caught the day `seeded.sh` gained a helper.
+
+**Step 2.8o walks nine sections** (each restarts the app and runs on its own, so a section that cannot be measured is reported as such and the next still runs; **the exit is 1 if any assertion failed, else
+2 if any section was not measured, else 0**). Existing ids, on a real screen for the first time, no new `TC-` id: the conversation screen and **TC-READ-09**; the OTP chip; Move to; **TC-SEL-04**
+(back deselects rather than leaving) and **TC-SEL-01** (three conversations selected, deleted, one undo restores all three); **TC-BLK-01** and **-02** (blocking a sender hides the thread and the same brand
+by another operator route; the Blocked list holds them) and **TC-BLK-03** (blocking the short code leaves the DLT header that contains the same digits in the list); **TC-SRCH-01** (a body word, a
+sender, and a query that matches nothing, so that "found" is not vacuous) and **TC-SRCH-04** (a saved contact's name finds that number's message; the contact is inserted through the shell **and read back**, because
+a shell insert into the SMS provider exits 0 and stores nothing, §5.1); **TC-THEME-01..03** (Dark applies at once, survives a restart, "Follow the system" follows `cmd uimode night`; **a dump has no colours, so the screen's
+mean brightness is printed into the log and asserted on: about 236-241 light, 28-33 dark**); and **TC-SEL-03** (mark everything read clears every count). **Not walked:** **TC-SEL-02** (not walkable here: opening a
+thread already marks it all read, so there is no unread message left to select), the muted and archived part of TC-SEL-03, scroll-to-message on a search result, notification suppression for a blocked sender,
+TC-THEME-04 (Roborazzi's, by baseline, step 2.8p: the walk covers the running app and 2.8p the drawn pixels, **two halves of one gap**), and anything needing a phone.
+
+**What the first real runs showed** (CI runs 50754581590 and 50798275533 on `smoke/2.8o-screen-walk-2`, API 34 `google_apis` x86_64, KVM runner; every statement is a `uiautomator` dump's text or a printed
+brightness from the job log, **no screenshot was opened**). The first run: **50 PASS, 1 FAIL, one section not measured, and both were this script's own sequencing**. The Undo snackbar of TC-SEL-01
+**does not stay**: it was gone between two of my checks, each of which re-dumps a slow emulator, so the guard was missing and the section was not measured, and the three threads were then **really deleted**,
+which is why the later search for a body word in one of them found nothing (the FAIL). The second run, after the three were judged on one dump taken at once, Undo tapped straight after, and the section moved
+after every section that needs the data: **54 PASS, 0 FAIL, every section measured**, and the body search finds it. Other things the dumps showed, offered as observations and not as findings: the Blocked
+list shows both operator routes of a blocked brand; a saved contact's name is the row's name and the search result's; and the same thread reads "12:17 PM" in the inbox but "9:17 AM" in search, which
+fits the provider stamping a thread "now" (the import-order finding above) while search shows the message's own date. **A destructive step (a delete with an undo window) is judged on one dump and runs last among the
+sections that need its data.**
+
+**Recorded as an observation of its own, not only as a test defect (run 50754581590):** the walk expected the Undo snackbar to still be on screen at its third check and it was not, and **three seeded conversations were
+really deleted**. By design the snackbar stays ten seconds and the delete reaches the provider after that (ADR-0009), and the walk's checks, each of them a dump, a screenshot and a brightness read on a slow emulator,
+outlasted it. So the assumption that failed was the test's. **Open position, no claim:** whether ten seconds is long enough for a person on a slow phone is ADR-0009's decision and the owner's; on a seeded emulator
+inbox it cost nothing, on a real inbox it would be three conversations.
+
+**The first controlled mutant campaign for the walk (identity control passed): 58 mutants, 37 killed, 21 survived, 0 rejected.** That is the number; what follows is what the survivors were. They are
+information about what the scenarios pin, and the campaign was run on the scenarios as they stood.
+- **Masked by a neighbouring assertion** (the scenario broke two things at once, so removing one assertion changed no verdict): the TC-READ-09 tab count and row badge; the move's "left Transactions" and "arrived in
+  Promotions"; the conversation header; the chip's label against its description; "three selected" and the three "gone" checks of TC-SEL-01; TC-BLK-01's thread leaving; TC-SRCH-01's no-match control; the
+  TC-SEL-03 control and its last tab. **This is the same failure mode as the vacuous campaign in a different costume: a harness agreeing with itself, caught by a control, and caught twice.** Two scenarios (`block_keeps_self`, `tab_count_stays`) had also broken a later
+section's assertion, so a second failure masked the first, and two mutants "survived" for a reason that was the fake's and not the script's. **Scenarios that break exactly one of each were added after the survivors were seen** (`tab_count_stays`, `row_badge_stays`, `move_lost`, `move_copied`, `conv_no_header`,
+  `chip_label_wrong`, `selected_count_wrong`, `announces_selected` with `delete_keeps:*`, `block_keeps_self` narrowed to the one thread, `search_never_says_empty`, `all_read_at_start`, `allread_rows_promo`),
+  each modelling a defect the app could have (the counts and the badges are separate computations; a move can lose or copy a row), **not a case chosen to move the figure.**
+- **A real gap:** "the baseline must be light" was pinned by no scenario; **`starts_dark`** (a device already in night mode, where a switch to Dark could not be seen) was added.
+- **Open positions, left as they are: guards that are redundant or unreachable.** The seeder's and the import probe's "ran at least one test" checks (a second, independent check catches the same defect: the rows
+  written, the printed inbox order); the refusal of an unreadable dump (an unparseable dump answers "no" to everything, so the verdict is the same and only the message differs); the brightness guard inside the dark
+  check (the baseline check fires first); the guard in the delete snackbar's absence checks (the Undo tap needs the same snackbar); **TC-THEME-01's "Dark applies immediately" and the chip's "described" code,
+  pinned only jointly with a neighbour** (the inbox being dark afterwards; the code matching the body). A survivor of this kind is a statement that two checks guard one thing, and nothing more.
+
+**The rerun of the 21 survivors against the extended scenarios** (64 scenarios, identity control passed first; run in two parts because a scenario was found to mask its own assertion after the first part had begun):
+**14 killed, 7 still surviving, 0 rejected.** The seven are exactly the open positions above and are now listed in the runner (`KNOWN_OPEN`, each with its reason): the two "ran at least one test" checks,
+the refusal of an unreadable dump, the brightness guard inside the dark check, the guard in the delete snackbar's absence checks, the chip's "described" code, and "Dark applies immediately". A name in that list
+that gets killed is reported so the list cannot rot, and **a survivor that is not in it fails the run**. The two TC-READ-09 mutants (the tab count and the row badge) survived the first part of the rerun and
+were killed in the second, **after a scenario had to be corrected because it had also broken the later mark-everything-read check and hidden them**: a scenario must break one thing, and the audit that now lists the
+assertions each scenario fails is how that was looked for. **What this does not establish:** a mutant killed in the first campaign was killed against the scenarios as they stood then, and a few scenarios were
+changed afterwards, so **"every mutant killed except seven" is the claim of a full campaign on the final scenario set, which runs as the `walk-mutants` job and is not claimed here until a run of it is quoted.**
+**What the one CI run of that job (run 50861289261, on the head merged with `main`) established before it was cancelled** (at 58 minutes, by the force-push of the branch during the history rewrite, not by a failure):
+the identity control passed on the runner, and **21 of the 58 mutants were judged: 17 killed, 4 survived, and all four are among the seven documented open positions** (the seeder's and the import probe's "ran at
+least one test" checks, the unreadable-dump refusal, the brightness guard in the dark check); no unexpected survivor among them. **The other 37 were not judged**, so this is partial evidence and not the full
+campaign, and a complete run of `walk-mutants` is still to be quoted here.
+**The complete run (run 50873367826, on `d428428a`, the rewritten base): `walk-mutants` succeeded. The identity control passed (64 scenarios), and of 58 mutants 51 were killed, 7 survived, 0 were rejected.**
+The seven are exactly the documented open positions (the seeder's and the import probe's "ran at least one test" checks, the unreadable-dump refusal, the brightness guard in the dark check, the chip's code
+being the seeded one, the delete snackbar's absence guard, TC-THEME-01's "Dark applies at once"); none is unexpected. **This is a full campaign, but on the scenario set of that head (64 scenarios).** Two
+scenarios were added afterwards (`stays_below` and `testbk_below`, below), so **a full 58-mutant campaign on the final scenario set has still not been quoted**; the two new mutants (the swipe in the absence
+check, and the scroll in the lookup) were each applied and seen to fail their scenario locally.
+**The same run's `walk` job was red, for one named reason:** section 3 failed `move: the row to move is in Transactions ('VM-TESTBK' NOT on screen after 45s)` and reported 3 as not measured (48 PASS, 1 FAIL).
+The Transactions dump held six rows while the tab said "Transactions, 7 unread" (a count of threads, not messages: seven threads and nine messages read 7 in an earlier run), and all six read the same 6:59 PM.
+**What is established:** a seventh Transactions thread was counted and not drawn, the rows are in a provider tie whose order changes from run to run, and the conversation's time is the provider's thread date, not its
+oldest message's (an earlier probe on VM-TESTBK read thread age 4 min against a newest message of 49). **What is not established:** that the missing row was VM-TESTBK and that it sat below the fold; no dump after a
+scroll has been seen. The lookup now looks one screen down once and says so in the log when that is what found the row; an absence is also re-checked below the fold. **No assertion was relaxed.** If a run
+still cannot find the row after scrolling, that is not a fixture problem and goes to the owner.
+
+**Three runs of one fixture, three different row sets** (what the red run turned out to be, `Transactions` crowded as it was in 50873367826):
+
+| run | threads counted | rows drawn | `VM-TESTBK` | section 3 |
+|---|---|---|---|---|
+| 50873367826 | 7 | 6 | not among them | FAIL, not measured |
+| an earlier 2.8o run (walk2-job2) | 7 | 7 | 2nd | pass |
+| 51078859949 (`smoke/2.8o-crowded`, crowded again on purpose) | 7 | 6 (`AX-56767-T` out) | 4th | pass; **"found after scrolling" never printed** |
+
+**What this establishes:** the rows on screen, and their order, differ between runs of the same fixture, and with seven threads where about six fit, whichever thread lands last is not drawn. **What it does not establish:**
+that the row missing in 50873367826 was `VM-TESTBK`, or that scrolling finds it: **the failure did not reproduce, so the scroll fix is exercised by the fake `adb` (`testbk_below`) and not yet by a real screen.** A green
+run on the shipped (five-row) fixture is not evidence for the scroll either, because there the row is on the first screen. `smoke/2.8o-crowded` is the control that was run for this and is **kept on purpose and never merged** (it predates PR #121, so its copy of the device script is not current: that is why it must not be merged).
+
+**Why the order is unstable, and a fix that was tried and withdrawn.** The provider stamps a thread "now", at the write, whatever date the message carries (earlier probes), so a seeder that writes back to back ties
+every thread. A pause of 1.1 s before each new sender should have given each thread its own stamp. **Run 51085524485 (`095edbbc`) did not support it:** the walk's first section was not measured
+(`'Personal, 1 unread' is not on screen`; 47 PASS, 0 FAIL, one section unmeasured). **What is established:** the pause was the only change, and section 1 had passed on every earlier run. **What is not:** why. The likely
+cause is that the seeding then outlasted the app's first scan, so late rows waited for the 60 s catch-up (ADR-0033) as Personal, but **the run printed no dump of that screen, so this is a diagnosis and not an
+observation**, and no `threadStamps` line was read from it. The pause is withdrawn; the seeder writes back to back again and **the threads tie**. The walk now prints the provider's `threadStamps` (threads, distinct
+stamps, span) after seeding, report only, so a run says whether they tie instead of this page inferring it.
+**Run 51089255536 (`26225043`, the shipped tree) printed it: `threadStamps threads=11 distinct=2 spanMs=1000`. Eleven threads held two distinct stamps one second apart: the tie is observed, not inferred, and
+the provider's stamp looks to be whole seconds** (a span of exactly 1000 ms, two values). That bears on how a fix should be shaped: **a sort key of a few tens of milliseconds, which was suggested for a later step, is not
+available from the provider's thread date on this evidence**, so a seeding redesign (its own step, not 2.8o) has to find another way to order the threads, or a pause of at least a second per sender that stays inside
+the app's first scan, which run 51085524485 shows the simple version did not. The walk in that run passed (54 PASS, 0 FAIL, every section measured; no "found after scrolling" line, as on any five-row fixture).
+
+**The absence check was a vacuous pass, and is fixed as one.** `expect_gone` passed when the needle was merely not in the dump, and a dump holds only what is visible, so a row scrolled out of view read as "gone": "the
+row has left Transactions" could be reported for a row that never moved. The check looked at nothing and said yes (the same defect class as the vacuous mutant campaign). It now looks one screen further down before it
+passes, and the scenario `stays_below` (the other operator route is not removed, only below the fold) fails the old check and passes the new.
+
+**An open position, not a bug:** on equal dates the conversation list has no stated tiebreaker, so the order of tied threads is unspecified. Ties to the second are rare in a real inbox (messages arrive over hours); no one has
+seen this affect one. The seeder still produces ties (the fix was withdrawn), so the walk tolerates the order by looking one screen down; **that tolerates the question and is not an answer to whether the app's order is defined.**
+
+**What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
 them wrongly (clipping, contrast, a count right in the dump and wrong on glass) is not seen by a dump. **Not a gate:** its red/green record (red on a build known to be wrong, green on one that is not)
 is not made; the tests above are evidence about the script's verdicts, not about the app.
