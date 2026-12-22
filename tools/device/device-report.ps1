@@ -230,6 +230,8 @@ function Line([string] $name) { ($idSection[$name] | Where-Object { $_.Trim().Le
 $installed = ((Line 'installed') -eq 'yes')
 
 Say "== build and script identity =="
+# Which PowerShell ran this script: the most basic fact about "what actually ran". Desktop is Windows PowerShell 5.1, Core is 7.x.
+Say "powershell              : $($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition)  (Desktop = Windows PowerShell 5.1, Core = 7.x)"
 Say "package                 : $Pkg  $(if ($installed) { 'INSTALLED' } else { 'NOT INSTALLED' })"
 if ($installed) {
   $vc = Line 'version_code'; $vn = Line 'version_name'; $lu = Line 'last_update'

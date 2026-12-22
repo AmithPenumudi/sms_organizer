@@ -360,6 +360,14 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertIn("What it changes on the phone: NOTHING, in a default run.", text)
         self.assertIn("-IncludeReadMutation, OFF by", text)
 
+    def test_the_identity_section_records_which_powershell_ran(self):
+        # Lexical, NOT a run. The interpreter's version and edition are in the report, inside the identity section and before
+        # the package line, so a report always says whether 5.1 (Desktop) or 7.x (Core) produced it.
+        text = PS1.read_text()
+        section = text[text.index('Say "== build and script identity =="'):]
+        self.assertIn("$($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition)", section)
+        self.assertLess(section.index("$PSVersionTable.PSVersion"), section.index('Say "package'))
+
     def test_the_role_change_half_is_not_scripted(self):
         text = PS1.read_text()
         self.assertNotRegex(text, r"add-role-holder|remove-role-holder")

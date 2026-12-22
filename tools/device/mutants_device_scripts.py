@@ -47,6 +47,7 @@ MUTANTS = [
     ("the skip guard of a mutating shot is removed", "if ($mutates -and -not $mutatingShotsOk) {", "if ($false) {", 1),
     ("the group warning is not put in the saved report", "Note $groupWarning", "$null = $groupWarning", 1),
     ("the owner's agreement to the group is assumed", "$mutatingShotsOk = ($null -ne $go -and $go.Trim().ToLower() -eq 'yes')", "$mutatingShotsOk = $true", 1),
+    ("the interpreter's version is not recorded", "$($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition)", "(unrecorded)", 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 
