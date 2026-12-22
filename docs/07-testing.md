@@ -4071,6 +4071,10 @@ every thread. A pause of 1.1 s before each new sender should have given each thr
 cause is that the seeding then outlasted the app's first scan, so late rows waited for the 60 s catch-up (ADR-0033) as Personal, but **the run printed no dump of that screen, so this is a diagnosis and not an
 observation**, and no `threadStamps` line was read from it. The pause is withdrawn; the seeder writes back to back again and **the threads tie**. The walk now prints the provider's `threadStamps` (threads, distinct
 stamps, span) after seeding, report only, so a run says whether they tie instead of this page inferring it.
+**Run 51089255536 (`26225043`, the shipped tree) printed it: `threadStamps threads=11 distinct=2 spanMs=1000`. Eleven threads held two distinct stamps one second apart: the tie is observed, not inferred, and
+the provider's stamp looks to be whole seconds** (a span of exactly 1000 ms, two values). That bears on how a fix should be shaped: **a sort key of a few tens of milliseconds, which was suggested for a later step, is not
+available from the provider's thread date on this evidence**, so a seeding redesign (its own step, not 2.8o) has to find another way to order the threads, or a pause of at least a second per sender that stays inside
+the app's first scan, which run 51085524485 shows the simple version did not. The walk in that run passed (54 PASS, 0 FAIL, every section measured; no "found after scrolling" line, as on any five-row fixture).
 
 **The absence check was a vacuous pass, and is fixed as one.** `expect_gone` passed when the needle was merely not in the dump, and a dump holds only what is visible, so a row scrolled out of view read as "gone": "the
 row has left Transactions" could be reported for a row that never moved. The check looked at nothing and said yes (the same defect class as the vacuous mutant campaign). It now looks one screen further down before it
