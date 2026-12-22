@@ -3893,18 +3893,20 @@ The test APK's install is `instrumented.sh`'s precondition (exit 2).
 
 **Red and green, step 2.8s** (API 34 `google_apis` x86_64, KVM runner; the planted defects are on `smoke/2.8s-*` branches, **kept and never merged**):
 
+**Every run below reads `cancelled` at run level, because the other, long jobs were stopped on purpose once the job under test had concluded. The evidence is the conclusion of the job named in each row.**
+
 | Job | Build | Run | What the job's own log said |
 |---|---|---|---|
 | `launch` | green: the branch | [51152766796](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152766796) | passed |
 | `launch` | `smoke/2.8s-bad-install`: APK truncated to 1000 bytes | [51152708681](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152708681) | `PRECONDITION FAILED: the APK did not install`, exit 2 |
-| `launch` | `smoke/2.8s-bad-launch`: `MainActivity` throws on a fresh launch | [51152714128](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152714128) | `FAIL: the crash buffer names the app`, exit 1 |
+| `launch` | `smoke/2.8s-bad-launch`: `MainActivity` throws on a fresh launch | [51152714128](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152714128) | `FAIL: the crash buffer names the app`, exit 1 (`instrumented` failed in the same run too) |
 | `instrumented` | green: the branch | [51152766796](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152766796) (attempt 2) | passed |
-| `instrumented` | `smoke/2.8s-bad-role`: the app never sees itself as the default SMS app | [51152729166](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152729166) | `ran=9 ok=4 failed=5`, all five role-dependent, exit 1 |
+| `instrumented` | `smoke/2.8s-bad-role`: the app never sees itself as the default SMS app | [51152729166](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152729166) | `ran=9 ok=4 failed=5`, all five role-dependent, exit 1 (`screen walk` and `first-paint` also failed) |
 | `walk` (record only) | green: `main` at `c249d0b3` | [51152883085](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152883085) | 54 PASS, 0 FAIL, every section measured |
 | `walk` (record only) | `smoke/2.8s-bad-walk`: opening a thread no longer marks it read | [51152734623](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152734623) | 52 PASS, 2 FAIL, both TC-READ-09 (the tab's count and the row's badge stayed), exit 1 |
 
 **A way these checks go red that is not the app.** Attempt 1 of the green `instrumented` job failed before any test ran: the emulator package download was corrupt (`Error reading Zip content`), and the one job was re-run.
-A red check on a pull request is read from its log before it is believed, and an infrastructure failure is re-run, not worked around. How often this happens is **not measured**.
+A red check on a pull request is read from its log before it is believed, and an infrastructure failure is re-run, not worked around. How often this happens is **not measured**, and it wants watching before anything is ever required to pass.
 
 ### The seeded-inbox stage (`seeded`, report only)
 
