@@ -230,10 +230,10 @@ function Shot([string] $name, [string] $instruction) {
 if (-not $SkipShots) {
   Say ""
   Say "== screenshots =="
-  Shot 'badge-before'   'Open the app. Find the A-CONTACT thread with the unread badge. DO NOT open it yet.'
+  Shot 'badge-before'   'Open the app. On Personal, find any thread showing an unread badge. DO NOT open it yet.'
   Shot 'badge-after'    'Now open that thread, then press back. Stay on the list.'
   Shot 'unknown-sender' "Open the thread whose name shows as 'UNKNOWN_SENDER!' and stay inside it."
-  Shot 'otp-details'    'Go to Personal, open the GitHub code message, long-press it, open Message details.'
+  Shot 'otp-details'    'Go to Personal, open any thread whose newest message carries a one-time code, long-press that message, open Message details.'
   Shot 'transactions'   'Go back to the list and select the Transactions tab.'
   Shot 'promotions'     'Select the Promotions tab.'
 }
