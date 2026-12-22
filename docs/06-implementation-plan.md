@@ -3147,6 +3147,10 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Not built:** the emulator walk (2.8o's), any new screen, any change to the comparison's strictness, and the
   font-scale half of these states -- dark was the gap that was asked for and the only one measured.
 
+### 2.8q Say which language the classifier reads (ADR-0040)
+
+- `docs/05` had no position on language. It now says English only in v1, and ADR-0040 records what that costs. No behaviour changes, so no test ids.
+
 ### 2.8s The emulator checks that run on pull requests (step id allocated by the coordinator; no new `TC-` id)
 - **Why:** every job in `launch-smoke.yml` ran only after a merge or on a scratch branch, so a build that crashed at launch could reach `main` unremarked.
 - **Scope:** `launch` and `instrumented` run on pull requests; `spike.sh` leaves the `launch` job; every other job is guarded off pull requests.

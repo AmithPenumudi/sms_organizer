@@ -43,6 +43,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0037](0037-finding-each-blank-threads-newest-message-with-one-sub-select-per-chunk.md) | Each blank thread's newest message is found with one sub-select per chunk, by newest date (never `MAX(_id)`), relying on the provider's private table names, with no fallback until a refusal is observed; per-thread `LIMIT 1` weighed and not chosen | Proposed |
 | [0038](0038-a-provider-placeholder-is-not-an-address-and-an-unreadable-thread-stays-listed.md) | The provider's `'UNKNOWN_SENDER!'` is dropped where the canonical-addresses table is read, so every screen says "Unknown sender"; a listed thread with no readable message stays listed, and what it is stays an open position | Proposed |
 | [0039](0039-a-numeric-senders-text-is-read-and-believed-only-when-decisive.md) | A numeric sender's text is scored with the business scorer, and believed only when one side leads by 2 or more; otherwise it stays Personal. New `Reason.NUMBER_CONTENT`; `CLASSIFIER_VERSION` 2 → 3 | Accepted |
+| [0040](0040-the-classifier-reads-english-only.md) | The classifier reads English only in v1: no Hindi or other non-English keywords, OTP triggers or money verbs, and the cost of that is written down | Accepted |
 
 Template:
 
