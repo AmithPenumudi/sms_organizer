@@ -4065,16 +4065,19 @@ still cannot find the row after scrolling, that is not a fixture problem and goe
 that the row missing in 50873367826 was `VM-TESTBK`, or that scrolling finds it: **the failure did not reproduce, so the scroll fix is exercised by the fake `adb` (`testbk_below`) and not yet by a real screen.** A green
 run on the shipped (five-row) fixture is not evidence for the scroll either, because there the row is on the first screen. `smoke/2.8o-crowded` is the control that was run for this and is **kept on purpose and never merged**.
 
-**Why the order is unstable, and the fix that removes it.** The provider stamps a thread "now", at the write, whatever date the message carries, so a seeder that writes back to back ties every thread. The seeder
-now pauses before each new sender (1.1 s, longer than the stamp's resolution), so each thread has its own stamp and the order is the fixture's, not luck's, and logs `threadStamps` (threads, distinct stamps, span) as
-report-only evidence that the stamps are distinct. **That log line is the check; until a run prints `distinct` equal to `threads`, the claim is not made.**
+**Why the order is unstable, and a fix that was tried and withdrawn.** The provider stamps a thread "now", at the write, whatever date the message carries (earlier probes), so a seeder that writes back to back ties
+every thread. A pause of 1.1 s before each new sender should have given each thread its own stamp. **Run 51085524485 (`095edbbc`) did not support it:** the walk's first section was not measured
+(`'Personal, 1 unread' is not on screen`; 47 PASS, 0 FAIL, one section unmeasured). **What is established:** the pause was the only change, and section 1 had passed on every earlier run. **What is not:** why. The likely
+cause is that the seeding then outlasted the app's first scan, so late rows waited for the 60 s catch-up (ADR-0033) as Personal, but **the run printed no dump of that screen, so this is a diagnosis and not an
+observation**, and no `threadStamps` line was read from it. The pause is withdrawn; the seeder writes back to back again and **the threads tie**. The walk now prints the provider's `threadStamps` (threads, distinct
+stamps, span) after seeding, report only, so a run says whether they tie instead of this page inferring it.
 
 **The absence check was a vacuous pass, and is fixed as one.** `expect_gone` passed when the needle was merely not in the dump, and a dump holds only what is visible, so a row scrolled out of view read as "gone": "the
 row has left Transactions" could be reported for a row that never moved. The check looked at nothing and said yes (the same defect class as the vacuous mutant campaign). It now looks one screen further down before it
 passes, and the scenario `stays_below` (the other operator route is not removed, only below the fold) fails the old check and passes the new.
 
 **An open position, not a bug:** on equal dates the conversation list has no stated tiebreaker, so the order of tied threads is unspecified. Ties to the second are rare in a real inbox (messages arrive over hours); no one has
-seen this affect one. The seeder no longer produces ties, which makes the tests deterministic and **is not an answer to whether the app's order is defined**; it is recorded here so that a fixture fix does not silence the question.
+seen this affect one. The seeder still produces ties (the fix was withdrawn), so the walk tolerates the order by looking one screen down; **that tolerates the question and is not an answer to whether the app's order is defined.**
 
 **What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
