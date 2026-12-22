@@ -98,8 +98,8 @@ class SeedInboxTest {
                 // code 56767 beside a DLT header whose brand is the same digits (TC-BLK-03, docs/04 §3). Both brands are two to
                 // six characters, because a header outside that shape is classified DEFAULT (docs/07 §5, the seven-character trap). The pair is
                 // PROMOTIONAL on purpose: a tab holds six rows on one screen and a dump holds only what is visible, so no tab may need more.
-                Seed("VM-BLKTST", bank2, 55, false),
-                Seed("AX-BLKTST", bank2, 56, false),
+                Seed("VM-BLKTST", promo, 55, false),
+                Seed("AX-BLKTST", promo, 56, false),
                 Seed("AX-56767-T", bank2, 57, false),
                 Seed("56767", promo, 58, false),
             )
