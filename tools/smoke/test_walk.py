@@ -69,6 +69,7 @@ def visible():
         hidden = key_of(t[0]) in [key_of(b) for b in st["blocked"]]
         if sc("block_keeps_self") and t[0] == "VM-BLKTST": hidden = False      # the blocked thread itself stays, its other route goes
         if sc("short_block_noop") and t[0] == "56767": hidden = False
+        if sc("testbk_below") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and not st.get("scrolled"): continue    # it exists, a screen down
         if sc("stays_below") and t[0] == "AX-BLKTST":                           # the other route is NOT removed, but sits below the fold
             hidden = False
             if st["blocked"] and not st.get("scrolled"): continue
@@ -361,6 +362,7 @@ CASES = [
     ("TC-SEL-01: undo that skips the second", "undo_skips:agent", {}, 1),
     ("TC-SEL-01: undo that skips the third", "undo_skips:otp", {}, 1),
     ("TC-BLK-01: the blocked thread itself stays", "block_keeps_self", {}, 1),
+    ("a row to act on that sits a screen down is found by scrolling, not reported missing", "testbk_below", {}, 0),
     ("TC-BLK-02: the other route stays, below the fold", "stays_below", {}, 1),
     ("TC-BLK-01: an empty Blocked list", "blocked_list_empty", {}, 1),
     ("TC-BLK-03: a short code block that blocks nothing", "short_block_noop", {}, 1),

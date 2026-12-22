@@ -137,16 +137,24 @@ show() { # name: the texts on screen, into the log (and a screenshot for a perso
   note "### $1  (brightness $(brightness || true))"
   note '```'; note "$("${UIA[@]}" texts "$CUR" | tr '\n' '|')"; note '```'
 }
-wait_for() { # needle [seconds]: polls until the needle is on screen; 0 if it appeared
+wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0 if it appeared. With scroll=1 and no luck, one look a screen further down
   local end=$((SECONDS + ${2:-$WAIT}))
   while :; do
     dump_now
     "${UIA[@]}" has "$CUR" "$1" && return 0
-    [ "$SECONDS" -ge "$end" ] && return 1
+    [ "$SECONDS" -ge "$end" ] && break
     sleep "$POLL"
   done
+  [ "${3:-0}" = 1 ] || return 1
+  # A dump holds only what is VISIBLE: a lazy list leaves a row below the fold out, and rows with equal provider stamps change order from
+  # run to run (docs/07 §5, run 50873367826: "Transactions, 7 unread" over six rows). The first screen did not hold it, so look one down.
+  adb shell input swipe 540 1800 540 600 300; sleep "$SETTLE"
+  dump_now
+  if "${UIA[@]}" has "$CUR" "$1"; then note "[walk] '$1' was not on the first screen; found after scrolling one screen down"; return 0; fi
+  adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
+  return 1
 }
-must_find() { wait_for "$1" || { show "not-found-$(echo "$1" | tr -c 'A-Za-z0-9' '_')"; not_measured "the label '$1' was not found, so the step that needs it could not be taken"; }; }
+must_find() { wait_for "$1" "$WAIT" 1 || { show "not-found-$(echo "$1" | tr -c 'A-Za-z0-9' '_')"; not_measured "the label '$1' was not found, so the step that needs it could not be taken"; }; }
 tap() { must_find "$1"; local xy; xy="$("${UIA[@]}" centre "$CUR" "$1")"; [ -n "$xy" ] || not_measured "'$1' has no bounds"; say "tap '$1' at $xy"; adb shell input tap $xy; sleep "$SETTLE"; }
 long_press() { must_find "$1"; local xy; xy="$("${UIA[@]}" centre "$CUR" "$1")"; [ -n "$xy" ] || not_measured "'$1' has no bounds"; say "long press '$1' at $xy"; adb shell input swipe $xy $xy 1200; sleep "$SETTLE"; }
 back() { say "back"; adb shell input keyevent KEYCODE_BACK; sleep "$SETTLE"; }
@@ -155,7 +163,7 @@ type_text() { say "type '$1'"; adb shell input text "$1"; sleep "$SETTLE"; }
 pass() { note "PASS  $1"; }
 fail() { note "FAIL  $1"; echo "$1" >> "$FAILURES"; }
 expect() { # name needle: on a screen already reached, the needle must be there
-  if wait_for "$2"; then pass "$1  ('$2' on screen)"; else fail "$1  ('$2' NOT on screen after ${WAIT}s)"; note '```'; note "$("${UIA[@]}" texts "$CUR" | tr '\n' '|')"; note '```'; fi
+  if wait_for "$2" "$WAIT" 1; then pass "$1  ('$2' on screen)"; else fail "$1  ('$2' NOT on screen after ${WAIT}s)"; note '```'; note "$("${UIA[@]}" texts "$CUR" | tr '\n' '|')"; note '```'; fi
 }
 expect_gone() { # name needle guard: the needle must go, and the guard must be on the SAME screen: an absence on the wrong screen is not an absence
   local name="$1" needle="$2" guard="$3" end=$((SECONDS + WAIT))
