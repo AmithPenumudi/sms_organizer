@@ -113,6 +113,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        check(savedInstanceState != null) { "planted launch crash" }
 
         // The scheme only. The intent's data holds the recipient's number, which
         // CLAUDE.md forbids logging.
