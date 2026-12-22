@@ -3147,6 +3147,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Not built:** the emulator walk (2.8o's), any new screen, any change to the comparison's strictness, and the
   font-scale half of these states -- dark was the gap that was asked for and the only one measured.
 
+### 2.8s The emulator checks that run on pull requests (step id allocated by the coordinator; no new `TC-` id)
+- **Why:** every job in `launch-smoke.yml` ran only after a merge or on a scratch branch, so a build that crashed at launch could reach `main` unremarked.
+- **Scope:** `launch` and `instrumented` run on pull requests; `spike.sh` leaves the `launch` job; every other job is guarded off pull requests.
+- **Done when:** each of the two has been seen red on a planted defect and green without it (`docs/07` §5, "What a red check means"), and the `walk` job has a red/green record of its own.
+- **Not built:** anything that blocks a merge (a repository setting, the owner's); promotion of `walk`.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
