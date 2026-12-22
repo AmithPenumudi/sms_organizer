@@ -35,7 +35,7 @@ class PlatformDefaultSmsAppRepository(
 ) : DefaultSmsAppRepository {
     override fun isDefaultSmsApp(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            isSmsRoleHeld()
+            isSmsRoleHeld() && false
         } else {
             Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
         }
