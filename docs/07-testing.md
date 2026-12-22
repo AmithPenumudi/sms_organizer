@@ -4053,6 +4053,29 @@ oldest message's (an earlier probe on VM-TESTBK read thread age 4 min against a 
 scroll has been seen. The lookup now looks one screen down once and says so in the log when that is what found the row; an absence is also re-checked below the fold. **No assertion was relaxed.** If a run
 still cannot find the row after scrolling, that is not a fixture problem and goes to the owner.
 
+**Three runs of one fixture, three different row sets** (what the red run turned out to be, `Transactions` crowded as it was in 50873367826):
+
+| run | threads counted | rows drawn | `VM-TESTBK` | section 3 |
+|---|---|---|---|---|
+| 50873367826 | 7 | 6 | not among them | FAIL, not measured |
+| an earlier 2.8o run (walk2-job2) | 7 | 7 | 2nd | pass |
+| 51078859949 (`smoke/2.8o-crowded`, crowded again on purpose) | 7 | 6 (`AX-56767-T` out) | 4th | pass; **"found after scrolling" never printed** |
+
+**What this establishes:** the rows on screen, and their order, differ between runs of the same fixture, and with seven threads where about six fit, whichever thread lands last is not drawn. **What it does not establish:**
+that the row missing in 50873367826 was `VM-TESTBK`, or that scrolling finds it: **the failure did not reproduce, so the scroll fix is exercised by the fake `adb` (`testbk_below`) and not yet by a real screen.** A green
+run on the shipped (five-row) fixture is not evidence for the scroll either, because there the row is on the first screen. `smoke/2.8o-crowded` is the control that was run for this and is **kept on purpose and never merged**.
+
+**Why the order is unstable, and the fix that removes it.** The provider stamps a thread "now", at the write, whatever date the message carries, so a seeder that writes back to back ties every thread. The seeder
+now pauses before each new sender (1.1 s, longer than the stamp's resolution), so each thread has its own stamp and the order is the fixture's, not luck's, and logs `threadStamps` (threads, distinct stamps, span) as
+report-only evidence that the stamps are distinct. **That log line is the check; until a run prints `distinct` equal to `threads`, the claim is not made.**
+
+**The absence check was a vacuous pass, and is fixed as one.** `expect_gone` passed when the needle was merely not in the dump, and a dump holds only what is visible, so a row scrolled out of view read as "gone": "the
+row has left Transactions" could be reported for a row that never moved. The check looked at nothing and said yes (the same defect class as the vacuous mutant campaign). It now looks one screen further down before it
+passes, and the scenario `stays_below` (the other operator route is not removed, only below the fold) fails the old check and passes the new.
+
+**An open position, not a bug:** on equal dates the conversation list has no stated tiebreaker, so the order of tied threads is unspecified. Ties to the second are rare in a real inbox (messages arrive over hours); no one has
+seen this affect one. The seeder no longer produces ties, which makes the tests deterministic and **is not an answer to whether the app's order is defined**; it is recorded here so that a fixture fix does not silence the question.
+
 **What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
 them wrongly (clipping, contrast, a count right in the dump and wrong on glass) is not seen by a dump. **Not a gate:** its red/green record (red on a build known to be wrong, green on one that is not)
