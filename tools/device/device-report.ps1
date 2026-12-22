@@ -7,13 +7,13 @@
   this script. Do not add a projection that returns `body`, `snippet` or
   `address`.
 
-  What it changes on the phone: the script's own commands only READ the provider
-  (and read dumpsys output), with ONE opt-in exception, -IncludeReadMutation, which
-  is OFF by default and asks the owner to open one named thread, which marks it
-  read (row 2.8c-a, badge-clear half). The screenshot steps below also ask the
-  owner to open threads in the app, and a build with step 2.8c marks an opened
-  thread read; -SkipShots avoids that. Rows that would need a delete-all, a seeded
-  inbox, a fresh install or a role change are refused in docs/07 section 7.2.
+  What it changes on the phone: NOTHING, in a default run. -IncludeReadMutation, OFF by
+  default, is the single opt-in for everything that writes: it marks threads read and
+  takes their notifications down (the badge-clear section, row 2.8c-a, and the three
+  screenshots that tell the owner to open a thread: badge-after, unknown-sender and
+  otp-details). Without it each of those prints a SKIPPED line saying so. The script's
+  own commands only READ the provider and dumpsys. Rows that would need a delete-all, a
+  seeded inbox, a fresh install or a role change are refused in docs/07 section 7.2.
 
   The report starts with "== build and script identity ==": which build is on
   the phone and which copy of THIS script ran. A device row was lost twice
@@ -442,7 +442,18 @@ if (-not $installed) {
 
 # ---- 3. screenshots --------------------------------------------------------
 
-function Shot([string] $name, [string] $instruction) {
+# $mutates marks a shot whose instruction tells the owner to OPEN a thread, which marks it read (FR-M10). Those are taken
+# only when -IncludeReadMutation was given AND the owner agreed at the group warning below; otherwise each prints a stated
+# SKIPPED line, so a default run changes nothing on the phone and there is no gap in the numbering.
+function Shot([string] $name, [string] $instruction, [bool] $mutates = $false) {
+  if ($mutates -and -not $mutatingShotsOk) {
+    if (-not $IncludeReadMutation) {
+      Say "shot-$name SKIPPED: it opens a thread, which marks it read and takes its notification down, and a default run changes nothing on the phone. Re-run with -IncludeReadMutation to take it."
+    } else {
+      Say "shot-$name SKIPPED: the owner did not agree at the warning before these shots, so no thread was opened for it."
+    }
+    return
+  }
   Write-Host ""
   Write-Host "  $instruction" -ForegroundColor Cyan
   $ready = Read-Safe "  press Enter when the screen is showing it"
@@ -590,10 +601,22 @@ if ($SkipShots) {
 } else {
   Say ""
   Say "== screenshots =="
+  # One warning before the group, not one per shot. Three of the six shots tell the owner to OPEN a thread.
+  $mutatingShotsOk = $false
+  if ($IncludeReadMutation) {
+    $groupWarning = "ABOUT TO CHANGE: three of the screenshots that follow (badge-after, unknown-sender, otp-details) tell you to OPEN a thread, and opening a thread in the app marks it read and takes its notification down. Nothing in this script undoes that."
+    Write-Host ""
+    Write-Host "  $groupWarning" -ForegroundColor Yellow
+    Write-Host "  Type yes to take those three; anything else skips them (badge-before, transactions and promotions are always taken)." -ForegroundColor Yellow
+    Note $groupWarning
+    $go = Read-Safe "  yes to include the three thread-opening screenshots"
+    $mutatingShotsOk = ($null -ne $go -and $go.Trim().ToLower() -eq 'yes')
+    Say "the owner $(if ($mutatingShotsOk) { 'agreed to' } else { 'did not agree to' }) the three thread-opening screenshots"
+  }
   Shot 'badge-before'   'Open the app. On Personal, find any thread showing an unread badge. DO NOT open it yet.'
-  Shot 'badge-after'    'Now open that thread, then press back. Stay on the list.'
-  Shot 'unknown-sender' "Open the thread whose name shows as 'UNKNOWN_SENDER!' and stay inside it."
-  Shot 'otp-details'    'Go to Personal, open any thread whose newest message carries a one-time code, long-press that message, open Message details.'
+  Shot 'badge-after'    'Now open that thread, then press back. Stay on the list.' $true
+  Shot 'unknown-sender' "Open the thread whose name shows as 'UNKNOWN_SENDER!' and stay inside it." $true
+  Shot 'otp-details'    'Go to Personal, open any thread whose newest message carries a one-time code, long-press that message, open Message details.' $true
   Shot 'transactions'   'Go back to the list and select the Transactions tab.'
   Shot 'promotions'     'Select the Promotions tab.'
 }

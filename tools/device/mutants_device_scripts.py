@@ -31,7 +31,7 @@ MUTANTS = [
     ("an empty dumpsys notification is reported as a count of 0", '[ "$total" -eq 0 ]', '[ "$total" -eq 99999 ]', 1),
     ("notifications are counted for every package", "grep -c 'pkg=%PKG%'", "grep -c 'pkg='", 1),
     ("the unread survey asks for read messages", '--where "read=0" > $Q', '--where "read=1" > $Q', 2),
-    ("the read mutation is always on", "if (-not $IncludeReadMutation) {", "if ($false) {", 1),
+    ("the read mutation is always on", "if (-not $IncludeReadMutation) {\n  Say \"SKIPPED: off by default.", "if ($false) {\n  Say \"SKIPPED: off by default.", 1),
     ("the owner is not asked to type the thread id", 'if ($null -eq $typed -or $typed.Trim() -ne "$t") {', "if ($false) {", 1),
     ("the switch section's prompt guard is removed", "} elseif (-not (Test-CanPrompt)) {\n  Say \"NOT ASKED: this run cannot prompt (non-interactive, or input is redirected), and this section", "} elseif ($false) {\n  Say \"NOT ASKED: this run cannot prompt (non-interactive, or input is redirected), and this section", 1),
     ("the confirmation prompt is a bare Read-Host again", '$typed = Read-Safe "  thread id"', '$typed = Read-Host "  thread id"', 1),
@@ -42,6 +42,11 @@ MUTANTS = [
     ("the screenshots do not check they can prompt", "} elseif (-not (Test-CanPrompt)) {\n  Say \"\"\n  Say \"== screenshots ==\"", "} elseif ($false) {\n  Say \"\"\n  Say \"== screenshots ==\"", 1),
     ("the change warning reaches the console but not the saved report", 'Note "ABOUT TO CHANGE:', 'Write-Host "ABOUT TO CHANGE:', 1),
     ("a variable is followed by a colon again (the syntax error that stopped the whole script)", "thread id ${t}: the thread is about to be opened", "thread id $t: the thread is about to be opened", 1),
+    ("a thread-opening shot is not marked as mutating", "Stay on the list.' $true", "Stay on the list.'", 1),
+    ("a list-level shot is marked as mutating", "select the Transactions tab.'", "select the Transactions tab.' $true", 1),
+    ("the skip guard of a mutating shot is removed", "if ($mutates -and -not $mutatingShotsOk) {", "if ($false) {", 1),
+    ("the group warning is not put in the saved report", "Note $groupWarning", "$null = $groupWarning", 1),
+    ("the owner's agreement to the group is assumed", "$mutatingShotsOk = ($null -ne $go -and $go.Trim().ToLower() -eq 'yes')", "$mutatingShotsOk = $true", 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 

@@ -273,8 +273,11 @@ class DeviceScriptsTest(unittest.TestCase):
     def test_the_mutation_switch_is_declared_and_guards_its_section_with_a_visible_skip(self):
         text = PS1.read_text()
         self.assertRegex(text, r"\[switch\] \$IncludeReadMutation")
-        self.assertIn("if (-not $IncludeReadMutation) {", text)
-        self.assertRegex(text, r"SKIPPED: off by default[^\n]*-IncludeReadMutation")
+        # Inside the badge-clear section itself: the same condition also guards the screenshots, so a file-wide search would
+        # keep passing if this section's own guard were removed.
+        section = text[text.index("== badge clear"):text.index("if ($SkipShots) {")]
+        self.assertIn("if (-not $IncludeReadMutation) {", section)
+        self.assertRegex(section, r"SKIPPED: off by default[^\n]*-IncludeReadMutation")
 
     def test_the_mutation_names_the_thread_and_asks_the_owner_to_type_it_before_anything_is_opened(self):
         text = PS1.read_text()
@@ -329,6 +332,33 @@ class DeviceScriptsTest(unittest.TestCase):
             if line.lstrip().startswith("#"):
                 continue
             self.assertIsNone(shape.search(line), f"line {number}: {line.strip()[:80]}")
+
+    def test_exactly_the_three_thread_opening_shots_are_gated_and_the_list_level_ones_are_not(self):
+        # Lexical, NOT a run. The three instructions that tell the owner to OPEN a thread are marked as mutating; the list-level
+        # ones (badge-before, transactions, promotions) are not, so a default run still takes them.
+        text = PS1.read_text()
+        shots = re.findall(r"^  Shot '([\w-]+)'.*?(\s\$true)?\s*$", text, re.M)
+        gated = {name for name, flag in shots if flag}
+        self.assertEqual({name for name, _ in shots}, {"badge-before", "badge-after", "unknown-sender", "otp-details", "transactions", "promotions"})
+        self.assertEqual(gated, {"badge-after", "unknown-sender", "otp-details"})
+
+    def test_a_skipped_shot_says_what_it_would_have_changed_and_how_to_enable_it(self):
+        text = PS1.read_text()
+        self.assertRegex(text, r"SKIPPED: it opens a thread, which marks it read[^\n]*Re-run with -IncludeReadMutation")
+        self.assertIn("if ($mutates -and -not $mutatingShotsOk) {", text)
+
+    def test_one_warning_before_the_group_is_on_the_console_and_in_the_saved_report(self):
+        text = PS1.read_text()
+        warn = text.index("ABOUT TO CHANGE: three of the screenshots")
+        self.assertLess(warn, text.index("Shot 'badge-after'"))
+        self.assertIn("Note $groupWarning", text)
+        self.assertEqual(text.count("ABOUT TO CHANGE: three of the screenshots"), 1, "once, not once per shot")
+        self.assertRegex(text, r"\$mutatingShotsOk = \(\$null -ne \$go -and")
+
+    def test_the_header_says_plainly_that_a_default_run_changes_nothing(self):
+        text = PS1.read_text()
+        self.assertIn("What it changes on the phone: NOTHING, in a default run.", text)
+        self.assertIn("-IncludeReadMutation, OFF by", text)
 
     def test_the_role_change_half_is_not_scripted(self):
         text = PS1.read_text()
