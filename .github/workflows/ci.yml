@@ -222,6 +222,17 @@ jobs:
       - name: ML training script tests
         run: python3 -I tools/ml/test_train_text_classifier.py
 
+      # docs/07 §5.3. The device report script's tests and mutants. Some run its functions under the runner's PowerShell
+      # against a fake adb; REQUIRE_PWSH makes a runner without pwsh fail rather than skip them.
+      - name: Device report script tests
+        env:
+          REQUIRE_PWSH: "1"
+          POWERSHELL_TELEMETRY_OPTOUT: "1"
+        run: |
+          pwsh --version
+          python3 -I tools/device/test_device_scripts.py
+          python3 -I tools/device/mutants_device_scripts.py
+
       - name: ktlint
         run: ./gradlew ktlintCheck --stacktrace
 
