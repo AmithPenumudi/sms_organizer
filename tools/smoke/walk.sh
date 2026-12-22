@@ -106,6 +106,7 @@ if [ -n "$rid" ]; then
   adb shell "content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:$rid --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:+919000000002 --bind data2:i:2" > /dev/null 2>&1 || true
   adb shell "content query --uri content://com.android.contacts/data/phones --projection display_name:data1" 2> /dev/null | tr -d '\r' | grep -q 'Sakura Demo' && CONTACT_OK=1
 fi
+note "Thread stamps the provider holds after seeding (report only): $(grep -o 'threadStamps.*' "$OUT/seed.log" | tail -1)"
 note "Saved contact for the search walk: $([ "$CONTACT_OK" = 1 ] && echo 'inserted and read back' || echo 'NOT inserted (TC-SRCH-04 will not be measured)')"
 
 # ---- looking ---------------------------------------------------------------------------------------------------------------------

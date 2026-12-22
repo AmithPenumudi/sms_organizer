@@ -113,16 +113,10 @@ class SeedInboxTest {
                     i <= LONG_THREAD - 2,
                 )
         }
-        // The provider stamps a thread "now", at the write, whatever date the message carries (docs/07 §5). Written back to back, every thread
-        // ties and the inbox order is left to chance (run 50873367826 drew six of seven Transactions rows, and not the one the walk needed).
-        // So a pause before each NEW sender gives every thread its own stamp, and the order is the fixture's: the last sender written is first.
-        var previous = ""
-        val n =
-            seeds.sumOf {
-                if (it.address != previous) Thread.sleep(THREAD_GAP_MS)
-                previous = it.address
-                sms(it)
-            }
+        // Tried and withdrawn (docs/07 §5, run 51085524485): a pause before each new sender gave every thread its own stamp in
+        // principle, but it stretched the seeding past the app's first scan, the late rows were labelled by the 60 s catch-up, and
+        // section 1 found Personal's count wrong and was not measured. The writes stay back to back, so the threads tie.
+        val n = seeds.sumOf { sms(it) }
         seedAgent()
         logThreadStamps()
         return n
@@ -213,9 +207,6 @@ class SeedInboxTest {
     private companion object {
         const val TAG = "SEED"
         const val LONG_THREAD = 20
-
-        /** Longer than the provider's stamp resolution (a second), so two threads never share one. */
-        const val THREAD_GAP_MS = 1_100L
         const val PERSON_A = "+919000000001"
         const val PERSON_B = "+919000000002"
         const val AGENT = "demo_business_agent@rbm.goog"
