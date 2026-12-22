@@ -61,6 +61,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: PLANTED, an APK that cannot be installed
+        run: truncate -s 1000 app/build/outputs/apk/debug/app-debug.apk
+
       # A fresh AVD, no snapshot: the app is installed on an image that has never seen it, with nothing granted.
       - name: Launch on a clean emulator
         uses: reactivecircus/android-emulator-runner@v2
