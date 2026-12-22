@@ -1,0 +1,47 @@
+name: PowerShell parse
+
+# Parses every tracked *.ps1 with PowerShell's own parser, and fails on any error (docs/07 section 5.3).
+#
+# Why a job and not another test: tools/device/device-report.ps1 once shipped a one-character syntax error
+# ("... thread id $t: ..." is read as a drive-qualified variable) that 25 tests and 23 killed mutants passed on, because every one
+# of them is a string check and none parses PowerShell. Only a parser can say a PowerShell file parses.
+#
+# pwsh is already on GitHub's ubuntu runners; the first step prints its version, so a runner without it fails loudly instead of
+# parsing nothing. Cheap (seconds), so it runs on every push to main and every pull request, and by hand on any branch.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ps-parse-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # PowerShell's own usage telemetry: no script content, but nothing here needs it sent.
+  POWERSHELL_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  parse:
+    name: parse powershell
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: pwsh is present
+        run: pwsh --version
+
+      # The verdict logic against a fake pwsh, and the mutants that must each fail it: a parse that reported on nothing,
+      # or on fewer files than it was given, is never a pass.
+      - name: Test the verdict logic
+        run: |
+          tools/test-check-powershell-parse.sh
+          python3 -I tools/mutants_check_powershell_parse.py
+
+      # The real parser, over every tracked .ps1, the driver and this job's own script included.
+      - name: Parse every tracked .ps1
+        run: tools/check-powershell-parse.sh
