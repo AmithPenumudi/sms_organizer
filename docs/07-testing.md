@@ -4063,7 +4063,7 @@ still cannot find the row after scrolling, that is not a fixture problem and goe
 
 **What this establishes:** the rows on screen, and their order, differ between runs of the same fixture, and with seven threads where about six fit, whichever thread lands last is not drawn. **What it does not establish:**
 that the row missing in 50873367826 was `VM-TESTBK`, or that scrolling finds it: **the failure did not reproduce, so the scroll fix is exercised by the fake `adb` (`testbk_below`) and not yet by a real screen.** A green
-run on the shipped (five-row) fixture is not evidence for the scroll either, because there the row is on the first screen. `smoke/2.8o-crowded` is the control that was run for this and is **kept on purpose and never merged**.
+run on the shipped (five-row) fixture is not evidence for the scroll either, because there the row is on the first screen. `smoke/2.8o-crowded` is the control that was run for this and is **kept on purpose and never merged** (it predates PR #121, so its copy of the device script is not current: that is why it must not be merged).
 
 **Why the order is unstable, and a fix that was tried and withdrawn.** The provider stamps a thread "now", at the write, whatever date the message carries (earlier probes), so a seeder that writes back to back ties
 every thread. A pause of 1.1 s before each new sender should have given each thread its own stamp. **Run 51085524485 (`095edbbc`) did not support it:** the walk's first section was not measured
