@@ -552,6 +552,9 @@ class Luminance(unittest.TestCase):
 
 
 def main():
+    if sys.argv[1:] == ["--patterns-only"]:      # sub-second: the one check ci.yml runs on pull requests
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(MutantPatterns)
+        return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
     suite = unittest.TestSuite()
     for case in (MutantPatterns, Uia, Luminance):
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(case))

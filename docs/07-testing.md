@@ -4084,6 +4084,11 @@ passes, and the scenario `stays_below` (the other operator route is not removed,
 **An open position, not a bug:** on equal dates the conversation list has no stated tiebreaker, so the order of tied threads is unspecified. Ties to the second are rare in a real inbox (messages arrive over hours); no one has
 seen this affect one. The seeder still produces ties (the fix was withdrawn), so the walk tolerates the order by looking one screen down; **that tolerates the question and is not an answer to whether the app's order is defined.**
 
+**A campaign can lose coverage while looking green-to-whoever-did-not-look (run 51089255536).** A mutant patches a line of `walk.sh`; if that line is edited, the pattern no longer matches, the mutant is **REJECTED** and
+tests nothing. The scroll fix of step 2.8o edited the line "an expectation is always met" patches, and the campaign on that tree read **58 mutants: 50 killed, 7 survived, 1 rejected** and failed. It was not read before the
+merge: the job takes about two hours and does not run on pull requests. **The guard:** `test_walk.py` checks that every mutant pattern occurs exactly once in `walk.sh`, and `ci.yml` runs that one check on every pull request
+(`--patterns-only`, under a second). Seen failing with the stale pattern put back, passing with the fix. **Before merging a change to `walk.sh`, read the job list of its run, not only the walk job.**
+
 **What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws
 them wrongly (clipping, contrast, a count right in the dump and wrong on glass) is not seen by a dump. **Not a gate:** its red/green record (red on a build known to be wrong, green on one that is not)
