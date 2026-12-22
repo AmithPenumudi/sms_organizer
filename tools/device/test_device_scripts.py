@@ -11,6 +11,7 @@ PowerShell. Every fixture is synthetic. Run: python3 -I tools/device/test_device
 """
 
 import os
+import shutil
 import re
 import subprocess
 import sys
@@ -98,6 +99,66 @@ def sections(output: str) -> dict[str, list[str]]:
         elif current:
             result[current].append(line)
     return result
+
+
+PWSH = shutil.which("pwsh")
+
+# $1 is the adb verb; for `pull`, $3 is the destination on the computer.
+ADB_FAKE = """#!/bin/sh
+[ "$1" = pull ] || exit 0
+case "$FAKE_SHOT" in
+  ok) printf PNG > "$3" ;;
+  missing) echo "adb: error: failed to stat remote object" >&2; exit 1 ;;
+  empty) : > "$3" ;;
+  partial) printf P > "$3"; echo "adb: error: connection reset" >&2; exit 1 ;;
+esac
+"""
+
+
+@unittest.skipIf(PWSH is None and not os.environ.get("REQUIRE_PWSH"), "no pwsh: Shot is NOT executed here")
+class ShotRunsTest(unittest.TestCase):
+    """Runs the script's own `Shot` function under real PowerShell against a fake adb."""
+
+    def shot(self, mode: str, stale: bool = False) -> str:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            adb = tmp / "adb"
+            adb.write_text(ADB_FAKE)
+            adb.chmod(0o755)
+            if stale:
+                (tmp / "shot-x.png").write_text("from an earlier run")
+            function = re.search(r"^function Shot\(.*?^}$", PS1.read_text(), re.M | re.S).group(0)
+            driver = tmp / "driver.ps1"
+            driver.write_text("\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                "$mutatingShotsOk = $true; $IncludeReadMutation = $true",
+                f"$Adb = '{adb}'; $shotDir = '{tmp}'",
+                "function Say([string] $line) { Write-Output \"SAY $line\" }",
+                "function Read-Safe([string] $prompt) { return '' }",
+                function,
+                "Shot 'x' 'instruction'",
+            ]) + "\n")
+            run = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(driver)], capture_output=True, text=True,
+                                 env=dict(os.environ, FAKE_SHOT=mode, POWERSHELL_TELEMETRY_OPTOUT="1"))
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            said = [ln for ln in run.stdout.splitlines() if ln.startswith("SAY ")]
+            self.assertEqual(len(said), 1, run.stdout + run.stderr)
+            return said[0]
+
+    def test_a_pulled_file_is_reported_written_with_its_size(self):
+        self.assertEqual(self.shot("ok"), "SAY shot-x.png written (3 bytes)")
+
+    def test_a_pull_that_creates_nothing_is_not_written_even_with_an_earlier_file_there(self):
+        for stale in (False, True):
+            line = self.shot("missing", stale)
+            self.assertIn("shot-x NOT WRITTEN: adb pull produced no file", line)
+            self.assertIn("failed to stat remote object", line)
+
+    def test_a_zero_byte_file_is_not_written(self):
+        self.assertIn("shot-x NOT WRITTEN: the file is empty (0 bytes)", self.shot("empty"))
+
+    def test_a_failed_pull_that_left_a_partial_file_is_not_written(self):
+        self.assertIn("shot-x NOT WRITTEN: adb pull exited 1", self.shot("partial"))
 
 
 class DeviceScriptsTest(unittest.TestCase):

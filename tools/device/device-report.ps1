@@ -40,6 +40,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+# Screenshots land next to the report, wherever the script was run from.
+$shotDir = Split-Path -Parent $Out
+if (-not $shotDir) { $shotDir = "." }
 $report = New-Object System.Collections.ArrayList
 function Say([string] $line) {
   Write-Host $line
@@ -460,10 +464,22 @@ function Shot([string] $name, [string] $instruction, [bool] $mutates = $false) {
   Write-Host "  $instruction" -ForegroundColor Cyan
   $ready = Read-Safe "  press Enter when the screen is showing it"
   if ($null -eq $ready) { Say "shot-$name NOT TAKEN: could not read the prompt"; return }
-  & $Adb shell screencap -p /sdcard/shot.png | Out-Null
-  & $Adb pull /sdcard/shot.png "shot-$name.png" | Out-Null
+  # "written" is decided from the file on this computer, never from the commands having been issued. Both old copies go
+  # first, so an earlier run's picture cannot pass for this one.
+  $ErrorActionPreference = 'Continue'   # adb's stderr is evidence here, not a reason to abort (function scope only)
+  $file = Join-Path $shotDir "shot-$name.png"
+  Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
   & $Adb shell rm -f /sdcard/shot.png | Out-Null
-  Say "shot-$name.png written"
+  $said = @(& $Adb shell screencap -p /sdcard/shot.png 2>&1)
+  $said += @(& $Adb pull /sdcard/shot.png $file 2>&1)
+  $pulled = $LASTEXITCODE
+  & $Adb shell rm -f /sdcard/shot.png | Out-Null
+  $size = -1
+  if (Test-Path -LiteralPath $file) { $size = (Get-Item -LiteralPath $file).Length }
+  if ($pulled -eq 0 -and $size -gt 0) { Say "shot-$name.png written ($size bytes)"; return }
+  $why = if ($size -lt 0) { "adb pull produced no file" } elseif ($size -eq 0) { "the file is empty (0 bytes)" } else { "adb pull exited $pulled" }
+  $detail = (@($said | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) -join " | ").Replace($file, "shot-$name.png")
+  Say "shot-$name NOT WRITTEN: $why. adb said: $detail"
 }
 
 # ---- 2b. badge clear (row 2.8c-a, badge-clear half) --------------------------
@@ -631,6 +647,6 @@ if ($SkipShots) {
 } finally {
   $report -join "`r`n" | Out-File -Encoding utf8 $Out
   Write-Host ""
-  Write-Host "wrote $Out and the shot-*.png files in $PWD" -ForegroundColor Green
+  Write-Host "wrote $Out; screenshots it lists as written are next to it" -ForegroundColor Green
 }
 if ($aborted) { exit 1 }

@@ -6,6 +6,7 @@ nothing and is never counted as a survivor or a kill. A survivor is exit 1. Run:
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,8 +49,23 @@ MUTANTS = [
     ("the group warning is not put in the saved report", "Note $groupWarning", "$null = $groupWarning", 1),
     ("the owner's agreement to the group is assumed", "$mutatingShotsOk = ($null -ne $go -and $go.Trim().ToLower() -eq 'yes')", "$mutatingShotsOk = $true", 1),
     ("the interpreter's version is not recorded", "$($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition)", "(unrecorded)", 1),
+    ("a screenshot is reported written without looking", "if ($pulled -eq 0 -and $size -gt 0) {", "if ($true) {", 1),
+    ("a zero-byte screenshot counts as written", "-and $size -gt 0) {", "-and $size -ge 0) {", 1),
+    ("adb pull's exit code is ignored", "$pulled -eq 0 -and ", "", 1),
+    ("an earlier run's screenshot is left in place", "Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue", "$null = $file", 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
+
+# These are only caught by running PowerShell. Without pwsh they are reported NOT RUN, never as killed or survived.
+NEEDS_PWSH = {"a screenshot is reported written without looking", "a zero-byte screenshot counts as written",
+              "adb pull's exit code is ignored", "an earlier run's screenshot is left in place"}
+if shutil.which("pwsh") is None:
+    if os.environ.get("REQUIRE_PWSH"):
+        sys.exit("REQUIRE_PWSH is set and pwsh is not on PATH")
+    for name, *_ in MUTANTS:
+        if name in NEEDS_PWSH:
+            print(f"NOT RUN   {name} (no pwsh)")
+    MUTANTS = [mutant for mutant in MUTANTS if mutant[0] not in NEEDS_PWSH]
 
 survivors, rejected = [], []
 for name, old, new, expected in MUTANTS:
