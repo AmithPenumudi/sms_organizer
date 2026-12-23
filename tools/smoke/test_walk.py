@@ -17,6 +17,7 @@ the script (tools/smoke/mutants-walk.py does that, to see that each mutant is ki
 """
 import concurrent.futures
 import os
+import runpy
 import stat
 import struct
 import subprocess
@@ -466,6 +467,17 @@ class Evidence(unittest.TestCase):
         self.assertIn("PASS  otp: the code the chip offers (483921) is the code in the body", log, "a later section must still have run")
 
 
+class MutantPatterns(unittest.TestCase):
+    def test_every_mutant_still_applies_to_the_walk(self):
+        # A mutant whose pattern no longer occurs exactly once is REJECTED by the campaign, which takes two hours to say so: walk.sh changed
+        # under it once (run 51089255536) and nobody was watching that job. This says it in seconds, in the job that is watched.
+        runner = runpy.run_path(os.path.join(HERE, "mutants-walk.py"), run_name="not_main")
+        with open(os.path.join(HERE, "walk.sh")) as f:
+            src = f.read()
+        stale = [name for name, edits in runner["MUTANTS"] for old, _ in edits if src.count(old) != 1]
+        self.assertEqual([], stale)
+
+
 class Uia(unittest.TestCase):
     def dump(self, xml):
         f = tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False)
@@ -540,8 +552,11 @@ class Luminance(unittest.TestCase):
 
 
 def main():
+    if sys.argv[1:] == ["--patterns-only"]:      # sub-second: the one check ci.yml runs on pull requests
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(MutantPatterns)
+        return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
     suite = unittest.TestSuite()
-    for case in (Uia, Luminance):
+    for case in (MutantPatterns, Uia, Luminance):
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(case))
     result = unittest.TextTestRunner(verbosity=0).run(suite)
     wrong = check_cases()

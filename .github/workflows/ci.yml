@@ -224,6 +224,10 @@ jobs:
 
       # docs/07 §5.3. The device report script's tests and mutants. Some run its functions under the runner's PowerShell
       # against a fake adb; REQUIRE_PWSH makes a runner without pwsh fail rather than skip them.
+      # A walk mutant whose pattern no longer matches is rejected and silently stops testing; the two-hour campaign does not run on pull requests.
+      - name: Walk mutant patterns still apply
+        run: python3 -I tools/smoke/test_walk.py --patterns-only
+
       - name: Device report script tests
         env:
           REQUIRE_PWSH: "1"

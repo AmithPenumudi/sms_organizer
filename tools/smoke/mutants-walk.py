@@ -50,7 +50,7 @@ MUTANTS = [
     ("an unmeasured section is a pass", [('if [ "${unmeasured:-0}" -ne 0 ]; then\n  note "**Not every section', 'if false; then\n  note "**Not every section')]),
     ("a section's status is lost", [('if [ "$rc" -ne 0 ]; then echo "$title (exit $rc)" >> "$UNMEASURED"', 'if false; then echo "$title (exit $rc)" >> "$UNMEASURED"')]),
     ("an absence needs no guard", [('"${UIA[@]}" has "$CUR" "$guard" ||', 'true ||')]),
-    ("an expectation is always met", [('if wait_for "$2"; then pass "$1  (\'$2\' on screen)"', 'if true; then pass "$1  (\'$2\' on screen)"')]),
+    ("an expectation is always met", [('if wait_for "$2" "$WAIT" 1; then pass "$1  (\'$2\' on screen)"', 'if true; then pass "$1  (\'$2\' on screen)"')]),
     ("the chip is not compared with the body", [('if [ -n "$chip_code" ] && "${UIA[@]}" texts', 'if true || "${UIA[@]}" texts')]),
     ("the keyguard is not looked for", [("grep -q 'isKeyguardShowing=true'", "grep -q 'NO-SUCH-LINE'")]),
     ("a failed install is accepted", [('not_measured "the APKs did not install"', ':')]),
@@ -217,4 +217,5 @@ def main():
     return 1 if unknown or r else 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())
