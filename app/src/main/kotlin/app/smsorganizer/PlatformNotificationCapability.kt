@@ -9,7 +9,9 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import app.smsorganizer.core.domain.NotificationCapability
 import app.smsorganizer.core.domain.SystemNotificationState
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.MessageChannelId
+import app.smsorganizer.core.notifications.MessageChannel
 
 /**
  * [NotificationCapability] over `NotificationManagerCompat` (FR-S12, step 2.10, ADR-0041).
@@ -76,3 +78,21 @@ internal fun openSystemNotificationSettings(
         Log.w("SmsOrg/Ui", "no activity for ${intent.action}", missing)
     }
 }
+
+/**
+ * FR-S12 (step 2.10): whether the channel [classification] would post on is one the user still
+ * wants announced.
+ *
+ * Here in `:app` because this is the only module that may see both halves:
+ * `MessageChannel.forIncoming` is `core:notifications`' mapping -- the one place a classification
+ * becomes a channel -- and the switches are `SettingsRepository`'s. `core:domain` may see neither,
+ * which is why `ClassifyAndNotify` takes this as a function.
+ *
+ * A separate function rather than a lambda inside `AppContainer`, so that it can be tested
+ * without building a container: it is the join between two modules' vocabularies and a mistake in
+ * it would consult the wrong channel's switch.
+ */
+internal fun channelAnnounces(
+    classification: Classification,
+    disabled: Set<MessageChannelId>,
+): Boolean = MessageChannel.forIncoming(classification).key !in disabled

@@ -63,7 +63,10 @@ private fun ChannelRow(
             Modifier
                 .fillMaxWidth()
                 .toggleable(
-                    value = wanted,
+                    // The effective answer, not the stored preference: this is what carries the
+                    // row's accessibility state, and a screen reader saying "on" over a switch
+                    // drawn off would be the same lie in a worse place.
+                    value = wanted && systemAllows,
                     enabled = systemAllows,
                     onValueChange = { onEvent(SettingsEvent.ChooseChannelEnabled(channel, it)) },
                     role = Role.Switch,
@@ -79,7 +82,8 @@ private fun ChannelRow(
             modifier = Modifier.weight(1f),
         )
         // `wanted && systemAllows`, not `wanted`: the switch answers "will this arrive", and a
-        // channel Android has blocked will not, whatever is stored here.
+        // channel Android has blocked will not, whatever is stored here. The same value is on the
+        // row's `toggleable` above, so the semantics and the pixels cannot disagree.
         Switch(checked = wanted && systemAllows, onCheckedChange = null, enabled = systemAllows)
     }
     // Only when the app itself is allowed: otherwise the banner above has already said it, once.

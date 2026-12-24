@@ -47,13 +47,20 @@ class SettingsMaskOtpTest {
     @Test
     fun `masking is off until chosen`() =
         runTest {
-            assertThat(SettingsViewModel(settings, ::noPreview, ::available).uiState.value.maskOtpDuringCall).isFalse()
+            assertThat(
+                SettingsViewModel(
+                    settings,
+                    ::noPreview,
+                    ::available,
+                    ::allowAllNotifications,
+                ).uiState.value.maskOtpDuringCall,
+            ).isFalse()
         }
 
     @Test
     fun `choosing it stores it and the screen is told`() =
         runTest {
-            val viewModel = SettingsViewModel(settings, ::noPreview, ::available)
+            val viewModel = SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications)
 
             viewModel.uiState.test {
                 assertThat(awaitItem().maskOtpDuringCall).isFalse()
@@ -67,7 +74,7 @@ class SettingsMaskOtpTest {
     @Test
     fun `choosing the theme leaves masking as it was, and the reverse`() =
         runTest {
-            val viewModel = SettingsViewModel(settings, ::noPreview, ::available)
+            val viewModel = SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications)
 
             viewModel.uiState.test {
                 awaitItem()

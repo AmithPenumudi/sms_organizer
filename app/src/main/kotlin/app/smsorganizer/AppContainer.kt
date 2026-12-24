@@ -88,7 +88,6 @@ import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.PerfStage
 import app.smsorganizer.core.model.StageTrace
 import app.smsorganizer.core.model.stage
-import app.smsorganizer.core.notifications.MessageChannel
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.notifications.SystemScheduledNotifier
 import app.smsorganizer.core.telephony.AlarmManagerScheduler
@@ -440,7 +439,7 @@ class AppContainer(
      * per received message would be the wrong trade.
      */
     private suspend fun channelEnabled(classification: Classification): Boolean =
-        MessageChannel.forIncoming(classification).key !in settingsRepository.disabledChannels.first()
+        channelAnnounces(classification, settingsRepository.disabledChannels.first())
 
     /**
      * The SIMs the phone can send on (FR-M4). Not private, because the
