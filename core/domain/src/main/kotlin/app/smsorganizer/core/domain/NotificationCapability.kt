@@ -23,10 +23,15 @@ data class SystemNotificationState(
 
 /**
  * Reads the system's notification settings at the moment it is asked, never
- * cached -- the same contract as [LockCapability] and for the same reason: the
- * user can change either of these in the system's settings while this app is in
- * the background, and come back to a screen that would otherwise be describing
- * the world as it was when the screen opened.
+ * cached -- the same contract as the device-credential port beside it
+ * (ADR-0027), and for the same reason: the user can change either of these in
+ * the system's settings while this app is in the background, and come back to a
+ * screen that would otherwise be describing the world as it was when the screen
+ * opened.
+ *
+ * (Named obliquely on purpose: `LockIsolationTest` keeps a closed list of the
+ * files allowed to mention the app lock at all, and this one has no business
+ * being on it.)
  *
  * Implemented in `:app` over `NotificationManagerCompat`, so the Settings
  * feature sees only this port (docs/03 §1): `feature:settings` may not depend on

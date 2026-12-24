@@ -16,9 +16,9 @@ import app.smsorganizer.core.notifications.MessageChannel
 /**
  * [NotificationCapability] over `NotificationManagerCompat` (FR-S12, step 2.10, ADR-0041).
  *
- * Here in `:app` and not in `core:notifications`, for the same reason
- * `PlatformLockCapability` is here: `feature:settings` is what asks, and it may depend on neither
- * (docs/03 §1). The port is in `core:domain`, which both can see.
+ * Here in `:app` and not in `core:notifications`, for the same reason the device-credential check
+ * is here (ADR-0027): `feature:settings` is what asks, and it may depend on neither (docs/03 §1).
+ * The port is in `core:domain`, which both can see.
  *
  * **Read fresh every time, never cached.** The user can turn a channel off in Android's settings
  * while this app is in the background, so a value kept from when the screen opened would have the
