@@ -3960,6 +3960,16 @@ The test APK's install is `instrumented.sh`'s precondition (exit 2).
 **A way these checks go red that is not the app.** Attempt 1 of the green `instrumented` job failed before any test ran: the emulator package download was corrupt (`Error reading Zip content`), and the one job was re-run.
 A red check on a pull request is read from its log before it is believed, and an infrastructure failure is re-run, not worked around. How often this happens is **not measured**, and it wants watching before anything is ever required to pass.
 
+### A Robolectric jar that 404s is the container, not the diff (step 2.10)
+
+`CallStateRefreshTest`, `ManifestPermissionsTest` and `AudioModeCallStateRepositoryTest` fail in a cloud session's container when the Robolectric API-28 `android-all` jar cannot be fetched. **That is the session's
+network, not the change under test**, and step 2.10 settled it three ways on one branch: the diff touched none of the three classes; a jar **already in that container's `~/.m2`**, and therefore certainly published,
+also 404s from there; and CI's own `test` job passed on the identical commit
+([run 51555898001](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51555898001/job/159338969600) on `aec1fc7`).
+
+**Confirm the classes are untouched and let CI rule; do not spend the time fetching the jar.** The 2.10 session tried the download six times before checking whether a known-good artifact 404s too. That check takes a
+minute and ends the question, and it generalises: when a dependency will not resolve, ask first whether *anything* resolves, because a network answer and a coordinates answer look identical in a single failed fetch.
+
 ### The seeded-inbox stage (`seeded`, report only)
 
 `launch` opens the app on an empty inbox; every defect the owner found in the week of 2026-12-14 was found on a screen with messages on it. `seeded` opens it on a
