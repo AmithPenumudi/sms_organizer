@@ -103,6 +103,32 @@ being a plan** (ADR-0013):
   implementation, and `FakeSettingsRepository` lives in `core:testing` with every
   other fake.
 
+**`MessageChannelId` is in `core:model`, and so are the channels' names as far as
+the rest of the app is concerned** (step 2.10, FR-S12). `MessageChannel` carries
+Android's half -- an importance, a string resource -- and so has to stay in
+`core:notifications`, which only `:app` may see. But by 2.10 three modules name
+the same five channels: `core:notifications` posts to them, `core:datastore`
+stores which the user switched off, and `feature:settings` draws a row for each.
+So the identity, and the string Android knows each channel by, are written once
+in `core:model` and `MessageChannel` keys off it. The same move `ThemePreference`
+made in 1.8 and for the same reason.
+
+The one thing this costs is the row **labels**: `feature:settings` cannot read
+`core:notifications`' string resources, so it carries its own copies, which must
+stay word-for-word the channel names or a user who turns "Promotional" off here
+will not find that word in Android's settings. `:app` is the only module that
+can see both, and `NotificationChannelContractTest` there fails if they ever
+drift (TC-NOTIF-10). A comment asking two lists to be kept in step would not
+have.
+
+**`send_failed` is reachable even though the app offers no switch for it.** The
+Settings section has a row for it with its reason and a link out to Android's
+own notification settings, where it can be silenced like any other channel. The
+row exists so the screen is honest: a user who counts four switches for five
+kinds of notification would otherwise read the gap as an oversight, and the
+place to tell them is the screen, not this file -- they never open this file.
+What this file records is why the row is built the way it is.
+
 `isDarkTheme(ThemePreference)` was added to `core:designsystem` in step 1.8, for
 the reason `formatConversationTimestamp` is there: it is the mapping from a
 value in `core:model` to something this module draws with, and it is the one

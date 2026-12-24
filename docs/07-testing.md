@@ -2448,6 +2448,8 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-16 | "Why this category?" screenshot: light and font scale 2.0 (2). Step **2.2d**. `ConversationScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
+**The Settings screen's baselines also carry FR-S12's notification section** since step 2.10, and the three states that must look different from each other are pinned by **TC-NOTIF-15** (§3.24), not by a TC-UI id. Adding the section changed 13 existing Settings baselines, which were re-recorded deliberately: each was predicted by `verifyRoborazziDebug` first, and the set that changed was exactly the set predicted. **Two of them were the auto-clean confirmation *dialogs*, which looks wrong until it is measured** -- a dialog should not care what is behind it. The differing pixels are rows 394-469 of a 470-row image, the strip below the dialog card: `captureDialog` captures the dialog *window*, which spans the screen, so the scrimmed content behind it is in the image. Worth writing down because it is the **opposite** of 1.7c's finding that a `DropdownMenu` is its own window and closed in every baseline (§7.4) -- "it is a separate window" does not by itself say whether the screen behind it is in the picture.
+
 **TC-UI-12 to TC-UI-16 claim baselines that already existed.** They record no new test and no new capture: the 14 images they name were recorded between steps 2.2d and 2.8, have been compared by `verifyRoborazziDebug` on every pull request since, and would have failed one the day a screen changed. What was missing was the row that says so, which is why 2.8p could document those screens' dark halves (TC-UI-10) while their light halves were claimed by no id at all. **The shape is now five steps deep (2.2d, 2.3c, 2.5a, 2.6b, 2.8):** a step adds a baseline beside the code it belongs to and does not add the §3.12 row, so the table reads as the coverage and is not it. **The check that would catch it** -- every file under a `screenshots/` directory named by some row of this table -- is not written, and is not written here either: it is recorded as an open position rather than claimed.
 
 **The dark half (TC-UI-10, TC-UI-11, step 2.8p), and which of it is a colour role rather than a composition.**
@@ -3809,6 +3811,56 @@ Android 17 are not covered, and **that is why there is no fallback read**: nobod
 **Evidence.** *Mutants, one change each, restored in a `finally`, the same tests green on unmutated code in the same run (harness: baseline, then each, then restore):* **inbox, 9 killed** (every emission reported; the inbox reported every emission; start at zero; microseconds for milliseconds on a source and on the inbox; row count zero; wrong stage on the inbox; a source mislabelled; a source not timed). **Previews, 6 killed**, **after two first-run survivors** (timing started after the derivation; microseconds for milliseconds): the test asserted only `> 0` and a multiple of 4, which both pass. It now advances a fake clock 3 ms per provider query and asserts the span is exactly 3 ms times the queries made between the two readings. **Log line, 5 killed**, after one first-run survivor that was an equivalent choice of mutant (reversing counts that the test gave in reverse): a second test gives them in declared order, and both identity and reversal are killed. **Checker, 2 killed** (tag dropped; tag misspelt). **APK check:** the tag is present in the debug APK (`classes19.dex: SmsOrg/Perf`) and absent from benchmark and release (`looked in 2 entries, 0 marker(s)` each); with the `BuildConfig.DEBUG` condition replaced by `true`, **both** the benchmark and the release build failed (`classes.dex: SmsOrg/Perf`, 1 marker) and the change was reverted.
 
 **Not proven.** No duration is claimed: JVM tests use a fake clock, and the real figures are a phone's (row 2.8k-a). That R8 removes the logger relies on `BuildConfig.DEBUG` being a constant false in these build types, which the APK check observed, not the tests. `first.provider` includes whatever `observeConversations` does before its first value, including the preview derivation: read it with `derive.previews`, not instead of it.
+
+### 3.24 Per-channel notification switches (TC-NOTIF) — step 2.10
+
+FR-S12 (ADR-0041). Test classes in `core:domain`, `core:datastore`, `:app` and `feature:settings`.
+
+| ID | Case | v1 |
+|---|---|---|
+| TC-NOTIF-01 | A message on a channel the user switched off is stored and **not announced**, by both arrival paths; one still on notifies | ✓ |
+| TC-NOTIF-02 | The switch suppresses the notification **and nothing else**: the label is saved, the row marked seen (not read), and an archived thread still comes back | ✓ |
+| TC-NOTIF-03 | The switch is asked about the verdict this message was classified as — the same one the notification is built from | ✓ |
+| TC-NOTIF-04 | A preference that cannot be read **notifies**, reports the failure, and still stores and labels the message (fails open) | ✓ |
+| TC-NOTIF-05 | Precedence: a blocked sender and a muted thread each answer before the switch is asked; a switched-off channel does not stop either being asked | ✓ |
+| TC-NOTIF-06 | A channel switched off survives a restart; switching one back on removes only it | ✓ |
+| TC-NOTIF-07 | Stored by `MessageChannelId.name`, never by ordinal | ✓ |
+| TC-NOTIF-08 | A stored name this version does not know is dropped, not fatal, and left on disk so an upgrade restores the choice | ✓ |
+| TC-NOTIF-09 | An unreadable or corrupt preferences file means **nothing** is switched off; a non-IO failure still propagates | ✓ |
+| TC-NOTIF-10 | Each Settings row label is word-for-word the Android channel name, and each channel's Android id comes from the shared `MessageChannelId` | ✓ |
+| TC-NOTIF-11 | `send_failed` is not switchable, no arriving message maps to it, and switching one channel off silences exactly the verdicts that post on it | ✓ |
+| TC-NOTIF-12 | Four switches, on until chosen, each stored independently; the screen shows what the store says, not what was tapped | ✓ |
+| TC-NOTIF-13 | A channel **Android** blocks reads off, is not tappable, and says who turned it off; the app being blocked entirely is one banner, not five notes; the system state is re-read when the screen returns | ✓ |
+| TC-NOTIF-14 | "Failed to send" is a row with a reason and **no switch**, and nothing on the screen can switch it off | ✓ |
+| TC-NOTIF-15 | Screenshots, light and dark, of the three states that must look different: switched off here, blocked by Android, the whole app blocked (6) | ✓ |
+
+**What the mutants showed** (`docs/10` §4 rule 6). Each was applied to the shipped
+code and watched to fail; none is a prediction.
+
+| Mutant | Tests that failed | What it printed |
+|---|---|---|
+| `channelAllows`'s `getOrDefault(true)` → `getOrDefault(false)` (fail-open → fail-closed) | 1 — TC-NOTIF-04's "notifies, and says so" | `expected: 1 / but was: 0 / iterable was: []` on `notifier.shown` |
+| The switch hoisted out of the `if` into a fourth early `return` | 3 — the un-archive (TC-NOTIF-02), and both halves of TC-NOTIF-05 | the archived thread stayed archived; the switch was asked before the mute |
+| `Switch(checked = wanted)` instead of `wanted && systemAllows` | 2 — both halves of TC-NOTIF-13 | the blocked row read **on** |
+| One row label changed from "Promotional" to "Promotions" | 1 — TC-NOTIF-10 | the two modules' strings no longer matched |
+
+**The second mutant is worth reading twice, because it corrected this step's own
+claim.** The test named "suppresses the notification and nothing else" does
+**not** catch it: a `return` placed after `saveLabel` and `markSeen` leaves both
+of those intact. What always goes is the **un-archive**, because it is the only
+one of the three that happens *after* the notification. The test's comment
+originally claimed a `return` would take all three; it now says which one it
+really takes, and which test catches it.
+
+**What no test here covers, stated rather than implied.** That Android really
+does refuse to raise an existing channel's importance is cited from the platform
+reference, not tested. A Robolectric test would evidence the shadow's behaviour
+and not Android's — §3.9's closed loop, and exactly the kind of platform rule a
+shadow simplifies. `NotificationSettingsTest` therefore sets the system state as
+a value rather than reading it from a shadow: what it tests is that the *screen*
+says the right thing about each state. That `PlatformNotificationCapability`
+reads the real state correctly is a device row.
+
 
 ## 4. Regression strategy
 

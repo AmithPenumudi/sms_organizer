@@ -43,8 +43,7 @@ class NotificationScreenshotTest {
     val compose = createComposeRule()
 
     @Test
-    fun channelsTheUserSwitchedOff() =
-        capture("notifications_switched_off") { Settings(switchedOff) }
+    fun channelsTheUserSwitchedOff() = capture("notifications_switched_off") { Settings(switchedOff) }
 
     @Test
     fun channelsTheUserSwitchedOffInDarkTheme() =

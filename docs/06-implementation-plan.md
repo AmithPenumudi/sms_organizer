@@ -3157,6 +3157,44 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** each of the two has been seen red on a planted defect and green without it (`docs/07` §5, "What a red check means"), and the `walk` job has a red/green record of its own.
 - **Not built:** anything that blocks a merge (a repository setting, the owner's); promotion of `walk`.
 
+### 2.10 Per-channel notification switches (FR-S12, `TC-NOTIF-01`..`TC-NOTIF-15`, ADR-0041)
+- **Why:** the app posts to five notification channels and offered no way to quiet any of them
+  without leaving for Android's settings. FR-S7 already leans on the channels being the user's
+  control; FR-S12 brings four of them into the app.
+- **The constraint the design rests on, and it is narrower than this repo said it was.** Both of
+  `MessageChannel`'s KDocs asserted Android ignores anything we say about an existing channel's
+  importance. The real rule: name, description and group are updated, and importance is changed
+  only if the new value is *lower* **and** the user has not altered any setting on that channel --
+  so it can be lowered once, for someone who never opened it, and **never raised**. Both KDocs now
+  carry that and cite the platform reference. The consequence is the same and the argument is
+  stronger: a switch built on importance would be **one-way** and would fail silently and
+  differently per user. **Not confirmed by a test here** -- a Robolectric test would evidence the
+  shadow, not Android (`docs/07` §3.9); it belongs in a device row.
+- **Built:** four switches (Personal, OTPs, Transactional, Promotional), suppressing by **not
+  posting** -- `ClassifyAndNotify` consults the preference beside the block list and the mute,
+  inside the same `if`. One row for `send_failed` with its reason and no switch. `MessageChannelId`
+  in `core:model`; `NotificationCapability` as a `core:domain` port over `NotificationManagerCompat`
+  in `:app`, the same shape as `LockCapability`.
+- **Every row reads the system's state too**, and that is the half that makes the screen honest
+  rather than merely present. The app's preference is a second gate and never a louder one, so a
+  switch drawn from it alone would read "on" for a channel Android has blocked and nothing would
+  arrive. A blocked row reads off, is inert, and says who turned it off.
+- **What the mutants showed** (`docs/10` §4 rule 6), all three applied and watched to fail:
+  fail-open flipped to fail-closed fails one test (`expected 1 but was 0, iterable was []`); the
+  switch hoisted to a fourth early `return` fails three, and the one that catches it is the
+  **un-archive**, not the "suppresses nothing else" test -- a `return` placed after `saveLabel` and
+  `markSeen` leaves both intact, and the test's own comment was corrected to say so; the switch
+  drawn from the preference instead of the outcome fails two.
+- **Found while testing, not before:** the row's `toggleable` carried the stored preference while
+  the `Switch` drew the effective one, so a screen reader would have said "on" over a switch drawn
+  off. Both now carry the effective value.
+- **Done when:** TC-NOTIF-01..15 pass, the 13 Settings baselines the new section changes have been
+  re-recorded deliberately (each predicted by `verifyRoborazziDebug` first), and six new baselines
+  pin the three states apart.
+- **Not built:** a switch for `send_failed` (FR-S12 says why); per-conversation notification
+  settings; anything that writes a channel's importance; a device row for the importance rule
+  (the owner's queue).
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
