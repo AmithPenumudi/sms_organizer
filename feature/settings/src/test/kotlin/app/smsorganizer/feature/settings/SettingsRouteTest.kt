@@ -93,11 +93,16 @@ class SettingsRouteTest {
         onBack: () -> Unit = {},
         onOpenBackup: () -> Unit = {},
     ) {
-        val viewModel = SettingsViewModel(settings, ::noPreview, ::available)
+        val viewModel = SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications)
 
         compose.setContent {
             SmsOrganizerTheme(dynamicColor = false) {
-                SettingsRoute(viewModel = viewModel, onBack = onBack, onOpenBackup = onOpenBackup)
+                SettingsRoute(
+                    viewModel = viewModel,
+                    onBack = onBack,
+                    onOpenBackup = onOpenBackup,
+                    onOpenSystemNotificationSettings = {},
+                )
             }
         }
     }

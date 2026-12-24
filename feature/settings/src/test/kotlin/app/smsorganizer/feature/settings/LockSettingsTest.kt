@@ -47,7 +47,7 @@ class LockSettingsTest {
     @After
     fun resetMainDispatcher() = Dispatchers.resetMain()
 
-    private fun viewModel() = SettingsViewModel(settings, ::noPreview, { capability })
+    private fun viewModel() = SettingsViewModel(settings, ::noPreview, { capability }, ::allowAllNotifications)
 
     // ---- the view model ----
 
@@ -160,7 +160,16 @@ class LockSettingsTest {
         val model = viewModel()
         capability = DeviceLockCapability.AVAILABLE
 
-        compose.setContent { SmsOrganizerTheme { SettingsRoute(viewModel = model, onBack = {}, onOpenBackup = {}) } }
+        compose.setContent {
+            SmsOrganizerTheme {
+                SettingsRoute(
+                    viewModel = model,
+                    onBack = {},
+                    onOpenBackup = {},
+                    onOpenSystemNotificationSettings = {},
+                )
+            }
+        }
         compose.waitForIdle()
 
         assertThat(model.uiState.value.lockCapability).isEqualTo(DeviceLockCapability.AVAILABLE)

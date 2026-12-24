@@ -47,6 +47,19 @@ import app.smsorganizer.core.model.ref
  * step 2.5b, ADR-0023). The mute is asked at the moment the message arrives, and **fails open**
  * for the reason the block list does.
  *
+ * **A channel the user switched off is stored, classified, marked seen and un-archived, and not
+ * announced** (FR-S12, step 2.10, ADR-0041) -- the same shape as a muted thread, and in the same
+ * `if`, deliberately not a fourth early `return`: the label, the un-archive and the seen mark are
+ * about the message *existing*, and only the notification is about announcing it.
+ *
+ * **There are now three suppressions -- a blocked sender, a muted thread, a switched-off channel --
+ * and their order does not matter.** All three only ever suppress; not one of them is a
+ * notify-despite. So the order they are asked in changes how much work is done and never the
+ * outcome, and no precedence bug is reachable here. The order that *is* written is cheapest-first
+ * and most-specific-first: a block is a statement about a person, a mute about one conversation, a
+ * switch about a whole category, and the block also skips classification entirely. A later reader
+ * should not re-derive this nervously, or "fix" an order that was never wrong.
+ *
  * **The block list fails open, and that is a decision, not a consequence**
  * (ADR-0015): it is in the same database, but unlike a label it is a *user
  * preference*, so the two goals conflict -- "never announce a blocked sender"
@@ -67,6 +80,13 @@ import app.smsorganizer.core.model.ref
  * @param reportFailure where a swallowed failure goes. No default: the one thing
  *   worse than a misclassified message is a misclassification nobody can see
  *   afterwards.
+ * @param channelEnabled whether the channel this verdict would post on is one
+ *   the user still wants announced (FR-S12). A function taking the
+ *   `Classification`, because the classification-to-channel mapping belongs to
+ *   `core:notifications` and this module may not see it. **Defaults to
+ *   announcing**, which keeps every caller written before step 2.10 compiling
+ *   and saying what it said -- but a test of the switch that leaned on that
+ *   default would be testing nothing, so 2.10's own tests all pass one.
  *
  * `LongParameterList` is suppressed: the parameters are the pipeline's ports (the
  * provider, contacts, the classifier, the label store, the notifier, the block
@@ -86,6 +106,7 @@ internal class ClassifyAndNotify(
     private val reportFailure: (String, Throwable) -> Unit,
     private val organised: ConversationMetaRepository,
     private val offerCopyOtp: suspend () -> Boolean = { true },
+    private val channelEnabled: suspend (Classification) -> Boolean = { true },
 ) {
     /**
      * @param stored the row as the provider now holds it -- what the
@@ -133,7 +154,7 @@ internal class ClassifyAndNotify(
 
         verdict.onSuccess { saveLabel(stored, sender, it) }
 
-        if (!isMuted(stored.threadId)) {
+        if (!isMuted(stored.threadId) && channelAllows(classification)) {
             notifier.notifyIncoming(
                 message = stored,
                 // The same rule `nameFor` applies -- name if saved, address if not
@@ -191,6 +212,28 @@ internal class ClassifyAndNotify(
         runCatching { organised.isMuted(threadId) }
             .onFailure { failure -> reportFailure("isMuted", failure) }
             .getOrDefault(false)
+
+    /**
+     * Whether the user still wants this message's channel announced (FR-S12, step 2.10),
+     * **failing open** like the two suppressions above it: a preference that cannot be read
+     * means "announce it".
+     *
+     * **It is asked about the [Classification], not about a channel**, because the channel is
+     * `core:notifications`' word and this module may not see it (docs/03 §1). The composition
+     * root hands over a function that maps the verdict to a channel with
+     * `MessageChannel.forIncoming` -- the one place that mapping is written -- and looks the
+     * switch up. The same reason [classify] is a function here rather than the `Classifier`.
+     *
+     * **The channel is the one the notification would really post to**, with no special case
+     * for a verdict that failed: a failed classification already falls back to
+     * [Category.PERSONAL] and would post on Personal, so Personal's switch is the one that
+     * governs it. Exempting it would mean a notification arriving on a channel the user had
+     * switched off, which is the switch lying in the other direction.
+     */
+    private suspend fun channelAllows(classification: Classification): Boolean =
+        runCatching { channelEnabled(classification) }
+            .onFailure { failure -> reportFailure("channelEnabled", failure) }
+            .getOrDefault(true)
 
     /**
      * A message in an archived thread brings it back to the inbox (FR-M15, TC-ARCH-02,

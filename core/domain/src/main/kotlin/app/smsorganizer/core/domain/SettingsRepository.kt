@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
+import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.flow.Flow
 
@@ -85,4 +86,42 @@ interface SettingsRepository {
 
     /** Remembers [settings], with a grace period the screen could have offered. */
     suspend fun setAppLock(settings: AppLockSettings)
+
+    /**
+     * FR-S12, step 2.10: which notification channels the user has switched
+     * **off** in the app. Empty by default -- every channel notifies until the
+     * user says otherwise.
+     *
+     * **The disabled ones are stored, not the enabled ones**, so that a channel
+     * added in a later version defaults to notifying rather than to silence. A
+     * stored set of *enabled* channels would mean every existing install
+     * silently refusing a new channel it had never heard of, which is the
+     * failure mode nobody would report: a notification that does not arrive
+     * looks like no message.
+     *
+     * **Never fails**, like [theme]: a preferences file that cannot be read is
+     * the empty set, which notifies. That direction is deliberate and
+     * [ClassifyAndNotify] fails open the same way -- the one thing worse than an
+     * unwanted notification is a message the user was never told about
+     * (ADR-0041).
+     *
+     * Only [MessageChannelId.switchable] can appear here. Nothing enforces that
+     * on the way in, because nothing reads the set for a channel outside it:
+     * see [MessageChannelId.switchable] for why `SEND_FAILED` is not offered.
+     */
+    val disabledChannels: Flow<Set<MessageChannelId>>
+
+    /**
+     * Switches one channel's notifications on or off (FR-S12).
+     *
+     * One channel at a time rather than the whole set, because the whole set
+     * would make the screen read-modify-write it: two switches flipped quickly
+     * would each write back the set as it was when that row was drawn, and the
+     * first change would vanish. Here the read and the write are one atomic
+     * edit of the store.
+     */
+    suspend fun setChannelEnabled(
+        channel: MessageChannelId,
+        enabled: Boolean,
+    )
 }

@@ -93,6 +93,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
+            NotificationSection(state = state, onEvent = onEvent)
             SectionHeader(text = stringResource(R.string.settings_clean))
             AutoCleanSection(
                 settings = state.autoClean,

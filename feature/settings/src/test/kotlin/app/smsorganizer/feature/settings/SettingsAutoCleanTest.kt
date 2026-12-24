@@ -50,6 +50,7 @@ class SettingsAutoCleanTest {
                 preview(requested)
             },
             lockCapability = ::available,
+            notificationCapability = ::allowAllNotifications,
         )
     }
 

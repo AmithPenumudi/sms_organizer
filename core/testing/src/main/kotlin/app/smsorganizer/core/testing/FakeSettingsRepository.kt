@@ -3,9 +3,11 @@ package app.smsorganizer.core.testing
 import app.smsorganizer.core.domain.SettingsRepository
 import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
+import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * The user's preferences, for the modules that cannot see the real one: the
@@ -54,5 +56,42 @@ class FakeSettingsRepository(
 
     override suspend fun setAppLock(settings: AppLockSettings) {
         appLockStored.value = settings.coerced()
+    }
+
+    val disabledChannelsStored = MutableStateFlow(emptySet<MessageChannelId>())
+
+    /**
+     * Made to fail on collection, for a caller that must not depend on
+     * [SettingsRepository.disabledChannels] keeping its promise never to
+     * (FR-S12, step 2.10).
+     *
+     * The interface says this flow never fails, and `DataStoreSettingsRepository`
+     * makes that true with a `catch`. So this is **not** a case the contract
+     * allows: it is here so a test can prove that the layers above do not *rely*
+     * on the contract -- a screen that collected this and died would take the
+     * whole of Settings down over a notification preference.
+     *
+     * It is not where `ClassifyAndNotify`'s fail-open is tested. That one is
+     * proved by handing the use case a `channelEnabled` that throws, which is
+     * narrower and does not need a repository at all.
+     */
+    var disabledChannelsFailure: Throwable? = null
+
+    override val disabledChannels: Flow<Set<MessageChannelId>>
+        get() =
+            disabledChannelsStored.map { stored ->
+                disabledChannelsFailure?.let { throw it } ?: stored
+            }
+
+    override suspend fun setChannelEnabled(
+        channel: MessageChannelId,
+        enabled: Boolean,
+    ) {
+        disabledChannelsStored.value =
+            if (enabled) {
+                disabledChannelsStored.value - channel
+            } else {
+                disabledChannelsStored.value + channel
+            }
     }
 }

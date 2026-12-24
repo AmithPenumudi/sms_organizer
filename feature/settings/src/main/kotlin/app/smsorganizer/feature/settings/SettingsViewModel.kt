@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.DeviceLockCapability
 import app.smsorganizer.core.domain.LockCapability
+import app.smsorganizer.core.domain.NotificationCapability
 import app.smsorganizer.core.domain.SettingsRepository
 import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
+import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,19 +47,28 @@ class SettingsViewModel(
      * returns.
      */
     private val lockCapability: LockCapability,
+    /**
+     * FR-S12: what Android itself allows, asked when the screen opens and again every time it
+     * comes back -- the user may have gone to Android's settings to unblock a channel, and a
+     * cached answer would have this screen describing the world as it was when it opened
+     * (ADR-0041).
+     */
+    private val notificationCapability: NotificationCapability,
 ) : ViewModel() {
     private val capability = MutableStateFlow(lockCapability.check())
+    private val notifications = MutableStateFlow(notificationCapability.check())
     private val confirming = MutableStateFlow<AutoCleanConfirmation?>(null)
     private val checkFailed = MutableStateFlow(false)
 
     val uiState: StateFlow<SettingsUiState> =
         combine(
-            settings.theme,
-            settings.maskOtpDuringCall,
-            settings.autoClean,
+            // Grouped into four, because `combine` goes no wider and step 2.10 brought the number
+            // of sources to seven. The grouping is arbitrary and means nothing.
+            combine(settings.theme, settings.maskOtpDuringCall, settings.autoClean, ::Triple),
             combine(confirming, checkFailed, ::Pair),
             combine(settings.appLock, capability, ::Pair),
-        ) { theme, mask, clean, (asking, failed), (lock, canLock) ->
+            combine(settings.disabledChannels, notifications, ::Pair),
+        ) { (theme, mask, clean), (asking, failed), (lock, canLock), (disabled, system) ->
             SettingsUiState(
                 theme = theme,
                 maskOtpDuringCall = mask,
@@ -66,6 +77,8 @@ class SettingsViewModel(
                 autoCleanCheckFailed = failed,
                 appLock = lock,
                 lockCapability = canLock,
+                disabledChannels = disabled,
+                systemNotifications = system,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -126,6 +139,30 @@ class SettingsViewModel(
     /** Re-reads whether the phone has a screen lock: the user may have been to set one. */
     fun onRefreshLockCapability() {
         capability.value = lockCapability.check()
+    }
+
+    /**
+     * Re-reads what Android allows (FR-S12): the user may have been to its settings to turn a
+     * channel, or the app's notifications, back on. Separate from [onRefreshLockCapability]
+     * rather than folded in with it, so that a test of one is not also exercising the other.
+     */
+    fun onRefreshNotificationCapability() {
+        notifications.value = notificationCapability.check()
+    }
+
+    /**
+     * FR-S12: switches one channel's notifications on or off. The store is what tells the screen
+     * it took, as it is for every other preference here.
+     *
+     * Nothing is checked against the system's state first. A channel Android blocks cannot be
+     * tapped on this screen, and if it somehow were, storing the preference is still right: the
+     * user's wish is recorded and takes effect the moment Android stops blocking it.
+     */
+    fun onChooseChannelEnabled(
+        channel: MessageChannelId,
+        enabled: Boolean,
+    ) {
+        viewModelScope.launch { settings.setChannelEnabled(channel, enabled) }
     }
 
     /**

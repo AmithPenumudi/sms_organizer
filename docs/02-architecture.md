@@ -163,7 +163,7 @@ Supporting (not required by the role, but needed):
 | `LabelRepository` | Facade over `AppDatabase` for labels and sender overrides. |
 | `ConversationMetaRepository` | What the user did to a conversation (step 2.5a): pinned, archived (muted joins in 2.5b). A port of its own, because a pin or a mute is the user's act and cannot be recomputed, where a label is derived. Observing fails **open** (an unreadable store is "nothing organised", so no conversation is hidden); `pinnedAmong` and the writes **fail**, and each caller decides what that costs (ADR-0022). |
 | `BlockedSenderRepository` | Who the user has blocked (FR-M12). `RoomBlockedSenderRepository` (`core:data`, over `sender_profile.blocked`) since step 2.1, so a block survives the process; `InMemoryBlockedSenderRepository` from step 1.6d remains for the `benchmark` build only. A block that cannot be read is read as "not blocked" (the message is notified, not lost). |
-| `SettingsRepository` | User settings: theme (FR-U1) since step 1.8, app lock (FR-P1) and auto-clean (FR-S8) later. **Preferences** DataStore, not Proto (ADR-0013): a handful of independent scalars, with no protobuf toolchain in the build to hold them. Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. The interface is in `core:domain` with the other repositories and the implementation is in `core:datastore`, whose whole API is `preferencesSettingsRepository(context)`: the `DataStore` type never leaves the module. A file it cannot read emits the default rather than throwing, because the collector is the theme wrapped around every screen -- **except the app lock (step 2.8), whose unreadable file reads as ENABLED**: its default (off) would open the app, and failing closed costs one prompt (ADR-0027). |
+| `SettingsRepository` | User settings: theme (FR-U1) since step 1.8, app lock (FR-P1) and auto-clean (FR-S8) later, and the per-channel notification switches (FR-S12) since 2.10 -- stored as the set of channels switched **off**, by `MessageChannelId.name`, so a channel added in a later version defaults to notifying with no migration. **Preferences** DataStore, not Proto (ADR-0013): a handful of independent scalars, with no protobuf toolchain in the build to hold them. Not in the encrypted database on purpose -- losing the keystore key should cost the user their theme, not the app. The interface is in `core:domain` with the other repositories and the implementation is in `core:datastore`, whose whole API is `preferencesSettingsRepository(context)`: the `DataStore` type never leaves the module. A file it cannot read emits the default rather than throwing, because the collector is the theme wrapped around every screen -- **except the app lock (step 2.8), whose unreadable file reads as ENABLED**: its default (off) would open the app, and failing closed costs one prompt (ADR-0027). |
 | `AppLock`, `LockCapability` (`core:domain`), `AppLockGate` and `BiometricAppAuthenticator` (`:app`) | The app lock (FR-P1, step 2.8, ADR-0027). **`AppLock` is a pure state machine** (`UNKNOWN` → `LOCKED` → `OPEN`) on a monotonic clock, **held in memory and nowhere else**, so a process that dies comes back locked. `LockCapability` is the port that asks the platform whether a screen lock or biometric exists, asked each time and implemented in `:app` over `BiometricManager`; the Settings feature sees only the port. **`AppLockGate` wraps `MainActivity`'s whole content**: while not open, no screen is composed. `MainActivity` feeds the lock its settings and the `onStart`/`onStop` of the activity (not a rotation), and keeps `FLAG_SECURE` on while the lock is enabled. **Nothing that runs without a screen may consult the lock** -- no receiver, worker, alarm or use case is given it (TC-LOCK-05, `LockIsolationTest`). |
 | `CallStateRepository` | `Flow<Boolean>`: is a call in progress (FR-S10). Reads `AudioManager.getMode()`, which needs **no permission** and is also true for app-based calls; `TelephonyManager` would need `READ_PHONE_STATE` and see cellular calls only. It can say that a call is happening, never who is calling. |
 | `BackupRepository` | Serialises to and parses the SMS Backup & Restore XML; the file itself is a SAF `Uri`, so no storage permission (ADR-0005). |
@@ -179,6 +179,21 @@ Supporting (not required by the role, but needed):
 | `send_failed` | Failed to send | High | Send failures, and scheduled messages that did not go (failed, missed, interrupted, lost; step 2.6c, ADR-0024). Posted under their own tag, so a scheduled message's id never meets a message's. |
 
 One notification per conversation (id = threadId), grouped by channel, `MessagingStyle` for Personal. Actions: Reply, Mark read, Copy OTP (only if OTP present).
+
+**The user can switch the first four off in Settings** (FR-S12, step 2.10, ADR-0041). The switch
+suppresses by **not posting** -- `ClassifyAndNotify` consults it beside the block list and the
+mute -- and never by rewriting the channel. Rewriting is not available: an existing channel's
+importance is changed only if the new value is *lower* and the user has not altered any setting on
+that channel, and it can never be raised, so a switch built on it would be one-way and would fail
+differently per user. `send_failed` has a row and no switch, for the asymmetry FR-S12 records.
+
+**Each row also reads what Android allows** (`NotificationCapability`, a `core:domain` port
+implemented in `:app`). The app's preference is a second gate and never a louder one: it can
+suppress a notification the system would have allowed and can never restore one the system blocks.
+A channel the user blocked in Android's settings therefore reads off on this screen and cannot be
+switched on here. **The channel ids themselves live in `core:model` as `MessageChannelId`**, because
+`core:datastore` stores which are switched off and `feature:settings` draws a row for each, and
+neither may depend on `core:notifications` (docs/03 §1).
 
 **Reply** (step 1.4f) is a `RemoteInput` field in the shade, and three things
 about it are load-bearing:

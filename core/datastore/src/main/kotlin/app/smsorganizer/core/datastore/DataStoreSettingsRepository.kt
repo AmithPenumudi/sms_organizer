@@ -10,10 +10,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import app.smsorganizer.core.domain.SettingsRepository
 import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
+import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -121,6 +123,28 @@ internal class DataStoreSettingsRepository(
         dataStore.edit { preferences -> preferences[MASK_OTP_DURING_CALL] = enabled }
     }
 
+    // Empty when nothing is stored or the file cannot be read: every channel notifies
+    // until the user switches one off, and an unreadable file must not be the reason a
+    // message goes unannounced (FR-S12, ADR-0041).
+    override val disabledChannels: Flow<Set<MessageChannelId>> =
+        dataStore
+            .data
+            .catch { failure -> if (failure is IOException) emit(emptyPreferences()) else throw failure }
+            .map { preferences -> preferences[CHANNELS_DISABLED].toChannelIds() }
+
+    override suspend fun setChannelEnabled(
+        channel: MessageChannelId,
+        enabled: Boolean,
+    ) {
+        // Read and write inside one `edit`, which is what makes it atomic: two rows
+        // flipped quickly must not each write back the set as it was when they were drawn.
+        dataStore.edit { preferences ->
+            val stored = preferences[CHANNELS_DISABLED].orEmpty()
+            preferences[CHANNELS_DISABLED] =
+                if (enabled) stored - channel.name else stored + channel.name
+        }
+    }
+
     private companion object {
         /**
          * The stored value is the enum's **name** and not its ordinal, so that
@@ -146,6 +170,15 @@ internal class DataStoreSettingsRepository(
         val MASK_OTP_DURING_CALL = booleanPreferencesKey("mask_otp_during_call")
 
         /**
+         * FR-S12. The channels the user switched **off**, by
+         * [MessageChannelId.name] -- the enum's name and not its ordinal, by the
+         * rule [THEME] follows, and not [MessageChannelId.id], which is Android's
+         * own key and would read as a second place the channel is named.
+         * Absent is the empty set: everything notifies.
+         */
+        val CHANNELS_DISABLED = stringSetPreferencesKey("notification_channels_disabled")
+
+        /**
          * Nothing stored, or something no [ThemePreference] answers to, is
          * [ThemePreference.FOLLOW_SYSTEM] -- FR-U1's own default. The second
          * case is not hypothetical: it is what a downgrade from a version that
@@ -154,6 +187,16 @@ internal class DataStoreSettingsRepository(
          */
         fun String?.toThemePreference(): ThemePreference =
             ThemePreference.entries.firstOrNull { it.name == this } ?: ThemePreference.FOLLOW_SYSTEM
+
+        /**
+         * A stored name no [MessageChannelId] answers to is **dropped, not
+         * fatal**: that is what a downgrade from a version which added a channel
+         * leaves behind, and a set the app cannot parse must not cost the user
+         * every notification. The dropped name stays in the file, so upgrading
+         * again restores the choice.
+         */
+        fun Set<String>?.toChannelIds(): Set<MessageChannelId> =
+            orEmpty().mapNotNullTo(mutableSetOf()) { name -> MessageChannelId.named(name) }
     }
 }
 
