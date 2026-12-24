@@ -2,8 +2,10 @@ package app.smsorganizer.feature.settings
 
 import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.DeviceLockCapability
+import app.smsorganizer.core.domain.SystemNotificationState
 import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
+import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
 
 /**
@@ -36,7 +38,23 @@ data class SettingsUiState(
     val appLock: AppLockSettings = AppLockSettings(),
     /** Whether the phone could ask for a credential; with none the lock cannot be turned on. */
     val lockCapability: DeviceLockCapability = DeviceLockCapability.AVAILABLE,
-)
+    /** FR-S12: the channels the user switched off in the app. Empty means every channel notifies. */
+    val disabledChannels: Set<MessageChannelId> = emptySet(),
+    /**
+     * FR-S12: what Android itself currently allows, re-read every time the screen comes back
+     * (ADR-0041).
+     *
+     * Held next to [disabledChannels] rather than folded into it, because the two are different
+     * claims and the screen has to be able to say which is which: "you turned this off" and
+     * "Android has this turned off" look the same to a user staring at a switch, and only one of
+     * them is a thing this app can undo.
+     */
+    val systemNotifications: SystemNotificationState = SystemNotificationState(),
+) {
+    /** Whether [channel]'s notifications would actually arrive: the app's switch *and* the system's. */
+    fun notifies(channel: MessageChannelId): Boolean =
+        channel !in disabledChannels && systemNotifications.allows(channel)
+}
 
 /** What the confirmation shows (ADR-0021): the settings asked for, and how many messages they would delete now. */
 data class AutoCleanConfirmation(
@@ -82,5 +100,28 @@ sealed interface SettingsEvent {
     /** FR-P1: the switch or the grace period of the app lock (ADR-0027). */
     data class ChooseAppLock(
         val settings: AppLockSettings,
+    ) : SettingsEvent
+
+    /**
+     * FR-S12: one channel's notifications on or off.
+     *
+     * Only [MessageChannelId.switchable] is ever sent: `SEND_FAILED` has a row but no switch, for
+     * the reason that list gives.
+     */
+    data class ChooseChannelEnabled(
+        val channel: MessageChannelId,
+        val enabled: Boolean,
+    ) : SettingsEvent
+
+    /**
+     * Out to Android's own notification settings (FR-S12) -- for one channel, or for the app as a
+     * whole when [channel] is null.
+     *
+     * The only honest answer to a channel the *system* has blocked: this app cannot turn it back
+     * on (ADR-0041), so the one useful thing a row can offer is the way to the screen that can.
+     * Navigation out of the app is the composition root's job, as `onBack` is.
+     */
+    data class OpenSystemNotificationSettings(
+        val channel: MessageChannelId?,
     ) : SettingsEvent
 }

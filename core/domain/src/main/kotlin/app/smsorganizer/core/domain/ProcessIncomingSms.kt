@@ -56,6 +56,8 @@ class ProcessIncomingSms(
     reportFailure: (String, Throwable) -> Unit,
     organised: ConversationMetaRepository,
     offerCopyOtp: suspend () -> Boolean = { true },
+    /** FR-S12: whether this verdict's channel is one the user still wants announced (step 2.10). */
+    channelEnabled: suspend (Classification) -> Boolean = { true },
 ) {
     private val classifyAndNotify =
         ClassifyAndNotify(
@@ -69,6 +71,7 @@ class ProcessIncomingSms(
             reportFailure,
             organised,
             offerCopyOtp,
+            channelEnabled,
         )
 
     suspend operator fun invoke(sms: IncomingSms) {

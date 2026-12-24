@@ -3,6 +3,7 @@ package app.smsorganizer.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -35,6 +36,7 @@ import app.smsorganizer.feature.settings.BlockedRoute
 import app.smsorganizer.feature.settings.BlockedViewModel
 import app.smsorganizer.feature.settings.SettingsRoute
 import app.smsorganizer.feature.settings.SettingsViewModel
+import app.smsorganizer.openSystemNotificationSettings
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 
@@ -488,15 +490,20 @@ private fun NavGraphBuilder.settingsDestination(
                             container.settingsRepository,
                             container.autoClean::preview,
                             container.lockCapability,
+                            container.notificationCapability,
                         )
                     }
                 },
         )
 
+    // FR-S12: out of the app entirely, to the screen that owns the channel. Built here because
+    // `:app` is the only module that may see both the channel ids and a `Context`.
+    val context = LocalContext.current
     SettingsRoute(
         viewModel = viewModel,
         onBack = { navController.popBackStack() },
         onOpenBackup = { navController.navigate(Backup) },
+        onOpenSystemNotificationSettings = { channel -> openSystemNotificationSettings(context, channel) },
     )
 }
 

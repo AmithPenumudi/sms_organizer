@@ -50,6 +50,7 @@ import app.smsorganizer.core.domain.MessageLabeller
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
+import app.smsorganizer.core.domain.NotificationCapability
 import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.domain.ObserveArchived
 import app.smsorganizer.core.domain.ObserveBlocked
@@ -83,9 +84,11 @@ import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.domain.SmsGateway
 import app.smsorganizer.core.domain.StoreMmsNotification
 import app.smsorganizer.core.domain.UnblockSenders
+import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.PerfStage
 import app.smsorganizer.core.model.StageTrace
 import app.smsorganizer.core.model.stage
+import app.smsorganizer.core.notifications.MessageChannel
 import app.smsorganizer.core.notifications.SystemNotifier
 import app.smsorganizer.core.notifications.SystemScheduledNotifier
 import app.smsorganizer.core.telephony.AlarmManagerScheduler
@@ -107,6 +110,7 @@ import app.smsorganizer.scan.scheduleInboxScanIfNeeded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -419,6 +423,25 @@ class AppContainer(
     /** Whether the phone can ask for a credential, asked each time (TC-LOCK-03). */
     val lockCapability: LockCapability by lazy { PlatformLockCapability(application) }
 
+    /** FR-S12: what Android currently allows, for the Settings screen to read each time it opens. */
+    val notificationCapability: NotificationCapability by lazy { PlatformNotificationCapability(application) }
+
+    /**
+     * FR-S12 (step 2.10): whether the channel this verdict would post on is one the user still
+     * wants announced.
+     *
+     * The composition root is where this belongs, because it is the only place that can see both
+     * halves: `MessageChannel.forIncoming` is `core:notifications`' mapping -- the one place a
+     * classification becomes a channel -- and `SettingsRepository` is the domain's. `core:domain`
+     * may see neither of those modules, so it takes this as a function (`ClassifyAndNotify`).
+     *
+     * `first()` and not a cached collection: a receive is a one-off that wants the preference as
+     * it is now, and holding a subscription open for the life of the process to save a file read
+     * per received message would be the wrong trade.
+     */
+    private suspend fun channelEnabled(classification: Classification): Boolean =
+        MessageChannel.forIncoming(classification).key !in settingsRepository.disabledChannels.first()
+
     /**
      * The SIMs the phone can send on (FR-M4). Not private, because the
      * conversation screen's ViewModel reads the list itself: it is one
@@ -669,6 +692,7 @@ class AppContainer(
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
             organised = conversationMeta,
             offerCopyOtp = { !otpMasking.isActive() },
+            channelEnabled = ::channelEnabled,
         )
     }
 
@@ -695,6 +719,7 @@ class AppContainer(
             reportFailure = { stage, failure -> Log.w("SmsOrg/Rx", "$stage failed", failure) },
             organised = conversationMeta,
             offerCopyOtp = { !otpMasking.isActive() },
+            channelEnabled = ::channelEnabled,
         )
     }
 

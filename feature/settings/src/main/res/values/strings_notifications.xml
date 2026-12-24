@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      FR-S12 (step 2.10, ADR-0041): a switch per notification channel.
+
+      The four labels are deliberately word-for-word the channel names in
+      `core:notifications` (`channel_personal` and the rest). They have to be
+      duplicated, because `feature:settings` may not depend on that module
+      (docs/03 §1) and so cannot read its resources — but a user who turns
+      "Promotional" off here and then opens Android's own settings must find the
+      same word there, not a synonym. `:app` can see both modules, and
+      `ChannelLabelsTest` there fails if a translator or an edit ever lets the
+      two drift.
+    -->
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_personal">Personal</string>
+    <string name="settings_notifications_otp">OTPs</string>
+    <string name="settings_notifications_transactional">Transactional</string>
+    <string name="settings_notifications_promotional">Promotional</string>
+    <string name="settings_notifications_send_failed">Failed to send</string>
+
+    <!--
+      Why there are four switches and five rows. Said on the screen and not only
+      in the docs: a user who counts the rows and finds no switch on this one
+      needs to know it was a decision, and where the control they want actually
+      is.
+    -->
+    <string name="settings_notifications_send_failed_explanation">Always on. This is the only way you find out that a message you sent did not go — without it the conversation would look sent. You can still silence it in Android\'s notification settings.</string>
+
+    <!-- A channel the user turned off in Android's settings. This app cannot turn it back on. -->
+    <string name="settings_notifications_blocked">Turned off in Android\'s settings. Only Android can turn this one back on.</string>
+
+    <!-- Notifications refused or turned off for the whole app: every switch below is beside the point until this is fixed. -->
+    <string name="settings_notifications_app_blocked">Notifications are turned off for this app, so none of these will arrive whatever you choose here. Turn them on in Android\'s settings.</string>
+
+    <string name="settings_notifications_open_system">Open Android\'s notification settings</string>
+
+    <string name="settings_notifications_explanation">Turning one off stops the notification, not the message: it still arrives, and is still in its tab.</string>
+</resources>

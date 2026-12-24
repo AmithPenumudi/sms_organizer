@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.settings
 
+import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
 
 /**
@@ -48,6 +49,17 @@ object SettingsTestTags {
 
     /** FR-S11's switch. */
     const val MASK_OTP = "settings:maskOtp"
+
+    /** FR-S12's per-channel switches, and the one row that has none (step 2.10). */
+    const val NOTIFICATIONS_APP_BLOCKED = "settings:notifications:appBlocked"
+    const val NOTIFICATIONS_SEND_FAILED = "settings:notifications:sendFailed"
+    const val NOTIFICATIONS_EXPLANATION = "settings:notifications:explanation"
+
+    /** The switch row for one channel, by the channel's name rather than its translated label. */
+    fun channel(channel: MessageChannelId) = "settings:notifications:${channel.name}"
+
+    /** The note under a row saying Android has that channel turned off. */
+    fun channelBlocked(channel: MessageChannelId) = "settings:notifications:${channel.name}:blocked"
 
     /** The radio group itself, which is what carries the selection semantics. */
     const val THEME_GROUP = "settings:theme"
