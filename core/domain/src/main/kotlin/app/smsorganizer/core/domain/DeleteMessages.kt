@@ -24,6 +24,6 @@ class DeleteMessages(
         // to delete nothing is a write that can fail for no reason at all.
         if (refs.isEmpty()) return
         messages.deleteMessages(refs)
-        forget.ofMessages(refs)
+        forget.ofMessages(refs, messages)
     }
 }

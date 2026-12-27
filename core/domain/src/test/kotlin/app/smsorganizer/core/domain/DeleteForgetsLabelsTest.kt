@@ -113,6 +113,33 @@ class DeleteForgetsLabelsTest {
             assertThat(maintenance.labels).hasSize(1)
         }
 
+    /** The provider can refuse without throwing; a row that is still there keeps its label. */
+    @Test
+    fun `a message the provider silently left in place keeps its label`() =
+        runTest {
+            messages.pageable += message(1, thread = 7, timestamp = 1_000)
+            messages.pageable += message(2, thread = 8, timestamp = 2_000)
+            messages.undeletable += MessageRef(1, MessageKind.SMS)
+            label(1, thread = 7)
+            label(2, thread = 8)
+
+            deleteMessages(listOf(MessageRef(1, MessageKind.SMS), MessageRef(2, MessageKind.SMS)))
+
+            assertThat(maintenance.labels.map { it.ref.id }).containsExactly(1L)
+        }
+
+    @Test
+    fun `a provider that cannot say what is left keeps every label and does not fail the delete`() =
+        runTest {
+            label(1, thread = 7)
+            messages.existenceFailure = SecurityException("no permission")
+
+            deleteMessages(listOf(MessageRef(1, MessageKind.SMS)))
+
+            assertThat(maintenance.labels).hasSize(1)
+            assertThat(reported).containsExactly("forgetMessages")
+        }
+
     @Test
     fun `a label store that fails does not fail a message delete`() =
         runTest {
