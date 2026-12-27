@@ -31,7 +31,24 @@ is a recording of real contacts, real amounts and real phone numbers.
 | Keeping them on the phone or the computer during the sitting | **Yes** |
 | Committing them to this repository | **NO** |
 | Pasting a body, a full number or a sender's real identity into a doc, test, fixture, commit message or PR body | **NO** |
-| Attaching one to a pull request | **NO** |
+| Attaching one to a pull request, an issue or any comment | **NO** |
+| Putting one in a doc, a test, a fixture or a commit message | **NO** |
+
+**Screenshots and recordings are a thinking aid, not a deliverable.** They exist
+so that you -- and whoever you are reporting to -- can *see what actually
+happened* and understand it properly. That is their whole job, and it is a real
+one: several defects in this app were found only by looking at a render rather
+than reading a log.
+
+**They never become evidence that is published.** They do not go in the pull
+request, they do not go in a PR comment, they do not go in an issue, and they do
+not get committed. What travels onward is your **written observation**, stated
+by property. The capture stays on the machine and dies with the sitting.
+
+A reviewer reading the pull request must be able to trust every claim in it
+without being shown a frame of the owner's inbox -- and that is not a loss,
+because an observation stated by property is checkable, while a screenshot of a
+real inbox is only a screenshot that nobody may safely look at twice.
 
 **This repository is public.** A commit that carries a real message body stays
 reachable through its pull request after the branch is deleted -- fixing the
@@ -61,7 +78,9 @@ synthetic contact and illustrative short code.
 ## 2. Evidence protocol
 
 Keep captures outside the repository -- a scratch folder on the computer, not
-the checkout, so no `git add -A` can sweep them in.
+the checkout, so no `git add -A` can sweep them in. **They stay there.** Nothing
+in this protocol ever ends with a file being uploaded, attached or committed:
+the output of a capture is a sentence you write about it.
 
 Name them by **stage and observation**, not by what they contain:
 `A3-role-prompt.png`, `D2-multipart-one-row.png`, `N1-after-process-kill.mp4`.
