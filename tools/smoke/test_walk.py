@@ -319,6 +319,8 @@ elif "dumpsys window" in line:
 elif "cat /sdcard/walk-ui.xml" in line:
     print("" if sc("unreadable") else xml())
 elif "input keyevent KEYCODE_BACK" in line: back(); save()
+elif line.startswith("wm size"):
+    print("Physical size: 320x640")
 elif line.startswith("input tap"):
     tap(label_at(int(line.split()[3]))); save()
 elif line.startswith("input text"):
@@ -327,7 +329,8 @@ elif line.startswith("input text"):
 elif line.startswith("input swipe"):
     p = line.split()
     if p[2] == p[4] and p[3] == p[5] and int(p[6]) >= 500: long(label_at(int(p[3]))); save()
-    elif p[3] != p[5]: st["scrolled"] = int(p[3]) > int(p[5]); save()
+    elif p[3] != p[5] and max(int(p[2]), int(p[4])) < 320 and max(int(p[3]), int(p[5])) < 640:     # a swipe off the screen scrolls nothing, as on a device
+        st["scrolled"] = int(p[3]) > int(p[5]); save()
 sys.exit(0)
 '''
 
@@ -413,7 +416,7 @@ def run_walk(scenario="ok", script=None, **env):
         os.chmod(adb, os.stat(adb).st_mode | stat.S_IEXEC)
         e = {**os.environ, "PATH": tmp + os.pathsep + os.environ["PATH"], "FAKE_STATE": os.path.join(tmp, "state.json"),
              "FAKE_SCENARIO": scenario, "SMOKE_OUT_DIR": os.path.join(tmp, "out"), "WALK_WAIT": "0", "WALK_SCAN_WAIT": "0",
-             "WALK_POLL": "0", "WALK_SETTLE": "0", "WALK_ROLE_ATTEMPTS": "2", "WALK_ROLE_POLL": "0"}
+             "WALK_POLL": "0", "WALK_SETTLE": "0", "WALK_ROLE_ATTEMPTS": "2", "WALK_ROLE_POLL": "0", "WALK_CATCHUP_WAIT": "0"}
         e.update(env)
         r = subprocess.run(["bash", script or WALK, "/dev/null", "/dev/null"], env=e, capture_output=True, text=True, timeout=600)
         report = os.path.join(tmp, "out", "walk", "walk-report.md")

@@ -43,6 +43,7 @@ ACTIVITY="${SMOKE_ACTIVITY:-app.smsorganizer.MainActivity}"
 OUT="${SMOKE_OUT_DIR:-build/smoke}/walk"
 WAIT="${WALK_WAIT:-45}"          # seconds an expectation is polled before it is a FAIL
 SCAN_WAIT="${WALK_SCAN_WAIT:-120}" # seconds the first scan is given before the walk gives up on it (exit 2)
+CATCHUP_WAIT="${WALK_CATCHUP_WAIT:-75}" # seconds the app is left open for its catch-up before the first section
 POLL="${WALK_POLL:-3}"
 SETTLE="${WALK_SETTLE:-2}"      # seconds after a tap, a long press or a back, for the screen to change
 ROLE_ATTEMPTS="${WALK_ROLE_ATTEMPTS:-20}"
@@ -138,6 +139,15 @@ show() { # name: the texts on screen, into the log (and a screenshot for a perso
   note "### $1  (brightness $(brightness || true))"
   note '```'; note "$("${UIA[@]}" texts "$CUR" | tr '\n' '|')"; note '```'
 }
+# The swipes are computed from the screen's own size. Fixed coordinates of 540 1800 were off the 320x640 screen the runner boots, so for two steps
+# the walk never scrolled at all, and every "nothing below the fold" had looked at the first screen twice (docs/07 §5, step 2.14).
+SCREEN_W=""; SCREEN_H=""
+screen_size() {
+  read -r SCREEN_W SCREEN_H <<< "$(adb shell wm size 2> /dev/null | tr -d '\r' | sed -n 's/.*: \([0-9][0-9]*\)x\([0-9][0-9]*\).*/\1 \2/p' | tail -1)"
+  [ -n "$SCREEN_H" ] || not_measured "the screen's size could not be read, so no scroll could be placed on it"
+}
+scroll_down() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 4)) 300; sleep "$SETTLE"; }
+scroll_up() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H / 4)) $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) 300; sleep "$SETTLE"; }
 wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0 if it appeared. With scroll=1 and no luck, one look a screen further down
   local end=$((SECONDS + ${2:-$WAIT}))
   while :; do
@@ -149,10 +159,10 @@ wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0
   [ "${3:-0}" = 1 ] || return 1
   # A dump holds only what is VISIBLE: a lazy list leaves a row below the fold out, and rows with equal provider stamps change order from
   # run to run (docs/07 §5, run 50873367826: "Transactions, 7 unread" over six rows). The first screen did not hold it, so look one down.
-  adb shell input swipe 540 1800 540 600 300; sleep "$SETTLE"
+  scroll_down
   dump_now
   if "${UIA[@]}" has "$CUR" "$1"; then note "[walk] '$1' was not on the first screen; found after scrolling one screen down"; return 0; fi
-  adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
+  scroll_up
   return 1
 }
 must_find() { wait_for "$1" "$WAIT" 1 || { show "not-found-$(echo "$1" | tr -c 'A-Za-z0-9' '_')"; not_measured "the label '$1' was not found, so the step that needs it could not be taken"; }; }
@@ -175,15 +185,15 @@ expect_gone() { # name needle guard: the needle must go, and the guard must be o
       # A dump holds only what is VISIBLE, so a row scrolled out of view reads as gone (a real run lost VM-TESTBK below the fold when equal provider
       # stamps shuffled the list). Look one screen further down, then put the list back, before calling it absent.
       local before; before="$("${UIA[@]}" texts "$CUR")"
-      adb shell input swipe 540 1800 540 600 300; sleep "$SETTLE"
+      scroll_down
       dump_now
       if "${UIA[@]}" has "$CUR" "$needle"; then
-        adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
+        scroll_up
         fail "$name  ('$needle' is below the fold: not gone)"; return
       fi
       # Said only when the list really continued: a swipe that shows the same texts proves nothing about a longer list.
       [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] || note "[walk] '$needle': absence confirmed only after scrolling (the list continued below the first screen)"
-      adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
+      scroll_up
       pass "$name  ('$needle' gone, '$guard' present, nothing below the fold)"; return
     fi
     [ "$SECONDS" -ge "$end" ] && break
@@ -473,6 +483,11 @@ section_mark_all_read() {
     expect_gone "TC-SEL-03: no unread count is left under $t" "unread" "Transactions"
   done
 }
+
+# The seeder pauses (step 2.14), so some rows are written after the app's first scan and wait for its 60 s catch-up (ADR-0033). The app is left open
+# past that before anything is judged; this changes what the walk waits for and no assertion.
+adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
+( wait_ready ) && sleep "$CATCHUP_WAIT"
 
 run_section "1. The conversation screen (and TC-READ-09: leaving it, the unread counts are gone)" section_conversation
 run_section "2. The OTP chip" section_otp
