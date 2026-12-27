@@ -3191,6 +3191,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
   settings; anything that writes a channel's importance; a device row for the importance rule
   (the owner's queue).
 
+### 2.11 The screen walk runs on pull requests (step id allocated by the coordinator; no new `TC-` id)
+- **Why:** a defect only the walk sees (opening a thread not marking it read, TC-READ-09) left `launch` and `instrumented` green, and was found only after a merge. The owner asked for it.
+- **Scope:** `walk` runs on pull requests; `seeded`, `first-paint`, `walk-verdicts` and `walk-mutants` stay off them.
+- **Done when:** the check has been seen red on a pull request with a planted defect and green on one without, and its added time and flake exposure are recorded (`docs/07` §5).
+- **Not built:** anything that blocks a merge.
+
 ### 2.12 What v1 acceptance asks of the test catalogue (`TC-UC-06`; step id allocated by the coordinator, no new `TC-` id)
 
 - `docs/01` §6 criterion 4 reworded: `✓` cases pass in CI, `✓ device` cases are recorded in `docs/07` §7 with date and build. `TC-UC-06` written; `TC-ROLE-02/03`, `TC-READ-08` and `TC-UC-10` corrected to what runs.
