@@ -117,7 +117,12 @@ class MmsDownloadedReceiverTest {
                 reportFailure = { stage, failure -> failures += stage to failure },
                 organised = FakeConversationMetaRepository(),
             )
-        app.storeMmsNotification = StoreMmsNotification(messages)
+        app.storeMmsNotification =
+            StoreMmsNotification(
+                messages,
+                FakeBlockedSenderRepository(),
+                FakeConversationMetaRepository(),
+            ) { _, _ -> }
         app.recordMmsDownloadFailure = RecordMmsDownloadFailure(messages)
         app.applicationScope = this
     }

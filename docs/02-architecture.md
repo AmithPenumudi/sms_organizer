@@ -305,6 +305,7 @@ sequenceDiagram
   W->>W: MmsNotificationParser.parse; is it ours to fetch?
   W->>PN: IncomingMmsNotification(from, subject, ct_l, tr_id, exp, size)
   PN->>PN: insert the M-Notification.ind row (m_type=130, read=0)
+  PN->>PN: un-archive the thread (new row, sender not blocked)
   PN-->>W: the waiting message's id
   W->>PP: mint a token, build content://<pkg>.mmspdu/pdu/<token>
   W->>MS: downloadMultimediaMessage(url, uri, result PendingIntent(sub, token, waiting id))
@@ -344,6 +345,11 @@ Rules for this half (step 1.5c-iii):
 
 Rules for the row that outlives a failure (step 1.5d-i):
 
+- **A new waiting row brings an archived thread back** (FR-M15), without a
+  notification: that is still posted when the message arrives. The fetch may
+  never succeed, and the row would otherwise sit unseen in Archived. A blocked
+  sender's push does not un-archive, nor does a redelivered one; both the block
+  lookup and the write fail open (ADR-0015, ADR-0022).
 - **The row goes in before the download is asked for**, which is what AOSP does
   and the reason it does it: a message nobody can see is a message the user
   cannot ask for again. From the push arriving, the sender, the subject, the size

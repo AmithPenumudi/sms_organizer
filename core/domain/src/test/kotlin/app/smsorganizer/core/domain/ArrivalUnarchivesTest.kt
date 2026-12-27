@@ -3,6 +3,7 @@ package app.smsorganizer.core.domain
 import app.smsorganizer.core.classifier.Classifier
 import app.smsorganizer.core.model.ConversationOrganisation
 import app.smsorganizer.core.model.IncomingMms
+import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.IncomingMmsPart
 import app.smsorganizer.core.model.IncomingSms
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
@@ -54,6 +55,20 @@ class ArrivalUnarchivesTest {
             blocked,
             { stage, failure -> failures += stage to failure },
             organised,
+        )
+
+    private fun waiting() =
+        StoreMmsNotification(messages, blocked, organised) { stage, failure -> failures += stage to failure }
+
+    private val push =
+        IncomingMmsNotification(
+            from = "+919876500000",
+            subject = null,
+            contentLocation = "http://mmsc.invalid/1",
+            transactionId = "t1",
+            sizeBytes = 1L,
+            expiresAt = null,
+            receivedAt = 2L,
         )
 
     private val incoming = IncomingSms(address = "+919876500000", body = "are you there?", sentAt = 1L, receivedAt = 2L)
@@ -168,6 +183,62 @@ class ArrivalUnarchivesTest {
 
             assertThat(organised.organised.value[THREAD]?.archived).isTrue()
             assertThat(notifier.shown).hasSize(1)
+        }
+
+    @Test
+    fun `an MMS still waiting at the carrier un-archives its thread and does not notify`() =
+        runTest {
+            waiting()(push)
+
+            // A fetch may never succeed, so waiting for the download could hide the thread for good.
+            assertThat(organised.organised.value[THREAD]?.archived).isFalse()
+            // One alert per photo, when it lands (step 1.5d-i).
+            assertThat(notifier.shown).isEmpty()
+            assertThat(failures).isEmpty()
+        }
+
+    @Test
+    fun `a redelivered MMS push does not un-archive a thread the user archived since`() =
+        runTest {
+            waiting()(push)
+            organised.organised.value = mapOf(THREAD to archived())
+
+            waiting()(push)
+
+            assertThat(organised.organised.value[THREAD]?.archived).isTrue()
+        }
+
+    @Test
+    fun `a blocked sender's waiting MMS does not un-archive the thread`() =
+        runTest {
+            blocked.blockAddress("+919876500000")
+
+            waiting()(push)
+
+            assertThat(organised.organised.value[THREAD]?.archived).isTrue()
+        }
+
+    @Test
+    fun `an unreadable block list still un-archives for a waiting MMS`() =
+        runTest {
+            blocked.lookupFailure = IllegalStateException("database unavailable")
+
+            waiting()(push)
+
+            assertThat(organised.organised.value[THREAD]?.archived).isFalse()
+            assertThat(failures.map { it.first }).containsExactly("isBlocked")
+        }
+
+    @Test
+    fun `an un-archive that cannot be written still returns the waiting row`() =
+        runTest {
+            organised.writeFailure = IllegalStateException("database unavailable")
+
+            val stored = waiting()(push)
+
+            // The receiver needs the row's id to ask for the download.
+            assertThat(stored.isNew).isTrue()
+            assertThat(failures.map { it.first }).containsExactly("unarchiveOnArrival")
         }
 
     private fun archived() = ConversationOrganisation(archived = true, archivedAt = 3L)

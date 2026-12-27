@@ -3177,7 +3177,8 @@ is the one real hole this run found.
 #### Step 2.5a, pin and archive (TC-ARCH-01..03, TC-PIN-01..02; FR-M15, FR-M16, ADR-0022)
 
 **Tests:** `ObserveOrganisedTest` (what the inbox and the folder show, and in what order),
-`ArrivalUnarchivesTest` (both arrival paths, order, failure injection, blocked, redelivery),
+`ArrivalUnarchivesTest` (both arrival paths, order, failure injection, blocked, redelivery; a
+waiting MMS push un-archives without notifying, red before the fix),
 `PinArchiveUseCasesTest`, `AutoCleanTest` (pins), `DeleteConversationTest`,
 `ObserveConversationTest`, `RoomConversationMetaUnencryptedTest` (19, on **unencrypted** Room),
 `InboxOrganiseTest` / `ArchivedViewModelTest` (ViewModels), `InboxOrganiseScreenTest` /
