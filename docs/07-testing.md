@@ -3943,7 +3943,18 @@ minutes in CI). A green tick on a pull request therefore says **nothing** about 
 `spike.sh` left the `launch` job: its questions were answered (PR #89) and its probes assert nothing. The one thing it did was exit 2 if the APKs did not install; `launch-smoke.sh` still does that for the debug APK, seen below.
 The test APK's install is `instrumented.sh`'s precondition (exit 2).
 
-WALKBLOCK
+**Step 2.11 put `walk` on pull requests**, at the owner's request.
+
+*What it catches that the other two do not.* On a planted defect (opening a thread no longer marks it read, TC-READ-09) `walk` failed and `launch` and `instrumented` passed: seen twice, in [51152734623](https://github.com/AmithPenumudi/sms_organizer/actions/runs/51152734623) and, through the `pull_request`
+trigger itself, in [52128237880](https://github.com/AmithPenumudi/sms_organizer/actions/runs/52128237880) (job `screen walk`: 52 PASS, 2 FAIL; control PR #132, a draft, closed unmerged; branch `smoke/2.11-bad-walk` kept). Green through the same trigger: [52128297039](https://github.com/AmithPenumudi/sms_organizer/actions/runs/52128297039) (54 PASS, 0 FAIL).
+
+*What it costs in waiting.* The jobs run side by side, but `walk` is much the longest, so it sets when a pull request is fully checked. On [52128297039](https://github.com/AmithPenumudi/sms_organizer/actions/runs/52128297039) all checks were done **3 min 27 s** after the push without `walk`
+(the last was `lint`) and **14 min 25 s** with it (`walk` itself ran 14 min 19 s): **about 11 minutes later**. That change touched no Kotlin, so CI was quick. On three pull requests that did, CI's last job finished
+about 4.5, 6.4 and 8 minutes after the push, which would make the extra wait **about 6 to 10 minutes**; that is arithmetic on separate runs, not a measurement of one. Every pull request pays it, including a docs-only one.
+
+*What it does to the chance of a spurious red.* There are now three emulator jobs on a pull request instead of two, so there is one more chance per run of an infrastructure failure such as the corrupt emulator download below.
+**The rate of that is unmeasured, and so is the combined one.** `walk` also has its own way to go red without the change being at fault: it exits 2, red, when it could not measure, and its rows' order varies between runs. The
+scroll written for that (run 50873367826) **has still not been seen to fire on a real screen**, which was one of the two reasons for holding `walk` back in step 2.8s. Read the log before believing a red.
 
 **Red and green, step 2.8s** (API 34 `google_apis` x86_64, KVM runner; the planted defects are on `smoke/2.8s-*` branches, **kept and never merged**):
 
