@@ -371,6 +371,13 @@ Rules for the row that outlives a failure (step 1.5d-i):
   So a message that would have been dropped for naming nobody (step 1.5c-iii)
   gets threaded on the address its own push arrived with.
 
+**Open: a failed download is never announced (FR-M5).** For any thread, a failed
+fetch posts no notification and nothing retries it. All the user gets is a bold
+thread with "Download failed", which they have to happen to see; if they do not
+ask again before the carrier drops the message, they never receive it. Read from
+the code and docs/06 1.5d-i, not observed on a device. Whether to notify, retry,
+or accept this as a v1 limit is undecided.
+
 #### What the user does about it: one button, and a second caller
 
 ```mermaid
