@@ -174,12 +174,15 @@ expect_gone() { # name needle guard: the needle must go, and the guard must be o
     if ! "${UIA[@]}" has "$CUR" "$needle"; then
       # A dump holds only what is VISIBLE, so a row scrolled out of view reads as gone (a real run lost VM-TESTBK below the fold when equal provider
       # stamps shuffled the list). Look one screen further down, then put the list back, before calling it absent.
+      local before; before="$("${UIA[@]}" texts "$CUR")"
       adb shell input swipe 540 1800 540 600 300; sleep "$SETTLE"
       dump_now
       if "${UIA[@]}" has "$CUR" "$needle"; then
         adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
         fail "$name  ('$needle' is below the fold: not gone)"; return
       fi
+      # Said only when the list really continued: a swipe that shows the same texts proves nothing about a longer list.
+      [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] || note "[walk] '$needle': absence confirmed only after scrolling (the list continued below the first screen)"
       adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
       pass "$name  ('$needle' gone, '$guard' present, nothing below the fold)"; return
     fi
