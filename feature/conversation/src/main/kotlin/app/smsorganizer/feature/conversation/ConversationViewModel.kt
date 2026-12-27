@@ -90,7 +90,7 @@ class ConversationViewModel(
         // here, when the view model for this thread is created, not on scroll and not again for a message that arrives
         // while it is open (a deliberate non-goal, ADR-0032). `launchReporting` because a provider that refuses the
         // write (the app is not the default) must cost the badge and never the screen.
-        launchReporting("markRead") { markConversationRead(threadId) }
+        // planted: opening a thread no longer marks it read
     }
 
     /** The answer to "Why this category?" while the dialog is open, else null (step 2.2d). */
