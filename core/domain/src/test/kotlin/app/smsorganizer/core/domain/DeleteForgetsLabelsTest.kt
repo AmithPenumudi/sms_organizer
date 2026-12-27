@@ -113,7 +113,7 @@ class DeleteForgetsLabelsTest {
             assertThat(maintenance.labels).hasSize(1)
         }
 
-    /** The provider can refuse without throwing; a row that is still there keeps its label. */
+    /** TC-DEL-02: the provider can refuse without throwing; a row that is still there keeps its label. */
     @Test
     fun `a message the provider silently left in place keeps its label`() =
         runTest {
