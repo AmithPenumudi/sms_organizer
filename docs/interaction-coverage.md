@@ -1,12 +1,12 @@
 # Interaction coverage: which options are tested together
 
-Status: analysis at `307b0d22` (v1 scope). It proposes tests. It adds none, and proposes no code change (`10` §4 rule 11).
+Status: analysis at `307b0d22` (v1 scope). It is the appendix to `interaction-runbook.md`, which says what to run on a phone. It proposes tests. It adds none, and proposes no code change (`10` §4 rule 11).
 
 ## 1. What this shows, in one page
 
 - Single features are well covered. **Arrival is also well covered in combination**: block, mute, archive and the channel switches are tested against each other.
 - **The gaps are where one feature deletes, hides or interrupts what another owns**: the app lock and the file picker, auto-clean and the SMS role, a waiting picture message and the archive, deleting a conversation and a scheduled message.
-- **14 ranked gaps and 6 unknowns.** 12 of the 14 are plain JVM tests; one needs an emulator and one is partly reachable on the JVM.
+- **13 ranked gaps and 6 unknowns** (number 8 is withdrawn). 11 of the 13 are plain JVM tests; one needs an emulator and one is partly reachable on the JVM.
 - There are **26 dimensions, not about 17**: 9 settings, 5 per-conversation states, 8 platform states, 4 properties of a message.
 
 **How far to trust it.** A pair marked tested rests on a test's **name** or a citation, not on a re-read of its body. "No shared code" is from reading the code paths, not from a tool. Pairs are cross-referenced between **dimensions**; the generated cases give the value-level combinations but have not each been looked up. No mutant was run and nothing was executed for this document.
@@ -356,7 +356,7 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 | 5 | **Block → unblock × category** | A blocked arrival is stored with no label. Unblocking labels nothing. It waits for the catch-up, once per process, so the thread can sit in the wrong tab until the app is next started | likely defect | JVM |
 | 6 | **Auto-clean × blocked sender** | Auto-clean never reads the block list. A blocked message is deletable only once a scan or catch-up has labelled it, so whether the Blocked folder is cleaned depends on timing | unspecified, and not consistent | JVM |
 | 7 | **Auto-clean × contacts permission denied** | A refused lookup reads as "not a contact", so the protection for saved contacts is silently off. Reaches only messages labelled Transactional-with-a-code or Promotional | likely defect, narrow | JVM |
-| 8 | **Search × blocked sender** | Search has no block filter: blocked messages appear in results | unspecified | JVM |
+| 8 | *Withdrawn: search × blocked sender* | Blocked messages staying searchable is a documented decision (`06`, "Blocked messages stay searchable") | **not a gap**; the first version of this table had it wrong | — |
 | 9 | **Group × one blocked member sends** | The arrival check is per sender: no notification, no label, no un-archive, while the group stays listed | unspecified | JVM |
 | 10 | **Scheduled send × recipient since blocked** | It sends | unspecified | JVM |
 | 11 | **Blocked × picture not yet downloaded** | The push receiver does not consult the block list, so a blocked sender's picture is still fetched, on the user's data | unspecified | JVM |
@@ -364,7 +364,7 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 | 13 | **Import × archived thread** | Imported messages land in the archived thread and stay out of sight | unspecified | JVM |
 | 14 | **Scheduled or composed send × archived thread** | Only arrivals un-archive; the sent message stays in Archived | unspecified | JVM |
 
-**Phone or emulator:** 1 (in part) and 2. Everything else is a JVM or Robolectric test. None of the 14 needs the owner's phone before an emulator has been tried.
+**Phone or emulator:** 1 (in part) and 2. Everything else is a JVM or Robolectric test. None of the 13 needs the owner's phone before an emulator has been tried.
 
 ## 7. Unknown: could not be judged from the code
 
