@@ -3195,6 +3195,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
   settings; anything that writes a channel's importance; a device row for the importance rule
   (the owner's queue).
 
+### 2.11 The screen walk runs on pull requests (step id allocated by the coordinator; no new `TC-` id)
+- **Why:** a defect only the walk sees (opening a thread not marking it read, TC-READ-09) left `launch` and `instrumented` green, and was found only after a merge. The owner asked for it.
+- **Scope:** `walk` runs on pull requests; `seeded`, `first-paint`, `walk-verdicts` and `walk-mutants` stay off them.
+- **Done when:** the check has been seen red on a pull request with a planted defect and green on one without, and its added time and flake exposure are recorded (`docs/07` §5).
+- **Not built:** anything that blocks a merge.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
