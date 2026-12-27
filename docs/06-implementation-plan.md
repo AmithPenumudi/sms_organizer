@@ -26,8 +26,9 @@ gantt
   Encrypted DB & labels          :p2a, after p1f, 4d
   Tabs, scan, move-to            :p2b, after p2a, 6d
   OTP actions, auto-clean        :p2c, after p2b, 4d
-  ML fallback 2b                 :p2d, after p2c, 8d
-  Daily-use hardening (14 days)  :p2e, after p2d, 14d
+  Daily-use hardening (14 days)  :p2e, after p2c, 14d
+  section v1.1
+  ML fallback 2b                 :p2d, after p2e, 8d
 ```
 
 **Correcting this plan when a step finds it wrong.** If the plan used a loose word for something never decided ("sheet", in 2.2d), **rewrite** it, and let the new word carry its reason. If the plan asserted something about behaviour or structure that turned out false (the encryption half of 2.1, §1.8), **keep the plan's words and add a marker** saying what happened and where it is recorded.
@@ -122,7 +123,7 @@ scheme; that edit is left to 0.3b to avoid colliding with the 0.2 work in that f
 - The committed synthetic corpus at `core/classifier/src/test/resources/corpus/sample-anonymised.csv`
   as a regression suite that must stay at 100 % (TC-CL-15). *(The path in the original plan,
   `core/testing/corpus/`, would have been a dependency cycle — see 0.2 deviation 2.)*
-- Naruto labels ~1,000 messages to start (5,000 by phase 2b).
+- Naruto labels ~1,000 messages to start (5,000 by step 2.4, v1.1).
 - **Done when:** rules-only accuracy ≥ 80 % on the real corpus.
 
 **Status: the instrument is built and verified; the measurement is not taken.** The
@@ -2769,11 +2770,6 @@ claim a user would make.
   - The honest limit, which the wording has to respect: the app knows a call is in progress, not who is calling or whether they are a fraud. The banner is advice, never an accusation.
 - **Done when:** TC-OTPUI-*, TC-CLEAN-*, TC-CALL-* pass.
 
-### 2.4 ML fallback (2b)
-- Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
-- **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
-- **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
-
 ### 2.5 Organise: archive, pin, mute
 - Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.2 (2.1 built the database; 2.2 creates this table, for the tabs' cached category).
 - A new message in an archived thread un-archives it and notifies: an archive that silently swallowed messages would be indistinguishable from losing them (NFR-3).
@@ -3198,11 +3194,20 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 ### 2.12 What v1 acceptance asks of the test catalogue (`TC-UC-06`; step id allocated by the coordinator, no new `TC-` id)
 
 - `docs/01` §6 criterion 4 reworded: `✓` cases pass in CI, `✓ device` cases are recorded in `docs/07` §7 with date and build. `TC-UC-06` written; `TC-ROLE-02/03`, `TC-READ-08` and `TC-UC-10` corrected to what runs.
-- **Not decided here:** whether the ML cases are in v1.
+- The owner then moved the ML model to v1.1 (ADR-0042): step 2.4 is out of phase 2, `TC-ML-01..03` and `TC-RX-05` are `v1.1`, and the v1 accuracy bar is the rules-only one. v1 still waits for the labelled corpus.
 
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
+
+## v1.1: after v1 acceptance
+
+Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase 2's exit still means v1.
+
+### 2.4 ML fallback (2b)
+- Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
+- **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
+- **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
 
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.

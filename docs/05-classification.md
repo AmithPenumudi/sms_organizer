@@ -40,7 +40,7 @@ flowchart TD
   D -- none --> F{"Business sender?<br/>alphanumeric header, 3-6 digit short code<br/>or RBM agent address"}
   F -- yes --> G{OTP found?}
   G -- yes --> Z4
-  G -- no --> H["Content score:<br/>promo vs transactional<br/>(+ ML in phase 2b)"]
+  G -- no --> H["Content score:<br/>promo vs transactional<br/>(+ ML in v1.1)"]
   H --> Z5["Higher score wins,<br/>tie → TRANSACTIONAL"]
   F -- no --> J{OTP found?}
   J -- yes --> Z4
@@ -165,6 +165,8 @@ Android threads by address, and Indian business senders almost never share a thr
 
 ## 8. ML fallback (phase 2b)
 
+**Not part of v1** (ADR-0042): v1 ships on rules only.
+
 Only used when rules are unsure: business sender, no DLT suffix, no OTP, and `|promo − txn| ≤ 1`.
 
 | Item | Choice |
@@ -190,7 +192,7 @@ Prior art for on-device SMS categorisation at this scale: *On-Device Information
 - Report: overall accuracy, confusion matrix, per-reason breakdown, and the misclassified rows **by number** — the report prints counts, row numbers and sender *kinds* only, never a body, an address or an extracted code, because it is meant to be pasted into a pull request and an anonymised body is still derived from a real message (CLAUDE.md). You find a row by its number in your local corpus.
 - The gate lives in one place, `Accuracy.RULES_ONLY_GATE`, so the number in this document and the number the build enforces cannot drift apart.
 - `accuracyTest` is deliberately **not** part of `check`, and `test` excludes its class: without `-Pcorpus` it skips, and a permanent skip in the ordinary suite teaches people to ignore skips.
-- Gate: rules-only accuracy ≥ 80 % (phase 0), rules + ML ≥ 95 % (phase 2). The committed synthetic corpus must stay at 100 % (it is a regression suite).
+- What v1 must reach is `01-requirements.md` §6 criterion 2, and the build holds it as `Accuracy.RULES_ONLY_GATE`. The target with the model belongs to step 2.4 (`06-implementation-plan.md`, v1.1). The committed synthetic corpus must stay at 100 % (it is a regression suite).
 
 ## 10. Versioning
 

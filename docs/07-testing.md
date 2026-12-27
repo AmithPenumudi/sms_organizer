@@ -47,6 +47,7 @@ Format: ID, requirement covered, level, case. The `v1` column says what v1 accep
 
 - **`✓`**: the test must exist and pass in CI on the release commit.
 - **`✓ device`**: no CI job performs the case; it needs a phone or the owner's corpus. It must be recorded as passed in §7, **with the date and the build**. A passing JVM stand-in does not count for it.
+- **`v1.1`**: not asked of v1.
 
 A `✓` case can also have a device row in §7.2. CI then covers only its off-device part, and criterion 4 does not by itself ask for the rest.
 
@@ -459,7 +460,7 @@ use case to count notifications in.
 | TC-RX-02 | 500-char message (multipart) → one row, full body | ✓ |
 | TC-RX-03 | App process killed (`am kill`) before SMS → still received | ✓ device |
 | TC-RX-04 | Device in Doze (`dumpsys deviceidle force-idle`) → still received | ✓ device |
-| TC-RX-05 | Receiver work completes < 10 s even with ML enabled | ✓ |
+| TC-RX-05 | Receiver work completes < 10 s even with ML enabled | v1.1 |
 | TC-RX-06 | Promotional message → notification is silent | ✓ |
 | TC-RX-07 | OTP message → notification shows Copy OTP; tapping it puts OTP on clipboard | ✓ |
 | TC-RX-08 | Reply typed into the notification → it is sent, lands in the thread, and the notification goes | ✓ |
@@ -2679,13 +2680,13 @@ Neither would be caught by a baseline recorded with `darkTheme = true` written
 out by hand, which is what every other dark baseline in this repository is and
 is exactly why this step was given a test id of its own.
 
-### 3.13 ML (TC-ML), phase 2b
+### 3.13 ML (TC-ML), phase 2b — v1.1 (ADR-0042)
 
 | ID | Case | v1 |
 |---|---|---|
-| TC-ML-01 | Fake port low confidence → rules result kept | ✓ |
-| TC-ML-02 | Port timeout → rules result kept within 200 ms | ✓ |
-| TC-ML-03 | Real model loads from assets and classifies 100 messages < 5 s on device | ✓ |
+| TC-ML-01 | Fake port low confidence → rules result kept | v1.1 |
+| TC-ML-02 | Port timeout → rules result kept within 200 ms | v1.1 |
+| TC-ML-03 | Real model loads from assets and classifies 100 messages < 5 s on device | v1.1 |
 
 ### 3.14 Corpus reader (TC-COR) — unit
 
