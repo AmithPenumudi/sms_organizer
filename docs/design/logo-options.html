@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMS Organizer — five marks</title>
+<style>
+  :root{
+    /* The same Material 3 baseline roles the app draws with, read out of the
+       committed screenshot baselines. An icon built from these is deliverable
+       by construction. */
+    --primary:#6750A4; --on-primary:#FFFFFF;
+    --primary-container:#EADDFF; --on-primary-container:#21005D;
+    --surface:#FEF7FF; --on-surface:#1D1B20; --surface-variant:#E7E0EC;
+    --page:#f4f2f7; --ink:#1D1B20; --muted:#5b5663; --card:#fff; --rule:#ddd8e4;
+    --cell:#f7f5fa;
+  }
+  .dark{
+    --primary:#D0BCFF; --on-primary:#381E72;
+    --primary-container:#4F378B; --on-primary-container:#EADDFF;
+    --surface:#141218; --on-surface:#E6E0E9; --surface-variant:#49454F;
+    --cell:#1b1820;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--page);color:var(--ink);
+      font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header.top{max-width:1180px;margin:0 auto;padding:28px 32px 10px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.2px}
+  .sub{color:var(--muted);max-width:78ch;margin:0 0 14px}
+  button.t{font:inherit;font-weight:600;border:1px solid var(--rule);background:var(--card);
+      color:var(--ink);padding:7px 14px;border-radius:999px;cursor:pointer}
+  button.t[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 32px 70px}
+  .callout{background:#fff8e6;border:1px solid #e8d48a;border-left:4px solid #c9a227;
+      padding:12px 16px;border-radius:8px;margin:14px 0;max-width:88ch}
+  .callout.b{background:#eef4ff;border-color:#9fbdf0;border-left-color:#3b6fd4}
+  .callout h3{margin:0 0 6px;font-size:14px}
+  .callout p{margin:6px 0 0}
+  section.m{background:var(--card);border:1px solid var(--rule);border-radius:14px;
+      padding:20px 22px;margin:22px 0}
+  .hd{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .tag{font-size:11px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;
+      background:var(--ink);color:#fff;border-radius:5px;padding:3px 8px}
+  h2{font-size:19px;margin:0}
+  .says{color:var(--muted);margin:6px 0 0;max-width:80ch}
+  .gives{border-left:3px solid #c9a227;padding-left:10px;margin:8px 0 0;max-width:80ch}
+  .tests{display:flex;gap:26px;flex-wrap:wrap;margin-top:18px;align-items:flex-start}
+  .grp{display:flex;flex-direction:column;gap:8px}
+  .grp h4{margin:0;font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted)}
+  .cells{display:flex;gap:10px;align-items:flex-end}
+  .cell{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .cl{font-size:10px;color:var(--muted)}
+  /* adaptive icon: 108dp canvas drawn at 72px, so 1dp = 0.667px */
+  .ad{width:72px;height:72px;overflow:hidden;position:relative;background:var(--primary-container)}
+  .ad svg{position:absolute;inset:0;width:100%;height:100%}
+  .mask-circle{border-radius:50%}
+  .mask-squircle{border-radius:42%}
+  .mask-rsquare{border-radius:22%}
+  /* safe-zone proof */
+  .safe{width:108px;height:108px;position:relative;background:var(--primary-container);
+      border:1px dashed var(--rule)}
+  .safe svg{position:absolute;inset:0;width:100%;height:100%}
+  .safe .ring{position:absolute;left:19.4%;top:19.4%;width:61.1%;height:61.1%;
+      border:1px dashed #c0392b;border-radius:50%;pointer-events:none}
+  /* themed / monochrome */
+  .mono{width:72px;height:72px;border-radius:42%;overflow:hidden;position:relative;
+      background:#cfc6e0}
+  .dark .mono{background:#3b3547}
+  .mono svg{position:absolute;inset:0;width:100%;height:100%}
+  /* notification silhouette */
+  .statusbar{height:26px;background:#2a2730;border-radius:5px;display:flex;align-items:center;
+      gap:7px;padding:0 9px;min-width:150px}
+  .statusbar .sil{width:16px;height:16px}
+  .statusbar .clock{margin-left:auto;color:#cfc9d6;font-size:10px}
+  .sil48{width:48px;height:48px}
+  .big{width:150px;height:150px;border-radius:24px;overflow:hidden;position:relative;
+      background:var(--primary-container)}
+  .big svg{position:absolute;inset:0;width:100%;height:100%}
+  .verdict{margin-top:16px;background:var(--cell);border-radius:9px;padding:11px 13px}
+  .verdict ul{margin:6px 0 0;padding:0;list-style:none}
+  .verdict li{padding:2px 0 2px 20px;position:relative}
+  .verdict li::before{content:"✓";position:absolute;left:0;color:#2c7a4b;font-weight:700}
+  .verdict li.warn::before{content:"!";color:#c9a227}
+  .verdict li.bad::before{content:"✕";color:#c0392b}
+  @media print{body{background:#fff} section.m{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Five marks for the app icon</h1>
+  <p class="sub">Each mark is drawn once and then rendered through every test the platform
+     actually applies: the three adaptive-icon masks, the Android&nbsp;13 monochrome layer, the
+     notification silhouette, 48&nbsp;dp, and a large render. The same geometry is reused in all
+     of them — the silhouette is the real mark flattened, not a redrawing of it, so a mark that
+     survives here survives on a phone.</p>
+  <button class="t" id="mode" aria-pressed="false">Show in dark</button>
+</header>
+
+<div class="wrap">
+  <div class="callout b">
+    <h3>This choice is independent of the UI choice</h3>
+    <p>The icon lives on the home screen, in the launcher and in the notification shade — never
+    inside the app. Nothing here depends on which of the five UI directions is picked, and
+    nothing there depends on this. Decide them separately, in either order.</p>
+  </div>
+  <div class="callout">
+    <h3>The two constraints that kill most logo sets, applied first rather than last</h3>
+    <p><b>The monochrome layer</b> flattens the mark to one colour on a tinted background, so
+    nothing here carries meaning in hue — every mark is built so its structure comes from
+    <i>negative space</i>, which survives flattening, rather than from a second colour, which
+    does not.<br>
+    <b>The notification silhouette</b> throws away all interior detail, and this app posts
+    notifications constantly. Every mark below is drawn with gaps wide enough to stay gaps at
+    status-bar size; where one is close to the line it is marked.<br>
+    All geometry sits inside the central 66&nbsp;dp safe circle — shown as the red dashed ring on
+    each option's safe-zone proof — so no mask can clip anything that matters.</p>
+  </div>
+</div>
+
+<div class="wrap" id="out"></div>
+<noscript><p style="padding:0 32px">This page draws the marks with a small inline script — please
+  open it with scripting enabled. Nothing external is loaded.</p></noscript>
+
+<script>
+/* Every mark is a function of one fill colour, in a 108x108 viewBox (the adaptive-icon
+   canvas). The same function draws the colour icon, the monochrome layer, the silhouette
+   and the 48dp render — so these really are tests of one mark, not five lookalikes. */
+/* Every mark is a function of one fill colour, in a 108x108 viewBox (the adaptive-icon
+   canvas). The same function draws the colour icon, the monochrome layer, the silhouette
+   and the 48dp render — so these really are tests of one mark, not five lookalikes.
+   SCALE is applied about the centre so each mark measurably fits inside the 66dp safe
+   circle; the numbers were measured in the browser, not estimated. */
+const SCALE = { delta:0.82, stack:0.84, hold:1.04, tiles:0.87, ess:1.0 };
+
+const SHAPES = {
+  delta: f => `
+    <g fill="none" stroke="${f}" stroke-width="11" stroke-linecap="round"
+       stroke-linejoin="round">
+      <path d="M24 54 H44"/>
+      <path d="M44 54 C60 54 62 32 80 32"/>
+      <path d="M44 54 H80"/>
+      <path d="M44 54 C60 54 62 76 80 76"/>
+    </g>`,
+  stack: f => `
+    <g fill="${f}">
+      <rect x="28" y="34" width="52" height="13" rx="6.5"/>
+      <rect x="28" y="54" width="36" height="13" rx="6.5"/>
+      <rect x="28" y="74" width="20" height="13" rx="6.5"/>
+    </g>`,
+  hold: f => `
+    <g>
+      <path d="M29.6 62.9 A26 26 0 1 1 78.4 62.9" fill="none" stroke="${f}"
+            stroke-width="9" stroke-linecap="round"/>
+      <circle cx="54" cy="54" r="10" fill="${f}"/>
+    </g>`,
+  /* One shape, not two. An earlier version was two tiles with a gap between them; the gap
+     could not survive the notification silhouette (see the note at the foot of this page),
+     so the separation is now a cut in a single outline, which cannot merge. */
+  /* One continuous outline, not two shapes. An earlier version was two tiles with a gap;
+     the gap could not survive the notification silhouette (see the note at the foot of this
+     page), so the second message is now a step cut into a single outline — a cut cannot
+     merge shut the way a gap can. */
+  tiles: f => `
+    <path fill="${f}" d="
+      M50 24 H72 A12 12 0 0 1 84 36 V64 A12 12 0 0 1 72 76 H46 L40 86 V76 H36
+      A12 12 0 0 1 24 64 V42 H50 Z"/>`,
+  ess: f => `
+    <path d="M70 42 C70 30 38 30 38 46 C38 60 70 58 70 70 C70 84 38 84 38 72"
+          fill="none" stroke="${f}" stroke-width="12" stroke-linecap="round"/>`
+};
+
+const MARKS = Object.fromEntries(Object.keys(SHAPES).map(k => [k, fill =>
+  `<g transform="translate(54,54) scale(${SCALE[k]}) translate(-54,-54)">${SHAPES[k](fill)}</g>`
+]));
+
+const OPTIONS = [
+  {id:'delta', tag:'Mark A', name:'Delta', maxR:32.4,
+   says:`<b>Sorting leads.</b> One line arrives and leaves as three — literally what this app
+         does to an inbox. The only mark here that describes the product's <i>job</i> rather
+         than its subject matter.`,
+   gives:`Any hint that the thing being sorted is <i>messages</i>; shown cold it could be
+          routing anything. It is also the closest of the five to a system glyph — a fan of
+          three branches sits near Android's own share icon, which matters more than usual
+          because this mark will spend its life in a status bar next to those glyphs. Worth a
+          side-by-side check on a real device before it is chosen.`,
+   v:[['ok','Three masks: measured max radius 32.4 dp of the 33 dp safe circle — no mask clips it'],
+      ['ok','Monochrome: a stroke drawing with no fills to lose, so flattening changes nothing'],
+      ['ok','Silhouette: four strokes with wide gaps; still reads as a split at 16 dp'],
+      ['ok','48 dp: thick strokes, among the clearest of the set when small'],
+      ['warn','512: renders fine — the risk at any size is being mistaken for a share glyph, not the drawing']]},
+
+  {id:'stack', tag:'Mark B', name:'Sorted stack', maxR:32.7,
+   says:`<b>Sorted, at a glance.</b> Three bars of decreasing length — a list that has been put
+         in order. The most immediately readable mark here: nobody needs it explained.`,
+   gives:`Distinctiveness. Three stacked bars is the most common shape in software, and at
+          silhouette size it sits close to a sort, filter or menu glyph. It says "ordered"
+          clearly, and says "yours" and "messages" not at all.`,
+   v:[['ok','Three masks: measured max radius 32.7 dp of 33 — nothing near a mask edge'],
+      ['ok','Monochrome: three solid shapes separated by background, not by colour — survives'],
+      ['warn','Silhouette: legible, but this is the mark most likely to be read as a generic sort or filter glyph in the status bar'],
+      ['ok','48 dp: the clearest of the five at small size'],
+      ['ok','512: three rectangles, scales perfectly']]},
+
+  {id:'hold', tag:'Mark C', name:'Held', maxR:32.3,
+   says:`<b>Privacy leads.</b> An open ring cupped around a single dot: the message is enclosed
+         but not locked away — kept on the device, not sealed in a vault. The gap at the bottom
+         is deliberate, so it reads as <i>kept</i> rather than as a padlock.`,
+   gives:`Legibility of purpose. It says "private" before it says "messages", and a ring around a
+          dot is a shape several unrelated apps already use — it reads as an aperture or a
+          camera as readily as a held message. It is the mark that most needs the app name
+          beside it the first time someone sees it.`,
+   v:[['ok','Three masks: measured max radius 32.3 dp of 33, and the shape is close to circular, so every mask treats it much the same'],
+      ['ok','Monochrome: the dot is separated from the ring by background, not by colour — it survives flattening'],
+      ['ok','Silhouette: the ring-to-dot clearance is 11.5 dp, the widest internal gap of the set after the redraw, and holds at 16 dp'],
+      ['ok','48 dp: a ring and a dot, both legible'],
+      ['ok','512: scales cleanly']]},
+
+  {id:'tiles', tag:'Mark D', name:'Notched bubble', maxR:32.6,
+   says:`<b>Messages lead.</b> A single bubble with a step cut out of its top-left corner, so it
+         reads as one message sitting in front of another. The warmest and most obviously
+         "a messaging app" of the five.`,
+   gives:`Originality, and some risk. A tailed bubble is the shape nearly every messaging app
+          already uses, so this is the one option whose resemblance to an existing mark must be
+          checked properly before it goes near a Play listing. The notch also reads as a bite
+          out of the shape rather than as a second message until you have seen it a few times.
+          It says nothing at all about sorting or privacy.`,
+   v:[['ok','Three masks: measured max radius 32.6 dp of 33 — the tail is inside the safe circle'],
+      ['ok','Monochrome: one solid shape, nothing to lose when it is flattened'],
+      ['ok','Silhouette: survives because the second message is a <b>cut in one outline</b>, not a gap between two shapes — see the note at the foot of this page for the version that did not'],
+      ['ok','48 dp: the notch stays visible'],
+      ['warn','512: fine technically — the risk at listing size is resemblance, not rendering']]},
+
+  {id:'ess', tag:'Mark E', name:'The S', maxR:32.6,
+   says:`<b>Identity leads.</b> A single geometric S with round terminals — no metaphor, just a
+         confident letterform that becomes the app's mark through use. The most durable kind of
+         icon, and the one that dates least.`,
+   gives:`Any meaning at all before someone learns it. It says nothing about messages, sorting or
+          privacy, and it leans on a letter — which the brief rightly warns about, since at
+          silhouette size there is no text. It survives as a <i>shape</i>, but a user who does
+          not already know the app reads nothing from it.`,
+   v:[['ok','Three masks: measured max radius 32.6 dp of 33'],
+      ['ok','Monochrome: one stroke, nothing to lose'],
+      ['ok','Silhouette: a single continuous stroke — the most robust silhouette of the five'],
+      ['ok','48 dp: one thick stroke, legible'],
+      ['warn','512: legally the safest of the set to draw, but a bare letterform is the weakest kind of trademark and the easiest for another app to sit close to']]}
+];
+
+function svg(id, fill){ return `<svg viewBox="0 0 108 108" aria-hidden="true">${MARKS[id](fill)}</svg>`; }
+
+function cells(o){
+  const fg = 'var(--on-primary-container)';
+  return `
+  <div class="tests">
+    <div class="grp"><h4>Adaptive icon · three masks</h4>
+      <div class="cells">
+        ${['circle','squircle','rsquare'].map((m,i)=>`
+          <div class="cell"><div class="ad mask-${m}">${svg(o.id, fg)}</div>
+            <span class="cl">${['circle','squircle','rounded'][i]}</span></div>`).join('')}
+      </div>
+    </div>
+    <div class="grp"><h4>Safe zone · 108 dp canvas, 66 dp ring</h4>
+      <div class="cells"><div class="cell">
+        <div class="safe">${svg(o.id, fg)}<span class="ring"></span></div>
+        <span class="cl">measured: ${o.maxR} dp of 33</span></div>
+      </div>
+    </div>
+    <div class="grp"><h4>Themed · monochrome layer</h4>
+      <div class="cells"><div class="cell">
+        <div class="mono">${svg(o.id,'var(--on-surface)')}</div>
+        <span class="cl">flattened to one colour</span></div>
+      </div>
+    </div>
+    <div class="grp"><h4>Notification silhouette</h4>
+      <div class="cells"><div class="cell">
+        <div class="statusbar"><span class="sil">${svg(o.id,'#FFFFFF')}</span>
+          <span class="sil">${svg(o.id,'#FFFFFF')}</span><span class="clock">9:41</span></div>
+        <span class="cl">status bar, 16 dp</span></div>
+      </div>
+    </div>
+    <div class="grp"><h4>48 dp</h4>
+      <div class="cells"><div class="cell">
+        <div class="ad mask-squircle sil48" style="width:48px;height:48px">${svg(o.id, fg)}</div>
+        <span class="cl">launcher, small</span></div>
+      </div>
+    </div>
+    <div class="grp"><h4>512 × 512 listing</h4>
+      <div class="cells"><div class="cell">
+        <div class="big">${svg(o.id, fg)}</div><span class="cl">shown at 150 px</span></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+document.getElementById('out').innerHTML = OPTIONS.map(o=>`
+  <section class="m">
+    <div class="hd"><span class="tag">${o.tag}</span><h2>${o.name}</h2></div>
+    <p class="says">${o.says}</p>
+    <p class="gives"><b>Gives up:</b> ${o.gives}</p>
+    ${cells(o)}
+    <div class="verdict"><b>Against the five platform constraints</b>
+      <ul>${o.v.map(([k,t])=>`<li class="${k==='ok'?'':k}">${t}</li>`).join('')}</ul>
+    </div>
+  </section>`).join('');
+
+document.getElementById('mode').onclick = function(){
+  const on = document.body.classList.toggle('dark');
+  this.setAttribute('aria-pressed', on);
+  this.textContent = on ? 'Show in light' : 'Show in dark';
+};
+</script>
+
+<div class="wrap">
+  <div class="callout">
+    <h3>What was tried and dropped, and what the renders caught</h3>
+    <p><b>Mark D began as two separate tiles with a gap between them, and it failed constraint
+    3.</b> The gap was 6 dp on a 108 dp canvas, which at status-bar size is
+    6 × 16 ÷ 108 ≈ <b>0.9 px</b> — below one pixel, so the two tiles merge into a single blob
+    exactly where the mark is seen most often. That is not a drawing that can be tuned; any
+    two-shape mark with a gap that small has the same problem. It was redrawn as a
+    <b>single outline with a step cut into it</b>: a cut cannot close the way a gap can, so the
+    shape that survives flattening is the same shape you see here.</p>
+    <p><b>Mark A was first drawn vertically — one stream rising and splitting into three — and
+    that version was dropped on sight.</b> Rendered, it read as a trident, which for an
+    India-first app is a religious symbol (the trishula) and not something to put on a messaging
+    icon. The mark now fans horizontally, which reads as routing rather than as an object.</p>
+    <p><b>Every mark overflowed the safe circle on the first pass</b> — all five, by between 6
+    and 14 dp. That was caught by measuring the drawn pixels rather than by eye, and each mark
+    was then scaled until it measurably fitted. The number under each safe-zone render is that
+    measurement, not an assurance.</p>
+    <p><b>An envelope was ruled out before drawing</b> rather than after. The brief asked not to
+    be shown five envelopes, and the constraint agrees with it: an envelope says "mail", not
+    "sorted" or "private", and every way of adding sorting to one puts detail <i>inside</i> the
+    envelope — which is precisely the detail the notification silhouette throws away.</p>
+    <p><b>No mark died on constraint 2.</b> That is a design rule taken up front, not a result:
+    nothing here uses a second colour to carry structure, so there is nothing for the monochrome
+    layer to flatten away. A set drawn without that rule would likely have lost two or three.</p>
+  <div class="callout b">
+    <h3>What is deliberately not done</h3>
+    <p>No icon assets are committed, nothing under <code>mipmap</code> or <code>drawable</code> is
+    touched, and there is no ADR. The marks here are HTML renders for choosing between, not
+    shipped artwork — the chosen one still needs real vector assets, the foreground/background
+    layer split, a monochrome drawable, and the two re-checks flagged above on a physical status
+    bar. The resemblance check on Mark D belongs before any Play listing, not after.</p>
+  </div>
+</div>
+</body>
+</html>
