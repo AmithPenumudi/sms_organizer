@@ -3169,6 +3169,7 @@ is the one real hole this run found.
 | TC-ARCH-01 | Archive a conversation: it leaves the inbox, appears in Archived, survives a restart | ✓ |
 | TC-ARCH-02 | **A new message in an archived thread un-archives it and notifies.** An archive that silently swallows messages is indistinguishable from losing them (NFR-3) | ✓ |
 | TC-ARCH-03 | Swipe to archive shows an undo that puts it back where it was | ✓ |
+| TC-ARCH-04 | A new waiting MMS in an archived thread brings it back to the inbox (no notification until it downloads, ADR-0043) | ✓ |
 | TC-PIN-01 | Pinned threads sort above the rest, newest-first among themselves, in every tab | ✓ |
 | TC-PIN-02 | Pinning survives a restart and an app update | ✓ |
 | TC-MUTE-01 | A muted conversation produces no notification and no sound, and still counts its unread messages | ✓ |
@@ -3178,7 +3179,7 @@ is the one real hole this run found.
 
 **Tests:** `ObserveOrganisedTest` (what the inbox and the folder show, and in what order),
 `ArrivalUnarchivesTest` (both arrival paths, order, failure injection, blocked, redelivery; a
-waiting MMS push un-archives without notifying, red before the fix),
+waiting MMS push un-archives without notifying: TC-ARCH-04, red before the fix),
 `PinArchiveUseCasesTest`, `AutoCleanTest` (pins), `DeleteConversationTest`,
 `ObserveConversationTest`, `RoomConversationMetaUnencryptedTest` (19, on **unencrypted** Room),
 `InboxOrganiseTest` / `ArchivedViewModelTest` (ViewModels), `InboxOrganiseScreenTest` /

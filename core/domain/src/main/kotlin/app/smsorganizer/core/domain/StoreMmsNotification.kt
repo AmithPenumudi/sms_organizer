@@ -12,7 +12,7 @@ import app.smsorganizer.core.model.StoredMessage
  * [ProcessIncomingMms]: no body has arrived, and the user learns of the message
  * when it lands, in one notification rather than two.
  *
- * **It does bring an archived thread back** (FR-M15, ADR-0022). The fetch may
+ * **It does bring an archived thread back** (FR-M15, ADR-0043). The fetch may
  * never succeed, and a row in an archived thread would then be seen by nobody.
  * Only for a new row, and not for a blocked sender -- the same two rules the
  * arrival paths follow. A muted thread is un-archived like any other.
@@ -38,17 +38,12 @@ class StoreMmsNotification(
      */
     suspend operator fun invoke(notification: IncomingMmsNotification): StoredMessage {
         val stored = messages.insertWaitingMms(notification)
-        if (stored.isNew && !isBlocked(notification.from)) {
+        val sender = SenderParser.blockKey(notification.from)
+        if (stored.isNew && !blockedSenders.isBlockedFailingOpen(sender, reportFailure)) {
             // Fails open: the caller still needs the row to ask for the download.
             runCatching { organised.unarchiveOnArrival(stored.message.threadId) }
                 .onFailure { failure -> reportFailure("unarchiveOnArrival", failure) }
         }
         return stored
     }
-
-    /** Failing open, as `ClassifyAndNotify` does (ADR-0015). */
-    private suspend fun isBlocked(address: String): Boolean =
-        runCatching { blockedSenders.isBlocked(SenderParser.blockKey(address)) }
-            .onFailure { failure -> reportFailure("isBlocked", failure) }
-            .getOrDefault(false)
 }

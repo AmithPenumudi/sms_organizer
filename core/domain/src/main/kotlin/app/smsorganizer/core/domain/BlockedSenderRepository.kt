@@ -45,3 +45,17 @@ interface BlockedSenderRepository {
     /** Unblocks [key]. Unblocking one that is not blocked changes nothing. */
     suspend fun unblock(key: SenderBlockKey)
 }
+
+/**
+ * Whether [sender] is blocked, **failing open** (ADR-0015): a block list that
+ * cannot be read means "not blocked", and the failure is reported.
+ *
+ * One function for every arrival, so the sites cannot drift apart (ADR-0043).
+ */
+internal suspend fun BlockedSenderRepository.isBlockedFailingOpen(
+    sender: SenderBlockKey,
+    reportFailure: (String, Throwable) -> Unit,
+): Boolean =
+    runCatching { isBlocked(sender) }
+        .onFailure { failure -> reportFailure("isBlocked", failure) }
+        .getOrDefault(false)

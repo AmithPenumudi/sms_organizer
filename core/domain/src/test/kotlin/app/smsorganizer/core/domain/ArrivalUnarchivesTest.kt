@@ -185,6 +185,7 @@ class ArrivalUnarchivesTest {
             assertThat(notifier.shown).hasSize(1)
         }
 
+    /** TC-ARCH-04 (ADR-0043). */
     @Test
     fun `an MMS still waiting at the carrier un-archives its thread and does not notify`() =
         runTest {
