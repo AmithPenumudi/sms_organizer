@@ -1,6 +1,6 @@
 name: Launch smoke
 
-# TWO jobs run on pull requests and can go red there: `launch` and `instrumented` (step 2.8s, docs/07 §5). A red check on the PR is all that
+# THREE jobs run on pull requests and can go red there: `launch`, `instrumented` (step 2.8s) and `walk` (step 2.11; docs/07 §5). A red check on the PR is all that
 # "gate" means here: nothing blocks a merge (no required status check, and the ruleset is not enforced). Every other job is report only, does
 # not run on pull requests, and cannot fail one. All jobs also run on pushes to `main`, by hand, and on scratch `smoke/**` branches, which
 # exist to prove that a job can FAIL.
@@ -263,11 +263,10 @@ jobs:
           path: build/smoke/seeded/
           if-no-files-found: warn
 
-  # REPORT ONLY in what requires it, but unlike `seeded` this one ASSERTS (tools/smoke/walk.sh, step 2.8n): the conversation screen, the
+  # Runs on pull requests (step 2.11). Unlike `seeded` this one ASSERTS (tools/smoke/walk.sh, step 2.8n): the conversation screen, the
   # OTP chip and Move to on a seeded inbox. Its verdict is in the job log: artifacts are not reachable from a cloud session (docs/07 §5.1).
   walk:
-    name: screen walk (report only)
-    if: github.event_name != 'pull_request'
+    name: screen walk
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
