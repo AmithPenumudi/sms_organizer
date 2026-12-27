@@ -3956,6 +3956,10 @@ about 4.5, 6.4 and 8 minutes after the push, which would make the extra wait **a
 **The rate of that is unmeasured, and so is the combined one.** `walk` also has its own way to go red without the change being at fault: it exits 2, red, when it could not measure, and its rows' order varies between runs. The
 scroll written for that (run 50873367826) **has still not been seen to fire on a real screen**, which was one of the two reasons for holding `walk` back in step 2.8s. Read the log before believing a red.
 
+**Open item: the walk's scroll has never executed, on a real screen, under the condition it was written for.** `walk` now runs on every pull request carrying that path. **What would exercise it:** a run in which a row the walk must act on is
+not on the first screen, which prints `was not on the first screen; found after scrolling one screen down` in the job log. **The shipped fixture cannot produce that**: no tab holds more rows than one screen shows (`Transactions` was cut to
+five in step 2.8o). Reaching it needs a seeded fixture with a longer tab and a known row below the fold; that is a step of its own, not allocated here. Until then the path is shown only by the fake `adb` (`testbk_below`, `stays_below`).
+
 **Red and green, step 2.8s** (API 34 `google_apis` x86_64, KVM runner; the planted defects are on `smoke/2.8s-*` branches, **kept and never merged**):
 
 **Every run below reads `cancelled` at run level, because the other, long jobs were stopped on purpose once the job under test had concluded. The evidence is the conclusion of the job named in each row.**
