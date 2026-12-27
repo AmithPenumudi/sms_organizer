@@ -355,10 +355,11 @@ class FakeMessageRepository : MessageRepository {
      */
     val undeletable = mutableSetOf<MessageRef>()
 
-    override suspend fun deleteMessages(refs: List<MessageRef>) {
+    override suspend fun deleteMessages(refs: List<MessageRef>): Boolean {
         messageWriteFailure?.let { throw it }
         deletedMessages += refs
         pageable.removeAll { MessageRef(it.id, it.kind).let { ref -> ref in refs && ref !in undeletable } }
+        return refs.none { it in undeletable }
     }
 
     val markedMessagesRead = mutableListOf<List<MessageRef>>()

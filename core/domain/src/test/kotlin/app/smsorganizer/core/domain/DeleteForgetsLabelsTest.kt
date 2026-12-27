@@ -132,12 +132,26 @@ class DeleteForgetsLabelsTest {
     fun `a provider that cannot say what is left keeps every label and does not fail the delete`() =
         runTest {
             label(1, thread = 7)
+            messages.undeletable += MessageRef(1, MessageKind.SMS)
             messages.existenceFailure = SecurityException("no permission")
 
             deleteMessages(listOf(MessageRef(1, MessageKind.SMS)))
 
             assertThat(maintenance.labels).hasSize(1)
             assertThat(reported).containsExactly("forgetMessages")
+        }
+
+    /** The count says they all went, so there is nothing to ask. */
+    @Test
+    fun `a delete that removed everything asked for is not followed by a second question`() =
+        runTest {
+            messages.pageable += message(1, thread = 7, timestamp = 1_000)
+            label(1, thread = 7)
+
+            deleteMessages(listOf(MessageRef(1, MessageKind.SMS)))
+
+            assertThat(messages.existenceQueries).isEmpty()
+            assertThat(maintenance.labels).isEmpty()
         }
 
     @Test

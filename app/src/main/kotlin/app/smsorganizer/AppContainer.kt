@@ -276,6 +276,7 @@ class AppContainer(
             contactRepository,
             conversationMeta,
             deleteMessages,
+            defaultSmsApp,
             System::currentTimeMillis,
         )
     }

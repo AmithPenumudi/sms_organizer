@@ -19,12 +19,16 @@ class ForgetLabels(
     private val refresh: RefreshConversationCategories,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
+    /** Labels of these messages, which are gone, then the cache of the threads they were in. */
+    suspend fun ofMessages(refs: List<MessageRef>) =
+        guarded("forgetMessages") { refresh(maintenance.deleteLabels(refs)) }
+
     /**
-     * After a delete of [refs]: the labels of those [provider] no longer holds, then the cache of their threads.
-     * **A delete that returns has not necessarily deleted**: the provider can answer "0 rows" without throwing
-     * (docs/04 §3), so what is still there keeps its label. A provider that cannot say keeps them all.
+     * After a delete of [refs] that removed fewer rows than asked: the labels of only those [provider] no longer
+     * holds. **A delete that returns has not necessarily deleted**: the provider can answer "0 rows" without
+     * throwing (docs/04 §3), so what is still there keeps its label. A provider that cannot say keeps them all.
      */
-    suspend fun ofMessages(
+    suspend fun ofShortDelete(
         refs: List<MessageRef>,
         provider: MessageRepository,
     ) = guarded("forgetMessages") {

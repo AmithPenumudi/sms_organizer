@@ -17,6 +17,7 @@ import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import java.util.concurrent.TimeUnit
@@ -33,7 +34,16 @@ class AutoCleanTest {
     private val saved = mutableMapOf<String, Contact>()
     private val pins = FakeConversationMetaRepository()
     private val delete = DeleteMessages(messages, forgetNothing(messages))
-    private val clean = AutoClean(messages, labels, FakeContactRepository(saved), pins, delete) { NOW }
+    private var holdsRole = true
+    private val role =
+        object : DefaultSmsAppRepository {
+            override fun isDefaultSmsApp() = holdsRole
+
+            override fun observeIsDefaultSmsApp() = flowOf(holdsRole)
+
+            override fun isSmsRoleAvailable() = true
+        }
+    private val clean = AutoClean(messages, labels, FakeContactRepository(saved), pins, delete, role) { NOW }
 
     private val otpsOn = AutoCleanSettings(otpEnabled = true, otpDays = 7)
     private val promosOn = AutoCleanSettings(promoEnabled = true, promoDays = 30)
@@ -365,6 +375,19 @@ class AutoCleanTest {
             val failure = runCatching { clean.run(bothOn) }.exceptionOrNull()
 
             assertThat(failure).isInstanceOf(SecurityException::class.java)
+        }
+
+    /** ADR-0021: "It runs only as the SMS role holder." */
+    @Test
+    fun `without the SMS role a run deletes nothing`() =
+        runTest {
+            code(1)
+            holdsRole = false
+
+            val result = clean.run(bothOn)
+
+            assertThat(messages.deletedMessages).isEmpty()
+            assertThat(result).isEqualTo(AutoClean.Result(otps = 0, promotions = 0))
         }
 
     // ---- pinned conversations (FR-M16, step 2.5a) ----
