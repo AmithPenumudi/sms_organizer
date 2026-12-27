@@ -3202,6 +3202,10 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - `docs/01` §6 criterion 4 reworded: `✓` cases pass in CI, `✓ device` cases are recorded in `docs/07` §7 with date and build. `TC-UC-06` written; `TC-ROLE-02/03`, `TC-READ-08` and `TC-UC-10` corrected to what runs.
 - The owner then moved the ML model to v1.1 (ADR-0042): step 2.4 is out of phase 2, `TC-ML-01..03` and `TC-RX-05` are `v1.1`, and the v1 accuracy bar is the rules-only one. v1 still waits for the labelled corpus.
 
+### 2.13 The message is stored before anything that can hang (`TC-RX-09`, `TC-RX-10`; ids allocated by the coordinator)
+
+- With the ML cases gone from v1 (ADR-0042), nothing in v1 guarded the receive path. `TC-RX-09` pins that the store comes first (NFR-3). The elapsed time is `TC-RX-10`, a phone observation: no automated time bound that can fail honestly was found.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

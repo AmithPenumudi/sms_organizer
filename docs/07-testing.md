@@ -464,6 +464,14 @@ use case to count notifications in.
 | TC-RX-06 | Promotional message → notification is silent | ✓ |
 | TC-RX-07 | OTP message → notification shows Copy OTP; tapping it puts OTP on clipboard | ✓ |
 | TC-RX-08 | Reply typed into the notification → it is sent, lands in the thread, and the notification goes | ✓ |
+| TC-RX-09 | A received SMS is **stored before anything else the receive pipeline depends on is touched** (NFR-3): every suspending dependency never returns, and no dependency at all is called before the store (`SmsStoredFirstTest`, step 2.13) | ✓ |
+| TC-RX-10 | On a real phone, how long a received SMS takes from store to notification, well inside the ~10 s `goAsync()` allows (row 1.3d-e) | ✓ device |
+
+**What `TC-RX-09` does not bound.** A green `TC-RX-09` does **not** say the receiver is timely. It bounds no elapsed time, says nothing about finishing inside `goAsync()`'s window, nothing about a slow provider insert (the duplicate query, the insert and the read-back all run before the message is safe), and nothing about process cold start or what the app's wiring builds before the pipeline is called (the test hands the receiver its own). What it does say: a receiver that hangs or is killed after the store loses a label or an alert, not the message. The time is `TC-RX-10`'s, on a phone.
+
+**Evidence: 13 mutants, one call per dependency placed before the insert, all killed.** Nine suspending calls (`isBlocked`, `lookup`, `senderOverride`, `save`, `isMuted`, `unarchiveOnArrival`, `offerCopyOtp`, `channelEnabled`, `markSeen`) failed it by never reaching the store; four that cannot hang (`classify`, `now`, `notifyIncoming`, `reportFailure`) by being in the record. For those four the case pins the order, not survival of a hang.
+
+It was added because the order was unguarded: with `contacts.lookup()` moved ahead of the insert, the whole of `./gradlew test` still passed (observed on `main` at `5f75769d`).
 
 Which of these step 1.3 can actually close: **TC-RX-01..06**. TC-RX-08 is
 step 1.4f's, added when the Reply action was built: 1.3c had no send path to give
@@ -4775,7 +4783,7 @@ places that could disagree about which step owns a row is one too many.
 | 1.3d-b | **TC-RX-02** | Send a >160-character message (≈500 is the catalog's case); **one** row, whole body, one notification | The JVM half (the join) is covered by `IncomingSmsFromIntentTest`; what is open is that the platform really hands over the parts in order, concatenated by the network the phone is on |
 | 1.3d-c | **TC-RX-03** | `adb shell am kill app.smsorganizer.debug`, then send an SMS | A manifest receiver starting a dead process is platform behaviour, and the most common real-world failure (OEM battery killers) |
 | 1.3d-d | **TC-RX-04** | `adb shell dumpsys deviceidle force-idle`, send an SMS, then `unforce` | Doze does not exist off-device |
-| 1.3d-e | **TC-RX-05** | With `SmsOrg/Rx` logging, time insert → classify → notify; well inside the ~10 s `goAsync()` allows | `pendingResult.finish()` and the window it belongs to are observable only in a real broadcast. docs/07 §3.7 says why no JVM test pretends otherwise. The "even with ML enabled" half waits for phase 2b |
+| 1.3d-e | **TC-RX-10** | With `SmsOrg/Rx` logging, time insert → classify → notify; well inside the ~10 s `goAsync()` allows | `pendingResult.finish()` and the window it belongs to are observable only in a real broadcast. docs/07 §3.7 says why no JVM test pretends otherwise. The "even with ML enabled" half waits for phase 2b |
 | 1.3c-a | **TC-RX-06**, device half | A promotional message arrives: the notification is **silent** (no sound, no heads-up) | The channel's `IMPORTANCE_LOW` is asserted off-device; that the phone then stays quiet is an observation |
 | 1.3d-f | **Notification tap** | Tap the notification with the app closed, and again with it open on another thread: the right conversation opens both times, and Back goes to the inbox | `singleTop` + `onNewIntent` + `PendingIntent` delivery is three platform behaviours in a row (ADR-0007). `ConversationIntentTest` pins the intent's contents and nothing more |
 | 1.3c-b | **Mark read action** | Tap *Mark read*: the notification goes away, the thread stops being bold, and no screen has to be open for it to work | The receiver runs with no activity alive, which is the case a Robolectric test cannot set up |
