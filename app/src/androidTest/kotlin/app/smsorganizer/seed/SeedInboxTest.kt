@@ -94,9 +94,7 @@ class SeedInboxTest {
                 // Senders for the blocking walk (step 2.8o): one brand reached by two operator routes (TC-BLK-02), and the short
                 // code 56767 beside a DLT header whose brand is the same digits (TC-BLK-03, docs/04 §3). Both brands are two to
                 // six characters, because a header outside that shape is classified DEFAULT (docs/07 §5, the seven-character trap). The pair is
-                // PROMOTIONAL, so that the only tab longer than one screen is Transactions, which is long on purpose (step 2.14, below).
-                Seed("VM-BLKTST", promo, 55, false),
-                Seed("AX-BLKTST", promo, 56, false),
+                // written further down, at the bottom of Transactions, so that blocking is judged on a row below the fold (step 2.14).
                 Seed("AX-56767-T", bank2, 57, false),
                 Seed("56767", promo, 58, false),
             )
@@ -110,12 +108,18 @@ class SeedInboxTest {
                     i <= LONG_THREAD - 2,
                 )
         }
-        // Step 2.14: Transactions is longer than one screen, with VM-TESTBK known to be at the BOTTOM, so that the walk has to scroll on a
+        // Step 2.14: Transactions is longer than one screen, with VM-TESTBK and the two blocking senders at the BOTTOM, so that the walk has to scroll on a
         // real screen. The provider stamps a thread "now", to the second, whatever date the message carries (docs/07 §5), and the list is
         // newest first: so VM-TESTBK is written first, then the rows under the fold, then everything the walk finds on the first screen,
         // with a pause of just over a second between the three groups. Two pauses, not one per sender: that stretched the seeding past the
         // app's first scan (run 51085524485).
-        val target = listOf(Seed("VM-TESTBK", debit, 45, false), Seed("VM-TESTBK", credit, 60 * 26, false))
+        val target =
+            listOf(
+                Seed("VM-TESTBK", debit, 45, false),
+                Seed("VM-TESTBK", credit, 60 * 26, false),
+                Seed("VM-BLKTST", bank2, 55, false),
+                Seed("AX-BLKTST", bank2, 56, false),
+            )
         val below = BELOW_THE_FOLD.map { Seed(it, bank2, 100, false) }
         var n = target.sumOf { sms(it) }
         Thread.sleep(THREAD_GAP_MS)

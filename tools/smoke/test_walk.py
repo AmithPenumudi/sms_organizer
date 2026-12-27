@@ -46,8 +46,8 @@ T = [
     ("Demo Business Agent", "trans", 1, "Your demo parcel is out for delivery", ("O", "agent")),
     ("AD-OTPDMO", "trans", 1, "483921 is your OTP for login", ("B", "OTPDMO")),
     ("VM-TESTBK", "trans", 2, "Rs.1,200.00 credited", ("B", "TESTBK")),
-    ("VM-BLKTST", "promo", 1, "Rs.300.00 debited", ("B", "BLKTST")),
-    ("AX-BLKTST", "promo", 1, "Rs.300.00 debited", ("B", "BLKTST")),
+    ("VM-BLKTST", "trans", 1, "Rs.300.00 debited", ("B", "BLKTST")),
+    ("AX-BLKTST", "trans", 1, "Rs.300.00 debited", ("B", "BLKTST")),
     ("AX-56767-T", "trans", 1, "Rs.300.00 debited", ("B", "56767")),
     ("BZ-SHOPLY", "promo", 1, "Big sale at Shoply", ("B", "SHOPLY")),
     ("56767", "promo", 1, "Big sale at Shoply", ("N", "56767")),
@@ -70,10 +70,11 @@ def visible():
         hidden = key_of(t[0]) in [key_of(b) for b in st["blocked"]]
         if sc("block_keeps_self") and t[0] == "VM-BLKTST": hidden = False      # the blocked thread itself stays, its other route goes
         if sc("short_block_noop") and t[0] == "56767": hidden = False
-        if sc("testbk_below") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and not st.get("scrolled"): continue    # it exists, a screen down
+        if sc("testbk_above") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and st.get("pos", 0) != -1: continue             # it exists, a screen up
+        if sc("testbk_below") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and st.get("pos", 0) != 1: continue  # it exists, a screen down
         if sc("stays_below") and t[0] == "AX-BLKTST":                           # the other route is NOT removed, but sits below the fold
             hidden = False
-            if st["blocked"] and not st.get("scrolled"): continue
+            if st["blocked"] and st.get("pos", 0) != 1: continue
         if hidden or t[0] in st["deleted"]: continue
         out.append(t)
     return out
@@ -182,7 +183,7 @@ def label_at(y):
     return ""
 
 def restart():
-    st.update(scrolled=False, mode="inbox", tab="personal", conv="", sel=[], sel_on=False, menu="", snack="", q="", focus=False)
+    st.update(pos=0, mode="inbox", tab="personal", conv="", sel=[], sel_on=False, menu="", snack="", q="", focus=False)
     if sc("theme_lost_on_restart"): st.update(theme="light", applied="light")
     else: st["applied"] = st["theme"]
 
@@ -330,7 +331,10 @@ elif line.startswith("input swipe"):
     p = line.split()
     if p[2] == p[4] and p[3] == p[5] and int(p[6]) >= 500: long(label_at(int(p[3]))); save()
     elif p[3] != p[5] and max(int(p[2]), int(p[4])) < 320 and max(int(p[3]), int(p[5])) < 640:     # a swipe off the screen scrolls nothing, as on a device
-        st["scrolled"] = int(p[3]) > int(p[5]); save()
+        pos = st.get("pos", 0)                                                  # -1 a screen above, 0 where the list opens, 1 a screen below
+        if int(p[3]) > int(p[5]): pos = 0 if pos < 0 else (1 if sc("testbk_below") or sc("stays_below") else pos)
+        else: pos = 0 if pos > 0 else (-1 if sc("testbk_above") else pos)        # a list with nothing further that way does not move
+        st["pos"] = pos; save()
 sys.exit(0)
 '''
 
@@ -367,6 +371,7 @@ CASES = [
     ("TC-SEL-01: undo that skips the third", "undo_skips:otp", {}, 1),
     ("TC-BLK-01: the blocked thread itself stays", "block_keeps_self", {}, 1),
     ("a row to act on that sits a screen down is found by scrolling, not reported missing", "testbk_below", {}, 0),
+    ("a row that sits a screen UP (an Undo restoring above the view) is found by scrolling back", "testbk_above", {}, 0),
     ("TC-BLK-02: the other route stays, below the fold", "stays_below", {}, 1),
     ("TC-BLK-01: an empty Blocked list", "blocked_list_empty", {}, 1),
     ("TC-BLK-03: a short code block that blocks nothing", "short_block_noop", {}, 1),

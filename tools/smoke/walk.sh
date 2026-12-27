@@ -148,6 +148,24 @@ screen_size() {
 }
 scroll_down() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 4)) 300; sleep "$SETTLE"; }
 scroll_up() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H / 4)) $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) 300; sleep "$SETTLE"; }
+# One screen below, then one above; the list is put back unless the needle was found. Only a swipe that CHANGED the screen is undone or reported:
+# at an end of the list the swipe does nothing, and undoing it would move the list somewhere nobody asked.
+MOVED=0; FOUND_DIR=""
+look_beyond() { # needle
+  local dir before back
+  MOVED=0; FOUND_DIR=""
+  for dir in down up; do
+    back=up; [ "$dir" = up ] && back=down
+    before="$("${UIA[@]}" texts "$CUR")"
+    "scroll_$dir"
+    dump_now
+    [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] && continue
+    MOVED=1
+    "${UIA[@]}" has "$CUR" "$1" && { FOUND_DIR="$dir"; return 0; }
+    "scroll_$back"; dump_now
+  done
+  return 1
+}
 wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0 if it appeared. With scroll=1 and no luck, one look a screen further down
   local end=$((SECONDS + ${2:-$WAIT}))
   while :; do
@@ -157,13 +175,10 @@ wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0
     sleep "$POLL"
   done
   [ "${3:-0}" = 1 ] || return 1
-  # A dump holds only what is VISIBLE: a lazy list leaves a row below the fold out, and rows with equal provider stamps change order from
-  # run to run (docs/07 §5, run 50873367826: "Transactions, 7 unread" over six rows). The first screen did not hold it, so look one down.
-  scroll_down
-  dump_now
-  if "${UIA[@]}" has "$CUR" "$1"; then note "[walk] '$1' was not on the first screen; found after scrolling one screen down"; return 0; fi
-  scroll_up
-  return 1
+  # A dump holds only what is VISIBLE: a lazy list leaves a row outside the screen out. Below it (rows with equal stamps change order from run
+  # to run), or ABOVE it: a list keeps its first visible row, so a row Undo restores before that one is out of sight upwards (run 52150706836).
+  look_beyond "$1" || return 1
+  note "[walk] '$1' was not on the first screen; found after scrolling one screen $FOUND_DIR"
 }
 must_find() { wait_for "$1" "$WAIT" 1 || { show "not-found-$(echo "$1" | tr -c 'A-Za-z0-9' '_')"; not_measured "the label '$1' was not found, so the step that needs it could not be taken"; }; }
 tap() { must_find "$1"; local xy; xy="$("${UIA[@]}" centre "$CUR" "$1")"; [ -n "$xy" ] || not_measured "'$1' has no bounds"; say "tap '$1' at $xy"; adb shell input tap $xy; sleep "$SETTLE"; }
@@ -183,18 +198,14 @@ expect_gone() { # name needle guard: the needle must go, and the guard must be o
     "${UIA[@]}" has "$CUR" "$guard" || { show "guard-missing"; not_measured "$name: the guard '$guard' is not on screen, so the absence of '$needle' would prove nothing"; }
     if ! "${UIA[@]}" has "$CUR" "$needle"; then
       # A dump holds only what is VISIBLE, so a row scrolled out of view reads as gone (a real run lost VM-TESTBK below the fold when equal provider
-      # stamps shuffled the list). Look one screen further down, then put the list back, before calling it absent.
-      local before; before="$("${UIA[@]}" texts "$CUR")"
-      scroll_down
-      dump_now
-      if "${UIA[@]}" has "$CUR" "$needle"; then
-        scroll_up
-        fail "$name  ('$needle' is below the fold: not gone)"; return
+      # stamps shuffled the list). Look one screen further down and one up before calling it absent.
+      if look_beyond "$needle"; then
+        if [ "$FOUND_DIR" = down ]; then scroll_up; else scroll_down; fi
+        fail "$name  ('$needle' is $FOUND_DIR of the first screen: not gone)"; return
       fi
       # Said only when the list really continued: a swipe that shows the same texts proves nothing about a longer list.
-      [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] || note "[walk] '$needle': absence confirmed only after scrolling (the list continued below the first screen)"
-      scroll_up
-      pass "$name  ('$needle' gone, '$guard' present, nothing below the fold)"; return
+      [ "$MOVED" = 0 ] || note "[walk] '$needle': absence confirmed only after scrolling (the list continued past the first screen)"
+      pass "$name  ('$needle' gone, '$guard' present, nothing beyond the screen)"; return
     fi
     [ "$SECONDS" -ge "$end" ] && break
     sleep "$POLL"
@@ -262,6 +273,7 @@ open_tab_with() { # label: the first tab that shows a node with this label (the 
     tap "$t"
     dump_now
     "${UIA[@]}" has "$CUR" "$1" && return 0
+    if look_beyond "$1"; then note "[walk] '$1' was not on the first screen of $t; found after scrolling one screen $FOUND_DIR"; return 0; fi
   done
   show "no-tab-has"
   not_measured "no tab shows '$1'"
@@ -486,8 +498,7 @@ section_mark_all_read() {
 
 # The seeder pauses (step 2.14), so some rows are written after the app's first scan and wait for its 60 s catch-up (ADR-0033). The app is left open
 # past that before anything is judged; this changes what the walk waits for and no assertion.
-adb shell am force-stop "$PKG" > /dev/null 2>&1 || true
-( wait_ready ) && sleep "$CATCHUP_WAIT"
+( restart_app ) && sleep "$CATCHUP_WAIT"
 
 run_section "1. The conversation screen (and TC-READ-09: leaving it, the unread counts are gone)" section_conversation
 run_section "2. The OTP chip" section_otp
