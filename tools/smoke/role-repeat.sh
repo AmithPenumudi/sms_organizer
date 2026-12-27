@@ -2,20 +2,22 @@
 # SCRATCH, smoke branch only: run DefaultSmsRoleTest N times on one emulator; for each failing iteration print what the system
 # did to the app's activity and process (not only the test's own stack).
 set -uo pipefail
-APK="${1:?}"; TEST_APK="${2:?}"; N="${REPEAT_N:-25}"
+APK="${1:?}"; TEST_APK="${2:?}"; N="${REPEAT_N:-10}"
 PKG=app.smsorganizer.debug
 adb shell cmd role remove-role-holder android.app.role.SMS "$PKG" > /dev/null 2>&1 || true
 adb uninstall "$PKG.test" > /dev/null 2>&1 || true; adb uninstall "$PKG" > /dev/null 2>&1 || true
 adb install -r "$APK" > /dev/null && adb install -r "$TEST_APK" > /dev/null || { echo "INSTALL FAILED"; exit 0; }
 pass=0; fail=0
 for i in $(seq 1 "$N"); do
+  adb shell cmd role remove-role-holder android.app.role.SMS "$PKG" > /dev/null 2>&1; adb uninstall "$PKG.test" > /dev/null 2>&1; adb uninstall "$PKG" > /dev/null 2>&1
+  adb install -r "$APK" > /dev/null && adb install -r "$TEST_APK" > /dev/null || { echo "ITER $i: INSTALL FAILED"; continue; }
   adb logcat -c; adb logcat -b events -c
-  out="$(adb shell am instrument -w -r -e class app.smsorganizer.DefaultSmsRoleTest "$PKG.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | tr -d '\r')"
+  out="$(adb shell am instrument -w -r -e package app.smsorganizer -e notPackage app.smsorganizer.spike "$PKG.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | tr -d '\r')"
   codes="$(echo "$out" | grep -E '^INSTRUMENTATION_STATUS_CODE: (-1|-2)' | wc -l)"
   ok="$(echo "$out" | grep -cE '^INSTRUMENTATION_STATUS_CODE: 0')"
   if [ "$codes" -gt 0 ] || [ "$ok" -lt 2 ]; then
     fail=$((fail+1)); echo "ITER $i: FAIL (ok=$ok bad=$codes)"
-    echo "$out" | grep -E "stack=|NullPointer|Exception|Error|^\s+at (androidx.test|app.smsorganizer)" | head -14 | cut -c1-200
+    echo "$out" | grep -E "^INSTRUMENTATION_STATUS: (class|test)=|stack=|NullPointer|Exception|^\s+at (androidx.test|app.smsorganizer)" | grep -B3 -A8 -E "stack=" | head -40 | cut -c1-200
     echo "--- system lines for the app, iter $i"
     adb logcat -d -v threadtime | grep -E "ActivityTaskManager|ActivityManager|WindowManager" | grep -E "smsorganizer|Killing|died|finish|Destroy|force" | head -40 | cut -c1-220
     echo "--- events for the app, iter $i"
