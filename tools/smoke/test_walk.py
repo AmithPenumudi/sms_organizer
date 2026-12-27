@@ -458,7 +458,7 @@ class Evidence(unittest.TestCase):
     def test_the_log_carries_the_evidence(self):
         code, log, _ = run_walk("ok")
         self.assertEqual(code, 0)
-        for needle in ("PASS  TC-READ-09: the tab's unread count is gone", "Copy code 483921", "PASS  move: the row is in Promotions",
+        for needle in ("PASS  TC-READ-09: the tab's unread count is gone", "Copy code 483921", "PASS  TC-MOVE-01: the row is in Promotions",
                        "PASS  TC-SEL-01: one undo restores the third", "PASS  TC-BLK-03: the DLT header that contains the same digits is NOT blocked",
                        "PASS  TC-SRCH-04", "PASS  TC-THEME-02: the choice survives a restart", "PASS  TC-SEL-03: no unread count is left under Promotions",
                        "d:Received: Hey, it is me, 3:58 PM", "group=D inboxOrder=D1,D2,D3", "brightness"):

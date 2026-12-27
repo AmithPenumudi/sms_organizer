@@ -1808,7 +1808,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-SCAN-14 | The rebuild is all or nothing: a failure leaves the run failed and the labels as they were; on real Room a failure part-way rolls back the first two statements | ✓ |
 | TC-SCAN-15 | A message whose classification fails after a rebuild ends with **no** label, never a stale or wrong one (the property that makes this delete-and-rescan and not mark-and-sweep) | ✓ |
 | TC-SCAN-16 | The worker queues the scan again only when labels were discarded, and a failed check never stops reconcile; the log line is counts only | ✓ |
-| TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ |
+| TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ (the `walk` job covers *leaves Transactions / appears in Promotions* on a list longer than a screen, step 2.14; **not** *survives restart*) |
 | TC-MOVE-02 | Next message from same brand with different prefix lands in Promotional | ✓ |
 | TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
 | TC-WHY-02 | A group says it is always Personal; a conversation no scan has reached says it is not sorted yet; neither reads the store as if it were an answer | ✓ |
@@ -3971,11 +3971,10 @@ about 4.5, 6.4 and 8 minutes after the push, which would make the extra wait **a
 
 *What it does to the chance of a spurious red.* There are now three emulator jobs on a pull request instead of two, so there is one more chance per run of an infrastructure failure such as the corrupt emulator download below.
 **The rate of that is unmeasured, and so is the combined one.** `walk` also has its own way to go red without the change being at fault: it exits 2, red, when it could not measure, and its rows' order varies between runs. The
-scroll written for that (run 50873367826) **has still not been seen to fire on a real screen**, which was one of the two reasons for holding `walk` back in step 2.8s. Read the log before believing a red.
+scroll written for that (run 50873367826) had not been seen to fire on a real screen when this was written (it could not: see step 2.14 below), which was one of the two reasons for holding `walk` back in step 2.8s. Read the log before believing a red.
 
-**Open item: the walk's scroll has never executed, on a real screen, under the condition it was written for.** `walk` now runs on every pull request carrying that path. **What would exercise it:** a run in which a row the walk must act on is
-not on the first screen, which prints `was not on the first screen; found after scrolling one screen down` in the job log. **The shipped fixture cannot produce that**: no tab holds more rows than one screen shows (`Transactions` was cut to
-five in step 2.8o). Reaching it needs a seeded fixture with a longer tab and a known row below the fold; that is a step of its own, not allocated here. Until then the path is shown only by the fake `adb` (`testbk_below`, `stays_below`).
+**Closed by step 2.14, and the reason given here was wrong.** This said the scroll had never executed on a real screen because **the shipped fixture cannot produce** a row below the first screen. That was true of the fixture and **was not why it never fired**:
+the swipe started at x=540, y=1800 on a screen 320 pixels wide and 640 high, so it could not have scrolled on any fixture. See "The walk's scroll on a real screen (step 2.14)".
 
 **Red and green, step 2.8s** (API 34 `google_apis` x86_64, KVM runner; the planted defects are on `smoke/2.8s-*` branches, **kept and never merged**):
 
@@ -4134,7 +4133,7 @@ TC-THEME-04 (Roborazzi's, by baseline, step 2.8p: the walk covers the running ap
 brightness from the job log, **no screenshot was opened**). The first run: **50 PASS, 1 FAIL, one section not measured, and both were this script's own sequencing**. The Undo snackbar of TC-SEL-01
 **does not stay**: it was gone between two of my checks, each of which re-dumps a slow emulator, so the guard was missing and the section was not measured, and the three threads were then **really deleted**,
 which is why the later search for a body word in one of them found nothing (the FAIL). The second run, after the three were judged on one dump taken at once, Undo tapped straight after, and the section moved
-after every section that needs the data: **54 PASS, 0 FAIL, every section measured**, and the body search finds it. Other things the dumps showed, offered as observations and not as findings: the Blocked
+after every section that needs the data: **54 PASS, 0 FAIL, every section measured**, and the body search finds it. **Three of those passes are not established by that run (step 2.14): TC-BLK-01 and TC-BLK-02 "left the list", and "move: the row has left Transactions"** (now TC-MOVE-01). Transactions held seven threads there and about six were drawn, and each absence was judged on the first screen only, so a row that had not gone could have been the undrawn one. The same holds for runs 50754581590 and 50861289261. **What was wrong is the evidence, not necessarily the behaviour**: all three have JVM tests. The other passes stand (TC-SEL-03 reads the tab strip's unread count too; the TC-SEL-01 rows had just been on screen; TC-READ-09 is a two-row list). Other things the dumps showed, offered as observations and not as findings: the Blocked
 list shows both operator routes of a blocked brand; a saved contact's name is the row's name and the search result's; and the same thread reads "12:17 PM" in the inbox but "9:17 AM" in search, which
 fits the provider stamping a thread "now" (the import-order finding above) while search shows the message's own date. **A destructive step (a delete with an undo window) is judged on one dump and runs last among the
 sections that need its data.**
@@ -4180,6 +4179,7 @@ The Transactions dump held six rows while the tab said "Transactions, 7 unread" 
 oldest message's (an earlier probe on VM-TESTBK read thread age 4 min against a newest message of 49). **What is not established:** that the missing row was VM-TESTBK and that it sat below the fold; no dump after a
 scroll has been seen. The lookup now looks one screen down once and says so in the log when that is what found the row; an absence is also re-checked below the fold. **No assertion was relaxed.** If a run
 still cannot find the row after scrolling, that is not a fixture problem and goes to the owner.
+**Checked later and found false (step 2.14): the lookup and the re-check described in this paragraph never scrolled a real screen** (the swipe was off it), so the diagnosis could not have been tested by that code, and "a row found after scrolling" could not have been printed.
 
 **Three runs of one fixture, three different row sets** (what the red run turned out to be, `Transactions` crowded as it was in 50873367826):
 
@@ -4204,7 +4204,7 @@ the provider's stamp looks to be whole seconds** (a span of exactly 1000 ms, two
 available from the provider's thread date on this evidence**, so a seeding redesign (its own step, not 2.8o) has to find another way to order the threads, or a pause of at least a second per sender that stays inside
 the app's first scan, which run 51085524485 shows the simple version did not. The walk in that run passed (54 PASS, 0 FAIL, every section measured; no "found after scrolling" line, as on any five-row fixture).
 
-**The absence check was a vacuous pass, and is fixed as one.** `expect_gone` passed when the needle was merely not in the dump, and a dump holds only what is visible, so a row scrolled out of view read as "gone": "the
+**The absence check was a vacuous pass, and this fix for it did not work on a device (step 2.14: the swipe was off the screen).** `expect_gone` passed when the needle was merely not in the dump, and a dump holds only what is visible, so a row scrolled out of view read as "gone": "the
 row has left Transactions" could be reported for a row that never moved. The check looked at nothing and said yes (the same defect class as the vacuous mutant campaign). It now looks one screen further down before it
 passes, and the scenario `stays_below` (the other operator route is not removed, only below the fold) fails the old check and passes the new.
 
@@ -4215,6 +4215,36 @@ seen this affect one. The seeder still produces ties (the fix was withdrawn), so
 tests nothing. The scroll fix of step 2.8o edited the line "an expectation is always met" patches, and the campaign on that tree read **58 mutants: 50 killed, 7 survived, 1 rejected** and failed. It was not read before the
 merge: the job takes about two hours and does not run on pull requests. **The guard:** `test_walk.py` checks that every mutant pattern occurs exactly once in `walk.sh`, and `ci.yml` runs that one check on every pull request
 (`--patterns-only`, under a second). Seen failing with the stale pattern put back, passing with the fix. **The full campaign on the final scenario set, repaired (run 51152934354, job `walk mutants`, `56624aef`): 66 scenarios, identity control passed, 58 mutants: 51 killed, 7 survived, 0 rejected** (this replaces "still not been quoted" above). **Before merging a change to `walk.sh`, read the job list of its run, not only the walk job.**
+
+#### The walk's scroll on a real screen (step 2.14)
+
+**The two lines that close the step**, from [run 52153275438](https://github.com/AmithPenumudi/sms_organizer/actions/runs/52153275438), job `screen walk`, at `a9683c0c`:
+
+```
+[walk] 'VM-TESTBK' was not on the first screen; found after scrolling one screen down
+[walk] 'VM-TESTBK': absence confirmed only after scrolling (the list continued past the first screen)
+```
+
+That run: 54 PASS, 0 FAIL, every section measured. The same lines appear for `VM-BLKTST` (found), and the absence lines for `VM-BLKTST` and `AX-BLKTST`, so **TC-BLK-01 and TC-BLK-02 are established below the fold by this run**. Before it, they were
+established only on a list that fits one screen. On `main` since step 2.8o no tab exceeded one screen, so **no current pass is known to have been wrong, whenever the list fits**; that is not the same as there being none.
+
+**The fixture.** `Transactions` is longer than one screen, with `VM-TESTBK`, `VM-BLKTST` and `AX-BLKTST` at the bottom. The provider stamps a thread "now", to the second, and the list is newest first, so those are written first, four filler senders
+next and the rest last, with a pause of 1.1 s between the groups.
+
+**Vacuous pass number seven: a fake more permissive than the real thing turns a device bug into a green suite.** Both swipes started at 540,1800; the runner's screen is 320x640. **The fake `adb` accepted any coordinates**, so every test and every mutant
+was green while no swipe on a device moved anything. The earlier six were checks that did not run; this one ran correctly against a stub that could not refuse an impossible input (the same family as §3.9's closed loop). The fake now ignores a swipe
+outside 320x640, and with the old coordinates `testbk_below` and `stays_below` fail. **Two different situations before this step, not one:** until the end of step 2.8o `expect_gone` did not scroll at all; after it, it swiped off the screen.
+
+**A second defect with the same symptom: the lookup only ever looked downwards.** A list keeps its first visible row, so a row Undo restores before it is out of sight **upwards**. Run 52150706836 failed `TC-SEL-01: one undo restores the third` that
+way. Lookups now look one screen down and one screen up, for presence and absence. Fixing the coordinates alone would not have fixed this.
+
+**Does looking further weaken anything?** Every `expect` in `walk.sh` was examined and none means "visible without scrolling" (none is about layout, order or pinning). The four that came closest: TC-SEL-04's "back deselects rather than leaving
+the screen" (it means we are still on the inbox, which a swipe on another screen cannot fake); "the header names the sender" (a header does not scroll); "the move is acknowledged" (a snackbar, outside the list); "the menu offers Move to
+Promotions" (a menu, outside the list). The tab labels are outside the list too.
+
+**The wait for the catch-up, and that the walk fails closed.** The pauses mean some rows are written after the app's first scan and wait for its 60 s catch-up, so the walk leaves the app open **75 s** before section 1. That is a fixed wait, not a
+measured bound, and no assertion changed. If it is not enough the walk goes red: an unmeasured section exits 2 and a failed assertion exits 1. The line `( restart_app ) && sleep` swallows its own failure, which is survivable because every section
+restarts the app and waits for it again, and records what it cannot measure. Seen: run 52150706836 had a version of that line which never launched the app; sections 1 and 2 were not measured and **the job failed**.
 
 **What it does not prove.** The copy action of the chip (the clipboard is not read), the conversation screen's send path,
 a thread of more than three messages, and **TC-READ-09 on a phone (device row 2.8c-a, which this does not clear)**. A row's text and tab labels are the app's own strings; a screen that draws

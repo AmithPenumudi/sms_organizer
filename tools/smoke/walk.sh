@@ -363,10 +363,10 @@ section_move() {
   tap "Move to Promotions"
   show "06-moved"
   expect "move: the move is acknowledged" "Moved to Promotions"
-  expect_gone "move: the row has left Transactions" "VM-TESTBK" "Transactions"
+  expect_gone "TC-MOVE-01: the row has left Transactions" "VM-TESTBK" "Transactions"
   tap "Promotions"
   show "07-promotions"
-  expect "move: the row is in Promotions" "VM-TESTBK"
+  expect "TC-MOVE-01: the row is in Promotions" "VM-TESTBK"
 }
 
 # ---- 4. selection past starting it (TC-SEL-04, TC-SEL-01) --------------------------------------------------------------------------
