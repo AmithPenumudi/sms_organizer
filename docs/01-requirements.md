@@ -76,7 +76,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 |---|---|
 | FR-S1 | Every message gets exactly one category: Personal, Transactional or Promotional. |
 | FR-S2 | Inbox has three tabs; a conversation appears in the tab of its category (see `05` for how a conversation's category is chosen). Each tab shows its own unread count. The count is of unread **conversations**, not of unread messages; the per-conversation count of unread messages (FR-M19) is a different number, shown on **every** row since step 2.5b (received SMS and MMS, ADR-0023). |
-| FR-S3 | Categorisation uses India DLT sender headers first (`-T`, `-S`, `-P`, `-G`), then content rules, then (phase 2b) an on-device ML model. A Google RBM agent address (host exactly `rbm.goog`) is a business sender with no DLT header: it is classified by content, and shown by a name read from its address (ADR-0029). |
+| FR-S3 | Categorisation uses India DLT sender headers first (`-T`, `-S`, `-P`, `-G`), then content rules, then (v1.1, ADR-0042) an on-device ML model. A Google RBM agent address (host exactly `rbm.goog`) is a business sender with no DLT header: it is classified by content, and shown by a name read from its address (ADR-0029). |
 | FR-S4 | OTP detection: extract the code; notification has a **Copy OTP** action; OTP chip in the conversation. |
 | FR-S5 | "Move to…" on a conversation changes its category and remembers it for that sender (sender override). |
 | FR-S6 | First launch scans the whole existing inbox and categorises it, with progress; 10,000 SMS in under 60 s on a mid-range phone. |
@@ -125,7 +125,7 @@ requirements exist so this app never puts a user in that position.
 | NFR-1 | Privacy | No message body, sender or extracted field leaves the device. No analytics SDK, no ads SDK. The app has no `INTERNET` permission in v1. **The app never sends data off the phone; a file the user exports is theirs.** Where an exported file goes after the system picker, a cloud-backed location such as Drive or OneDrive included, is the user's choice and outside the app's reach, which is why a plain export says so before it is written (FR-B4). |
 | NFR-2 | Security | App-owned data (categories, overrides, OTPs, later cards) is stored encrypted (SQLCipher, key wrapped by Android Keystore). `allowBackup=false`. The app also keeps no more than its job needs: content the user decided against, or that the provider already holds, leaves no text behind (ADR-0024). |
 | NFR-3 | Reliability | Zero lost or duplicated messages. Receiving works when the app process is dead, the phone is in Doze, or the app was just updated. |
-| NFR-4 | Performance | Cold start to inbox < 1 s for 10,000 messages (after first scan). Conversation opens < 300 ms. Classifying one message < 5 ms (rules) / < 50 ms (ML). |
+| NFR-4 | Performance | Cold start to inbox < 1 s for 10,000 messages (after first scan). Conversation opens < 300 ms. Classifying one message < 5 ms (rules) / < 50 ms (ML, v1.1). |
 | NFR-5 | Battery | No polling. Work only on broadcasts, user action, or WorkManager jobs. |
 | NFR-6 | Compatibility | minSdk 26 (Android 8.0), targetSdk = latest required by Play (36 at time of writing); compileSdk may run ahead of targetSdk (37.2 as of phase 0.1) because AndroidX requires it — see `09-tech-stack.md` §2. Tested on Pixel emulator + one Xiaomi/Redmi or Oppo/Realme device (aggressive battery managers). |
 | NFR-7 | Accessibility | TalkBack labels on all actions, 48 dp touch targets, dynamic font size, contrast ≥ 4.5:1. |
@@ -135,6 +135,8 @@ requirements exist so this app never puts a user in that position.
 ## 6. Acceptance for v1 ("done")
 
 1. Used as the only SMS app on Naruto's phone for 14 days with no lost, duplicated or mis-threaded message.
-2. On a labelled test set of ≥ 1,000 real Indian SMS, ≥ 95 % land in the correct tab.
+2. On a labelled test set of ≥ 1,000 real Indian SMS, ≥ 80 % land in the correct tab, on rules alone. (≥ 95 % with the ML model is the v1.1 bar, ADR-0042.)
 3. OTP copy works from the notification for the top 20 senders Naruto actually receives.
-4. All tests in `07-testing.md` marked *v1* pass in CI.
+4. Every test case in `07-testing.md` marked *v1* (`✓`) passes in CI on the release commit, and every case marked *v1 device* (`✓ device`) is recorded as passed in `07-testing.md` §7, with the date and the build. A marked case with no test, or no such record, is not met: the criterion stays unmet until it has one or the owner removes the mark.
+
+**The ML model is not part of v1, but the labelled corpus still is** (ADR-0042): criterion 2 and `TC-CL-16` cannot be measured without it.
