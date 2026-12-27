@@ -137,4 +137,6 @@ requirements exist so this app never puts a user in that position.
 1. Used as the only SMS app on Naruto's phone for 14 days with no lost, duplicated or mis-threaded message.
 2. On a labelled test set of ≥ 1,000 real Indian SMS, ≥ 95 % land in the correct tab.
 3. OTP copy works from the notification for the top 20 senders Naruto actually receives.
-4. All tests in `07-testing.md` marked *v1* pass in CI.
+4. Every test case in `07-testing.md` marked *v1* (`✓`) passes in CI on the release commit, and every case marked *v1 device* (`✓ device`) is recorded as passed in `07-testing.md` §7, with the date and the build. A marked case with no test, or no such record, is not met: the criterion stays unmet until it has one or the owner removes the mark.
+
+Status at step 2.12: `TC-ML-01` to `TC-ML-03` and `TC-RX-05` are marked v1 and have no test, so criterion 4 is unmet until step 2.4 lands or the owner removes their marks.

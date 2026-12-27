@@ -43,7 +43,12 @@ defers something to a device adds a row there in the same PR.
 
 ## 3. Test case catalog
 
-Format: ID, requirement covered, level, case. "v1" in the last column means the test must exist and pass before v1 is accepted.
+Format: ID, requirement covered, level, case. The `v1` column says what v1 acceptance asks of the case (`01-requirements.md` §6, criterion 4):
+
+- **`✓`**: the test must exist and pass in CI on the release commit.
+- **`✓ device`**: no CI job performs the case; it needs a phone or the owner's corpus. It must be recorded as passed in §7, **with the date and the build**. A passing JVM stand-in does not count for it.
+
+A `✓` case can also have a device row in §7.2. CI then covers only its off-device part, and criterion 4 does not by itself ask for the rest.
 
 ### 3.1 Sender parsing (TC-SP) — unit
 
@@ -112,7 +117,7 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-CL-13 | `AX-HDFCBK-T` | any | override PROMOTIONAL | PROMOTIONAL, USER_OVERRIDE | ✓ |
 | TC-CL-14 | `56767` | "Recharge now and get 2GB free" | — | PROMOTIONAL | ✓ |
 | TC-CL-15 | corpus | all rows in `sample-anonymised.csv` | — | 100 % match (regression gate) | ✓ |
-| TC-CL-16 | corpus | real labelled corpus via `accuracyTest -Pcorpus=…` | — | ≥ 80 % rules-only, ≥ 95 % with ML | ✓ |
+| TC-CL-16 | corpus | real labelled corpus via `accuracyTest -Pcorpus=…` | — | ≥ 80 % rules-only, ≥ 95 % with ML | ✓ device |
 | TC-CL-17 | perf | 10,000 messages | — | < 2 s total on JVM | ✓ |
 | TC-CL-18 | FR-S1 | `SBIBANKING` (10 chars, so UNKNOWN) + "123456 is your OTP" | TRANSACTIONAL, otp extracted — an OTP outranks every sender shape | ✓ |
 | TC-CL-19 | FR-S1 | `BIGBAZ` + "Exclusive offer! Your bill is ready." | TRANSACTIONAL — one phrase is one signal, even when shorter keywords nest in it | ✓ |
@@ -134,7 +139,9 @@ Format: ID, requirement covered, level, case. "v1" in the last column means the 
 | TC-UC-07 | `MoveConversation` | override written, all sender's labels re-labelled, undo restores | ✓ |
 | TC-UC-08 | `ScanInbox` resumes after crash at batch 3 | continues from checkpoint, no double labels | ✓ |
 | TC-UC-09 | `ScanInbox` with version bump | re-labels stale rows, keeps USER_OVERRIDE rows | ✓ |
-| TC-UC-10 | `ObserveInbox(PROMOTIONAL)` | emits only conversations whose category is PROMOTIONAL, sorted by date desc | ✓ |
+| TC-UC-10 | The inbox on the Promotions tab (`InboxViewModelTest`; `ObserveInbox` takes no category, the tab is filtered in the view model) | shows only that tab's conversations, in the order the repository gave them (newest first, §3.6), pinned ones ahead | ✓ |
+
+**TC-UC-06 (step 2.12)** is `SendLongMessageTest` in `:core:telephony`: `SendMessage` with the real `SmsSender`, on API 26 and 36. The behaviour already existed, so the test passed when first written; it was seen to fail with two mutants: a row inserted per part (`List has more than one element`, and `SendMessageTest` and `SmsSenderTest` **both still passed**), and the body sent as one part (`expected: 3, but was: 1`).
 
 
 #### Step 1.3b: the receive use case (JVM)
@@ -181,8 +188,8 @@ need a device, so the rest were moved down the pyramid to run on every push.
 | ID | Case | Expected | Level | v1 |
 |---|---|---|---|---|
 | TC-ROLE-01 | Manifest check | Package manager resolves all four required components for our package, each exported and gated by its system permission | Robolectric (API 26 + 36) | ✓ |
-| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | the app leaves read-only mode on resume: **the inbox is on screen** (`inbox:tabs`; there is no separate "you are the default" screen, the inbox is the confirmation); the app is the role holder | Instrumented (API 29+) | re-run needed, see below |
-| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | re-run needed, see below |
+| TC-ROLE-02 | Grant role via `cmd role add-role-holder` | the app leaves read-only mode on resume: **the inbox is on screen** (`inbox:tabs`; there is no separate "you are the default" screen, the inbox is the confirmation); the app is the role holder | Instrumented (API 29+) | ✓ |
+| TC-ROLE-03 | Remove role | read-only banner shown, "Set as default" offered; the app is no longer the role holder | Instrumented (API 29+) | ✓ |
 | TC-ROLE-04 | Manifest permission list | no `INTERNET` permission (NFR-1) | Robolectric | ✓ |
 | TC-ROLE-05 | Read-only mode follows the role, by broadcast and by re-check on resume | `isReadOnly` flips both ways; a change with no broadcast is still noticed on resume | Unit (JVM, fake repository) | ✓ |
 | TC-ROLE-06 | `isDefaultSmsApp` on both sides of the Android 10 API split; role availability; request intent | `RoleManager.ROLE_SMS` on API 29+, `getDefaultSmsPackage` on API 26-28; no request intent where the role is unavailable | Robolectric (API 26 + 36) | ✓ |
@@ -217,6 +224,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
   (waiting 30 s for the inbox after the grant), with the cause **unobserved**; `grantRole()` now waits for the platform to
   report the holder before the test waits for the screen, and 3 of 3 runs passed after it. That is consistent with the grant
   being the cause and is **not** a flap record. It retries the setup, never an assertion.
+  **They pass again, in CI:** the `instrumented` job ran both and both passed on `main` at `5f75769d` (run 51608016739, job 159512934686, 2026-12-24, `ran=9 ok=9`). One run is not a flap record.
 - **What TC-ROLE-02/03 no longer assert, and why.** They were specified to assert
   that Android grants the SMS permissions with the role and revokes them without
   it. That cannot be asserted from an instrumented test, and the first run of
@@ -281,7 +289,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-04 | New row inserted by test → list updates within 1 s (ContentObserver) | ✓ |
 | TC-READ-05 | MMS `date` in seconds and SMS `date` in ms sort correctly together | ✓ |
 | TC-READ-07 | A conversation whose provider snippet is **blank** shows the text of its newest message (SMS or MMS, sent or received); a snippet the provider filled is never replaced; a newest message with no text stays blank ("Attachment"); an unreadable message leaves it blank and is not remembered | ✓ |
-| TC-READ-08 | An agent thread whose canonical address is the unpadded base32 of the whole agent URI, over an MMS whose `addr` holds the plain URI: the row is named for the agent (not the encoded string), is the same sender as the plain address, and its preview is the text part (instrumented, `InboxShapesTest`; **two of the three are red until ADR-0030's decoder is on the branch**, see the paragraph below) | instrumented, report-only job (§5) |
+| TC-READ-08 | An agent thread whose canonical address is the unpadded base32 of the whole agent URI, over an MMS whose `addr` holds the plain URI: the row is named for the agent (not the encoded string), is the same sender as the plain address, and its preview is the text part (instrumented, `InboxShapesTest`; **two of the three are red until ADR-0030's decoder is on the branch**, see the paragraph below) | ✓ |
 | TC-READ-09 | Opening a conversation marks the whole thread read and cancels its notification; a thread already read is not written again; a provider that refuses the write costs the badge and not the screen | ✓ |
 | TC-READ-10 | A change that lands **after the observer is registered and before the first read finishes** is read again: the inbox and a thread do not sit stale until an unrelated notification (step 2.8i) | ✓ |
 | TC-READ-11 | `ObserveInbox` emits nothing until **each** of its five sources (provider conversations, block list, cached categories, sender overrides, organised flags) has emitted once; releasing the held source brings the row (ADR-0036) | ✓ |
@@ -447,10 +455,10 @@ use case to count notifications in.
 
 | ID | Case | v1 |
 |---|---|---|
-| TC-RX-01 | `adb emu sms send 5551234 "hello"` → row in inbox, notification on `personal` channel | ✓ |
+| TC-RX-01 | `adb emu sms send 5551234 "hello"` → row in inbox, notification on `personal` channel | ✓ device |
 | TC-RX-02 | 500-char message (multipart) → one row, full body | ✓ |
-| TC-RX-03 | App process killed (`am kill`) before SMS → still received | ✓ |
-| TC-RX-04 | Device in Doze (`dumpsys deviceidle force-idle`) → still received | ✓ |
+| TC-RX-03 | App process killed (`am kill`) before SMS → still received | ✓ device |
+| TC-RX-04 | Device in Doze (`dumpsys deviceidle force-idle`) → still received | ✓ device |
 | TC-RX-05 | Receiver work completes < 10 s even with ML enabled | ✓ |
 | TC-RX-06 | Promotional message → notification is silent | ✓ |
 | TC-RX-07 | OTP message → notification shows Copy OTP; tapping it puts OTP on clipboard | ✓ |
@@ -624,8 +632,8 @@ instrumented.
 
 | ID | Case | v1 |
 |---|---|---|
-| TC-TX-01 | Send to emulator number → row moves outbox → sent | ✓ |
-| TC-TX-02 | Airplane mode → row ends FAILED with retry button; retry works after | ✓ |
+| TC-TX-01 | Send to emulator number → row moves outbox → sent | ✓ device |
+| TC-TX-02 | Airplane mode → row ends FAILED with retry button; retry works after | ✓ device |
 | TC-TX-03 | Long message split in parts; status SENT only when all parts OK | ✓ |
 | TC-TX-04 | Dual SIM picker uses chosen `subId` (manual on device; unit tests that the picker reports the subscription it would send on, that the ViewModel passes it through, and that `SmsSender` asks `SmsManager` for that subscription) | ✓ |
 | TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled (unit: the intent parser, which intents the activity opens a composer for, and the screen that draws the result; on a handset, tapping a `tel:`/`sms:` link in another app) | ✓ |
@@ -1081,9 +1089,9 @@ Widening a module boundary for that is a worse trade than the failed row.
 
 | ID | Case | v1 |
 |---|---|---|
-| TC-MMS-01 | Image MMS received and image displayed | ✓ |
+| TC-MMS-01 | Image MMS received and image displayed | ✓ device |
 | TC-MMS-02 | Group MMS shows all participants, replies go to all (send in v1.1) | ✓ |
-| TC-MMS-03 | Mobile data off → MMS shows "Tap to download", downloads later | ✓ |
+| TC-MMS-03 | Mobile data off → MMS shows "Tap to download", downloads later | ✓ device |
 | TC-MMS-04 | An MMS PDU is read correctly, and a malformed one is refused rather than crashing the receiver | ✓ |
 
 #### Step 1.5a: reading MMS (Robolectric)
@@ -1669,7 +1677,7 @@ After the three tests, all 45 are caught.
 | TC-DB-02 | Migration N→N+1 for every version (`MigrationTestHelper`) | Robolectric, **on UNENCRYPTED Room** (`MigrationUnencryptedTest`); the SQLCipher half is row 2.2-c | ✓ for 1→2 (step 2.2) |
 | TC-DB-03 | Reconcile removes labels for deleted provider rows | Instrumented. The logic, the mass-delete refusal and the unreadable provider are JVM tests on **UNENCRYPTED Room** (§3.11, step 2.2e); SQLCipher and the real provider are row 2.2-e | ✓ in 2.2e (the `✓` is "in v1 scope", not "needs no device") |
 | TC-KEY-01 | Same passphrase after app restart | JVM half (`KeyManagerTest`, `OpenDatabaseUnencryptedTest`) + device half (row 2.1-a) | ✓ |
-| TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Device only (row 2.1-b) | ✓ |
+| TC-KEY-02 | DB file opened without passphrase fails (not plain SQLite) | Device only (row 2.1-b) | ✓ device |
 | TC-KEY-03 | Missing/corrupt key file → DB recreated and rescan scheduled, no crash | JVM half for the recreate rule + device half (row 2.1-c); **"rescan scheduled" is not observable until 2.2** | ✓ |
 
 #### Step 2.1, database half: what a green run says and does not say
@@ -1775,7 +1783,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 
 | ID | Case | v1 |
 |---|---|---|
-| TC-SCAN-01 | First scan of 10,000 seeded SMS < 60 s on Pixel 6a-class emulator/device | ✓ |
+| TC-SCAN-01 | First scan of 10,000 seeded SMS < 60 s on Pixel 6a-class emulator/device | ✓ device |
 | TC-SCAN-02 | Progress UI shows and tabs fill as batches finish | ✓ |
 | TC-SCAN-03 | A message above the checkpoint of a **completed** scan is labelled and the checkpoint moves past it; each table is read above **its own** checkpoint; every page, the last short one included (step 2.8d, ADR-0033) | ✓ |
 | TC-SCAN-04 | `catchUp` never un-completes a scan (`completedAt` unchanged, `isNeeded` stays false) and is for a **complete and current** scan only: unfinished, older rules, or no state reads nothing | ✓ |
@@ -3579,8 +3587,8 @@ The frame budget in `docs/06` §1.2: 10,000 messages scroll at 60 fps.
 
 | ID | Case | v1 | Measured |
 |---|---|---|---|
-| TC-PERF-01 | Inbox: 10,000 conversations, fling down and back up, frame durations inside the 16.7 ms budget at P90 and P99 | ✓ | **pass** (2026-12-04) |
-| TC-PERF-02 | Conversation: one thread of 10,000 messages, the same | ✓ | **pass**, re-run pending (2026-12-04) |
+| TC-PERF-01 | Inbox: 10,000 conversations, fling down and back up, frame durations inside the 16.7 ms budget at P90 and P99 | ✓ device | **pass** (2026-12-04) |
+| TC-PERF-02 | Conversation: one thread of 10,000 messages, the same | ✓ device | **pass**, re-run pending (2026-12-04) |
 | TC-PERF-03 | The inbox's first emission **over the real provider**: queries issued, rows returned per kind of query and contact lookups, for a seeded inbox of N threads x M messages with a blank snippet over a chosen share. Counts, not durations | report only | **P1 red** on the unfixed read (Step 2.8e); **P1 green after step 2.8j**, on the API 34 `google_apis` x86_64 emulator's real provider, in this container, 2026-12-16 (not a CI run; no run id): see Step 2.8j. P2, P3, P4 green |
 | TC-PERF-04 | The same cells compared as **growth ratios** on the threads axis and the messages axis, and the whole first emission against the repository's own read. Ratios only; no figure is a phone figure | report only | observed, **not a claim** (see Step 2.8e) |
 | TC-PERF-05 | The first conversation list and the first read of a thread arrive with **no virtual time spent** (not held for the 150 ms re-query window), and a change after it still waits the whole window (step 2.8i). A JVM test on virtual time, not a timing figure | ✓ | **pass** |
@@ -4837,7 +4845,7 @@ places that could disagree about which step owns a row is one too many.
 
 | Test | Step | Result |
 |---|---|---|
-| TC-ROLE-02/03 | 1.1 | **passed 2026-12-04, API 30 and API 36 `aosp_atd` emulators; stale since** (a routing change made them unable to pass, §3.5). Retargeted; **not recorded as passing again until a run is quoted here** |
+| TC-ROLE-02/03 | 1.1 | **passed 2026-12-04, API 30 and API 36 `aosp_atd` emulators; stale since** (a routing change made them unable to pass, §3.5). Retargeted. **Passing again in the `instrumented` job**: `main` at `5f75769d`, run 51608016739, 2026-12-24 |
 | Role offered in Settings on API 26 | 1.1 | **pass**, manual, API 26 emulator (docs/06 §1.1) |
 | SMS permissions granted with the role and revoked without it | 1.1 | **pass**, manual; not assertable from an instrumented test, for the reason in §3.5 |
 | TC-PERF-01 | 1.2d | **pass**, 2026-12-04, Pixel 9 Pro (§3.23); unaffected by the fixture change |

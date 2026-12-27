@@ -3195,6 +3195,11 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
   settings; anything that writes a channel's importance; a device row for the importance rule
   (the owner's queue).
 
+### 2.12 What v1 acceptance asks of the test catalogue (`TC-UC-06`; step id allocated by the coordinator, no new `TC-` id)
+
+- `docs/01` §6 criterion 4 reworded: `✓` cases pass in CI, `✓ device` cases are recorded in `docs/07` §7 with date and build. `TC-UC-06` written; `TC-ROLE-02/03`, `TC-READ-08` and `TC-UC-10` corrected to what runs.
+- **Not decided here:** whether the ML cases are in v1.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
