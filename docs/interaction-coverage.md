@@ -1,0 +1,383 @@
+# Interaction coverage: which options are tested together
+
+Status: analysis at `307b0d22` (v1 scope). It proposes tests. It adds none, and proposes no code change (`10` §4 rule 11).
+
+## 1. What this shows, in one page
+
+- Single features are well covered. **Arrival is also well covered in combination**: block, mute, archive and the channel switches are tested against each other.
+- **The gaps are where one feature deletes, hides or interrupts what another owns**: the app lock and the file picker, auto-clean and the SMS role, a waiting picture message and the archive, deleting a conversation and a scheduled message.
+- **14 ranked gaps and 6 unknowns.** 12 of the 14 are plain JVM tests; one needs an emulator and one is partly reachable on the JVM.
+- There are **26 dimensions, not about 17**: 9 settings, 5 per-conversation states, 8 platform states, 4 properties of a message.
+
+**How far to trust it.** A pair marked tested rests on a test's **name** or a citation, not on a re-read of its body. "No shared code" is from reading the code paths, not from a tool. Pairs are cross-referenced between **dimensions**; the generated cases give the value-level combinations but have not each been looked up. No mutant was run and nothing was executed for this document.
+
+## 2. Dimensions
+
+| # | Dimension | Values | Classes used, and why |
+|---|---|---|---|
+| 1 | Theme | light, dark, system | left out of every matrix: no behaviour reads it |
+| 2 | Mask codes during a call | off, on | with #19 as one "masking" state where only the product matters |
+| 3 | Auto-clean one-time codes + N | off, N days | off; younger than N, at N, older |
+| 4 | Auto-clean promotions + N | off, N days | the same |
+| 5 | App lock + grace | off; every time, 30 s, 1, 5, 15 min | every time / finite. `graceSeconds == 0` is its own branch; the four finite values differ only in the number compared (`elapsed > grace`) |
+| 6–9 | Channel switches: Personal, OTPs, Transactional, Promotional | on, off | one on/off "switch for this message's channel": one mapping, one lookup |
+| 10 | Pinned | no, yes | |
+| 11 | Archived | no, yes | |
+| 12 | Muted | no, yes | |
+| 13 | Sender blocked | no, yes | plus "one member of a group" where lists are built |
+| 14 | Moved by the user (override) | none, a tab | none / moved; only auto-clean cares which tab |
+| 15 | SMS role | held, lost | |
+| 16 | Contacts permission | granted, denied | |
+| 17 | Notification permission and system channel | allows, blocks | joined: both end in nothing posted |
+| 18 | Device screen lock | present, removed | |
+| 19 | Call state | idle, in call | |
+| 20 | Exact-alarm grant | yes, no | |
+| 21 | SIMs | present, removed | |
+| 22 | Reboot between scheduling and firing | no, yes | |
+| 23 | Sender is a saved contact | no, yes | |
+| 24 | Sender kind | DLT `-P/-T/-S/-G`, suffixless or short code, RBM agent, number, group | left out: the classifier's own tests cover it, and after classification only the category is read |
+| 25 | Message kind | SMS (single or multipart), MMS, MMS not yet downloaded | |
+| 26 | Holds a one-time code | no, yes | |
+
+## 3. Combinations that cannot exist, or cannot matter
+
+| Excluded | Reason |
+|---|---|
+| App lock on with no screen lock **at the time of switching on** | refused (FR-P1). "Removed afterwards" is a real state and is kept |
+| Blocked × channel switch, system notification setting, masking, code | a blocked message returns before any of them is read |
+| Muted × system setting, masking, code | nothing is posted either way |
+| Waiting MMS × switch, notification, masking, code | it is not classified or announced |
+| "Every time" grace × "within the grace period" | there is no such period |
+| Theme and font size × anything | rendering only |
+| Pairs marked "no shared code" below | the two are read by different code, or are independent filters |
+
+## 4. The matrix, by function
+
+**T** a test has the two together. **S** one mechanism serves both and one side is tested. **G** gap, ranked in §6. **?** unknown, §7.
+
+### A. A message arrives
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| blocked × muted | **T** | ArrivalMuteTest |
+| blocked × archived | **T** | ArrivalUnarchivesTest |
+| blocked × switch | **T** | TC-NOTIF-05 |
+| blocked × kind | **G** | gap 11 (waiting); SMS and MMS are tested |
+| muted × archived | **T** | OrganiseFlowTest, ArrivalMuteTest |
+| muted × switch | **T** | TC-NOTIF-05 |
+| muted × kind | **T** | SMS and MMS |
+| archived × pinned | **T** | a pinned archived thread comes back pinned |
+| archived × switch | **T** | TC-NOTIF-02 |
+| archived × system | **S** | un-archive runs after the post, whatever it did |
+| archived × kind | **G** | gap 3 (waiting); SMS and MMS are tested |
+| switch × system | **T** | TC-NOTIF-13 |
+| switch × contact | **T** | TC-NOTIF-03, the switch follows the verdict |
+| switch × kind | **T** | TC-NOTIF-01 |
+| switch × code | **S** | channel comes from the verdict |
+| system × kind | **S** | one post function |
+| call × contact | **S** | Copy OTP is offered independently of category |
+| call × kind | **S** | one post function |
+| call × code | **T** | SystemNotifierTest, ProcessIncomingSmsTest |
+| contact × kind | **T** | ProcessIncomingMmsTest |
+| contact × code | **T** | a personal message with a code |
+| kind × code | **S** | one classify path |
+
+Excluded: blocked×pinned (block returns before pin is read); blocked×system (nothing is posted); blocked×call (nothing is posted); blocked×contact (block is decided before the contact lookup); blocked×code (nothing is posted); muted×pinned (separate columns); muted×system (either one suppresses); muted×call (nothing is posted); muted×contact (separate reads); muted×code (nothing is posted); archived×call (no shared code); archived×contact (no shared code); archived×code (no shared code); pinned×switch (sort order only); pinned×system (sort order only); pinned×call (sort order only); pinned×contact (sort order only); pinned×kind (sort order only); pinned×code (sort order only); switch×call (switched off posts nothing); system×call (nothing is posted); system×contact (no shared code); system×code (no shared code).
+
+**Pairwise set: 12 cases** cover every value pair of the rows above, out of 352 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | blocked | muted | archived | pinned | switch | system | call | contact | kind | code |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | no | no | no | no | on | allows | idle | no | SMS | no |
+| 2 | no | no | yes | no | off | allows | idle | yes | MMS | yes |
+| 3 | yes | yes | yes | yes | on | allows | idle | yes | waiting | no |
+| 4 | no | no | no | yes | off | blocks | masking | no | MMS | no |
+| 5 | no | no | yes | no | on | blocks | masking | yes | SMS | yes |
+| 6 | no | yes | no | no | on | allows | idle | no | waiting | no |
+| 7 | yes | no | no | no | on | allows | idle | no | MMS | no |
+| 8 | no | yes | no | no | off | allows | idle | no | SMS | no |
+| 9 | no | no | no | no | on | allows | idle | no | SMS | yes |
+| 10 | no | no | no | no | on | allows | idle | no | waiting | no |
+| 11 | no | yes | no | no | on | allows | idle | no | MMS | no |
+| 12 | yes | no | no | no | on | allows | idle | no | SMS | no |
+
+</details>
+
+### B. Auto-clean selects and deletes
+
+Every other pair here is two independent "keep this message" filters joined by AND. No combination of two keep-filters can delete something either one alone would keep, so they are excluded and not counted.
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| switches × age | **T** | AutoCleanTest boundary and each switch its own N |
+| switches × pinned | **T** |  |
+| switches × archived | **T** |  |
+| switches × blocked | **G** | gap 6 |
+| switches × contact | **T** |  |
+| switches × contacts_perm | **G** | gap 7 |
+| switches × moved | **T** |  |
+| switches × role | **G** | gap 2 |
+| switches × kind | **T** | MMS promotion; codes by SMS |
+| contact × contacts_perm | **G** | gap 7 |
+
+**Pairwise set: 9 cases** cover every value pair of the rows above, out of 2304 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | switches | age | pinned | archived | blocked | contact | contacts_perm | moved | role | kind |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | codes | younger | no | no | no | no | granted | no | held | SMS |
+| 2 | codes | at N | yes | yes | yes | yes | denied | to Promotions | lost | MMS |
+| 3 | promos | younger | no | no | no | no | denied | no | held | SMS |
+| 4 | promos | at N | yes | yes | yes | yes | granted | to Promotions | lost | MMS |
+| 5 | both | younger | no | no | no | no | granted | no | held | SMS |
+| 6 | both | at N | yes | yes | yes | yes | denied | to Promotions | lost | MMS |
+| 7 | codes | older | no | no | no | no | granted | no | held | SMS |
+| 8 | promos | older | no | no | no | no | granted | no | held | SMS |
+| 9 | both | older | no | no | no | no | granted | no | held | SMS |
+
+</details>
+
+### C. The inbox, Archived and Blocked lists
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| blocked × archived | **T** | blocked and archived is in neither |
+| blocked × pinned | **S** | filter before sort |
+| blocked × muted | **T** | muting is not blocking |
+| blocked × moved | **T** | a move does not unblock |
+| blocked × group | **T** | one blocked member keeps the group listed |
+| archived × pinned | **T** |  |
+| archived × muted | **T** |  |
+| archived × moved | **S** | category is not used in Archived |
+| pinned × muted | **S** | independent marks on one row |
+| pinned × moved | **T** | moving a pinned conversation |
+| moved × group | **T** | a group is always Personal |
+
+Excluded: archived×group (keyed by thread); pinned×group (keyed by thread); muted×moved (separate); muted×group (keyed by thread).
+
+**Pairwise set: 6 cases** cover every value pair of the rows above, out of 96 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | blocked | archived | pinned | muted | moved | group |
+|---|---|---|---|---|---|---|
+| 1 | none | no | no | no | no | no |
+| 2 | none | yes | yes | yes | yes | yes |
+| 3 | all members | no | no | yes | yes | no |
+| 4 | all members | yes | yes | no | no | yes |
+| 5 | one member | no | yes | no | no | no |
+| 6 | one member | yes | no | yes | yes | yes |
+
+</details>
+
+### D. Deleting a conversation (ten-second undo)
+
+The pair that matters is **scheduled pending × delete itself** (gap 4): `DeleteConversation` never looks at scheduled messages.
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| pinned × archived | **T** | a deleted conversation's pin and archive go with it |
+| pinned × arrival_in_window | **S** | the spared thread keeps its row |
+| muted × archived | **S** | one forget call |
+| arrival_in_window × scheduled_pending | **S** | a sent scheduled message is a newer message |
+| arrival_in_window × lock | **?** | the window lives in a ViewModel; see unknown 3 |
+
+Excluded: pinned×muted (both go with the delete); pinned×scheduled_pending (separate); pinned×lock (separate); muted×arrival_in_window (separate); muted×scheduled_pending (separate); muted×lock (separate); archived×arrival_in_window (delete is offered in the inbox); archived×scheduled_pending (covered by the scheduled pair); archived×lock (separate); scheduled_pending×lock (separate).
+
+**Pairwise set: 4 cases** cover every value pair of the rows above, out of 64 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | pinned | muted | archived | arrival_in_window | scheduled_pending | lock |
+|---|---|---|---|---|---|---|
+| 1 | no | no | no | no | no | off |
+| 2 | no | no | yes | yes | no | off |
+| 3 | yes | yes | no | no | yes | locks in window |
+| 4 | yes | yes | yes | yes | yes | locks in window |
+
+</details>
+
+### E. A scheduled message fires
+
+Recipient blocked or archived is a gap on its own (gaps 10 and 14), not through a second dimension.
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| lateness × role | **S** | refused send is FAILED; lateness is decided first |
+| lateness × exact | **T** | AlarmManagerSchedulerTest, FireScheduledMessageTest |
+| lateness × reboot | **T** | 59 and 61 minutes on boot |
+| role × reboot | **S** | re-arm then refused send |
+| sim × reboot | **?** | subscription ids across a reboot or SIM swap; phone |
+| exact × reboot | **T** | re-arm |
+| reboot × notifications | **S** | posted by the same notifier |
+
+Excluded: lateness×sim (SIM is read only when sending); lateness×recipient (separate); lateness×notifications (state is stored either way); role×sim (a lost role fails before the SIM matters); role×exact (separate); role×recipient (separate); role×notifications (separate); sim×exact (separate); sim×recipient (separate); sim×notifications (separate); exact×recipient (separate); exact×notifications (separate); reboot×recipient (separate); recipient×notifications (separate).
+
+**Pairwise set: 6 cases** cover every value pair of the rows above, out of 288 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | lateness | role | sim | exact | reboot | recipient | notifications |
+|---|---|---|---|---|---|---|---|
+| 1 | early | held | present | granted | no | normal | allowed |
+| 2 | early | lost | present | not | yes | normal | allowed |
+| 3 | within 1 h | held | removed | granted | yes | normal | off |
+| 4 | within 1 h | lost | removed | not | no | normal | off |
+| 5 | over 1 h | held | present | granted | no | normal | allowed |
+| 6 | over 1 h | lost | present | not | yes | normal | allowed |
+
+</details>
+
+### F. Export and import
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| direction × format | **T** | ExportFlowTest, EncryptedFlowTest |
+| direction × role | **T** | import refused without the role; export needs none |
+| direction × lock | **G** | gap 1 |
+| direction × thread | **G** | gap 13 (import into an archived thread) |
+| direction × autoclean | **T** | the import result says auto-clean is on |
+| format × role | **S** | one check before either reader |
+| format × lock | **G** | gap 1 (the passphrase step adds a second wait) |
+
+Excluded: format×thread (bytes only); format×autoclean (separate); role×lock (separate); role×thread (separate); role×autoclean (separate); lock×thread (separate); lock×autoclean (separate); thread×autoclean (covered under auto-clean).
+
+**Pairwise set: 6 cases** cover every value pair of the rows above, out of 96 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | direction | format | role | lock | thread | autoclean |
+|---|---|---|---|---|---|---|
+| 1 | export | plain | held | off | normal | off |
+| 2 | export | encrypted | lost | locks while the picker is open | blocked | on |
+| 3 | import | plain | lost | locks while the picker is open | normal | off |
+| 4 | import | encrypted | held | off | blocked | on |
+| 5 | export | plain | held | off | archived | off |
+| 6 | import | plain | held | off | archived | off |
+
+</details>
+
+### G. Where a one-time code can be read during a call
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| surface × masking | **T** | Inbox/Conversation/Blocked/Search masking tests; gap 12 (archived) |
+| surface × kind | **S** | one mask function on the body text |
+| masking × kind | **S** | one mask function on the body text |
+
+**Pairwise set: 14 cases** cover every value pair of the rows above, out of 28 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | surface | masking | kind |
+|---|---|---|---|
+| 1 | conversation | setting on, in call | SMS |
+| 2 | conversation | off or idle | MMS |
+| 3 | inbox | setting on, in call | MMS |
+| 4 | inbox | off or idle | SMS |
+| 5 | archived | setting on, in call | SMS |
+| 6 | archived | off or idle | MMS |
+| 7 | blocked | setting on, in call | SMS |
+| 8 | blocked | off or idle | MMS |
+| 9 | search | setting on, in call | SMS |
+| 10 | search | off or idle | MMS |
+| 11 | notification | setting on, in call | SMS |
+| 12 | notification | off or idle | MMS |
+| 13 | copy or forward | setting on, in call | SMS |
+| 14 | copy or forward | off or idle | MMS |
+
+</details>
+
+### H. Coming back through the app lock
+
+| Pair | Status | Evidence or reason |
+|---|---|---|
+| grace × away | **T** | AppLockTest, AppLockActivityTest |
+| grace × screen_lock | **S** | the gate reads capability after locking |
+| grace × entry | **T** | rotation with every time |
+| away × screen_lock | **T** | TC-LOCK-02, 03 |
+| away × entry | **G** | gap 1 (file picker); tap and share are covered by ADR-0027 and activity state |
+
+Excluded: screen_lock×entry (entry state is outside the gate).
+
+**Pairwise set: 11 cases** cover every value pair of the rows above, out of 30 legal combinations.
+
+<details><summary>The cases</summary>
+
+| # | grace | away | screen_lock | entry |
+|---|---|---|---|---|
+| 1 | every time | beyond | present | launcher |
+| 2 | finite | within | present | launcher |
+| 3 | finite | beyond | removed | notification tap |
+| 4 | every time | beyond | removed | shared text |
+| 5 | finite | within | removed | shared text |
+| 6 | every time | beyond | present | rotation |
+| 7 | every time | beyond | present | file picker returns |
+| 8 | finite | within | present | rotation |
+| 9 | finite | within | present | file picker returns |
+| 10 | every time | beyond | present | notification tap |
+| 11 | finite | within | present | notification tap |
+
+</details>
+## 5. Sequences pairwise cannot see
+
+| Sequence | State |
+|---|---|
+| archive → SMS or MMS arrives → back in the inbox, notified | tested |
+| pin → archive → arrives → back, still pinned | tested |
+| archive → **picture not yet downloaded** arrives | **gap 3** |
+| delete → undo; delete → message arrives in the window | tested |
+| **schedule → delete the conversation → time comes** | **gap 4** |
+| schedule → reboot → fires, on time and late | tested with a stand-in for the reboot; device row 2.6-a |
+| schedule → edit → old alarm fires | tested |
+| lock → message arrives → unlock | a source scan keeps the receive path free of the lock; device row 2.8-b |
+| **lock on → open a file picker → return after the grace period** | **gap 1** |
+| block → message arrives → unblock → it is back in the list | tested for the list |
+| **… → and in the right tab** | **gap 5** |
+| move → undo | tested, category and date |
+| channel off → message → on → next one notifies | tested |
+| mute → message → unmute | tested |
+| role lost → scheduled send fires | tested |
+| role lost → **auto-clean runs** | **gap 2** |
+
+## 6. Uncovered interactions, ranked by how likely a real defect is
+
+"Behaviour" says whether the code does something plainly wrong if the reading is right, or does something no requirement speaks to (the owner decides before a test can assert anything).
+
+| # | Interaction | What the code does, as read | Behaviour | Needs |
+|---|---|---|---|---|
+| 1 | **App lock × export or import** | The system file picker backgrounds the app. Past the grace period (at once with "every time") the gate removes all content, including the three `rememberLauncherForActivityResult` registrations in `BackupRoute`. ADR-0027 records that navigation state is lost; it does not mention results from a picker. Whether the export still runs, runs unseen, or is dropped is **not known** | likely defect | Robolectric for the gate and launcher; emulator or phone for the real picker (near row 2.8-c) |
+| 2 | **Auto-clean × SMS role lost** | `AutoClean.run` asks nothing about the role. `DeleteMessages` ignores what the provider deleted, then forgets the labels. If the provider **ignores** a non-default app's delete and does not throw, and read access survives, messages stay while their labels go, and the run reports them deleted | likely defect, **resting on unverified platform behaviour** | emulator (`instrumented`) |
+| 3 | **Archived × picture not yet downloaded** | Only a downloaded MMS un-archives (`ProcessIncomingMms`). The waiting row is stored by `StoreMmsNotification`, which does not. With data off, or a failed download, the thread stays in Archived and nothing is announced. (Not announcing a waiting message is deliberate, `06` 1.5d; staying out of sight is not addressed there.) | against FR-M15 ("a new message in an archived thread brings it back") | JVM |
+| 4 | **Delete conversation × pending scheduled message** | `DeleteConversation` does not look at scheduled messages. It will still send, to a conversation the user removed | unspecified | JVM |
+| 5 | **Block → unblock × category** | A blocked arrival is stored with no label. Unblocking labels nothing. It waits for the catch-up, once per process, so the thread can sit in the wrong tab until the app is next started | likely defect | JVM |
+| 6 | **Auto-clean × blocked sender** | Auto-clean never reads the block list. A blocked message is deletable only once a scan or catch-up has labelled it, so whether the Blocked folder is cleaned depends on timing | unspecified, and not consistent | JVM |
+| 7 | **Auto-clean × contacts permission denied** | A refused lookup reads as "not a contact", so the protection for saved contacts is silently off. Reaches only messages labelled Transactional-with-a-code or Promotional | likely defect, narrow | JVM |
+| 8 | **Search × blocked sender** | Search has no block filter: blocked messages appear in results | unspecified | JVM |
+| 9 | **Group × one blocked member sends** | The arrival check is per sender: no notification, no label, no un-archive, while the group stays listed | unspecified | JVM |
+| 10 | **Scheduled send × recipient since blocked** | It sends | unspecified | JVM |
+| 11 | **Blocked × picture not yet downloaded** | The push receiver does not consult the block list, so a blocked sender's picture is still fetched, on the user's data | unspecified | JVM |
+| 12 | **Masking × Archived list** | Archived uses the same row as the inbox, which masks. No test says so | coverage only | JVM |
+| 13 | **Import × archived thread** | Imported messages land in the archived thread and stay out of sight | unspecified | JVM |
+| 14 | **Scheduled or composed send × archived thread** | Only arrivals un-archive; the sent message stays in Archived | unspecified | JVM |
+
+**Phone or emulator:** 1 (in part) and 2. Everything else is a JVM or Robolectric test. None of the 14 needs the owner's phone before an emulator has been tried.
+
+## 7. Unknown: could not be judged from the code
+
+1. **Scheduled send × a SIM removed or swapped**, or ids changing across a reboot. Needs a phone with two SIMs.
+2. **Notifications off × a scheduled message that did not go.** FR-M21 says the app "says plainly". Whether anything outside the Scheduled screen says it was not traced.
+3. **Delete's undo window × the lock engaging or the app being left.** The delete lives in a ViewModel; whether it commits, or is dropped (the safe direction), was not established.
+4. **Role lost × notifications already posted:** their Reply, Mark read and Copy actions. A reply that cannot be sent is logged and tested; what the user sees is not.
+5. **App lock × actions on a notification.** Reply works while locked, by design (the lock covers screens). Whether the owner expects that is a question, not a gap.
+6. **Lock × a half-written scheduled edit** (`rememberSaveable` inside content that is removed): probably lost, as ADR-0027 accepts for drafts.
+
+## 8. Checked and found not to be gaps
+
+- **Move to Promotions × auto-clean:** a move rewrites all of the sender's labels to `USER_OVERRIDE`, which auto-clean never deletes.
+- **Masking × search, Blocked, conversation, copy, forward, notification:** each tested.
+- **Block, mute, archive, channel switch against each other on arrival:** tested.
+- **Import × auto-clean:** the import result already says auto-clean is on.
