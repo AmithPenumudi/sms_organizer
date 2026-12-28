@@ -3208,9 +3208,9 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 
 ### 2.14 The walk scrolls on a real screen (step id allocated by the coordinator; no new `TC-` id)
 - **Why:** `docs/07` recorded the walk's scroll as never seen on a real screen. It had never moved one: the swipes were off a 320x640 screen, and every "gone" was judged on the first screen.
-- **Scope:** a fixture with rows below the fold; swipes sized from the screen; lookups down and up; the fake `adb` refuses an off-screen swipe.
+- **Scope:** a fixture with rows below the fold; swipes sized from the screen; lookups that read the whole list; the fake `adb` refuses an off-screen swipe.
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
-- **Not built:** scrolling more than one screen each way; any new assertion.
+- **Not built:** lists longer than ten swipes; any new assertion.
 
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.

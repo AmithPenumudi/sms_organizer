@@ -146,25 +146,34 @@ screen_size() {
   read -r SCREEN_W SCREEN_H <<< "$(adb shell wm size 2> /dev/null | tr -d '\r' | sed -n 's/.*: \([0-9][0-9]*\)x\([0-9][0-9]*\).*/\1 \2/p' | tail -1)"
   [ -n "$SCREEN_H" ] || not_measured "the screen's size could not be read, so no scroll could be placed on it"
 }
-scroll_down() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 4)) 300; sleep "$SETTLE"; }
-scroll_up() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H / 4)) $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) 300; sleep "$SETTLE"; }
-# One screen below, then one above; the list is put back unless the needle was found. Only a swipe that CHANGED the screen is undone or reported:
-# at an end of the list the swipe does nothing, and undoing it would move the list somewhere nobody asked.
-MOVED=0; FOUND_DIR=""
-look_beyond() { # needle
-  local dir before back
+scroll_down() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 4)) 1000; sleep "$SETTLE"; }
+scroll_up() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H / 4)) $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) 1000; sleep "$SETTLE"; }
+# The WHOLE list: up to its top, then down page by page to its end, and EVERY dump is checked. An earlier version looked one screen down, swiped
+# back and then looked up: the swipe back overshot to the top, bringing the row into view, and the "up" swipe, unable to move, returned "not
+# found" without reading the screen it was on (run 52170145444, TC-SEL-01). The swipes are slow so that they drag and do not fling past rows.
+MOVED=0; FOUND_DIR=""; MAX_PAGES="${WALK_MAX_PAGES:-10}"
+look_beyond() { # needle: 0 = found, and the list is left showing it. 1 = nowhere in the list. A list with no end in MAX_PAGES is not measured.
+  local dir before page
   MOVED=0; FOUND_DIR=""
-  for dir in down up; do
-    back=up; [ "$dir" = up ] && back=down
-    before="$("${UIA[@]}" texts "$CUR")"
-    "scroll_$dir"
-    dump_now
-    [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] && continue
-    MOVED=1
-    "${UIA[@]}" has "$CUR" "$1" && { FOUND_DIR="$dir"; return 0; }
-    "scroll_$back"; dump_now
+  for dir in up down; do
+    for ((page = 0; page < MAX_PAGES; page++)); do
+      before="$("${UIA[@]}" texts "$CUR")"
+      "scroll_$dir"
+      dump_now
+      [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] || MOVED=1
+      "${UIA[@]}" has "$CUR" "$1" && { FOUND_DIR="$dir"; return 0; }
+      [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] && break
+    done
+    [ "$page" -lt "$MAX_PAGES" ] || not_measured "the list did not end within $MAX_PAGES swipes $dir, so nothing can be said about '$1'"
   done
   return 1
+}
+back_to_top() {
+  local before page
+  for ((page = 0; page < MAX_PAGES; page++)); do
+    before="$("${UIA[@]}" texts "$CUR")"; scroll_up; dump_now
+    [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] && return 0
+  done
 }
 wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0 if it appeared. With scroll=1 and no luck, one look a screen further down
   local end=$((SECONDS + ${2:-$WAIT}))
@@ -177,8 +186,8 @@ wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0
   [ "${3:-0}" = 1 ] || return 1
   # A dump holds only what is VISIBLE: a lazy list leaves a row outside the screen out. Below it (rows with equal stamps change order from run
   # to run), or ABOVE it: a list keeps its first visible row, so a row Undo restores before that one is out of sight upwards (run 52150706836).
-  look_beyond "$1" || return 1
-  note "[walk] '$1' was not on the first screen; found after scrolling one screen $FOUND_DIR"
+  look_beyond "$1" || { back_to_top; return 1; }
+  note "[walk] '$1' was not on the first screen; found after scrolling $FOUND_DIR"
 }
 must_find() { wait_for "$1" "$WAIT" 1 || { show "not-found-$(echo "$1" | tr -c 'A-Za-z0-9' '_')"; not_measured "the label '$1' was not found, so the step that needs it could not be taken"; }; }
 tap() { must_find "$1"; local xy; xy="$("${UIA[@]}" centre "$CUR" "$1")"; [ -n "$xy" ] || not_measured "'$1' has no bounds"; say "tap '$1' at $xy"; adb shell input tap $xy; sleep "$SETTLE"; }
@@ -198,11 +207,12 @@ expect_gone() { # name needle guard: the needle must go, and the guard must be o
     "${UIA[@]}" has "$CUR" "$guard" || { show "guard-missing"; not_measured "$name: the guard '$guard' is not on screen, so the absence of '$needle' would prove nothing"; }
     if ! "${UIA[@]}" has "$CUR" "$needle"; then
       # A dump holds only what is VISIBLE, so a row scrolled out of view reads as gone (a real run lost VM-TESTBK below the fold when equal provider
-      # stamps shuffled the list). Look one screen further down and one up before calling it absent.
+      # stamps shuffled the list). Look through the whole list before calling it absent.
       if look_beyond "$needle"; then
-        if [ "$FOUND_DIR" = down ]; then scroll_up; else scroll_down; fi
-        fail "$name  ('$needle' is $FOUND_DIR of the first screen: not gone)"; return
+        back_to_top
+        fail "$name  ('$needle' is off the first screen, $FOUND_DIR: not gone)"; return
       fi
+      [ "$MOVED" = 0 ] || back_to_top
       # Said only when the list really continued: a swipe that shows the same texts proves nothing about a longer list.
       [ "$MOVED" = 0 ] || note "[walk] '$needle': absence confirmed only after scrolling (the list continued past the first screen)"
       pass "$name  ('$needle' gone, '$guard' present, nothing beyond the screen)"; return
@@ -273,7 +283,7 @@ open_tab_with() { # label: the first tab that shows a node with this label (the 
     tap "$t"
     dump_now
     "${UIA[@]}" has "$CUR" "$1" && return 0
-    if look_beyond "$1"; then note "[walk] '$1' was not on the first screen of $t; found after scrolling one screen $FOUND_DIR"; return 0; fi
+    if look_beyond "$1"; then note "[walk] '$1' was not on the first screen of $t; found after scrolling $FOUND_DIR"; return 0; fi
   done
   show "no-tab-has"
   not_measured "no tab shows '$1'"

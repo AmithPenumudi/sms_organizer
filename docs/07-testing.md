@@ -4236,7 +4236,14 @@ was green while no swipe on a device moved anything. The earlier six were checks
 outside 320x640, and with the old coordinates `testbk_below` and `stays_below` fail. **Two different situations before this step, not one:** until the end of step 2.8o `expect_gone` did not scroll at all; after it, it swiped off the screen.
 
 **A second defect with the same symptom: the lookup only ever looked downwards.** A list keeps its first visible row, so a row Undo restores before it is out of sight **upwards**. Run 52150706836 failed `TC-SEL-01: one undo restores the third` that
-way. Lookups now look one screen down and one screen up, for presence and absence. Fixing the coordinates alone would not have fixed this.
+way. Lookups then looked one screen down and one screen up (and that was wrong too: see below); they now read the whole list. Fixing the coordinates alone would not have fixed this.
+
+**A third defect, in the fix for the second (found by the coordinator reading run 52170145444, whose `screen walk` job failed while the job being read passed).** The two-way lookup swiped down, swiped back, then swiped up. A swipe back
+is not the inverse of a swipe: near the top it overshot to the top and brought the row into view, and the "up" swipe, unable to move, returned "not found" **without reading that screen**. `TC-SEL-01: one undo restores the third` failed with
+`AD-OTPDMO` in the very dump the failure printed. The same commit (`888ec616`) passed in run 52167596257: the three rows share a stamp, so which of them is top, and so restored above the view, varies between runs. **Not the 45 s wait** (the
+row was on screen after it) **and not the emulator** (the graphics messages in that log appear in the passing run too). **The same hole let an absence pass**: with a moved row still in the list above the view, that code reports TC-MOVE-01 as passed (scenario
+`moved_stays_above,restore_overshoots`, which the new code fails). The lookup now goes to the top of the list and reads every screen to its end, with slow swipes that do not fling past rows; a list that does not end in ten swipes is not measured.
+Before step 2.14 no walk run had failed that third check: the list fitted the screen. **The rule this adds: read every job of a run**, not the run's conclusion and not the one job you care about.
 
 **Does looking further weaken anything?** Every `expect` in `walk.sh` was examined and none means "visible without scrolling" (none is about layout, order or pinning). The four that came closest: TC-SEL-04's "back deselects rather than leaving
 the screen" (it means we are still on the inbox, which a swipe on another screen cannot fake); "the header names the sender" (a header does not scroll); "the move is acknowledged" (a snackbar, outside the list); "the menu offers Move to

@@ -71,6 +71,7 @@ def visible():
         if sc("block_keeps_self") and t[0] == "VM-BLKTST": hidden = False      # the blocked thread itself stays, its other route goes
         if sc("short_block_noop") and t[0] == "56767": hidden = False
         if sc("testbk_above") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and st.get("pos", 0) != -1: continue             # it exists, a screen up
+        if sc("restore_overshoots") and t[0] == "VM-LONGCO" and st.get("pos", 0) == 1: continue                          # a page down looks different
         if sc("testbk_below") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and st.get("pos", 0) != 1: continue  # it exists, a screen down
         if sc("stays_below") and t[0] == "AX-BLKTST":                           # the other route is NOT removed, but sits below the fold
             hidden = False
@@ -80,6 +81,7 @@ def visible():
     return out
 def tab_of(t):
     if sc("move_lost") and t[0] in st["moved"]: return "nowhere"          # it left Transactions and arrived nowhere
+    if sc("moved_stays_above") and t[0] == "VM-TESTBK" and st.get("pos", 0) == -1 and st.get("tab") == "trans": return "trans"   # moved, yet still here, a screen up
     return st["moved"].get(t[0], t[1])
 def unread(t):
     if st["allread"] and not (sc("allread_partial") and tab_of(t) == "promo"): return 0
@@ -332,8 +334,11 @@ elif line.startswith("input swipe"):
     if p[2] == p[4] and p[3] == p[5] and int(p[6]) >= 500: long(label_at(int(p[3]))); save()
     elif p[3] != p[5] and max(int(p[2]), int(p[4])) < 320 and max(int(p[3]), int(p[5])) < 640:     # a swipe off the screen scrolls nothing, as on a device
         pos = st.get("pos", 0)                                                  # -1 a screen above, 0 where the list opens, 1 a screen below
-        if int(p[3]) > int(p[5]): pos = 0 if pos < 0 else (1 if sc("testbk_below") or sc("stays_below") else pos)
-        else: pos = 0 if pos > 0 else (-1 if sc("testbk_above") else pos)        # a list with nothing further that way does not move
+        below = sc("testbk_below") or sc("stays_below") or sc("restore_overshoots")
+        above = sc("testbk_above") or sc("moved_stays_above")
+        if int(p[3]) > int(p[5]): pos = 0 if pos < 0 else (1 if below else pos)  # a list with nothing further that way does not move
+        elif pos > 0: pos = -1 if sc("restore_overshoots") else 0               # the swipe back goes further than the swipe there did
+        else: pos = -1 if above else pos
         st["pos"] = pos; save()
 sys.exit(0)
 '''
@@ -372,6 +377,8 @@ CASES = [
     ("TC-BLK-01: the blocked thread itself stays", "block_keeps_self", {}, 1),
     ("a row to act on that sits a screen down is found by scrolling, not reported missing", "testbk_below", {}, 0),
     ("a row that sits a screen UP (an Undo restoring above the view) is found by scrolling back", "testbk_above", {}, 0),
+    ("a row above the view that only a swipe back overshoots into is found (run 52170145444)", "testbk_above,restore_overshoots", {}, 0),
+    ("and the same must not read as gone: a moved row still in Transactions, above (the old lookup PASSED this)", "moved_stays_above,restore_overshoots", {}, 1),
     ("TC-BLK-02: the other route stays, below the fold", "stays_below", {}, 1),
     ("TC-BLK-01: an empty Blocked list", "blocked_list_empty", {}, 1),
     ("TC-BLK-03: a short code block that blocks nothing", "short_block_noop", {}, 1),
