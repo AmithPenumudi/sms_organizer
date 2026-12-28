@@ -399,7 +399,7 @@ The behaviour marked "unspecified" above was **decided by the owner on 2026-12-2
 
 ### 6.3 Decision log: the owner, 2026-12-28
 
-Fourteen decisions, each **decided by the owner on 2026-12-28**. They are requirements, not assumptions. The matrix above can be regenerated; this cannot. **`01` and the ADRs do not yet say most of them**; that is the coordinating session's to allocate. "Built" is as read on this branch with `main` merged; nothing was run.
+Eighteen decisions, each **decided by the owner on 2026-12-28**, and one by the coordinating session, marked as such. They are requirements, not assumptions. The matrix above can be regenerated; this cannot. **`01` and the ADRs do not yet say most of them**; that is the coordinating session's to allocate. "Built" is as read on this branch with `main` merged; nothing was run.
 
 | # | Asked | Chosen | What it costs | Built? |
 |---|---|---|---|---|
@@ -417,6 +417,14 @@ Fourteen decisions, each **decided by the owner on 2026-12-28**. They are requir
 | D12 | Should you be told about a picture that has not downloaded yet? | No. One alert per message, when it lands (step 1.5d-i stands) | **a picture whose download fails is never announced**; the only sign is "Download failed" in the thread | **yes** (today's behaviour) |
 | D13 | If someone is already blocked, may you schedule or send a message to them? | **No. Refused.** The rule closes in both directions | to write to a blocked contact you unblock first | **no**: nothing on a send path reads the block list |
 | D14 | Do failed or interrupted messages stop you blocking? | **No. Only a genuinely pending scheduled message does.** You can always block a spammer | a failed message to a blocked contact stays on the Scheduled screen | **no** (part of D5) |
+| D15 | What if contacts access was never granted? | Auto-clean is **unavailable**, and the switches say why rather than silently doing nothing | no clean-up at all for someone who declines contacts; the owner accepted that over running without the saved-contact protection | **no** |
+| D16 | Does the Blocked folder get its own switch and age? | No. It **rides the two existing switches**; with neither on, Blocked is not cleaned | Blocked cannot be cleaned on its own | **no** |
+| D17 | Inside Blocked, do pinned conversations, your own sent messages and undated messages go too? | **All of them** | **an undated message has no usable date, so its age was never established: a feature whose rule is age deletes something whose age is unknown. Deliberate, not a bug** | **no** |
+| D18 | With app lock on, does the call screen's quick reply need unlocking? | **Yes** | a quick reply during a call takes an unlock | **no: it sends today** |
+
+**D18 reframes D9.** The rule is not "notification actions consult the lock". It is: **anywhere that composes and sends new content requires unlocking**. Retry is exempt (D11) because it re-sends content already approved. The building of this is with step 2.21.
+
+**A coordinating session's decision, not the owner's (CD1), reversible if the owner disagrees:** when both auto-clean switches are on with different ages, Blocked uses the **longer** age. The deletion cannot be undone, ignores type and reaches pinned and undated messages, so an ambiguous setting should delete less.
 
 **Why D10's rules look inconsistent and are not.** Outside the Blocked folder, auto-clean keeps unread messages and anything from a saved contact, because the user might still want them. Inside it, the user has already said they do not. So the usual refusal rules do not apply there. Do not "fix" this.
 
@@ -434,11 +442,13 @@ Fourteen decisions, each **decided by the owner on 2026-12-28**. They are requir
 **For whoever builds these, to answer and not to guess** (to be asked of the owner when the work is allocated, not before)
 - D1: the delete is deferred ten seconds. What happens to a message that falls due inside that window?
 - D13: what does a refusal look like from the call screen's quick reply, which has no screen of ours to show a dialog on?
-- D10: each auto-clean switch has its own age and both are off by default. Which age applies in Blocked, and does anything go with both off? Do pinned threads, your own sent messages and undated messages in Blocked go too? Does the 1,000-per-run cap apply?
+- D10: does the 1,000-per-run cap apply in Blocked? (The ages are D16 and CD1; what goes is D17.)
 
-**Built:** D8, D11 and D12 describe what the app does today. **D1 to D7, D9, D10, D13 and D14 are new work** (D2 is partly there), and cannot be asserted on a phone until built.
+**Built:** D8, D11 and D12 describe what the app does today. **The other fifteen are new work** (D2 is partly there), and cannot be asserted on a phone until built.
 
 ### 6.4 Combinations to forbid rather than define
+
+**The standing caution: a forbidden state is only forbidden once you have enumerated every route in, and the routes are usually found in the code, not in the decision.** Three rules written on 2026-12-28 were found leaky at a seam nobody was watching: blocking's two orderings, the revival of a failed scheduled message, and the call screen outside the notification layer.
 
 An unreachable state needs no behaviour and no test; a reachable one needs both, for good. **Forbidding a combination only works if every route into it is forbidden.** A rule that blocks one ordering and not the other does not make the state unreachable; it makes it rarer and harder to find. So each entry lists its routes, as traced in the code; a route not traced is a route not closed.
 
@@ -453,15 +463,15 @@ An unreachable state needs no behaviour and no test; a reachable one needs both,
 
 | State | Every route to close |
 |---|---|
-| a message scheduled or going to a blocked contact (D5, D13, D14) | (1) **Block** with one pending: one entry point, the conversation screen's block, so check in `BlockSender`. (2) **Schedule** to a blocked contact: `ScheduleMessage`. (3) **Revive**: block while a scheduled message has failed, been missed or interrupted (allowed, D14), then Retry, Send now or Send again, on the screen or the notification: all through `SendScheduledNow`, which puts it back to pending. (4) **Send**: conversation composer, new-message screen, call-screen quick reply and notification reply, all through `SendMessage`. (5) **Retry** on a failed bubble or its notification: `RetrySend` **does not go through `SendMessage`**. Numbers must be compared by the block key, not as typed |
-| auto-clean running without contacts access (D3) | the daily worker; the preview in Settings; access revoked mid-run |
+| a message scheduled or going to a blocked contact (D5, D13, D14) | (1) **Block** with one pending: one entry point, the conversation screen's block, so check in `BlockSender`. (2) **Schedule** to a blocked contact: `ScheduleMessage`. (3) **Revive**: block while a scheduled message has failed, been missed or interrupted (allowed, D14), then Retry, Send now or Send again, on the screen or the notification: all through `SendScheduledNow`, which puts it back to pending. (4) **Send**: conversation composer, new-message screen, call-screen quick reply and notification reply, all through `SendMessage`. (5) **Retry** on a failed bubble or its notification: `RetrySend` **does not go through `SendMessage`**. Numbers must be compared by the block key, not as typed. **So the guard belongs where a message is sent, not only where it is scheduled** |
+| auto-clean running without contacts access (D3, D15) | the daily worker; the preview in Settings; turning a switch on; access revoked mid-run; access never granted |
+| new content sent without unlocking (D9, D18) | the notification **Reply** action, including one already posted before the lock was turned on; the **call-screen quick reply** (`HeadlessSmsSendService`). The in-app screens and a shared-text intent are already behind the lock. Retry is exempt (D11) |
 | a blocked sender's picture being fetched (D6) | the automatic fetch on the push; a redelivered push after a failure; the **Download** button (`DownloadWaitingMms`), if a waiting row is stored. A push naming no sender cannot be checked |
 
 **Candidates, not decisions**
 
 | State | Every route to close |
 |---|---|
-| replying without unlocking (D9 is decided; *how* is open) | posting no Reply action while the lock is on, as ADR-0020 does with Copy code, closes new notifications only. Also: a notification posted before the lock was turned on; and the **call-screen quick reply**, which sends without unlocking and was not asked about |
 | Reply offered to a sender that cannot be replied to (§6.2) | the notification action; the conversation composer for that thread |
 
 The app lock × file picker (gap 1) and a removed SIM cannot be forbidden this way: the picker and the SIM are outside the app's control. In the pairwise set, "recipient blocked" in function E is an impossible value once all five routes are closed. It is possible today, so the cases are left as generated.
