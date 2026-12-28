@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,6 +43,7 @@ class SettingsAutoCleanTest {
     private var preview: suspend (
         AutoCleanSettings,
     ) -> AutoClean.Count = { AutoClean.Count(otps = 12, promotions = 30) }
+    private var contactsGranted = true
     private val viewModel by lazy {
         SettingsViewModel(
             settings,
@@ -51,6 +53,7 @@ class SettingsAutoCleanTest {
             },
             lockCapability = ::available,
             notificationCapability = ::allowAllNotifications,
+            contactsAccess = { contactsGranted },
         )
     }
 
@@ -270,6 +273,45 @@ class SettingsAutoCleanTest {
         }
 
     // ---- the screen ----
+
+    /** Step 2.16: unavailable and saying why, not a switch that silently does nothing. */
+    @Test
+    fun `without contacts access a switch cannot be turned on, and the screen says why`() {
+        val events = mutableListOf<SettingsEvent>()
+        show(SettingsUiState(canReadContacts = false), events)
+
+        compose.onNodeWithTag(SettingsTestTags.CLEAN_OTP).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(SettingsTestTags.CLEAN_PROMO).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(SettingsTestTags.CLEAN_NEEDS_CONTACTS).performScrollTo().assertIsDisplayed()
+        assertThat(events).isEmpty()
+    }
+
+    /** Turning off can only delete less, so it stays possible; there is nothing else to choose. */
+    @Test
+    fun `without contacts access a switch that is on can still be turned off`() {
+        val events = mutableListOf<SettingsEvent>()
+        show(SettingsUiState(autoClean = otpOn, canReadContacts = false), events)
+
+        compose.onNodeWithTag(SettingsTestTags.cleanOtpDays(7)).assertDoesNotExist()
+        compose.onNodeWithTag(SettingsTestTags.CLEAN_OTP).performScrollTo().performClick()
+
+        assertThat(events).containsExactly(SettingsEvent.ChooseAutoClean(otpOn.copy(otpEnabled = false)))
+    }
+
+    @Test
+    fun `contacts access is asked again when the screen comes back`() =
+        runTest {
+            contactsGranted = false
+            viewModel.uiState.test {
+                assertThat(expectMostRecentItem().canReadContacts).isFalse()
+
+                contactsGranted = true
+                viewModel.onRefreshContactsAccess()
+
+                assertThat(expectMostRecentItem().canReadContacts).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 
     @Test
     fun `the switches show what is stored, and a day choice appears only for a switch that is on`() {

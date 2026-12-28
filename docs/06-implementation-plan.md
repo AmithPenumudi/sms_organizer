@@ -3228,6 +3228,7 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 ### 2.16 Auto-clean stops when it cannot see contacts (owner's decision 2026-12-28; step id allocated by the coordinator)
 
 - `AutoClean` refuses to run, and `preview` to count, without contacts access; the worker logs why.
+- Settings: the switches cannot be turned on then, and a line says contacts access is needed.
 - The contact rule asks `ContactRepository.isSaved`, which throws where `lookup` answers null.
 - **Done when:** `AutoCleanTest` and `PhoneLookupContactRepositoryTest` show no delete without contacts, before or during a run.
 

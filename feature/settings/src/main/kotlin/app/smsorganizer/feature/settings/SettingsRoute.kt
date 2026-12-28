@@ -35,6 +35,7 @@ fun SettingsRoute(
     LifecycleResumeEffect(viewModel) {
         viewModel.onRefreshLockCapability()
         viewModel.onRefreshNotificationCapability()
+        viewModel.onRefreshContactsAccess()
         onPauseOrDispose {}
     }
 

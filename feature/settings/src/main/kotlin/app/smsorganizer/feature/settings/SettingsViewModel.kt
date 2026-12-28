@@ -54,7 +54,10 @@ class SettingsViewModel(
      * (ADR-0041).
      */
     private val notificationCapability: NotificationCapability,
+    /** Step 2.16: whether contacts access is granted, without which auto-clean does not run. */
+    private val contactsAccess: () -> Boolean,
 ) : ViewModel() {
+    private val contacts = MutableStateFlow(contactsAccess())
     private val capability = MutableStateFlow(lockCapability.check())
     private val notifications = MutableStateFlow(notificationCapability.check())
     private val confirming = MutableStateFlow<AutoCleanConfirmation?>(null)
@@ -65,16 +68,17 @@ class SettingsViewModel(
             // Grouped into four, because `combine` goes no wider and step 2.10 brought the number
             // of sources to seven. The grouping is arbitrary and means nothing.
             combine(settings.theme, settings.maskOtpDuringCall, settings.autoClean, ::Triple),
-            combine(confirming, checkFailed, ::Pair),
+            combine(confirming, checkFailed, contacts, ::Triple),
             combine(settings.appLock, capability, ::Pair),
             combine(settings.disabledChannels, notifications, ::Pair),
-        ) { (theme, mask, clean), (asking, failed), (lock, canLock), (disabled, system) ->
+        ) { (theme, mask, clean), (asking, failed, known), (lock, canLock), (disabled, system) ->
             SettingsUiState(
                 theme = theme,
                 maskOtpDuringCall = mask,
                 autoClean = clean,
                 confirming = asking,
                 autoCleanCheckFailed = failed,
+                canReadContacts = known,
                 appLock = lock,
                 lockCapability = canLock,
                 disabledChannels = disabled,
@@ -134,6 +138,11 @@ class SettingsViewModel(
     /** Remembers the FR-S11 switch. */
     fun onChooseMaskOtp(enabled: Boolean) {
         viewModelScope.launch { settings.setMaskOtpDuringCall(enabled) }
+    }
+
+    /** Re-reads contacts access: the user may have been to Android's settings to grant or revoke it. */
+    fun onRefreshContactsAccess() {
+        contacts.value = contactsAccess()
     }
 
     /** Re-reads whether the phone has a screen lock: the user may have been to set one. */

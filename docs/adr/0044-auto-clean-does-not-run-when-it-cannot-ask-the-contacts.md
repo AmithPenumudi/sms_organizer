@@ -21,7 +21,10 @@ what to delete.
 
 ## Consequences
 - **Someone who never granted contacts gets no auto-clean at all.**
-- The settings screen shows its general "could not check" message; it does not name contacts.
+- **It says so** (the owner's choice): without access the two switches cannot be turned on, the day choices are
+  hidden, and a line says contacts access is needed to protect messages from people you know. A switch already on
+  can still be turned off, since that only deletes less. Settings re-reads the permission on resume.
+- A switch left on keeps its value and starts working again if access is granted.
 - A contacts provider that answers **empty** instead of refusing still cannot be told from "not saved".
   Whether any phone does this has not been observed.
 - `lookup` keeps its behaviour for every other caller.

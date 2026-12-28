@@ -162,15 +162,16 @@ class AppContainer(
         overrides?.messages ?: TelephonyMessageRepository(application, Dispatchers.IO, stageTrace)
     }
 
+    fun canReadContacts(): Boolean =
+        ContextCompat.checkSelfPermission(application, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+
     private val contactRepository: ContactRepository by lazy {
         overrides?.contacts
             ?: PhoneLookupContactRepository(
                 application.contentResolver,
                 Dispatchers.IO,
-                permitted = {
-                    ContextCompat.checkSelfPermission(application, Manifest.permission.READ_CONTACTS) ==
-                        PackageManager.PERMISSION_GRANTED
-                },
+                permitted = ::canReadContacts,
             )
     }
 
