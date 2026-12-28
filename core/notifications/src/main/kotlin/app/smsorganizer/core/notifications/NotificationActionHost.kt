@@ -2,6 +2,7 @@ package app.smsorganizer.core.notifications
 
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.RefuseComposeWhileLocked
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendScheduledNow
@@ -27,6 +28,9 @@ interface NotificationActionHost {
 
     /** Behind the Reply action on a conversation notification (step 1.4f). */
     val replyToConversation: ReplyToConversation
+
+    /** Asked before a Reply is sent: new content needs the phone unlocked while the app lock is on (ADR-0049). */
+    val refuseComposeWhileLocked: RefuseComposeWhileLocked
 
     /**
      * Behind the Copy OTP action (FR-S4, TC-RX-07): puts [code] on the clipboard,

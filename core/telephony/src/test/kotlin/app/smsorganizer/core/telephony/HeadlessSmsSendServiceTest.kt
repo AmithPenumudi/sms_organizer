@@ -5,10 +5,14 @@ import android.content.Intent
 import android.net.Uri
 import android.telephony.TelephonyManager
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.RefuseComposeWhileLocked
 import app.smsorganizer.core.domain.SendMessage
+import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.testing.FakeMessageRepository
+import app.smsorganizer.core.testing.FakeNotifier
+import app.smsorganizer.core.testing.FakeSettingsRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -41,12 +45,30 @@ class HeadlessSmsSendServiceTest {
         Application(),
         SmsSendHost {
         override lateinit var sendMessage: SendMessage
+        override lateinit var refuseComposeWhileLocked: RefuseComposeWhileLocked
         override lateinit var applicationScope: CoroutineScope
     }
 
     private val app = ApplicationProvider.getApplicationContext<HostApplication>()
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
+    private val notifier = FakeNotifier()
+    private val settings = FakeSettingsRepository()
+    private var deviceLocked = false
+
+    @Test
+    fun `TC-LOCK-08 - with the lock on a quick reply from a locked phone sends and stores nothing, and says so`() =
+        runTest {
+            settings.setAppLock(AppLockSettings(enabled = true))
+            deviceLocked = true
+
+            val service = start(respondVia("smsto:+919876500000", "Call you later"))
+
+            assertThat(gateway.sent).isEmpty()
+            assertThat(messages.sent).isEmpty()
+            assertThat(notifier.unlockToSend).containsExactly("+919876500000" to "Call you later")
+            assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        }
 
     @Test
     fun `a quick reply from the call screen is sent`() =
@@ -186,6 +208,7 @@ class HeadlessSmsSendServiceTest {
      */
     private fun TestScope.start(intent: Intent?): HeadlessSmsSendService {
         app.sendMessage = SendMessage(messages, gateway) { NOW }
+        app.refuseComposeWhileLocked = RefuseComposeWhileLocked({ deviceLocked }, settings, notifier)
         app.applicationScope = this
 
         val service =

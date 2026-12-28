@@ -57,4 +57,6 @@
       reading contacts for a string nobody sees.
     -->
     <string name="notification_self_name">You</string>
+    <string name="notification_unlock_to_send_title">Unlock to send</string>
+    <string name="notification_unlock_to_send_body">Your message was not sent. Tap to unlock and send it.</string>
 </resources>

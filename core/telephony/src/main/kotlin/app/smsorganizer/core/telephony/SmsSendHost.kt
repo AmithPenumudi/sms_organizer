@@ -1,5 +1,6 @@
 package app.smsorganizer.core.telephony
 
+import app.smsorganizer.core.domain.RefuseComposeWhileLocked
 import app.smsorganizer.core.domain.SendMessage
 import kotlinx.coroutines.CoroutineScope
 
@@ -13,6 +14,9 @@ import kotlinx.coroutines.CoroutineScope
  */
 interface SmsSendHost {
     val sendMessage: SendMessage
+
+    /** Asked before the quick reply is sent: new content needs the phone unlocked while the app lock is on (ADR-0049). */
+    val refuseComposeWhileLocked: RefuseComposeWhileLocked
 
     /**
      * A scope that outlives one start of the service.

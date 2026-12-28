@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -15,6 +16,7 @@ import app.smsorganizer.core.domain.Notifier
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Message
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The platform implementation of [Notifier] (`02-architecture.md` §3.4).
@@ -35,6 +37,8 @@ import app.smsorganizer.core.model.Message
  */
 class SystemNotifier(
     private val context: Context,
+    /** What a tap on "Unlock to send" opens: the composer with the words that were not sent (ADR-0049). */
+    private val composeIntent: (recipient: String, body: String) -> Intent,
     private val conversationIntent: (threadId: Long) -> Intent,
 ) : Notifier {
     private val manager = NotificationManagerCompat.from(context)
@@ -196,6 +200,45 @@ class SystemNotifier(
                 .build()
 
         manager.notify(SEND_FAILED_TAG, notificationId(message.id), notification)
+    }
+
+    override fun notifyUnlockToSend(
+        recipient: String,
+        body: String,
+    ) {
+        // Inline for the reason the two posts above are: lint reads one function at a time.
+        val permitted =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!permitted || !manager.areNotificationsEnabled()) {
+            NotificationLog.warn("notifications not permitted; a refused send was not announced")
+            return
+        }
+
+        MessageChannel.createAll(context)
+
+        // A number per refusal: two refused replies must not replace each other, or the first one's words are lost.
+        val id = unlockIds.incrementAndGet()
+        val notification =
+            NotificationCompat
+                .Builder(context, MessageChannel.SEND_FAILED.id)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setCategory(NotificationCompat.CATEGORY_ERROR)
+                .setAutoCancel(true)
+                // No name, no number, no text: this is read on a locked phone.
+                .setContentTitle(context.getString(R.string.notification_unlock_to_send_title))
+                .setContentText(context.getString(R.string.notification_unlock_to_send_body))
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        context,
+                        id,
+                        composeIntent(recipient, body),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                ).build()
+
+        manager.notify(UNLOCK_TO_SEND_TAG, id, notification)
     }
 
     override fun cancelSendFailed(messageId: Long) {
@@ -367,6 +410,11 @@ class SystemNotifier(
          * notifications with the same number and different tags coexist.
          */
         const val SEND_FAILED_TAG = "send_failed"
+
+        const val UNLOCK_TO_SEND_TAG = "unlock_to_send"
+
+        /** Starts from the clock, so a new process does not reuse an id a notification still on screen holds. */
+        val unlockIds = AtomicInteger(SystemClock.elapsedRealtime().toInt())
 
         /**
          * Notification ids are `Int` and thread ids are `Long`, so one has to

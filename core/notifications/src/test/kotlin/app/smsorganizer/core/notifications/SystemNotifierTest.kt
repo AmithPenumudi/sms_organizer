@@ -32,7 +32,12 @@ import org.robolectric.Shadows.shadowOf
 class SystemNotifierTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)
-    private val notifier = SystemNotifier(context, conversationIntent = ::openConversation)
+    private val notifier =
+        SystemNotifier(
+            context,
+            composeIntent = { recipient, body -> Intent("compose").putExtra("to", recipient).putExtra("body", body) },
+            conversationIntent = ::openConversation,
+        )
 
     /**
      * Stands in for what `:app` passes in. This module cannot name
@@ -94,6 +99,24 @@ class SystemNotifierTest {
     private fun threadOf(notification: Notification): Long =
         intentOf(notification, NotificationActionReceiver.ACTION_MARK_READ)
             .getLongExtra(NotificationActionReceiver.EXTRA_THREAD_ID, -1L)
+
+    @Test
+    fun `TC-LOCK-07 - the unlock notice shows nothing of the message, and its tap carries it to the composer`() {
+        notifier.notifyUnlockToSend("+919876500000", "meet me at six")
+        notifier.notifyUnlockToSend("+919876500001", "second")
+
+        val posted = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
+        // Two refusals are two notifications: the first one's words are not replaced by the second's.
+        assertThat(posted).hasSize(2)
+        val first = posted.first()
+        val shown = first.extras.keySet().joinToString { key -> "${first.extras.get(key)}" }
+        assertThat(shown).doesNotContain("meet me")
+        assertThat(shown).doesNotContain("9876500000")
+        assertThat(shown).contains("not sent")
+        val tap = shadowOf(first.contentIntent).savedIntent
+        assertThat(tap.getStringExtra("to")).isEqualTo("+919876500000")
+        assertThat(tap.getStringExtra("body")).isEqualTo("meet me at six")
+    }
 
     @Test
     fun `a received message becomes one notification, identified by its thread`() {

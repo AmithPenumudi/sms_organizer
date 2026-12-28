@@ -1,6 +1,7 @@
 package app.smsorganizer
 
 import android.app.Application
+import android.app.KeyguardManager
 import android.media.AudioManager
 import android.util.Log
 import app.smsorganizer.clean.AutoCleanWorker
@@ -67,6 +68,7 @@ import app.smsorganizer.core.domain.ReconcileLabels
 import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
 import app.smsorganizer.core.domain.RefreshConversationCategories
+import app.smsorganizer.core.domain.RefuseComposeWhileLocked
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScanInbox
@@ -468,8 +470,15 @@ class AppContainer(
             context = application,
             // The one place that knows both the notification and the nav graph
             // (docs/03 §3.2): `core:notifications` cannot name `MainActivity`.
+            composeIntent = { recipient, body -> MainActivity.composeIntent(application, recipient, body) },
             conversationIntent = { threadId -> MainActivity.conversationIntent(application, threadId) },
         )
+    }
+
+    /** New content from outside the app's screens needs the phone unlocked while the app lock is on (ADR-0049). */
+    val refuseComposeWhileLocked: RefuseComposeWhileLocked by lazy {
+        val keyguard = application.getSystemService(KeyguardManager::class.java)
+        RefuseComposeWhileLocked({ keyguard.isDeviceLocked }, settingsRepository, notifier)
     }
 
     /** The plain SMS export (step 2.7a, FR-B1): the provider's messages, a page at a time, into SMS Backup &

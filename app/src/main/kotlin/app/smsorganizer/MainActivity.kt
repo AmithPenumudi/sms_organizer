@@ -2,6 +2,7 @@ package app.smsorganizer
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -277,6 +278,15 @@ class MainActivity : FragmentActivity() {
         ): Intent =
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_THREAD_ID, threadId)
+
+        /** What "Unlock to send" opens: the composer holding the words that were not sent (ADR-0049). */
+        fun composeIntent(
+            context: Context,
+            recipient: String,
+            body: String,
+        ): Intent =
+            Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", recipient, null), context, MainActivity::class.java)
+                .putExtra("sms_body", body)
 
         /** What a notification about a scheduled message that did not go opens (step 2.6c). */
         fun scheduledIntent(context: Context): Intent =

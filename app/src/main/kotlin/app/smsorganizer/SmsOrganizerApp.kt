@@ -14,6 +14,7 @@ import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RearmScheduledMessages
 import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
+import app.smsorganizer.core.domain.RefuseComposeWhileLocked
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.SendMessage
@@ -64,6 +65,8 @@ class SmsOrganizerApp :
     override val recordSendStatus: RecordSendStatus get() = container.recordSendStatus
 
     override val replyToConversation: ReplyToConversation get() = container.replyToConversation
+
+    override val refuseComposeWhileLocked: RefuseComposeWhileLocked get() = container.refuseComposeWhileLocked
 
     override val retrySend: RetrySend get() = container.retrySend
 

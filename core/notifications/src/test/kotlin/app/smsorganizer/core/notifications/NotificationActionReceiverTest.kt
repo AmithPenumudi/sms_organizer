@@ -8,11 +8,13 @@ import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.RefuseComposeWhileLocked
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SendScheduledNow
+import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.ScheduledState
@@ -23,6 +25,7 @@ import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeScheduledNotifier
+import app.smsorganizer.core.testing.FakeSettingsRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +55,7 @@ class NotificationActionReceiverTest {
         NotificationActionHost {
         override lateinit var markConversationRead: MarkConversationRead
         override lateinit var replyToConversation: ReplyToConversation
+        override lateinit var refuseComposeWhileLocked: RefuseComposeWhileLocked
         override lateinit var retrySend: RetrySend
         override lateinit var sendScheduledNow: SendScheduledNow
         override lateinit var discardScheduled: DiscardScheduled
@@ -71,10 +75,13 @@ class NotificationActionReceiverTest {
     private val scheduled = FakeScheduledMessageRepository()
     private val alarms = FakeAlarmScheduler()
     private val scheduledNotifier = FakeScheduledNotifier()
+    private val settings = FakeSettingsRepository()
+    private var deviceLocked = false
 
     private fun CoroutineScope.hostWith() {
         val markRead = MarkConversationRead(messages, notifier)
         app.markConversationRead = markRead
+        app.refuseComposeWhileLocked = RefuseComposeWhileLocked({ deviceLocked }, settings, notifier)
         app.replyToConversation =
             ReplyToConversation(
                 sendMessage = SendMessage(messages, gateway, now = { SENT_AT }),
@@ -464,6 +471,43 @@ class NotificationActionReceiverTest {
             // CLAUDE.md: never log a body or a full number. The address is on the
             // intent here, so it is the one that could leak.
             assertThat(logged).doesNotContain("919876500000")
+        }
+
+    private suspend fun lockAppAndPhone() {
+        settings.setAppLock(AppLockSettings(enabled = true))
+        deviceLocked = true
+    }
+
+    @Test
+    fun `TC-LOCK-07 - with the lock on a Reply from a locked phone sends and stores nothing, and says so`() =
+        runTest {
+            hostWith()
+            lockAppAndPhone()
+
+            receiver.onReceive(app, replyIntent(500L, "On my way"))
+            advanceUntilIdle()
+
+            assertThat(gateway.sent).isEmpty()
+            // Nothing stored: a failed row would hand the words to Retry, which is allowed while locked.
+            assertThat(messages.sent).isEmpty()
+            assertThat(notifier.unlockToSend).containsExactly("+919876500000" to "On my way")
+            // The reply field stops spinning; the message stays unread.
+            assertThat(notifier.cancelled).containsExactly(500L)
+            assertThat(messages.markedRead).isEmpty()
+        }
+
+    @Test
+    fun `TC-LOCK-09 - with the lock on Retry still works from a locked phone`() =
+        runTest {
+            hostWith()
+            lockAppAndPhone()
+            messages.rows[42L] = failed()
+
+            receiver.onReceive(app, retryIntent(42L))
+            advanceUntilIdle()
+
+            assertThat(gateway.sent.map { it.body }).containsExactly("On my way")
+            assertThat(notifier.unlockToSend).isEmpty()
         }
 
     private fun replyIntent(

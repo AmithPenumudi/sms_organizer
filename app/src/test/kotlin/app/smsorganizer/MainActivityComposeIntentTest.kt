@@ -3,6 +3,7 @@ package app.smsorganizer
 import android.content.Intent
 import android.net.Uri
 import android.telephony.TelephonyManager
+import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.telephony.ComposeRequest
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertNull
@@ -27,6 +28,16 @@ class MainActivityComposeIntentTest {
 
         assertThat(MainActivity.composeToOpen(intent))
             .isEqualTo(ComposeRequest(address = "9876543210", body = "hi"))
+    }
+
+    @Test
+    fun `TC-LOCK-07 - the unlock notice's tap fills the composer with the words that were not sent`() {
+        val words = "a & b?\nsecond line"
+        val intent = MainActivity.composeIntent(ApplicationProvider.getApplicationContext(), "+919876500000", words)
+
+        assertThat(MainActivity.composeToOpen(intent))
+            .isEqualTo(ComposeRequest(address = "+919876500000", body = words))
+        assertThat(intent.component?.className).isEqualTo(MainActivity::class.java.name)
     }
 
     @Test

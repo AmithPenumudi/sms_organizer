@@ -53,6 +53,16 @@ class FakeNotifier : Notifier {
         cancelledSendFailures += messageId
     }
 
+    /** Refused new messages this was asked to tell the user about, in order: recipient to body. */
+    val unlockToSend = mutableListOf<Pair<String, String>>()
+
+    override fun notifyUnlockToSend(
+        recipient: String,
+        body: String,
+    ) {
+        unlockToSend += recipient to body
+    }
+
     var cancelledAllIncoming = 0
         private set
 

@@ -75,4 +75,13 @@ interface Notifier {
      * failed is still on screen afterwards -- which is the point of it.
      */
     fun cancelAllIncoming()
+
+    /**
+     * A new message was not sent because the phone is locked (ADR-0049). **Nothing of the message is shown**: the
+     * [body] and [recipient] travel only on the tap, which opens the composer with them, behind the app lock.
+     */
+    fun notifyUnlockToSend(
+        recipient: String,
+        body: String,
+    )
 }

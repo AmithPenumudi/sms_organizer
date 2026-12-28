@@ -33,7 +33,13 @@ import org.robolectric.Shadows.shadowOf
 class SystemNotifierSendFailedTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val manager = context.getSystemService(NotificationManager::class.java)
-    private val notifier = SystemNotifier(context, conversationIntent = ::openConversation)
+    private val notifier =
+        SystemNotifier(context, composeIntent = {
+            _,
+            _,
+            ->
+            Intent()
+        }, conversationIntent = ::openConversation)
 
     private fun openConversation(threadId: Long): Intent = Intent(OPEN_CONVERSATION).putExtra(EXTRA_THREAD, threadId)
 

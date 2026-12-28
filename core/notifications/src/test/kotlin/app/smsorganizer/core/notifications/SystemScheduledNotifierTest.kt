@@ -216,7 +216,10 @@ class SystemScheduledNotifierTest {
 
     @Test
     fun `taking one down leaves a send failure for a message that has the same number`() {
-        SystemNotifier(context) { Intent(OPEN_SCHEDULED) }.notifySendFailed(message(id = 5), "Asha")
+        SystemNotifier(
+            context,
+            { _, _ -> Intent() },
+        ) { Intent(OPEN_SCHEDULED) }.notifySendFailed(message(id = 5), "Asha")
         tell(ScheduledProblem.FAILED, id = 5)
         assertThat(manager.activeNotifications).hasLength(2)
 
