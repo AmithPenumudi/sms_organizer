@@ -178,6 +178,9 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     pull request after the branch is gone, so this has to be caught before the push, not after. Instance: the inbox-preview step's device row (2.8-e,
     `docs/07` section 7.2) named the bank and the broker whose threads were on the owner's phone; it was rewritten by property at review, and the names
     remain in that branch's earlier commits, which the owner chose to leave.
+13. **An absence assertion is only as sound as its search's coverage guarantee. "I did not find it" must mean "I read every screen", never "I stopped looking".** A search that can end before reading the place the thing is in hands an
+    absence assertion exactly the answer it wants. A search that cannot finish is *not measured*, never "gone". Violated twice in `tools/smoke/walk.sh`, by two different mechanisms: step 2.8o's `expect_gone` judged the first screen only (its
+    scroll was first absent, then off the screen), and step 2.14's two-way lookup swiped back past the row and returned "not found" without reading that screen (`docs/07` section 5).
 
 ## 5. UI and accessibility
 

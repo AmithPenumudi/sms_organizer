@@ -4208,8 +4208,9 @@ the app's first scan, which run 51085524485 shows the simple version did not. Th
 row has left Transactions" could be reported for a row that never moved. The check looked at nothing and said yes (the same defect class as the vacuous mutant campaign). It now looks one screen further down before it
 passes, and the scenario `stays_below` (the other operator route is not removed, only below the fold) fails the old check and passes the new.
 
-**An open position, not a bug:** on equal dates the conversation list has no stated tiebreaker, so the order of tied threads is unspecified. Ties to the second are rare in a real inbox (messages arrive over hours); no one has
-seen this affect one. The seeder still produces ties (the fix was withdrawn), so the walk tolerates the order by looking one screen down; **that tolerates the question and is not an answer to whether the app's order is defined.**
+**An open position, and it has a cost:** on equal dates the conversation list has no stated tiebreaker, so the order of tied threads is unspecified. No one has seen it affect a real inbox, where ties to the second are rare. **It is not harmless to the walk, which gates every pull request:**
+the seeded threads in one group share a stamp, so their order varies between runs, and that is why run 52170145444 failed `TC-SEL-01`'s third check while the same commit passed in 52167596257 (and why run 50873367826 failed section 3). The
+walk now reads the whole list, so it no longer depends on where a tied row lands; a new check that did (a first-row or order claim) would be intermittent. Reading the whole list is **not an answer to whether the app's order is defined**.
 
 **A campaign can lose coverage while looking green-to-whoever-did-not-look (run 51089255536).** A mutant patches a line of `walk.sh`; if that line is edited, the pattern no longer matches, the mutant is **REJECTED** and
 tests nothing. The scroll fix of step 2.8o edited the line "an expectation is always met" patches, and the campaign on that tree read **58 mutants: 50 killed, 7 survived, 1 rejected** and failed. It was not read before the
