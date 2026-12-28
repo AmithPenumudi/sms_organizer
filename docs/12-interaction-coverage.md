@@ -399,7 +399,7 @@ The behaviour marked "unspecified" above was **decided by the owner on 2026-12-2
 
 ### 6.3 Decision log: the owner, 2026-12-28
 
-Twelve decisions, each **decided by the owner on 2026-12-28**. They are requirements, not assumptions. The matrix above can be regenerated; this cannot. **`01` and the ADRs do not yet say most of them**; that is the coordinating session's to allocate. "Built" is as read on this branch with `main` merged; nothing was run.
+Fourteen decisions, each **decided by the owner on 2026-12-28**. They are requirements, not assumptions. The matrix above can be regenerated; this cannot. **`01` and the ADRs do not yet say most of them**; that is the coordinating session's to allocate. "Built" is as read on this branch with `main` merged; nothing was run.
 
 | # | Asked | Chosen | What it costs | Built? |
 |---|---|---|---|---|
@@ -407,7 +407,7 @@ Twelve decisions, each **decided by the owner on 2026-12-28**. They are requirem
 | D2 | Should auto-clean also delete old messages in the Blocked folder? | Yes (`FR-S8` widens; see D10) | see D10 | **partly**: a blocked message that is labelled and read is deletable today |
 | D3 | Contacts access is taken away. Should auto-clean stop rather than treat friends as strangers? | It does not run | clean-up silently stops until access returns | **no** |
 | D4 | You block someone who is also in a group. Should their group messages notify? | Yes. Blocking is for the one-to-one thread | a blocked person can still reach you through a group | **no**: they are silenced today |
-| D5 | You schedule a message, then block that person | **You cannot block while a message to them is scheduled and unsent**: a dialog says to delete it or let it send. The state is not meant to exist, so "should it send?" does not arise (an earlier reading, "it does not send", was mistaken) | blocking takes an extra step | **no** |
+| D5 | You schedule a message, then block that person | **You cannot block while a message to them is scheduled**: a dialog says to delete it or let it send, so "should it send?" does not arise (an earlier reading, "it does not send", was mistaken). D14 says what counts as scheduled | blocking takes an extra step | **no** |
 | D6 | Should a blocked sender's picture messages be downloaded? | No | unblocking does not have the picture already | **no** |
 | D7 | You import a backup into an archived conversation. Should it come back? | Yes | a restore can refill the inbox with archived threads | **no** |
 | D8 | You send in an archived conversation. Should it come back? | No | your reply stays out of sight in Archived | **yes**; no test says so |
@@ -415,39 +415,56 @@ Twelve decisions, each **decided by the owner on 2026-12-28**. They are requirem
 | D10 | Blocked messages are stored unread and auto-clean never deletes unread ones. Should it remove **every** old blocked message? | **Yes: by age alone**, read or unread, advertisement or not | **it cannot be undone; this is the most destructive thing in `FR-S8`** | **no** |
 | D11 | Retry on a failed message also sends. Should it need unlocking? | No. **Only Reply does** | someone holding the locked phone can make it send. The owner was shown that and chose it | **yes** (today's behaviour) |
 | D12 | Should you be told about a picture that has not downloaded yet? | No. One alert per message, when it lands (step 1.5d-i stands) | **a picture whose download fails is never announced**; the only sign is "Download failed" in the thread | **yes** (today's behaviour) |
+| D13 | If someone is already blocked, may you schedule or send a message to them? | **No. Refused.** The rule closes in both directions | to write to a blocked contact you unblock first | **no**: nothing on a send path reads the block list |
+| D14 | Do failed or interrupted messages stop you blocking? | **No. Only a genuinely pending scheduled message does.** You can always block a spammer | a failed message to a blocked contact stays on the Scheduled screen | **no** (part of D5) |
 
 **Why D10's rules look inconsistent and are not.** Outside the Blocked folder, auto-clean keeps unread messages and anything from a saved contact, because the user might still want them. Inside it, the user has already said they do not. So the usual refusal rules do not apply there. Do not "fix" this.
 
 **Why D11 is asymmetric on purpose.** Retry re-sends a message the user already composed and approved; Reply composes new content. It is a decision, not a gap to close later.
+
+**Why D14 is not the stricter reading.** Counting failed messages would look more consistent, and is wrong: the purpose of D5 is to stop a message going to someone you have just blocked, not to make blocking conditional on tidying your outbox.
 
 **The principle in D7 and D8:** what arrives brings a thread back; what you send does not. `FR-M15` says "a new message" and needs "incoming". `ADR-0043` still holds, since a waiting picture is incoming.
 
 **D1 and D5 are deliberately different answers to one tension:** deleting a conversation takes its scheduled message with it; blocking is refused while one is pending.
 
 **Still open, for the owner**
-- May a message be scheduled **to** an already blocked contact? Today it can, so D5's state stays reachable.
 - Should a failed picture download be retried? (D12 settles only the notification.)
 
 **For whoever builds these, to answer and not to guess**
 - D1: the delete is deferred ten seconds. What happens to a message that falls due inside that window?
-- D5: read literally, "unsent" includes missed, failed and interrupted messages, which would hold the block until deleted.
+- D13: what does a refusal look like from the call screen's quick reply, which has no screen of ours to show a dialog on?
 - D10: each auto-clean switch has its own age and both are off by default. Which age applies in Blocked, and does anything go with both off? Do pinned threads, your own sent messages and undated messages in Blocked go too? Does the 1,000-per-run cap apply?
 
-**Built:** D8, D11 and D12 describe what the app does today. **D1 to D7, D9 and D10 are new work** (D2 is partly there), and cannot be asserted on a phone until built.
+**Built:** D8, D11 and D12 describe what the app does today. **D1 to D7, D9, D10, D13 and D14 are new work** (D2 is partly there), and cannot be asserted on a phone until built.
 
 ### 6.4 Combinations to forbid rather than define
 
-An unreachable state needs no behaviour and no test; a reachable one needs both. Two already are: read-only mode composes no inbox, so nothing can be deleted there, and since #141 auto-clean does not run without the SMS role. **The rest below are candidates, not decisions.**
+An unreachable state needs no behaviour and no test; a reachable one needs both, for good. **Forbidding a combination only works if every route into it is forbidden.** A rule that blocks one ordering and not the other does not make the state unreachable; it makes it rarer and harder to find. So each entry lists its routes, as traced in the code; a route not traced is a route not closed.
 
-| Combination | How it would be forbidden | State |
+**Already unreachable**
+
+| State | Routes | Closed by |
 |---|---|---|
-| pending scheduled message × blocked contact | refuse the block, **and refuse to schedule to a blocked contact** | first half decided (D5), second half open |
-| auto-clean × no contacts access | do not run | decided (D3) |
-| blocked sender × picture content on the phone | do not fetch it | decided (D6) |
-| app lock × reply from a notification | post no Reply action while the lock is on, as ADR-0020 does with Copy code in a call. It would not cover a notification posted before the lock was turned on | candidate for D9 |
-| reply × a sender that cannot be replied to | post no Reply action for a header or agent address | candidate (§6.2) |
+| deleting while the app is not the SMS app | the inbox and conversation screens; notification actions (none deletes) | only onboarding is composed (TC-ROLE-07). The role lost inside the 10 s undo window is left open, unobserved (`04` §3) |
+| auto-clean running without the SMS role | the daily worker; the role going mid-run | the role check in `AutoClean`, and the short-delete check for the mid-run case (#141) |
 
-The app lock × file picker (gap 1) and a removed SIM cannot be forbidden this way: the picker and the SIM are outside the app's control. In the pairwise set, "recipient blocked" in function E becomes an impossible value once both halves of D5 are built; it is possible today, so the cases are left as generated.
+**Decided, not built**
+
+| State | Every route to close |
+|---|---|
+| a message scheduled or going to a blocked contact (D5, D13, D14) | (1) **Block** with one pending: one entry point, the conversation screen's block, so check in `BlockSender`. (2) **Schedule** to a blocked contact: `ScheduleMessage`. (3) **Revive**: block while a scheduled message has failed, been missed or interrupted (allowed, D14), then Retry, Send now or Send again, on the screen or the notification: all through `SendScheduledNow`, which puts it back to pending. (4) **Send**: conversation composer, new-message screen, call-screen quick reply and notification reply, all through `SendMessage`. (5) **Retry** on a failed bubble or its notification: `RetrySend` **does not go through `SendMessage`**. Numbers must be compared by the block key, not as typed |
+| auto-clean running without contacts access (D3) | the daily worker; the preview in Settings; access revoked mid-run |
+| a blocked sender's picture being fetched (D6) | the automatic fetch on the push; a redelivered push after a failure; the **Download** button (`DownloadWaitingMms`), if a waiting row is stored. A push naming no sender cannot be checked |
+
+**Candidates, not decisions**
+
+| State | Every route to close |
+|---|---|
+| replying without unlocking (D9 is decided; *how* is open) | posting no Reply action while the lock is on, as ADR-0020 does with Copy code, closes new notifications only. Also: a notification posted before the lock was turned on; and the **call-screen quick reply**, which sends without unlocking and was not asked about |
+| Reply offered to a sender that cannot be replied to (§6.2) | the notification action; the conversation composer for that thread |
+
+The app lock × file picker (gap 1) and a removed SIM cannot be forbidden this way: the picker and the SIM are outside the app's control. In the pairwise set, "recipient blocked" in function E is an impossible value once all five routes are closed. It is possible today, so the cases are left as generated.
 
 ## 7. Unknown: could not be judged from the code
 
