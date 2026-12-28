@@ -112,7 +112,64 @@ class MigrationUnencryptedTest {
             }
         }
 
+    /**
+     * Step 2.23 (ADR-0052): `conversation_meta.hidden` goes, and SQLite on API 26 cannot drop a column, so the table is
+     * rebuilt. **The table holds the user's pins, archive and mutes**: every other column of a full row must come
+     * through, and an all-default row too.
+     */
+    @Test
+    fun `a version 3 database loses the hidden column and nothing else from conversation_meta`() =
+        runBlocking<Unit> {
+            helper.createDatabase(NAME_V3, 3).apply {
+                execSQL(
+                    "INSERT INTO conversation_meta (thread_id, category, category_at, pinned, pinned_at, archived, " +
+                        "archived_at, muted, hidden, last_sub_id) VALUES (7, 'PERSONAL', 11, 1, 12, 1, 13, 1, 1, 2)",
+                )
+                execSQL("INSERT INTO conversation_meta (thread_id) VALUES (8)")
+                close()
+            }
+
+            val database = buildAppDatabase(context, NAME_V3, openHelperFactory = null)
+            try {
+                database.openHelper.readableDatabase.query("SELECT * FROM conversation_meta ORDER BY thread_id").use {
+                    assertThat(it.columnNames.toList()).containsExactly(
+                        "thread_id",
+                        "category",
+                        "category_at",
+                        "pinned",
+                        "pinned_at",
+                        "archived",
+                        "archived_at",
+                        "muted",
+                        "last_sub_id",
+                    )
+                    assertThat(it.count).isEqualTo(2)
+                    it.moveToFirst()
+                    val full =
+                        listOf(
+                            "thread_id",
+                            "category",
+                            "category_at",
+                            "pinned",
+                            "pinned_at",
+                            "archived",
+                            "archived_at",
+                            "muted",
+                            "last_sub_id",
+                        ).map { column -> it.getString(it.getColumnIndexOrThrow(column)) }
+                    assertThat(full).containsExactly("7", "PERSONAL", "11", "1", "12", "1", "13", "1", "2").inOrder()
+                    it.moveToNext()
+                    assertThat(it.getInt(it.getColumnIndexOrThrow("pinned"))).isEqualTo(0)
+                    assertThat(it.getInt(it.getColumnIndexOrThrow("muted"))).isEqualTo(0)
+                    assertThat(it.isNull(it.getColumnIndexOrThrow("category"))).isTrue()
+                }
+            } finally {
+                database.close()
+            }
+        }
+
     private companion object {
+        const val NAME_V3 = "migration-test-v3.db"
         const val NAME = "migration-test.db"
         const val NAME_V2 = "migration-test-v2.db"
     }
