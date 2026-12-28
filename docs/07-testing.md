@@ -4245,6 +4245,8 @@ is not the inverse of a swipe: near the top it overshot to the top and brought t
 row was on screen after it) **and not the emulator** (the graphics messages in that log appear in the passing run too). **The same hole let an absence pass**: with a moved row still in the list above the view, that code reports TC-MOVE-01 as passed (scenario
 `moved_stays_above,restore_overshoots`, which the new code fails). The lookup now goes to the top of the list and reads every screen to its end, with slow swipes that do not fling past rows; a list that does not end in ten swipes is not measured.
 Before step 2.14 no walk run had failed that third check: the list fitted the screen. **The rule this adds: read every job of a run**, not the run's conclusion and not the one job you care about.
+**The load-bearing evidence for this fix is two fake-`adb` scenarios, `testbk_above,restore_overshoots` (presence) and `moved_stays_above,restore_overshoots` (absence), not a green run**: in the real run on `cc1edee4` (52194020473) the three rows tied in an order that
+would also have passed before, so that green is not proof of the fix. The campaign on the same head (run 52196886036, every job succeeded): 69 scenarios, identity control passed, 58 mutants: 51 killed, 7 survived, 0 rejected.
 
 **Does looking further weaken anything?** Every `expect` in `walk.sh` was examined and none means "visible without scrolling" (none is about layout, order or pinning). The four that came closest: TC-SEL-04's "back deselects rather than leaving
 the screen" (it means we are still on the inbox, which a swipe on another screen cannot fake); "the header names the sender" (a header does not scroll); "the move is acknowledged" (a snackbar, outside the list); "the menu offers Move to
