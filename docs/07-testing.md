@@ -1822,6 +1822,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-SRCH-03 | A photo message is found by the words in it, and not by its SMIL layout part | ✓ |
 | TC-SRCH-04 | A saved contact's name finds their messages whatever format the number arrived in; a short code saved as a contact is not matched on a short tail; a revoked `READ_CONTACTS` still searches body and sender | ✓ |
 | TC-DEL-01 | Delete conversation with undo; undo restores | ✓ |
+| TC-DEL-02 | A delete of messages that the provider refuses leaves their labels in place, whether it throws or answers 0 rows (JVM, a fake models the silent answer; a refused delete is not observed on a real runtime) | ✓ |
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
 | TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
 | TC-BLK-03 | Blocking a 10-digit number does not block a DLT sender that happens to contain those digits | ✓ |

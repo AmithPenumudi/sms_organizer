@@ -258,7 +258,7 @@ private class BenchmarkMessageRepository : MessageRepository {
 
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
 
-    override suspend fun deleteMessages(refs: List<MessageRef>) = error("The benchmark does not delete")
+    override suspend fun deleteMessages(refs: List<MessageRef>): Boolean = error("The benchmark does not delete")
 
     override suspend fun markMessagesRead(refs: List<MessageRef>) = error("The benchmark does not mark messages read")
 

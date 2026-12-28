@@ -623,12 +623,15 @@ class TelephonyMessageRepository(
      * Each half guards its own empty list, so a selection of only photos sends
      * one statement and not two.
      */
-    override suspend fun deleteMessages(refs: List<MessageRef>) {
+    override suspend fun deleteMessages(refs: List<MessageRef>): Boolean =
         withContext(io) {
-            source.deleteMessages(refs.ids(MessageKind.SMS))
-            mmsSource.deleteMessages(refs.ids(MessageKind.MMS))
+            val sms = refs.ids(MessageKind.SMS)
+            val mms = refs.ids(MessageKind.MMS)
+            // Table by table, so one table's count cannot make up for the other's. Both always run.
+            val smsGone = source.deleteMessages(sms)
+            val mmsGone = mmsSource.deleteMessages(mms)
+            smsGone >= sms.size && mmsGone >= mms.size
         }
-    }
 
     /**
      * The same split, for read (FR-M18, step 1.7d).

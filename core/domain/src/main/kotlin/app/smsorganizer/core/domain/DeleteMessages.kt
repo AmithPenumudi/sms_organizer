@@ -23,7 +23,10 @@ class DeleteMessages(
         // An empty selection is a question with no subject. Asking the provider
         // to delete nothing is a write that can fail for no reason at all.
         if (refs.isEmpty()) return
-        messages.deleteMessages(refs)
-        forget.ofMessages(refs)
+        if (messages.deleteMessages(refs)) {
+            forget.ofMessages(refs)
+        } else {
+            forget.ofShortDelete(refs, messages)
+        }
     }
 }

@@ -289,8 +289,11 @@ interface MessageRepository {
      * The list is the unit of work. The UI has a selection, not a sequence of
      * decisions, so a loop of single deletes would give the user three ways to
      * half-finish where the requirement asks for one.
+     *
+     * True when the provider removed as many rows as were asked for, in each table. False says only that
+     * some of [refs] may still be there: a refusal can be "0 rows" with no exception.
      */
-    suspend fun deleteMessages(refs: List<MessageRef>)
+    suspend fun deleteMessages(refs: List<MessageRef>): Boolean
 
     /**
      * Marks the messages named read and seen, and only those (FR-M18, 1.7d).
