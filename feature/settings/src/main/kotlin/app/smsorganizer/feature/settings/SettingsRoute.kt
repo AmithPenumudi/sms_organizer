@@ -27,13 +27,10 @@ fun SettingsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // The user may have gone to Android's settings to set a screen lock (FR-P1): ask again when the screen is back in
-    // front.
-    // Here and not in the screen, so the screen's own events stay exactly what the user did.
-    // The same for FR-S12: the user may have gone to Android's settings to turn a channel back on,
-    // and this screen is the one that would otherwise still be showing it blocked.
+    // The user may have gone to Android's settings to turn a notification channel back on (FR-S12): ask again when
+    // the screen is back in front, or it would still show it blocked. Here and not in the screen, so the screen's own
+    // events stay exactly what the user did.
     LifecycleResumeEffect(viewModel) {
-        viewModel.onRefreshLockCapability()
         viewModel.onRefreshNotificationCapability()
         onPauseOrDispose {}
     }
@@ -60,10 +57,6 @@ fun SettingsRoute(
 
                 SettingsEvent.CancelAutoClean -> {
                     viewModel.onCancelAutoClean()
-                }
-
-                is SettingsEvent.ChooseAppLock -> {
-                    viewModel.onChooseAppLock(event.settings)
                 }
 
                 is SettingsEvent.ChooseChannelEnabled -> {

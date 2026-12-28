@@ -52,7 +52,7 @@ class NotificationSettingsTest {
     @After
     fun resetMainDispatcher() = Dispatchers.resetMain()
 
-    private fun viewModel() = SettingsViewModel(settings, ::noPreview, ::available) { system }
+    private fun viewModel() = SettingsViewModel(settings, ::noPreview) { system }
 
     // ---- the view model ----
 

@@ -47,7 +47,7 @@ class SettingsViewModelTest {
     fun `before the store answers, the screen shows FR-U1's default`() =
         runTest {
             assertThat(
-                SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications).uiState.value.theme,
+                SettingsViewModel(settings, ::noPreview, ::allowAllNotifications).uiState.value.theme,
             ).isEqualTo(ThemePreference.FOLLOW_SYSTEM)
         }
 
@@ -56,7 +56,7 @@ class SettingsViewModelTest {
         runTest {
             settings.stored.value = ThemePreference.DARK
 
-            SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications).uiState.test {
+            SettingsViewModel(settings, ::noPreview, ::allowAllNotifications).uiState.test {
                 assertThat(awaitItem().theme).isEqualTo(ThemePreference.DARK)
                 cancelAndIgnoreRemainingEvents()
             }
@@ -65,7 +65,7 @@ class SettingsViewModelTest {
     @Test
     fun `choosing a theme stores it and comes back as the new state`() =
         runTest {
-            val model = SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications)
+            val model = SettingsViewModel(settings, ::noPreview, ::allowAllNotifications)
 
             model.uiState.test {
                 awaitItem()
@@ -85,7 +85,7 @@ class SettingsViewModelTest {
     @Test
     fun `every choice reaches the store as the one that was chosen`() =
         runTest {
-            val model = SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications)
+            val model = SettingsViewModel(settings, ::noPreview, ::allowAllNotifications)
 
             ThemePreference.entries.forEach { theme ->
                 model.onChooseTheme(theme)
@@ -103,7 +103,7 @@ class SettingsViewModelTest {
     @Test
     fun `a choice made outside this screen still reaches it`() =
         runTest {
-            val model = SettingsViewModel(settings, ::noPreview, ::available, ::allowAllNotifications)
+            val model = SettingsViewModel(settings, ::noPreview, ::allowAllNotifications)
 
             model.uiState.test {
                 awaitItem()

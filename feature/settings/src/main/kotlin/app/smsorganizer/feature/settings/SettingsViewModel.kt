@@ -4,11 +4,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.AutoClean
-import app.smsorganizer.core.domain.DeviceLockCapability
-import app.smsorganizer.core.domain.LockCapability
 import app.smsorganizer.core.domain.NotificationCapability
 import app.smsorganizer.core.domain.SettingsRepository
-import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
@@ -43,11 +40,6 @@ class SettingsViewModel(
     /** The count a change would delete now (`AutoClean.preview`), asked before one that enlarges the set is made. */
     private val previewAutoClean: suspend (AutoCleanSettings) -> AutoClean.Count,
     /**
-     * FR-P1: whether the phone can ask for a credential, asked when the lock is switched on and when the screen
-     * returns.
-     */
-    private val lockCapability: LockCapability,
-    /**
      * FR-S12: what Android itself allows, asked when the screen opens and again every time it
      * comes back -- the user may have gone to Android's settings to unblock a channel, and a
      * cached answer would have this screen describing the world as it was when it opened
@@ -55,28 +47,24 @@ class SettingsViewModel(
      */
     private val notificationCapability: NotificationCapability,
 ) : ViewModel() {
-    private val capability = MutableStateFlow(lockCapability.check())
     private val notifications = MutableStateFlow(notificationCapability.check())
     private val confirming = MutableStateFlow<AutoCleanConfirmation?>(null)
     private val checkFailed = MutableStateFlow(false)
 
     val uiState: StateFlow<SettingsUiState> =
         combine(
-            // Grouped into four, because `combine` goes no wider and step 2.10 brought the number
-            // of sources to seven. The grouping is arbitrary and means nothing.
+            // Grouped into three, because `combine` goes no wider and step 2.10 brought the number
+            // of sources to six. The grouping is arbitrary and means nothing.
             combine(settings.theme, settings.maskOtpDuringCall, settings.autoClean, ::Triple),
             combine(confirming, checkFailed, ::Pair),
-            combine(settings.appLock, capability, ::Pair),
             combine(settings.disabledChannels, notifications, ::Pair),
-        ) { (theme, mask, clean), (asking, failed), (lock, canLock), (disabled, system) ->
+        ) { (theme, mask, clean), (asking, failed), (disabled, system) ->
             SettingsUiState(
                 theme = theme,
                 maskOtpDuringCall = mask,
                 autoClean = clean,
                 confirming = asking,
                 autoCleanCheckFailed = failed,
-                appLock = lock,
-                lockCapability = canLock,
                 disabledChannels = disabled,
                 systemNotifications = system,
             )
@@ -136,15 +124,9 @@ class SettingsViewModel(
         viewModelScope.launch { settings.setMaskOtpDuringCall(enabled) }
     }
 
-    /** Re-reads whether the phone has a screen lock: the user may have been to set one. */
-    fun onRefreshLockCapability() {
-        capability.value = lockCapability.check()
-    }
-
     /**
      * Re-reads what Android allows (FR-S12): the user may have been to its settings to turn a
-     * channel, or the app's notifications, back on. Separate from [onRefreshLockCapability]
-     * rather than folded in with it, so that a test of one is not also exercising the other.
+     * channel, or the app's notifications, back on.
      */
     fun onRefreshNotificationCapability() {
         notifications.value = notificationCapability.check()
@@ -163,20 +145,6 @@ class SettingsViewModel(
         enabled: Boolean,
     ) {
         viewModelScope.launch { settings.setChannelEnabled(channel, enabled) }
-    }
-
-    /**
-     * FR-P1 (ADR-0027). Turning the lock **on** is refused while the phone cannot ask for a credential:
-     * a lock nobody can answer is a lockout. Everything else, off and a new grace period included, is stored.
-     */
-    fun onChooseAppLock(next: AppLockSettings) {
-        viewModelScope.launch {
-            val now = lockCapability.check()
-            capability.value = now
-            val turningOn = next.enabled && !settings.appLock.first().enabled
-            if (turningOn && now != DeviceLockCapability.AVAILABLE) return@launch
-            settings.setAppLock(next)
-        }
     }
 
     private companion object {
