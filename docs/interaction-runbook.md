@@ -14,7 +14,7 @@ For the session on the owner's machine, with the phone on `adb`. **Not to be sta
 | D1, delete removes the scheduled message (**not built**) | step 2.7: expect it to still be there until built. Record **not reached**, not failed |
 | D2, auto-clean covers Blocked (**partly built**, and a question is open) | step 1.4: record the count only |
 | D3, auto-clean stops without contacts (**not built**) | step 1.6: the count will rise until built. Record **not reached** |
-| D4 to D7, D9 (**not built**) | no step. Do not test them on the phone yet |
+| D4 to D7, D9 (**not built**; D5 is "a contact with a scheduled message cannot be blocked") | no step. Do not test them on the phone yet |
 
 **About 75 to 100 minutes, in blocks you can stop between. The owner is needed for about 35 of them.** These are estimates; nothing here has been run.
 

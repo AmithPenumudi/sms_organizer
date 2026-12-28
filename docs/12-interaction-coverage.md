@@ -358,7 +358,7 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 | 7 | **Auto-clean × contacts permission denied** | A refused lookup reads as "not a contact", so the protection for saved contacts is silently off. Reaches only messages labelled Transactional-with-a-code or Promotional | likely defect, narrow | JVM |
 | 8 | *Withdrawn: search × blocked sender* | Blocked messages staying searchable is a documented decision (`06`, "Blocked messages stay searchable") | **not a gap**; the first version of this table had it wrong | — |
 | 9 | **Group × one blocked member sends** | The arrival check is per sender: no notification, no label, no un-archive, while the group stays listed | unspecified | JVM |
-| 10 | **Scheduled send × recipient since blocked** | It sends | unspecified | JVM |
+| 10 | **Scheduled send × recipient since blocked** | It sends | **decided** (D5): to be made unreachable | JVM |
 | 11 | **Blocked × picture not yet downloaded** | The push receiver does not consult the block list, so a blocked sender's picture is still fetched, on the user's data | unspecified | JVM |
 | 12 | **Masking × Archived list** | Archived uses the same row as the inbox, which masks. No test says so | coverage only | JVM |
 | 13 | **Import × archived thread** | Imported messages land in the archived thread and stay out of sight | unspecified | JVM |
@@ -407,7 +407,7 @@ These are requirements, not assumptions. **`01` and the ADRs do not yet say them
 | D2 | Auto-clean also deletes old messages in the Blocked folder (`FR-S8` widens) | 6 | **partly** | A blocked message that is labelled **and read** is deletable today. But a blocked arrival is marked seen, **not read**, and auto-clean keeps unread messages, so most of the folder would never go. **Open: are unread blocked messages, and ones that are neither promotions nor codes, to be deleted too?** It is irreversible |
 | D3 | With contacts access revoked, auto-clean does not run | 7 | **no** | a precondition like the SMS-role one in #141 |
 | D4 | A blocked person's **group** messages still notify | 9 | **no** | the arrival check is per sender, so they are silenced, unlabelled and do not un-archive |
-| D5 | A message scheduled to someone then blocked does not send, and blocking shows a dialog saying one exists | 10 | **no** | the wording is being agreed. Open: is the scheduled message removed, or kept unsent |
+| D5 | **A contact cannot be blocked while a message to them is scheduled and unsent.** Blocking is refused, with a dialog: delete it or wait for it to send. So "should it still send?" does not arise: the state is not meant to exist (this replaces an earlier, mistaken reading) | 10 | **no** | Block succeeds today. **Open: scheduling *to* an already blocked contact** is possible (neither `ScheduleMessage` nor `SendMessage` reads the block list), so refusing the block alone does not make the state unreachable. Read literally, "unsent" also covers missed, failed and interrupted rows |
 | D6 | A blocked sender's picture messages are not downloaded | 11 | **no** | the check `ADR-0043`'s write uses is the natural gate. Open: is the waiting row still stored |
 | D7 | Importing into an archived conversation brings it back | 13 | **no** | only arrivals un-archive |
 | D8 | Sending in an archived conversation does **not** bring it back | 14 | **yes** | no test says so |
@@ -416,6 +416,22 @@ These are requirements, not assumptions. **`01` and the ADRs do not yet say them
 **The principle in D7 and D8:** what arrives brings a thread back; what you send does not. `FR-M15` says "a new message" and needs "incoming". `ADR-0043`'s reasoning stands, since a waiting picture is incoming. Import (D7) counts as incoming although the file may hold sent messages too.
 
 **Eight of the nine are new behaviour** (D1 to D7 and D9). They are work to build with tests, and cannot be asserted on a phone until built. D8 needs only a test.
+
+**D1 and D5 are deliberately different answers to one tension**, both the owner's: deleting a conversation takes its scheduled message with it; blocking is refused while one is pending.
+
+### 6.4 Combinations to forbid rather than define
+
+An unreachable state needs no behaviour and no test; a reachable one needs both. Two already are: read-only mode composes no inbox, so nothing can be deleted there, and since #141 auto-clean does not run without the SMS role. **The rest below are candidates, not decisions.**
+
+| Combination | How it would be forbidden | State |
+|---|---|---|
+| pending scheduled message × blocked contact | refuse the block, **and refuse to schedule to a blocked contact** | first half decided (D5), second half open |
+| auto-clean × no contacts access | do not run | decided (D3) |
+| blocked sender × picture content on the phone | do not fetch it | decided (D6) |
+| app lock × reply from a notification | post no Reply action while the lock is on, as ADR-0020 does with Copy code in a call. It would not cover a notification posted before the lock was turned on | candidate for D9 |
+| reply × a sender that cannot be replied to | post no Reply action for a header or agent address | candidate (§6.2) |
+
+The app lock × file picker (gap 1) and a removed SIM cannot be forbidden this way: the picker and the SIM are outside the app's control. In the pairwise set, "recipient blocked" in function E becomes an impossible value once both halves of D5 are built; it is possible today, so the cases are left as generated.
 
 ## 7. Unknown: could not be judged from the code
 
