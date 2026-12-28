@@ -304,9 +304,20 @@ class ProcessIncomingMmsTest {
 
     /**
      * RED CONTROL (step 2.20, decision 1): a blocked person's group message
-     * still notifies. Expected to FAIL against the pre-fix code, which
-     * suppresses it -- `ClassifyAndNotify` asks the block about the sender and a
-     * group message's sender is that person.
+     * still notifies.
+     *
+     * **Seen to fail against the pre-fix code**, 2026-12-28: `expected 1, but
+     * was 0` notifications, with the other 18 tests in this class green -- so
+     * the gap is this behaviour and not a broken fixture. `ClassifyAndNotify`
+     * asks the block about the sender, and a group message's sender is that
+     * person: an incoming MMS is stored under its `FROM` row
+     * (`TelephonyMmsDataSource.readAddress`), whoever else is in the thread.
+     *
+     * It stays failing until the owner settles what a blocked sender's group
+     * *picture* message should do, because decision 2 -- do not download from a
+     * blocked sender -- would make this case unreachable rather than green: the
+     * push carries no recipients (`IncomingMmsNotification`), so a message
+     * refused at the push is never known to have been a group one.
      */
     @Test
     fun `a blocked sender's group message is still notified`() =
