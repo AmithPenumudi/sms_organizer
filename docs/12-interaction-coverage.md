@@ -424,14 +424,14 @@ Fourteen decisions, each **decided by the owner on 2026-12-28**. They are requir
 
 **Why D14 is not the stricter reading.** Counting failed messages would look more consistent, and is wrong: the purpose of D5 is to stop a message going to someone you have just blocked, not to make blocking conditional on tidying your outbox.
 
-**The principle in D7 and D8:** what arrives brings a thread back; what you send does not. `FR-M15` says "a new message" and needs "incoming". `ADR-0043` still holds, since a waiting picture is incoming.
+**The principle in D7 and D8:** what arrives brings a thread back; what you send does not. `FR-M15` in `01` now says so. `ADR-0043` still holds, since a waiting picture is incoming.
 
 **D1 and D5 are deliberately different answers to one tension:** deleting a conversation takes its scheduled message with it; blocking is refused while one is pending.
 
 **Still open, for the owner**
 - Should a failed picture download be retried? (D12 settles only the notification.)
 
-**For whoever builds these, to answer and not to guess**
+**For whoever builds these, to answer and not to guess** (to be asked of the owner when the work is allocated, not before)
 - D1: the delete is deferred ten seconds. What happens to a message that falls due inside that window?
 - D13: what does a refusal look like from the call screen's quick reply, which has no screen of ours to show a dialog on?
 - D10: each auto-clean switch has its own age and both are off by default. Which age applies in Blocked, and does anything go with both off? Do pinned threads, your own sent messages and undated messages in Blocked go too? Does the 1,000-per-run cap apply?
