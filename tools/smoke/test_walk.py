@@ -46,8 +46,8 @@ T = [
     ("Demo Business Agent", "trans", 1, "Your demo parcel is out for delivery", ("O", "agent")),
     ("AD-OTPDMO", "trans", 1, "483921 is your OTP for login", ("B", "OTPDMO")),
     ("VM-TESTBK", "trans", 2, "Rs.1,200.00 credited", ("B", "TESTBK")),
-    ("VM-BLKTST", "promo", 1, "Rs.300.00 debited", ("B", "BLKTST")),
-    ("AX-BLKTST", "promo", 1, "Rs.300.00 debited", ("B", "BLKTST")),
+    ("VM-BLKTST", "trans", 1, "Rs.300.00 debited", ("B", "BLKTST")),
+    ("AX-BLKTST", "trans", 1, "Rs.300.00 debited", ("B", "BLKTST")),
     ("AX-56767-T", "trans", 1, "Rs.300.00 debited", ("B", "56767")),
     ("BZ-SHOPLY", "promo", 1, "Big sale at Shoply", ("B", "SHOPLY")),
     ("56767", "promo", 1, "Big sale at Shoply", ("N", "56767")),
@@ -70,15 +70,18 @@ def visible():
         hidden = key_of(t[0]) in [key_of(b) for b in st["blocked"]]
         if sc("block_keeps_self") and t[0] == "VM-BLKTST": hidden = False      # the blocked thread itself stays, its other route goes
         if sc("short_block_noop") and t[0] == "56767": hidden = False
-        if sc("testbk_below") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and not st.get("scrolled"): continue    # it exists, a screen down
+        if sc("testbk_above") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and st.get("pos", 0) != -1: continue             # it exists, a screen up
+        if sc("restore_overshoots") and t[0] == "VM-LONGCO" and st.get("pos", 0) == 1: continue                          # a page down looks different
+        if sc("testbk_below") and t[0] == "VM-TESTBK" and tab_of(t) == "trans" and st.get("pos", 0) != 1: continue  # it exists, a screen down
         if sc("stays_below") and t[0] == "AX-BLKTST":                           # the other route is NOT removed, but sits below the fold
             hidden = False
-            if st["blocked"] and not st.get("scrolled"): continue
+            if st["blocked"] and st.get("pos", 0) != 1: continue
         if hidden or t[0] in st["deleted"]: continue
         out.append(t)
     return out
 def tab_of(t):
     if sc("move_lost") and t[0] in st["moved"]: return "nowhere"          # it left Transactions and arrived nowhere
+    if sc("moved_stays_above") and t[0] == "VM-TESTBK" and st.get("pos", 0) == -1 and st.get("tab") == "trans": return "trans"   # moved, yet still here, a screen up
     return st["moved"].get(t[0], t[1])
 def unread(t):
     if st["allread"] and not (sc("allread_partial") and tab_of(t) == "promo"): return 0
@@ -182,7 +185,7 @@ def label_at(y):
     return ""
 
 def restart():
-    st.update(scrolled=False, mode="inbox", tab="personal", conv="", sel=[], sel_on=False, menu="", snack="", q="", focus=False)
+    st.update(pos=0, mode="inbox", tab="personal", conv="", sel=[], sel_on=False, menu="", snack="", q="", focus=False)
     if sc("theme_lost_on_restart"): st.update(theme="light", applied="light")
     else: st["applied"] = st["theme"]
 
@@ -319,6 +322,8 @@ elif "dumpsys window" in line:
 elif "cat /sdcard/walk-ui.xml" in line:
     print("" if sc("unreadable") else xml())
 elif "input keyevent KEYCODE_BACK" in line: back(); save()
+elif line.startswith("wm size"):
+    print("Physical size: 320x640")
 elif line.startswith("input tap"):
     tap(label_at(int(line.split()[3]))); save()
 elif line.startswith("input text"):
@@ -327,7 +332,14 @@ elif line.startswith("input text"):
 elif line.startswith("input swipe"):
     p = line.split()
     if p[2] == p[4] and p[3] == p[5] and int(p[6]) >= 500: long(label_at(int(p[3]))); save()
-    elif p[3] != p[5]: st["scrolled"] = int(p[3]) > int(p[5]); save()
+    elif p[3] != p[5] and max(int(p[2]), int(p[4])) < 320 and max(int(p[3]), int(p[5])) < 640:     # a swipe off the screen scrolls nothing, as on a device
+        pos = st.get("pos", 0)                                                  # -1 a screen above, 0 where the list opens, 1 a screen below
+        below = sc("testbk_below") or sc("stays_below") or sc("restore_overshoots")
+        above = sc("testbk_above") or sc("moved_stays_above")
+        if int(p[3]) > int(p[5]): pos = 0 if pos < 0 else (1 if below else pos)  # a list with nothing further that way does not move
+        elif pos > 0: pos = -1 if sc("restore_overshoots") else 0               # the swipe back goes further than the swipe there did
+        else: pos = -1 if above else pos
+        st["pos"] = pos; save()
 sys.exit(0)
 '''
 
@@ -364,6 +376,9 @@ CASES = [
     ("TC-SEL-01: undo that skips the third", "undo_skips:otp", {}, 1),
     ("TC-BLK-01: the blocked thread itself stays", "block_keeps_self", {}, 1),
     ("a row to act on that sits a screen down is found by scrolling, not reported missing", "testbk_below", {}, 0),
+    ("a row that sits a screen UP (an Undo restoring above the view) is found by scrolling back", "testbk_above", {}, 0),
+    ("a row above the view that only a swipe back overshoots into is found (run 52170145444)", "testbk_above,restore_overshoots", {}, 0),
+    ("and the same must not read as gone: a moved row still in Transactions, above (the old lookup PASSED this)", "moved_stays_above,restore_overshoots", {}, 1),
     ("TC-BLK-02: the other route stays, below the fold", "stays_below", {}, 1),
     ("TC-BLK-01: an empty Blocked list", "blocked_list_empty", {}, 1),
     ("TC-BLK-03: a short code block that blocks nothing", "short_block_noop", {}, 1),
@@ -413,7 +428,7 @@ def run_walk(scenario="ok", script=None, **env):
         os.chmod(adb, os.stat(adb).st_mode | stat.S_IEXEC)
         e = {**os.environ, "PATH": tmp + os.pathsep + os.environ["PATH"], "FAKE_STATE": os.path.join(tmp, "state.json"),
              "FAKE_SCENARIO": scenario, "SMOKE_OUT_DIR": os.path.join(tmp, "out"), "WALK_WAIT": "0", "WALK_SCAN_WAIT": "0",
-             "WALK_POLL": "0", "WALK_SETTLE": "0", "WALK_ROLE_ATTEMPTS": "2", "WALK_ROLE_POLL": "0"}
+             "WALK_POLL": "0", "WALK_SETTLE": "0", "WALK_ROLE_ATTEMPTS": "2", "WALK_ROLE_POLL": "0", "WALK_CATCHUP_WAIT": "0"}
         e.update(env)
         r = subprocess.run(["bash", script or WALK, "/dev/null", "/dev/null"], env=e, capture_output=True, text=True, timeout=600)
         report = os.path.join(tmp, "out", "walk", "walk-report.md")
@@ -450,7 +465,7 @@ class Evidence(unittest.TestCase):
     def test_the_log_carries_the_evidence(self):
         code, log, _ = run_walk("ok")
         self.assertEqual(code, 0)
-        for needle in ("PASS  TC-READ-09: the tab's unread count is gone", "Copy code 483921", "PASS  move: the row is in Promotions",
+        for needle in ("PASS  TC-READ-09: the tab's unread count is gone", "Copy code 483921", "PASS  TC-MOVE-01: the row is in Promotions",
                        "PASS  TC-SEL-01: one undo restores the third", "PASS  TC-BLK-03: the DLT header that contains the same digits is NOT blocked",
                        "PASS  TC-SRCH-04", "PASS  TC-THEME-02: the choice survives a restart", "PASS  TC-SEL-03: no unread count is left under Promotions",
                        "d:Received: Hey, it is me, 3:58 PM", "group=D inboxOrder=D1,D2,D3", "brightness"):

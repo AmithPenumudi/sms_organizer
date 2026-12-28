@@ -17,6 +17,8 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MmsWaiting
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -84,7 +86,12 @@ class MmsWapPushReceiverTest {
 
     @Before
     fun giveThePhoneAnMmsStack() {
-        context.storeMmsNotification = StoreMmsNotification(messages)
+        context.storeMmsNotification =
+            StoreMmsNotification(
+                messages,
+                FakeBlockedSenderRepository(),
+                FakeConversationMetaRepository(),
+            ) { _, _ -> }
         context.recordMmsDownloadFailure = RecordMmsDownloadFailure(messages)
 
         // Robolectric reports no system features unless asked, and

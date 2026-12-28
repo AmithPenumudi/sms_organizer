@@ -62,7 +62,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | FR-M12 | Block a sender **by number or by DLT/alphanumeric header** (`AX-HDFCBK-T`); blocked messages go to a Blocked folder, no notification. Blocking a header blocks the brand, not one operator route: `AX-HDFCBK-T` and `VM-HDFCBK-T` are the same sender to the user. |
 | FR-M13 | If the app stops being default, it switches to read-only mode and shows a banner to make it default again. |
 | FR-M14 | Contact names and photos shown where the sender is a saved contact. |
-| FR-M15 | Archive a conversation. Archived threads leave the inbox and live in an Archived folder; a new message in an archived thread brings it back to the inbox and notifies normally. |
+| FR-M15 | Archive a conversation. Archived threads leave the inbox and live in an Archived folder; a new message in an archived thread brings it back to the inbox and notifies normally. **Exception, open:** an MMS still waiting to be downloaded brings the thread back but does not notify; the notification is posted when the download succeeds, so a download that fails is never announced (step 1.5d-i, ADR-0043). |
 | FR-M16 | Pin a conversation. Pinned threads sort above the rest, newest-first among themselves, in every tab. |
 | FR-M17 | Add an unsaved number to contacts, or open the existing contact, from a conversation and from the inbox row. |
 | FR-M18 | Select several conversations or messages for delete, mark read or archive; mark everything read; forward a message to another conversation; copy a message's text. |

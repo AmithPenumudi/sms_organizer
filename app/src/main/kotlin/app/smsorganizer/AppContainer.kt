@@ -276,6 +276,7 @@ class AppContainer(
             contactRepository,
             conversationMeta,
             deleteMessages,
+            defaultSmsApp,
             System::currentTimeMillis,
         )
     }
@@ -729,7 +730,9 @@ class AppContainer(
      * No classifier and no notifier: nothing has arrived to classify, and the
      * user is told once, when it does.
      */
-    val storeMmsNotification: StoreMmsNotification by lazy { StoreMmsNotification(messageRepository) }
+    val storeMmsNotification: StoreMmsNotification by lazy {
+        StoreMmsNotification(messageRepository, blockedSenderRepository, conversationMeta, reportFailure)
+    }
 
     /**
      * What a failed fetch leaves behind, reached by `MmsDownloadedReceiver`

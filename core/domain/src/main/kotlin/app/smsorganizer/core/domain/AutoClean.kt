@@ -35,12 +35,14 @@ import java.util.concurrent.TimeUnit
  * does bounded damage in a day, and the rest goes tomorrow. Deletes go through
  * [DeleteMessages], so labels go with them (ADR-0019).
  */
+@Suppress("LongParameterList")
 class AutoClean(
     private val messages: MessageRepository,
     private val labels: LabelRepository,
     private val contacts: ContactRepository,
     private val pins: ConversationMetaRepository,
     private val delete: DeleteMessages,
+    private val defaultSmsApp: DefaultSmsAppRepository,
     private val now: () -> Long,
 ) {
     /** The messages each switch would delete, before the per-run cap. */
@@ -71,6 +73,9 @@ class AutoClean(
 
     /** Deletes what [select] gives, at most [CAP_PER_RUN] of each kind. Throws on a refused read or delete. */
     suspend fun run(settings: AutoCleanSettings): Result {
+        // ADR-0021: "It runs only as the SMS role holder." A precondition only: the role can go after
+        // this line, which is why DeleteMessages also checks what the delete actually removed.
+        if (!defaultSmsApp.isDefaultSmsApp()) return Result(0, 0)
         val selection = select(settings)
         val otps = selection.otps.take(CAP_PER_RUN)
         val promotions = selection.promotions.take(CAP_PER_RUN)

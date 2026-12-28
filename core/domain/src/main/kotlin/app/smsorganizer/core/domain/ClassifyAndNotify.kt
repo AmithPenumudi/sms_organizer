@@ -120,7 +120,7 @@ internal class ClassifyAndNotify(
         body: String,
     ) {
         val sender = SenderParser.blockKey(address)
-        if (isBlocked(sender)) {
+        if (blockedSenders.isBlockedFailingOpen(sender, reportFailure)) {
             // FR-M12: stored, never announced. The row is already in the
             // provider -- blocking a sender hides their messages, it does not
             // throw them away, and the Blocked folder is that same row read
@@ -171,17 +171,6 @@ internal class ClassifyAndNotify(
         unarchive(stored.threadId)
         markSeen(stored)
     }
-
-    /**
-     * Whether the sender is blocked, **failing open**: a block list that cannot
-     * be read (the database is the thing that can be unavailable, docs/04 §4)
-     * means "not blocked" and a notification, never a message the user was not
-     * told about. The failure is reported.
-     */
-    private suspend fun isBlocked(sender: SenderBlockKey): Boolean =
-        runCatching { blockedSenders.isBlocked(sender) }
-            .onFailure { failure -> reportFailure("isBlocked", failure) }
-            .getOrDefault(false)
 
     private suspend fun saveLabel(
         stored: Message,

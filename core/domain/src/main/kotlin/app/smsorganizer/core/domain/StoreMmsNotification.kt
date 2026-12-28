@@ -1,5 +1,6 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.IncomingMmsNotification
 import app.smsorganizer.core.model.StoredMessage
 
@@ -7,11 +8,14 @@ import app.smsorganizer.core.model.StoredMessage
  * Writes the row that stands for a message the carrier has announced, before
  * anything tries to fetch it (step 1.5d-i, `02-architecture.md` §4.1).
  *
- * One call and no classification, which is the whole difference from
- * [ProcessIncomingMms]: there is nothing to classify -- no body has arrived --
- * and nothing to notify about yet. The user learns of the message when it lands,
- * in one notification rather than two; what this buys them is that a fetch which
- * never lands leaves a bold thread and a row to tap instead of silence.
+ * No classification and no notification, which is the difference from
+ * [ProcessIncomingMms]: no body has arrived, and the user learns of the message
+ * when it lands, in one notification rather than two.
+ *
+ * **It does bring an archived thread back** (FR-M15, ADR-0043). The fetch may
+ * never succeed, and a row in an archived thread would then be seen by nobody.
+ * Only for a new row, and not for a blocked sender -- the same two rules the
+ * arrival paths follow. A muted thread is un-archived like any other.
  *
  * A use case of its own rather than a method on [ProcessIncomingMms] because it
  * is reached by a different receiver, at a different moment, with a different
@@ -19,6 +23,9 @@ import app.smsorganizer.core.model.StoredMessage
  */
 class StoreMmsNotification(
     private val messages: MessageRepository,
+    private val blockedSenders: BlockedSenderRepository,
+    private val organised: ConversationMetaRepository,
+    private val reportFailure: (String, Throwable) -> Unit,
 ) {
     /**
      * @return the row, and whether writing it was new work.
@@ -29,6 +36,14 @@ class StoreMmsNotification(
      *   caller needs to know: one of those means a download is already in hand
      *   and the other that there is nothing left to do.
      */
-    suspend operator fun invoke(notification: IncomingMmsNotification): StoredMessage =
-        messages.insertWaitingMms(notification)
+    suspend operator fun invoke(notification: IncomingMmsNotification): StoredMessage {
+        val stored = messages.insertWaitingMms(notification)
+        val sender = SenderParser.blockKey(notification.from)
+        if (stored.isNew && !blockedSenders.isBlockedFailingOpen(sender, reportFailure)) {
+            // Fails open: the caller still needs the row to ask for the download.
+            runCatching { organised.unarchiveOnArrival(stored.message.threadId) }
+                .onFailure { failure -> reportFailure("unarchiveOnArrival", failure) }
+        }
+        return stored
+    }
 }
