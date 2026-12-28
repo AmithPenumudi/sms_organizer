@@ -6,7 +6,7 @@ Status: analysis at `307b0d22` (v1 scope). It is the appendix to `interaction-ru
 
 - Single features are well covered. **Arrival is also well covered in combination**: block, mute, archive and the channel switches are tested against each other.
 - **The gaps are where one feature deletes, hides or interrupts what another owns**: the app lock and the file picker, auto-clean and the SMS role, a waiting picture message and the archive, deleting a conversation and a scheduled message.
-- **13 ranked gaps and 6 unknowns** (number 8 is withdrawn). 11 of the 13 are plain JVM tests; one needs an emulator and one is partly reachable on the JVM.
+- **13 ranked gaps were found and 6 unknowns** (number 8 is withdrawn). Since then **2 and 3 are fixed** (#141, #142) and 1 is step 2.15, being worked on. Of the 13, 11 were plain JVM tests; one needs an emulator and one is partly reachable on the JVM.
 - There are **26 dimensions, not about 17**: 9 settings, 5 per-conversation states, 8 platform states, 4 properties of a message.
 
 **How far to trust it.** A pair marked tested rests on a test's **name** or a citation, not on a re-read of its body. "No shared code" is from reading the code paths, not from a tool. Pairs are cross-referenced between **dimensions**; the generated cases give the value-level combinations but have not each been looked up. No mutant was run and nothing was executed for this document.
@@ -328,7 +328,7 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 |---|---|
 | archive → SMS or MMS arrives → back in the inbox, notified | tested |
 | pin → archive → arrives → back, still pinned | tested |
-| archive → **picture not yet downloaded** arrives | **gap 3** |
+| archive → picture not yet downloaded arrives | tested since #142 (was gap 3) |
 | delete → undo; delete → message arrives in the window | tested |
 | **schedule → delete the conversation → time comes** | **gap 4** |
 | schedule → reboot → fires, on time and late | tested with a stand-in for the reboot; device row 2.6-a |
@@ -341,7 +341,7 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 | channel off → message → on → next one notifies | tested |
 | mute → message → unmute | tested |
 | role lost → scheduled send fires | tested |
-| role lost → **auto-clean runs** | **gap 2** |
+| role lost → auto-clean runs | handled since #141 (was gap 2) |
 
 ## 6. Uncovered interactions, ranked by how likely a real defect is
 
@@ -350,8 +350,8 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 | # | Interaction | What the code does, as read | Behaviour | Needs |
 |---|---|---|---|---|
 | 1 | **App lock × export or import** | The system file picker backgrounds the app. Past the grace period (at once with "every time") the gate removes all content, including the three `rememberLauncherForActivityResult` registrations in `BackupRoute`. ADR-0027 records that navigation state is lost; it does not mention results from a picker. Whether the export still runs, runs unseen, or is dropped is **not known** | likely defect | Robolectric for the gate and launcher; emulator or phone for the real picker (near row 2.8-c) |
-| 2 | **Auto-clean × SMS role lost** | `AutoClean.run` asks nothing about the role. `DeleteMessages` ignores what the provider deleted, then forgets the labels. If the provider **ignores** a non-default app's delete and does not throw, and read access survives, messages stay while their labels go, and the run reports them deleted | likely defect, **resting on unverified platform behaviour** | emulator (`instrumented`) |
-| 3 | **Archived × picture not yet downloaded** | Only a downloaded MMS un-archives (`ProcessIncomingMms`). The waiting row is stored by `StoreMmsNotification`, which does not. With data off, or a failed download, the thread stays in Archived and nothing is announced. (Not announcing a waiting message is deliberate, `06` 1.5d; staying out of sight is not addressed there.) | against FR-M15 ("a new message in an archived thread brings it back") | JVM |
+| 2 | *Closed: auto-clean × SMS role lost* (#141) | `AutoClean` now does nothing without the role, and a delete that removes fewer rows than asked keeps the labels of what is left. `DeleteConversation` was not changed: it still forgets a thread's labels without looking at what was deleted | **fixed** for message deletes | — |
+| 3 | *Closed: archived × picture not yet downloaded* (#142, ADR-0043, `TC-ARCH-04`) | A new waiting message now un-archives its thread, unless the sender is blocked. It still posts no notification, which ADR-0043 leaves open. `06` 1.5d-i's "the thread goes bold" predates Archive | **fixed** for the archive; notification open | — |
 | 4 | **Delete conversation × pending scheduled message** | `DeleteConversation` does not look at scheduled messages. It will still send, to a conversation the user removed | unspecified | JVM |
 | 5 | **Block → unblock × category** | A blocked arrival is stored with no label. Unblocking labels nothing. It waits for the catch-up, once per process, so the thread can sit in the wrong tab until the app is next started | likely defect | JVM |
 | 6 | **Auto-clean × blocked sender** | Auto-clean never reads the block list. A blocked message is deletable only once a scan or catch-up has labelled it, so whether the Blocked folder is cleaned depends on timing | unspecified, and not consistent | JVM |
@@ -379,6 +379,8 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 | 7 | `AutoCleanTest` "a code from a saved contact is kept" | **Gap holds.** Contacts are a map in the test; a denied permission is never modelled |
 
 Item 1 is step 2.15 and was not examined further.
+
+The verdicts for 2 and 3 above are as read **before** #141 and #142.
 
 ### 6.2 Collapsed dimensions: is one value the dangerous one?
 

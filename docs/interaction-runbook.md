@@ -4,6 +4,8 @@ For the session on the owner's machine, with the phone on `adb`. **Not to be sta
 
 ## What it costs
 
+**On hold until the owner has answered the product questions: several expected results below depend on them.** The build under test must include #141 and #142.
+
 **About 75 to 100 minutes, in blocks you can stop between. The owner is needed for about 35 of them.** These are estimates; nothing here has been run.
 
 | Block | What | Owner needed | Minutes |
@@ -39,6 +41,16 @@ Each block ends with the settings it changed put back, so stopping after any blo
 | 1 MMS from the second phone | block 3 | **no**: it stays; it is not a Promotional message | waiting MMS × archive (gap 3) |
 | Archive one real thread that holds a code, if none is archived (5.2) | block 5 | yes: unarchive | masking × Archived (gap 12) |
 | One export file, encrypted | block 0 | delete the file | no safety net |
+
+## The data each deleting step uses, and what a pass then proves
+
+| Steps | Fixture | A pass proves | It does not prove |
+|---|---|---|---|
+| 2.1 to 2.6, 4.3 | a synthetic message written by the app's **Import** | the delete removes the provider row and the app's labels for a thread the classifier filed as Promotional | anything about arrival: the receiver never ran |
+| 2.7 | the same, with the second phone's number | the same, and what happens to a message scheduled to that number | the same |
+| block 3 (nothing deleted) | real SMS from the second phone | the arrival path | — |
+
+**Why Import and not an instrumented seeder.** `SeedInboxTest` writes rows straight into the provider, not through the receiver, and many are not Promotional, so under the deletion limit they could never be removed. The injector that does use the receiver (`SimulateIncomingSms`, ADR-0035) has no component; its only caller is a test that sends its own fixed cases and deletes them. Receiver-path fixtures on this phone would need a small new instrumented test that takes a sender and a body, run with `adb shell am instrument` and **not** through Gradle's connected tests, which uninstall the app. That is a step to allocate, not part of this runbook.
 
 ## Settings, and why this order
 
@@ -92,7 +104,7 @@ The owner sends from the second phone. Texts contain `flat off, shop now`, so th
 | 3.1 | Archive the second phone's thread (send one SMS first to make it) | the next one brings it back and notifies |
 | 3.2 | Archive it; switch off the channel it posts on | back in the inbox, **no** notification. Switch on again |
 | 3.3 | Block the sender; send | in Blocked, no notification. Unblock: **which tab is it in now, and after `am force-stop`?** (gap 5) |
-| 3.4 | Archive it; turn mobile data and Wi-Fi off; send an **MMS** | gap 3: record where the waiting message is (inbox or Archived) and whether anything announces it. Data back on |
+| 3.4 | Archive it; turn mobile data and Wi-Fi off; send an **MMS** | the thread is back in the inbox (#142), and **nothing** announces it (ADR-0043 leaves that open). Data back on |
 
 ## Block 4. App lock (owner unlocks)
 
@@ -135,15 +147,15 @@ Delete the contact if still there; unblock every synthetic and second-phone send
 | Left out | Reason | Where instead |
 |---|---|---|
 | Auto-clean deleting anything, either switch | the OTP switch deletes non-Promotional; the promotions switch takes up to 1,000 real messages; the phone has one message store, so synthetic data does not contain it | JVM (selection), emulator |
-| Auto-clean after the role is lost (gap 2) | needs auto-clean confirmed | emulator |
+| Auto-clean after the role is lost | fixed in #141, and would need auto-clean confirmed | CI |
 | Delete in read-only mode from the app's screens | unreachable: onboarding covers them | not a case |
 | Hidden conversations | FR-P2 is not built (phase 5). **`11` step I7 asks for it and should not** | — |
-| Simulated incoming SMS | **there is no such screen**: the 2.8g injector has no component, and only an instrumented test can call it (ADR-0035) | arrivals use the second phone |
+| Simulated incoming SMS | **there is no such screen**: the 2.8g injector has no component, and only an instrumented test can call it (ADR-0035) | arrivals use the second phone. See "The data each deleting step uses" |
 | Remove the screen lock with the app lock on | changes the owner's phone security; already `11` I6 | the owner's choice |
 | Dual SIM, SIM removed before a scheduled send | physical | only if the owner wants it |
 | Pairs already tested in CI (block × mute × channel on arrival, and the rest) | re-running by hand proves nothing new (`11` §5) | CI |
 
-**What this does not reach:** of the 13 gaps, blocks 1 to 5 observe gaps 1, 3, 4, 5, 6, 7 and 12. Gaps 2, 9, 10, 11, 13 and 14 are not run here; 9 to 14 are cheap JVM tests.
+**What this does not reach:** of the gaps still open, blocks 1 to 5 observe 4, 5, 6, 7 and 12; block 3.4 checks the fix for 3 on a real carrier. Gaps 9, 10, 11, 13 and 14 are not run here and are cheap JVM tests once the owner has said what is correct. Gap 1 is step 2.15.
 
 ## Recording
 
