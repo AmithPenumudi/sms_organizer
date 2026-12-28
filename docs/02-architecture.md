@@ -269,6 +269,21 @@ Rules for this flow:
   paths honour it in one place. `seen` is still set: an unseen row is what some
   Android versions post their own notification for. Until 2.1 the set lives in
   memory only (step 1.6d), so a restart forgets it.
+- **A blocked sender's group message is announced** (step 2.20, ADR-0048). A
+  block is about that person writing to the user; a group is a conversation
+  other people are in, and silencing it would silence them. `IncomingMms.isGroup`
+  -- more than one recipient, the rule the provider threads by -- is what the
+  receive path asks, and it is the same answer the Blocked folder has always
+  given such a thread (`Conversation.blockedBy`).
+- **Accepted limit: a block does not save the user's data.** A blocked sender's
+  picture message is fetched before it is judged, so "no mobile data spent on a
+  blocked sender" is **not** met for MMS and will not be. It cannot be: whether a
+  message is a group one is known from its recipients, those arrive with the
+  download, and the push that announces it carries none -- so the one moment the
+  fetch could be refused is the one moment the phone cannot tell a group message
+  from a one-to-one one. Refusing it would mean a blocked person's group messages
+  never arrived at all. The limit sits beside the one ADR-0043 left: a waiting
+  MMS does not notify, and one whose download fails is never announced.
 
 #### An incoming MMS is the same four steps and a different arrival
 

@@ -303,21 +303,16 @@ class ProcessIncomingMmsTest {
         }
 
     /**
-     * RED CONTROL (step 2.20, decision 1): a blocked person's group message
-     * still notifies.
+     * **TC-BLK-09** (step 2.20, ADR-0048): a blocked person's group message is
+     * announced like anyone else's. A block says "not this person, to me"; a
+     * group is a conversation other people are in.
      *
-     * **Seen to fail against the pre-fix code**, 2026-12-28: `expected 1, but
-     * was 0` notifications, with the other 18 tests in this class green -- so
-     * the gap is this behaviour and not a broken fixture. `ClassifyAndNotify`
-     * asks the block about the sender, and a group message's sender is that
-     * person: an incoming MMS is stored under its `FROM` row
-     * (`TelephonyMmsDataSource.readAddress`), whoever else is in the thread.
-     *
-     * It stays failing until the owner settles what a blocked sender's group
-     * *picture* message should do, because decision 2 -- do not download from a
-     * blocked sender -- would make this case unreachable rather than green: the
-     * push carries no recipients (`IncomingMmsNotification`), so a message
-     * refused at the push is never known to have been a group one.
+     * Was the red control for this step and failed as predicted against the
+     * pre-fix code -- `expected 1, but was 0` notifications -- because
+     * `ClassifyAndNotify` asked the block about the sender, and a group
+     * message's sender is that person: an incoming MMS is stored under its
+     * `FROM` row (`TelephonyMmsDataSource.readAddress`), whoever else is in the
+     * thread.
      */
     @Test
     fun `a blocked sender's group message is still notified`() =
@@ -327,11 +322,43 @@ class ProcessIncomingMmsTest {
             process()(
                 downloaded(
                     from = "+919876500000",
-                    // Two recipients besides nobody: `to.size > 1` is this app's
-                    // own rule for a group message (TelephonyMmsDataSource
-                    // .threadRecipients), and the thread holds everyone.
+                    // Two recipients: `to.size > 1` is this app's own rule for a
+                    // group message (`IncomingMms.isGroup`), and the thread the
+                    // provider built holds everyone it names.
                     to = listOf("+919000000000", "+919876500001"),
                 ),
+            )
+
+            assertThat(notifier.shown).hasSize(1)
+        }
+
+    /**
+     * The other side of TC-BLK-09, and the reason it is not simply "the block
+     * stopped working": a blocked sender's **one-to-one** picture message is
+     * still stored and still silent. The message is fetched either way -- what
+     * the block decides is the announcement, not the data (ADR-0048).
+     */
+    @Test
+    fun `a blocked sender's one-to-one photo is still silent`() =
+        runTest {
+            blocked.blockAddress("+919876500000")
+
+            process()(downloaded(from = "+919876500000", to = listOf("+919000000000")))
+
+            assertThat(messages.insertedMms).hasSize(1)
+            assertThat(notifier.shown).isEmpty()
+        }
+
+    /**
+     * A group message from somebody nobody blocked is announced, which says the
+     * test above is about the block and not about groups being notified twice
+     * or not at all.
+     */
+    @Test
+    fun `an unblocked sender's group message is notified`() =
+        runTest {
+            process()(
+                downloaded(from = "+919876500000", to = listOf("+919000000000", "+919876500001")),
             )
 
             assertThat(notifier.shown).hasSize(1)
