@@ -397,27 +397,43 @@ So no ranked item moves. The one miss came from **leaving a dimension out**, not
 
 The behaviour marked "unspecified" above was **decided by the owner on 2026-12-28** (§6.3).
 
-### 6.3 Decisions by the owner, 2026-12-28
+### 6.3 Decision log: the owner, 2026-12-28
 
-These are requirements, not assumptions. **`01` and the ADRs do not yet say them**; that change is the coordinating session's to allocate. "Built" is as read on this branch with `main` merged; nothing was run.
+Twelve decisions, each **decided by the owner on 2026-12-28**. They are requirements, not assumptions. The matrix above can be regenerated; this cannot. **`01` and the ADRs do not yet say most of them**; that is the coordinating session's to allocate. "Built" is as read on this branch with `main` merged; nothing was run.
 
-| # | Decided by the owner on 2026-12-28 | Gap | Built? | What is missing, or still open |
+| # | Asked | Chosen | What it costs | Built? |
 |---|---|---|---|---|
-| D1 | Deleting a conversation also removes the message scheduled to that number, pending or failed. It does not send | 4 | **no** | `DeleteConversation` knows nothing of scheduled messages, which are tied to an address and not a thread. The delete is deferred ten seconds, so **whoever builds this must answer: what happens to a message that falls due inside that window?** |
-| D2 | Auto-clean also deletes old messages in the Blocked folder (`FR-S8` widens) | 6 | **partly** | A blocked message that is labelled **and read** is deletable today. But a blocked arrival is marked seen, **not read**, and auto-clean keeps unread messages, so most of the folder would never go. **Open: are unread blocked messages, and ones that are neither promotions nor codes, to be deleted too?** It is irreversible |
-| D3 | With contacts access revoked, auto-clean does not run | 7 | **no** | a precondition like the SMS-role one in #141 |
-| D4 | A blocked person's **group** messages still notify | 9 | **no** | the arrival check is per sender, so they are silenced, unlabelled and do not un-archive |
-| D5 | **A contact cannot be blocked while a message to them is scheduled and unsent.** Blocking is refused, with a dialog: delete it or wait for it to send. So "should it still send?" does not arise: the state is not meant to exist (this replaces an earlier, mistaken reading) | 10 | **no** | Block succeeds today. **Open: scheduling *to* an already blocked contact** is possible (neither `ScheduleMessage` nor `SendMessage` reads the block list), so refusing the block alone does not make the state unreachable. Read literally, "unsent" also covers missed, failed and interrupted rows |
-| D6 | A blocked sender's picture messages are not downloaded | 11 | **no** | the check `ADR-0043`'s write uses is the natural gate. Open: is the waiting row still stored |
-| D7 | Importing into an archived conversation brings it back | 13 | **no** | only arrivals un-archive |
-| D8 | Sending in an archived conversation does **not** bring it back | 14 | **yes** | no test says so |
-| D9 | With the app lock on, no reply from a notification without unlocking | unknown 5 | **no: it replies today** | This is deliberate, not an oversight: `ADR-0027` decision 6 says notification actions never consult the lock and `LockIsolationTest` enforces it. So it is a **changed decision** (an ADR, and that test's allow-list). Open: **Retry** on a notification also sends; does it follow? Mark read and Copy code were not asked about |
+| D1 | You delete a conversation that has a message scheduled to that number. Should it still send? And a failed one? | It does not send; pending or failed, it goes with the conversation | a delete now also discards something the user wrote | **no**: `DeleteConversation` knows nothing of scheduled messages |
+| D2 | Should auto-clean also delete old messages in the Blocked folder? | Yes (`FR-S8` widens; see D10) | see D10 | **partly**: a blocked message that is labelled and read is deletable today |
+| D3 | Contacts access is taken away. Should auto-clean stop rather than treat friends as strangers? | It does not run | clean-up silently stops until access returns | **no** |
+| D4 | You block someone who is also in a group. Should their group messages notify? | Yes. Blocking is for the one-to-one thread | a blocked person can still reach you through a group | **no**: they are silenced today |
+| D5 | You schedule a message, then block that person | **You cannot block while a message to them is scheduled and unsent**: a dialog says to delete it or let it send. The state is not meant to exist, so "should it send?" does not arise (an earlier reading, "it does not send", was mistaken) | blocking takes an extra step | **no** |
+| D6 | Should a blocked sender's picture messages be downloaded? | No | unblocking does not have the picture already | **no** |
+| D7 | You import a backup into an archived conversation. Should it come back? | Yes | a restore can refill the inbox with archived threads | **no** |
+| D8 | You send in an archived conversation. Should it come back? | No | your reply stays out of sight in Archived | **yes**; no test says so |
+| D9 | With app lock on, may you reply from a notification without unlocking? | No | a reply takes an unlock. It **reverses `ADR-0027` decision 6**, which `LockIsolationTest` actively guards: whoever builds it must supersede the decision and change that test, and say so plainly in the pull request | **no: it replies today, deliberately** |
+| D10 | Blocked messages are stored unread and auto-clean never deletes unread ones. Should it remove **every** old blocked message? | **Yes: by age alone**, read or unread, advertisement or not | **it cannot be undone; this is the most destructive thing in `FR-S8`** | **no** |
+| D11 | Retry on a failed message also sends. Should it need unlocking? | No. **Only Reply does** | someone holding the locked phone can make it send. The owner was shown that and chose it | **yes** (today's behaviour) |
+| D12 | Should you be told about a picture that has not downloaded yet? | No. One alert per message, when it lands (step 1.5d-i stands) | **a picture whose download fails is never announced**; the only sign is "Download failed" in the thread | **yes** (today's behaviour) |
 
-**The principle in D7 and D8:** what arrives brings a thread back; what you send does not. `FR-M15` says "a new message" and needs "incoming". `ADR-0043`'s reasoning stands, since a waiting picture is incoming. Import (D7) counts as incoming although the file may hold sent messages too.
+**Why D10's rules look inconsistent and are not.** Outside the Blocked folder, auto-clean keeps unread messages and anything from a saved contact, because the user might still want them. Inside it, the user has already said they do not. So the usual refusal rules do not apply there. Do not "fix" this.
 
-**Eight of the nine are new behaviour** (D1 to D7 and D9). They are work to build with tests, and cannot be asserted on a phone until built. D8 needs only a test.
+**Why D11 is asymmetric on purpose.** Retry re-sends a message the user already composed and approved; Reply composes new content. It is a decision, not a gap to close later.
 
-**D1 and D5 are deliberately different answers to one tension**, both the owner's: deleting a conversation takes its scheduled message with it; blocking is refused while one is pending.
+**The principle in D7 and D8:** what arrives brings a thread back; what you send does not. `FR-M15` says "a new message" and needs "incoming". `ADR-0043` still holds, since a waiting picture is incoming.
+
+**D1 and D5 are deliberately different answers to one tension:** deleting a conversation takes its scheduled message with it; blocking is refused while one is pending.
+
+**Still open, for the owner**
+- May a message be scheduled **to** an already blocked contact? Today it can, so D5's state stays reachable.
+- Should a failed picture download be retried? (D12 settles only the notification.)
+
+**For whoever builds these, to answer and not to guess**
+- D1: the delete is deferred ten seconds. What happens to a message that falls due inside that window?
+- D5: read literally, "unsent" includes missed, failed and interrupted messages, which would hold the block until deleted.
+- D10: each auto-clean switch has its own age and both are off by default. Which age applies in Blocked, and does anything go with both off? Do pinned threads, your own sent messages and undated messages in Blocked go too? Does the 1,000-per-run cap apply?
+
+**Built:** D8, D11 and D12 describe what the app does today. **D1 to D7, D9 and D10 are new work** (D2 is partly there), and cannot be asserted on a phone until built.
 
 ### 6.4 Combinations to forbid rather than define
 
