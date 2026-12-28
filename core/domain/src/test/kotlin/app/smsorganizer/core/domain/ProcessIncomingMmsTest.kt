@@ -302,6 +302,30 @@ class ProcessIncomingMmsTest {
             assertThat(label.classifiedAt).isEqualTo(NOW)
         }
 
+    /**
+     * RED CONTROL (step 2.20, decision 1): a blocked person's group message
+     * still notifies. Expected to FAIL against the pre-fix code, which
+     * suppresses it -- `ClassifyAndNotify` asks the block about the sender and a
+     * group message's sender is that person.
+     */
+    @Test
+    fun `a blocked sender's group message is still notified`() =
+        runTest {
+            blocked.blockAddress("+919876500000")
+
+            process()(
+                downloaded(
+                    from = "+919876500000",
+                    // Two recipients besides nobody: `to.size > 1` is this app's
+                    // own rule for a group message (TelephonyMmsDataSource
+                    // .threadRecipients), and the thread holds everyone.
+                    to = listOf("+919000000000", "+919876500001"),
+                ),
+            )
+
+            assertThat(notifier.shown).hasSize(1)
+        }
+
     private fun process(
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
@@ -321,9 +345,10 @@ class ProcessIncomingMmsTest {
         from: String? = "+919876500000",
         subject: String? = null,
         parts: List<IncomingMmsPart> = listOf(layoutPart(), textPart("look at this"), imagePart()),
+        to: List<String> = listOf("+919000000000"),
     ) = IncomingMms(
         from = from,
-        to = listOf("+919000000000"),
+        to = to,
         subject = subject,
         parts = parts,
         sentAt = SENT_AT,
