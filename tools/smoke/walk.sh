@@ -43,6 +43,7 @@ ACTIVITY="${SMOKE_ACTIVITY:-app.smsorganizer.MainActivity}"
 OUT="${SMOKE_OUT_DIR:-build/smoke}/walk"
 WAIT="${WALK_WAIT:-45}"          # seconds an expectation is polled before it is a FAIL
 SCAN_WAIT="${WALK_SCAN_WAIT:-120}" # seconds the first scan is given before the walk gives up on it (exit 2)
+CATCHUP_WAIT="${WALK_CATCHUP_WAIT:-75}" # seconds the app is left open for its catch-up before the first section
 POLL="${WALK_POLL:-3}"
 SETTLE="${WALK_SETTLE:-2}"      # seconds after a tap, a long press or a back, for the screen to change
 ROLE_ATTEMPTS="${WALK_ROLE_ATTEMPTS:-20}"
@@ -138,6 +139,42 @@ show() { # name: the texts on screen, into the log (and a screenshot for a perso
   note "### $1  (brightness $(brightness || true))"
   note '```'; note "$("${UIA[@]}" texts "$CUR" | tr '\n' '|')"; note '```'
 }
+# The swipes are computed from the screen's own size. Fixed coordinates of 540 1800 were off the 320x640 screen the runner boots, so for two steps
+# the walk never scrolled at all, and every "nothing below the fold" had looked at the first screen twice (docs/07 §5, step 2.14).
+SCREEN_W=""; SCREEN_H=""
+screen_size() {
+  read -r SCREEN_W SCREEN_H <<< "$(adb shell wm size 2> /dev/null | tr -d '\r' | sed -n 's/.*: \([0-9][0-9]*\)x\([0-9][0-9]*\).*/\1 \2/p' | tail -1)"
+  [ -n "$SCREEN_H" ] || not_measured "the screen's size could not be read, so no scroll could be placed on it"
+}
+scroll_down() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) $((SCREEN_W / 2)) $((SCREEN_H / 4)) 1000; sleep "$SETTLE"; }
+scroll_up() { [ -n "$SCREEN_H" ] || screen_size; adb shell input swipe $((SCREEN_W / 2)) $((SCREEN_H / 4)) $((SCREEN_W / 2)) $((SCREEN_H * 3 / 4)) 1000; sleep "$SETTLE"; }
+# The WHOLE list: up to its top, then down page by page to its end, and EVERY dump is checked. An earlier version looked one screen down, swiped
+# back and then looked up: the swipe back overshot to the top, bringing the row into view, and the "up" swipe, unable to move, returned "not
+# found" without reading the screen it was on (run 52170145444, TC-SEL-01). The swipes are slow so that they drag and do not fling past rows.
+MOVED=0; FOUND_DIR=""; MAX_PAGES="${WALK_MAX_PAGES:-10}"
+look_beyond() { # needle: 0 = found, and the list is left showing it. 1 = nowhere in the list. A list with no end in MAX_PAGES is not measured.
+  local dir before page
+  MOVED=0; FOUND_DIR=""
+  for dir in up down; do
+    for ((page = 0; page < MAX_PAGES; page++)); do
+      before="$("${UIA[@]}" texts "$CUR")"
+      "scroll_$dir"
+      dump_now
+      [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] || MOVED=1
+      "${UIA[@]}" has "$CUR" "$1" && { FOUND_DIR="$dir"; return 0; }
+      [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] && break
+    done
+    [ "$page" -lt "$MAX_PAGES" ] || not_measured "the list did not end within $MAX_PAGES swipes $dir, so nothing can be said about '$1'"
+  done
+  return 1
+}
+back_to_top() {
+  local before page
+  for ((page = 0; page < MAX_PAGES; page++)); do
+    before="$("${UIA[@]}" texts "$CUR")"; scroll_up; dump_now
+    [ "$("${UIA[@]}" texts "$CUR")" = "$before" ] && return 0
+  done
+}
 wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0 if it appeared. With scroll=1 and no luck, one look a screen further down
   local end=$((SECONDS + ${2:-$WAIT}))
   while :; do
@@ -147,13 +184,10 @@ wait_for() { # needle [seconds] [scroll]: polls until the needle is on screen; 0
     sleep "$POLL"
   done
   [ "${3:-0}" = 1 ] || return 1
-  # A dump holds only what is VISIBLE: a lazy list leaves a row below the fold out, and rows with equal provider stamps change order from
-  # run to run (docs/07 §5, run 50873367826: "Transactions, 7 unread" over six rows). The first screen did not hold it, so look one down.
-  adb shell input swipe 540 1800 540 600 300; sleep "$SETTLE"
-  dump_now
-  if "${UIA[@]}" has "$CUR" "$1"; then note "[walk] '$1' was not on the first screen; found after scrolling one screen down"; return 0; fi
-  adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
-  return 1
+  # A dump holds only what is VISIBLE: a lazy list leaves a row outside the screen out. Below it (rows with equal stamps change order from run
+  # to run), or ABOVE it: a list keeps its first visible row, so a row Undo restores before that one is out of sight upwards (run 52150706836).
+  look_beyond "$1" || { back_to_top; return 1; }
+  note "[walk] '$1' was not on the first screen; found after scrolling $FOUND_DIR"
 }
 must_find() { wait_for "$1" "$WAIT" 1 || { show "not-found-$(echo "$1" | tr -c 'A-Za-z0-9' '_')"; not_measured "the label '$1' was not found, so the step that needs it could not be taken"; }; }
 tap() { must_find "$1"; local xy; xy="$("${UIA[@]}" centre "$CUR" "$1")"; [ -n "$xy" ] || not_measured "'$1' has no bounds"; say "tap '$1' at $xy"; adb shell input tap $xy; sleep "$SETTLE"; }
@@ -173,15 +207,15 @@ expect_gone() { # name needle guard: the needle must go, and the guard must be o
     "${UIA[@]}" has "$CUR" "$guard" || { show "guard-missing"; not_measured "$name: the guard '$guard' is not on screen, so the absence of '$needle' would prove nothing"; }
     if ! "${UIA[@]}" has "$CUR" "$needle"; then
       # A dump holds only what is VISIBLE, so a row scrolled out of view reads as gone (a real run lost VM-TESTBK below the fold when equal provider
-      # stamps shuffled the list). Look one screen further down, then put the list back, before calling it absent.
-      adb shell input swipe 540 1800 540 600 300; sleep "$SETTLE"
-      dump_now
-      if "${UIA[@]}" has "$CUR" "$needle"; then
-        adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
-        fail "$name  ('$needle' is below the fold: not gone)"; return
+      # stamps shuffled the list). Look through the whole list before calling it absent.
+      if look_beyond "$needle"; then
+        back_to_top
+        fail "$name  ('$needle' is off the first screen, $FOUND_DIR: not gone)"; return
       fi
-      adb shell input swipe 540 600 540 1800 300; sleep "$SETTLE"
-      pass "$name  ('$needle' gone, '$guard' present, nothing below the fold)"; return
+      [ "$MOVED" = 0 ] || back_to_top
+      # Said only when the list really continued: a swipe that shows the same texts proves nothing about a longer list.
+      [ "$MOVED" = 0 ] || note "[walk] '$needle': absence confirmed only after scrolling (the list continued past the first screen)"
+      pass "$name  ('$needle' gone, '$guard' present, nothing beyond the screen)"; return
     fi
     [ "$SECONDS" -ge "$end" ] && break
     sleep "$POLL"
@@ -249,6 +283,7 @@ open_tab_with() { # label: the first tab that shows a node with this label (the 
     tap "$t"
     dump_now
     "${UIA[@]}" has "$CUR" "$1" && return 0
+    if look_beyond "$1"; then note "[walk] '$1' was not on the first screen of $t; found after scrolling $FOUND_DIR"; return 0; fi
   done
   show "no-tab-has"
   not_measured "no tab shows '$1'"
@@ -338,10 +373,10 @@ section_move() {
   tap "Move to Promotions"
   show "06-moved"
   expect "move: the move is acknowledged" "Moved to Promotions"
-  expect_gone "move: the row has left Transactions" "VM-TESTBK" "Transactions"
+  expect_gone "TC-MOVE-01: the row has left Transactions" "VM-TESTBK" "Transactions"
   tap "Promotions"
   show "07-promotions"
-  expect "move: the row is in Promotions" "VM-TESTBK"
+  expect "TC-MOVE-01: the row is in Promotions" "VM-TESTBK"
 }
 
 # ---- 4. selection past starting it (TC-SEL-04, TC-SEL-01) --------------------------------------------------------------------------
@@ -470,6 +505,10 @@ section_mark_all_read() {
     expect_gone "TC-SEL-03: no unread count is left under $t" "unread" "Transactions"
   done
 }
+
+# The seeder pauses (step 2.14), so some rows are written after the app's first scan and wait for its 60 s catch-up (ADR-0033). The app is left open
+# past that before anything is judged; this changes what the walk waits for and no assertion.
+( restart_app ) && sleep "$CATCHUP_WAIT"
 
 run_section "1. The conversation screen (and TC-READ-09: leaving it, the unread counts are gone)" section_conversation
 run_section "2. The OTP chip" section_otp

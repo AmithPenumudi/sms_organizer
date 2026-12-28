@@ -89,17 +89,12 @@ class SeedInboxTest {
                 Seed(PERSON_B, "Call me when you are free", 60 * 3, true),
                 // An OTP: masked in the list, offered as a chip in the thread.
                 Seed("AD-OTPDMO", otp, 20, false),
-                // A bank-style transactional sender, two messages.
-                Seed("VM-TESTBK", debit, 45, false),
-                Seed("VM-TESTBK", credit, 60 * 26, false),
                 // A promotional sender.
                 Seed("BZ-SHOPLY", promo, 90, false),
                 // Senders for the blocking walk (step 2.8o): one brand reached by two operator routes (TC-BLK-02), and the short
                 // code 56767 beside a DLT header whose brand is the same digits (TC-BLK-03, docs/04 §3). Both brands are two to
                 // six characters, because a header outside that shape is classified DEFAULT (docs/07 §5, the seven-character trap). The pair is
-                // PROMOTIONAL on purpose: a tab holds six rows on one screen and a dump holds only what is visible, so no tab may need more.
-                Seed("VM-BLKTST", promo, 55, false),
-                Seed("AX-BLKTST", promo, 56, false),
+                // written further down, at the bottom of Transactions, so that blocking is judged on a row below the fold (step 2.14).
                 Seed("AX-56767-T", bank2, 57, false),
                 Seed("56767", promo, 58, false),
             )
@@ -113,10 +108,24 @@ class SeedInboxTest {
                     i <= LONG_THREAD - 2,
                 )
         }
-        // Tried and withdrawn (docs/07 §5, run 51085524485): a pause before each new sender gave every thread its own stamp in
-        // principle, but it stretched the seeding past the app's first scan, the late rows were labelled by the 60 s catch-up, and
-        // section 1 found Personal's count wrong and was not measured. The writes stay back to back, so the threads tie.
-        val n = seeds.sumOf { sms(it) }
+        // Step 2.14: Transactions is longer than one screen, with VM-TESTBK and the two blocking senders at the BOTTOM, so that the walk has to scroll on a
+        // real screen. The provider stamps a thread "now", to the second, whatever date the message carries (docs/07 §5), and the list is
+        // newest first: so VM-TESTBK is written first, then the rows under the fold, then everything the walk finds on the first screen,
+        // with a pause of just over a second between the three groups. Two pauses, not one per sender: that stretched the seeding past the
+        // app's first scan (run 51085524485).
+        val target =
+            listOf(
+                Seed("VM-TESTBK", debit, 45, false),
+                Seed("VM-TESTBK", credit, 60 * 26, false),
+                Seed("VM-BLKTST", bank2, 55, false),
+                Seed("AX-BLKTST", bank2, 56, false),
+            )
+        val below = BELOW_THE_FOLD.map { Seed(it, bank2, 100, false) }
+        var n = target.sumOf { sms(it) }
+        Thread.sleep(THREAD_GAP_MS)
+        n += below.sumOf { sms(it) }
+        Thread.sleep(THREAD_GAP_MS)
+        n += seeds.sumOf { sms(it) }
         seedAgent()
         logThreadStamps()
         return n
@@ -207,6 +216,12 @@ class SeedInboxTest {
     private companion object {
         const val TAG = "SEED"
         const val LONG_THREAD = 20
+
+        /** Transactional senders that only make the list longer than a screen (step 2.14); unread, so "mark all read" reaches them. */
+        val BELOW_THE_FOLD = listOf("AD-FILLAA", "AD-FILLBB", "AD-FILLCC", "AD-FILLDD")
+
+        /** Longer than the provider's one-second thread stamp. */
+        const val THREAD_GAP_MS = 1_100L
         const val PERSON_A = "+919000000001"
         const val PERSON_B = "+919000000002"
         const val AGENT = "demo_business_agent@rbm.goog"
