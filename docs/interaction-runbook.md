@@ -1,6 +1,6 @@
 # Interaction runbook: the combinations, on the owner's phone
 
-For the session on the owner's machine, with the phone on `adb`. **Not to be started before the owner has agreed to it.** It covers combinations only; single features are `11-device-acceptance-walkthrough.md`, and `11` §1 (capture freely, commit nothing, report by property) governs every step here. The reasons for what is in and out are in `interaction-coverage.md`.
+For the session on the owner's machine, with the phone on `adb`. **Not to be started before the owner has agreed to it.** It covers combinations only; single features are `11-device-acceptance-walkthrough.md`, and `11` §1 (capture freely, commit nothing, report by property) governs every step here. The reasons for what is in and out are in `12-interaction-coverage.md`.
 
 ## What it costs
 
@@ -95,6 +95,8 @@ The owner sends from the second phone. Texts contain `flat off, shop now`, so th
 | 3.4 | Archive it; turn mobile data and Wi-Fi off; send an **MMS** | gap 3: record where the waiting message is (inbox or Archived) and whether anything announces it. Data back on |
 
 ## Block 4. App lock (owner unlocks)
+
+**Steps 4.1 and 4.2 are about gap 1, now step 2.15: skip them unless that step asks for a phone result.**
 
 Turn the lock on, grace **every time**.
 

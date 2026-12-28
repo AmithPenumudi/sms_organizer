@@ -1,4 +1,4 @@
-# Interaction coverage: which options are tested together
+# 12. Interaction coverage: which options are tested together
 
 Status: analysis at `307b0d22` (v1 scope). It is the appendix to `interaction-runbook.md`, which says what to run on a phone. It proposes tests. It adds none, and proposes no code change (`10` §4 rule 11).
 
@@ -365,6 +365,33 @@ Excluded: screen_lock×entry (entry state is outside the gate).
 | 14 | **Scheduled or composed send × archived thread** | Only arrivals un-archive; the sent message stays in Archived | unspecified | JVM |
 
 **Phone or emulator:** 1 (in part) and 2. Everything else is a JVM or Robolectric test. None of the 13 needs the owner's phone before an emulator has been tried.
+
+### 6.1 What the test bodies say (items 2 to 5 and 7)
+
+"Tested" elsewhere in this document rests on names. These were read.
+
+| # | Tests read | Verdict |
+|---|---|---|
+| 2 | `AutoCleanTest` "a provider that refuses the delete…", both "refused … leaves the labels" tests | **Gap holds.** Every one models refusal as a **thrown** exception. None has a delete that returns normally and removes nothing, and the fake cannot express it. The names are true only of the throwing case |
+| 3 | `ArrivalUnarchivesTest`, both arrival tests | **Gap holds.** "an MMS in an archived thread" feeds a downloaded `IncomingMms` to `ProcessIncomingMms`. No test has a waiting row in an archived thread. `06` 1.5d-i's reason for not announcing a waiting message ("the thread goes bold") was written before Archive existed, and a bold row in Archived is not seen |
+| 4 | `DeleteConversationTest`, all five | **Gap holds.** Nothing mentions scheduled messages, and `DeleteConversation` has no scheduled dependency. A scheduled row is tied to an address, not a thread |
+| 5 | no test names a label or tab after an unblock | **Gap holds** |
+| 7 | `AutoCleanTest` "a code from a saved contact is kept" | **Gap holds.** Contacts are a map in the test; a denied permission is never modelled |
+
+Item 1 is step 2.15 and was not examined further.
+
+### 6.2 Collapsed dimensions: is one value the dangerous one?
+
+| Collapsed | Dangerous value | Effect |
+|---|---|---|
+| Grace: every time / finite | **every time** (`graceSeconds == 0`): the gate locks on every return, so item 1 would happen on every picker use. A finite value needs the user to stay in the picker longer than it, least likely at 15 minutes | rank unchanged (already first) |
+| SIM: present / removed | there are three: **unspecified** (the single-SIM default, its own branch), present, removed | unknown 1 stands; add "unspecified" to any SIM case |
+| Scheduled message: one "pending" | `MISSED`, `FAILED` and `INTERRUPTED` rows also keep their text and offer a send. **Pending** is the one that sends by itself | item 4 covers more: the question below asks about both |
+| SMS role: held / lost | "lost, **but the app can still read**" is the only value that reaches item 2 | sharper, rank unchanged |
+| Auto-clean N | none: N is only a cutoff | none |
+| Sender kind: **left out** | a sender that cannot be replied to (a header) filed as **Personal** (moved there, an unrecognised shape, or a failed classification) is offered Reply on its notification | new candidate, low; what the reply then does is not observed |
+
+So no ranked item moves. The one miss came from **leaving a dimension out**, not from collapsing one. The 68 cases were generated from the collapsed values and understate the value combinations by that much.
 
 ## 7. Unknown: could not be judged from the code
 
