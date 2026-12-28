@@ -2395,6 +2395,19 @@ so the gap was the behaviour and not the fixture. The pre-fix code silenced it
 because `ClassifyAndNotify` asks the block about the sender and an incoming MMS
 is stored under its `FROM` row, whoever else is in the thread.
 
+**Evidence for what a block silences (step 2.20, ADR-0048): 7 mutants, each one change restored
+in a `finally`, same tests green on unmutated code in the same run, all killed.** C1 the group
+exemption dropped, so a block silences a group again (TC-BLK-09); C2 the block dropped and only
+the group test left, so every sender is silenced in a one-to-one thread (52 failures -- the
+blast radius is the point: the block is load-bearing far beyond this step); C3 the MMS path
+saying no message is ever a group; C4 the MMS path saying every message is one, so a block never
+silences a photo; C5 the SMS path claiming its messages are group messages (10 failures, which
+is why `isGroup = false` is passed there explicitly rather than defaulted); C6 one recipient
+counting as a group (`to.isNotEmpty()`), so a one-to-one photo is never silenced; C7 the thread
+built by a second, divergent notion of a group (`to.size > 2` in `TelephonyMmsDataSource`) --
+killed by `:core:data`'s own tests, which is what says writing `isGroup` once on the model
+rather than twice is load-bearing and not tidiness.
+
 **TC-MMS-06 is an absence, and `docs/10` rule 13 asks what the search covered.**
 The claim is that nothing in the manual-tap path consults the block list, and
 the search behind it is the whole population rather than a sample. A fetch can

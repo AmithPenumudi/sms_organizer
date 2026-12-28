@@ -34,9 +34,13 @@ So the download decision is made at the only moment in the message's life when t
 - `ClassifyAndNotify` suppresses a notification for a blocked sender **unless the message is a
   group message** (`IncomingMms.isGroup`, more than one recipient -- the same rule the provider
   threads by, written once on the model so the two cannot disagree).
-- **The push path asks the block nothing.** A blocked sender's waiting message is fetched like
-  anyone else's. `StoreMmsNotification` still asks the block list for ADR-0043's un-archive, and
-  this step adds no second call site: the shared `isBlockedFailingOpen` keeps its two callers.
+- **The push path asks the block nothing, and that is a choice rather than an omission.** A
+  blocked sender's waiting message is fetched like anyone else's. A later reader will find no
+  block check in the download path and may take it for an oversight; it is not, and this is the
+  record. `StoreMmsNotification` still asks the block list for ADR-0043's un-archive, and this
+  step adds no second call site: the shared `isBlockedFailingOpen` keeps its two callers.
+  Carrying its answer on to the receiver was considered and rejected -- under this decision the
+  receiver fetches whatever the answer is, so the wire would have no consumer.
 - **The manual Download / "Try again" tap fetches too.** An explicit tap is the user asking for
   that one message, and under this decision it is no longer the only way one arrives. A
   coordinator's decision, not the owner's.
@@ -50,6 +54,10 @@ So the download decision is made at the only moment in the message's life when t
   stored and still silent. The folder and the notification agree for the first time.
 - A blocked sender can still cost the user data by sending pictures. Blocking is not a firewall
   and docs/01 FR-M12 now says so.
+- TC-MMS-05 pins the fetch, and it is guarding this reasoning rather than only the behaviour:
+  a change that refuses the download would not fail as "a message was not fetched" but as
+  nothing at all -- a blocked person's group messages would simply stop arriving, and the rule
+  above would quietly govern nothing.
 - Two cases never reach the rule and are left unguarded, per `docs/10` rule 11: a push that
   names nobody (there is no sender to ask about) and a store that failed (there is no row). Both
   fetch, as they did before this step, and neither has been observed to matter.
