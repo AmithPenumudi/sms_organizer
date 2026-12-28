@@ -263,7 +263,6 @@ erDiagram
     INTEGER archived
     INTEGER archived_at "FR-M15; cleared when a new message arrives"
     INTEGER muted "FR-M19, per conversation"
-    INTEGER hidden "FR-P2, behind the app lock"
     INTEGER last_sub_id "SIM used last time"
   }
   SCHEDULED_MESSAGE {
@@ -312,6 +311,8 @@ keys the category override, which had the same collision since 0.2a. The
 alternative, a `sender_key` with the kind glued on as a prefix, was rejected: it
 is a second encoding of a value that already has a type, to be kept in step with
 the first by every reader and writer. Both columns store the enum's *name*.
+
+**Schema version 4 (step 2.23, ADR-0052)** rebuilds `conversation_meta` without the `hidden` column, which only FR-P2 would have used (`MIGRATION_3_4`); every other column and row is kept.
 
 **What step 2.1 built of this** (`core:database`, schema version 1):
 `message_label` as drawn, and `sender_profile` with `override_category`,
@@ -393,11 +394,9 @@ Provider ids can be reused after deletion on some devices, so labels also store 
 Preferences are not message data and do not belong behind SQLCipher's key: if
 the keystore key is ever lost, the user should lose their theme, not be unable
 to start the app. `core:datastore` holds `theme` (FR-U1: `SYSTEM | LIGHT |
-DARK`), `appLockEnabled` and `appLockGraceSeconds` (FR-P1, step 2.8), and the auto-clean
-settings of FR-S8. **The app lock's *state* is not stored anywhere** (process memory, so a dead
-process comes back locked); only its two settings are, and an unreadable settings file reads as lock
-**on**, where every other preference reads its default. A file that is present but corrupt is
-replaced by the store's corruption handler and reads as **off** (ADR-0027). **What a user would observe: if that file is ever corrupted, the lock is silently off the next time the app opens, and the user is told nothing.** The handler is shared by every setting and is not changed for the lock; that is a repo-wide storage decision, so this is a recorded limit.
+DARK`) and the auto-clean
+settings of FR-S8. (The app lock's two settings were removed in step 2.23, ADR-0052: a phone that had them keeps
+the two keys in its file, and nothing reads them.)
 
 ## 4. Encryption and keys
 

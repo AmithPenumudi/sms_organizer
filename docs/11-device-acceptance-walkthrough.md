@@ -87,7 +87,7 @@ Name them by **stage and observation**, not by what they contain:
 
 **Record the screen for a stage only when the question is about motion or
 timing** -- the first scan's progress, a notification arriving, a snackbar's
-undo window, the lock's grace period. A still screenshot answers a question
+undo window. A still screenshot answers a question
 about state, costs nothing to review, and carries less data.
 
 **For every stage, record three things:** the **build** (the identity section at
@@ -124,8 +124,6 @@ Nothing installed yet. Write down, from the phone's own settings:
 3. Android version and OEM. **NFR-6** asks for a Pixel emulator *and* one
    aggressive-OEM phone (Xiaomi/Redmi, Oppo/Realme) -- note which this is,
    because stage N means something different on each.
-4. Whether a device screen lock is set. **FR-P1** cannot be turned on without
-   one, and stage K depends on this answer.
 
 **Why this stage exists:** every later "it did X" is only meaningful against a
 known starting point, and the first scan (stage C) cannot be judged without
@@ -264,19 +262,9 @@ does not get attached to a PR, and it does not get pasted anywhere.
 
 ---
 
-## Stage I -- app lock and hidden threads
+## Stage I -- removed
 
-Depends on stage 0's answer about a device screen lock.
-
-| # | Do | Observe | Ref |
-|---|---|---|---|
-| I1 | With **no** screen lock set, try to turn on the app lock | It **cannot** be turned on, and says why | **FR-P1** |
-| I2 | Set a screen lock, turn the app lock on | Biometric or device credential works |
-| I3 | Try each grace period -- every time, 30 s, **1 min (default)**, 5, 15 | Each behaves as named. Record a recording for one |
-| I4 | While locked, take a screenshot and open recent apps | Screenshots and the recents preview are **blocked** |
-| I5 | **While the lock is on, receive a message** | It still arrives, is stored, classified and **notified**. The lock covers the screens, not the receiving | **FR-P1**, **NFR-3** |
-| I6 | Remove the screen lock while the app lock is on | The app stays **closed**, saying so, until a screen lock is set again. Turning the lock off in Settings is never blocked | **FR-P1**, deliberate lockout |
-| I7 | Move a thread behind the lock | No notification preview; not in search while locked | **FR-P2** |
+The app lock and hidden threads were removed (step 2.23, ADR-0052). The later stages keep their letters.
 
 ---
 
@@ -515,7 +503,7 @@ repo came from exactly that check.
 - **`verification-before-completion`** -- before claiming any stage passed.
   Evidence before assertions, which is this whole document's premise.
 - **`security-audit`** or **`/code-review`** -- if the sitting changes code that
-  touches the provider, intents, exported components or the lock.
+  touches the provider, intents or exported components.
 - **`karpathy-guidelines`** / **`ponytail`** -- if a fix starts growing past the
   smallest change that solves it.
 

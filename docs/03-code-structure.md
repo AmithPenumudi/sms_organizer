@@ -17,7 +17,7 @@ sms_organizer/
 │   ├── telephony/              Android - receivers, service, Telephony/MMS data sources, SmsSender, PlatformSimRepository
 │   ├── data/                   Android - repository implementations (MessageRepository, LabelRepository, ...)
 │   ├── notifications/          Android - channels, Notifier, NotificationActionReceiver
-│   ├── datastore/              (step 1.8) Android - Preferences DataStore: theme now, app lock and auto-clean later
+│   ├── datastore/              (step 1.8) Android - Preferences DataStore: theme now, auto-clean later
 │   ├── designsystem/           Android - Compose theme, colours, typography, shared components (MessageComposer, ContactAvatar)
 │   └── testing/                JVM/Android - fakes, test fixtures, golden SMS corpus loader
 ├── feature/
@@ -137,12 +137,6 @@ place a mistake would make dark mean light. It is a `@Composable` because
 not see `core:domain`, so it never learns that a *preference* is a thing that is
 stored anywhere -- `SmsOrganizerTheme` still takes a `Boolean`, and who resolves
 it is `:app`'s `SmsOrganizerAppTheme`.
-
-**The app lock (step 2.8, ADR-0027) needed no new module and no new rule.** `AppLock` (the state machine) and `LockCapability` (the
-port that asks the platform whether a screen lock exists) are in `core:domain`, the platform answer is in `:app`
-(`PlatformLockCapability`, over `androidx.biometric`), and `feature:settings` draws its section from the port, so no feature sees the
-biometric library. **No module that runs without a screen may name any of them** -- `core:telephony`, `core:notifications`,
-`core:data`, the use cases, the workers and `SmsOrganizerApp` -- and `LockIsolationTest` fails the build if one does.
 
 `core:designsystem` gained its `core:model` rule in step 1.4e, when the message
 composer moved there: two features draw one now, and a feature may not import
@@ -416,7 +410,7 @@ a use case and a fake can all name it without a `Context` -- the same split
 completes**: a preferences file that cannot be read emits `FOLLOW_SYSTEM`,
 because the collector is the theme wrapped around every screen in the app and a
 throw there is a blank app over a colour. It grows one property per preference
-as the plan reaches them (FR-S8 and FR-S11 in 2.3, FR-P1 in 2.8).
+as the plan reaches them (FR-S8 and FR-S11 in 2.3).
 
 `Clock` is still unbuilt. `SendMessage` is the first use case that needs the
 time, and it takes `now: () -> Long` -- the same bargain `ProcessIncomingSms`

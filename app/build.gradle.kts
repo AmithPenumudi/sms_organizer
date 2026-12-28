@@ -91,7 +91,7 @@ listOf("benchmark" to "Benchmark", "release" to "Release").forEach { (buildType,
     tasks.matching { it.name == "assemble$suffix" }.configureEach { finalizedBy(verify) }
 }
 
-// `DebugOnlyBoundaryTest` and `LockIsolationTest` read the repository's SOURCE TEXT, which Gradle does not know is an input of the
+// `DebugOnlyBoundaryTest` reads the repository's SOURCE TEXT, which Gradle does not know is an input of the
 // test: a leak that changes no bytecode (a comment, a string in a file R8 drops) left them UP-TO-DATE and green. Declaring the sources
 // as inputs makes them re-run when any source file changes. (docs/07 §7.4: a stale result is not a pass.)
 tasks.withType<Test>().configureEach {
