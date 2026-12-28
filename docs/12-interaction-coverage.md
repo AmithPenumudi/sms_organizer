@@ -395,6 +395,28 @@ The verdicts for 2 and 3 above are as read **before** #141 and #142.
 
 So no ranked item moves. The one miss came from **leaving a dimension out**, not from collapsing one. The 68 cases were generated from the collapsed values and understate the value combinations by that much.
 
+The behaviour marked "unspecified" above was **decided by the owner on 2026-12-28** (§6.3).
+
+### 6.3 Decisions by the owner, 2026-12-28
+
+These are requirements, not assumptions. **`01` and the ADRs do not yet say them**; that change is the coordinating session's to allocate. "Built" is as read on this branch with `main` merged; nothing was run.
+
+| # | Decided by the owner on 2026-12-28 | Gap | Built? | What is missing, or still open |
+|---|---|---|---|---|
+| D1 | Deleting a conversation also removes the message scheduled to that number, pending or failed. It does not send | 4 | **no** | `DeleteConversation` knows nothing of scheduled messages, which are tied to an address and not a thread. The delete is deferred ten seconds, so a message due inside that window needs a rule |
+| D2 | Auto-clean also deletes old messages in the Blocked folder (`FR-S8` widens) | 6 | **partly** | A blocked message that is labelled **and read** is deletable today. But a blocked arrival is marked seen, **not read**, and auto-clean keeps unread messages, so most of the folder would never go. **Open: are unread blocked messages, and ones that are neither promotions nor codes, to be deleted too?** It is irreversible |
+| D3 | With contacts access revoked, auto-clean does not run | 7 | **no** | a precondition like the SMS-role one in #141 |
+| D4 | A blocked person's **group** messages still notify | 9 | **no** | the arrival check is per sender, so they are silenced, unlabelled and do not un-archive |
+| D5 | A message scheduled to someone then blocked does not send, and blocking shows a dialog saying one exists | 10 | **no** | the wording is being agreed. Open: is the scheduled message removed, or kept unsent |
+| D6 | A blocked sender's picture messages are not downloaded | 11 | **no** | the check `ADR-0043`'s write uses is the natural gate. Open: is the waiting row still stored |
+| D7 | Importing into an archived conversation brings it back | 13 | **no** | only arrivals un-archive |
+| D8 | Sending in an archived conversation does **not** bring it back | 14 | **yes** | no test says so |
+| D9 | With the app lock on, no reply from a notification without unlocking | unknown 5 | **no: it replies today** | This is deliberate, not an oversight: `ADR-0027` decision 6 says notification actions never consult the lock and `LockIsolationTest` enforces it. So it is a **changed decision** (an ADR, and that test's allow-list). Open: **Retry** on a notification also sends; does it follow? Mark read and Copy code were not asked about |
+
+**The principle in D7 and D8:** what arrives brings a thread back; what you send does not. `FR-M15` says "a new message" and needs "incoming". `ADR-0043`'s reasoning stands, since a waiting picture is incoming. Import (D7) counts as incoming although the file may hold sent messages too.
+
+**Eight of the nine are new behaviour** (D1 to D7 and D9). They are work to build with tests, and cannot be asserted on a phone until built. D8 needs only a test.
+
 ## 7. Unknown: could not be judged from the code
 
 1. **Scheduled send × a SIM removed or swapped**, or ids changing across a reboot. Needs a phone with two SIMs.

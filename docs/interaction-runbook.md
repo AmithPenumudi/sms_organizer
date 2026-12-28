@@ -4,7 +4,17 @@ For the session on the owner's machine, with the phone on `adb`. **Not to be sta
 
 ## What it costs
 
-**On hold until the owner has answered the product questions: several expected results below depend on them.** The build under test must include #141 and #142.
+**Not to be started until the owner agrees to it.** The product questions were answered on 2026-12-28 (`12-interaction-coverage.md` §6.3). The build under test must include #141 and #142.
+
+### What the owner's decisions of 2026-12-28 change here
+
+| Decision | In this runbook |
+|---|---|
+| D8, sending does not un-archive (built) | **assert it**: step 3.5 |
+| D1, delete removes the scheduled message (**not built**) | step 2.7: expect it to still be there until built. Record **not reached**, not failed |
+| D2, auto-clean covers Blocked (**partly built**, and a question is open) | step 1.4: record the count only |
+| D3, auto-clean stops without contacts (**not built**) | step 1.6: the count will rise until built. Record **not reached** |
+| D4 to D7, D9 (**not built**) | no step. Do not test them on the phone yet |
 
 **About 75 to 100 minutes, in blocks you can stop between. The owner is needed for about 35 of them.** These are estimates; nothing here has been run.
 
@@ -40,6 +50,7 @@ Each block ends with the settings it changed put back, so stopping after any blo
 | 3 or 4 SMS from the second phone arrive | block 3 | **not deleted by this plan**: they stay, from the owner's own number | arrival × archive, block, channel switch |
 | 1 MMS from the second phone | block 3 | **no**: it stays; it is not a Promotional message | waiting MMS × archive (gap 3) |
 | Archive one real thread that holds a code, if none is archived (5.2) | block 5 | yes: unarchive | masking × Archived (gap 12) |
+| One SMS sent from the app to the second phone | block 3 | **no**: sent, and it stays | sending leaves a thread archived (D8) |
 | One export file, encrypted | block 0 | delete the file | no safety net |
 
 ## The data each deleting step uses, and what a pass then proves
@@ -105,6 +116,7 @@ The owner sends from the second phone. Texts contain `flat off, shop now`, so th
 | 3.2 | Archive it; switch off the channel it posts on | back in the inbox, **no** notification. Switch on again |
 | 3.3 | Block the sender; send | in Blocked, no notification. Unblock: **which tab is it in now, and after `am force-stop`?** (gap 5) |
 | 3.4 | Archive it; turn mobile data and Wi-Fi off; send an **MMS** | the thread is back in the inbox (#142), and **nothing** announces it (ADR-0043 leaves that open). Data back on |
+| 3.5 | Archive the second phone's thread; send one SMS to it from the app | D8: the thread **stays** in Archived. **A real SMS is sent**, and the sent message stays: it is not Promotional |
 
 ## Block 4. App lock (owner unlocks)
 
