@@ -2398,8 +2398,7 @@ is stored under its `FROM` row, whoever else is in the thread.
 **Evidence for what a block silences (step 2.20, ADR-0048): 7 mutants, each one change restored
 in a `finally`, same tests green on unmutated code in the same run, all killed.** C1 the group
 exemption dropped, so a block silences a group again (TC-BLK-09); C2 the block dropped and only
-the group test left, so every sender is silenced in a one-to-one thread (52 failures -- the
-blast radius is the point: the block is load-bearing far beyond this step); C3 the MMS path
+the group test left, so every sender is silenced in a one-to-one thread; C3 the MMS path
 saying no message is ever a group; C4 the MMS path saying every message is one, so a block never
 silences a photo; C5 the SMS path claiming its messages are group messages (10 failures, which
 is why `isGroup = false` is passed there explicitly rather than defaulted); C6 one recipient
@@ -2407,6 +2406,13 @@ counting as a group (`to.isNotEmpty()`), so a one-to-one photo is never silenced
 built by a second, divergent notion of a group (`to.size > 2` in `TelephonyMmsDataSource`) --
 killed by `:core:data`'s own tests, which is what says writing `isGroup` once on the model
 rather than twice is load-bearing and not tidiness.
+
+**Read C1 against C2 rather than reading either alone.** Dropping the block entirely fails **52**
+tests; dropping only this step's group exemption fails **one**. That asymmetry is the evidence
+that TC-BLK-09 does its own work: a step-specific change with a step-specific signature. Had C1
+also taken 52 tests down, the campaign would have proved that the block is well covered and
+nothing whatever about this step -- the kill would have been somebody else's test doing the
+catching.
 
 **TC-MMS-06 is an absence, and `docs/10` rule 13 asks what the search covered.**
 The claim is that nothing in the manual-tap path consults the block list, and

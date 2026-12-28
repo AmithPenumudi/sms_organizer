@@ -58,6 +58,13 @@ So the download decision is made at the only moment in the message's life when t
   a change that refuses the download would not fail as "a message was not fetched" but as
   nothing at all -- a blocked person's group messages would simply stop arriving, and the rule
   above would quietly govern nothing.
+- **`isGroup` is written once, on the model, and must stay that way.** The provider threads a
+  message by it and the receive path judges a block by it, and the mutation campaign showed the
+  two can be made to disagree: a second, divergent notion in `TelephonyMmsDataSource`
+  (`to.size > 2`) is killed by `:core:data`'s own tests. Duplicating the rule for convenience --
+  a local `to.size > 1` at either site -- would let the thread a message is filed in and the
+  decision to announce it drift apart, and the drift would be silent in the module that did not
+  change.
 - Two cases never reach the rule and are left unguarded, per `docs/10` rule 11: a push that
   names nobody (there is no sender to ask about) and a store that failed (there is no row). Both
   fetch, as they did before this step, and neither has been observed to matter.
