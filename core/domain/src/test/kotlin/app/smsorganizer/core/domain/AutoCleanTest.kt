@@ -32,6 +32,7 @@ class AutoCleanTest {
     private val messages = FakeMessageRepository()
     private val labels = FakeLabelRepository()
     private val saved = mutableMapOf<String, Contact>()
+    private val contacts = FakeContactRepository(saved)
     private val pins = FakeConversationMetaRepository()
     private val delete = DeleteMessages(messages, forgetNothing(messages))
     private var holdsRole = true
@@ -43,7 +44,7 @@ class AutoCleanTest {
 
             override fun isSmsRoleAvailable() = true
         }
-    private val clean = AutoClean(messages, labels, FakeContactRepository(saved), pins, delete, role) { NOW }
+    private val clean = AutoClean(messages, labels, contacts, pins, delete, role) { NOW }
 
     private val otpsOn = AutoCleanSettings(otpEnabled = true, otpDays = 7)
     private val promosOn = AutoCleanSettings(promoEnabled = true, promoDays = 30)
@@ -387,7 +388,45 @@ class AutoCleanTest {
             val result = clean.run(bothOn)
 
             assertThat(messages.deletedMessages).isEmpty()
-            assertThat(result).isEqualTo(AutoClean.Result(otps = 0, promotions = 0))
+            assertThat(result).isEqualTo(AutoClean.Result(0, 0, AutoClean.Refusal.NOT_SMS_APP))
+        }
+
+    /** Without contacts access every friend looks like a stranger, so nothing runs (step 2.16). */
+    @Test
+    fun `without contacts access a run deletes nothing`() =
+        runTest {
+            code(1)
+            contacts.permitted = false
+            contacts.answers = false
+
+            val result = clean.run(bothOn)
+
+            assertThat(messages.deletedMessages).isEmpty()
+            assertThat(result.refused).isEqualTo(AutoClean.Refusal.NO_CONTACTS_ACCESS)
+        }
+
+    /** The permission check said yes and the lookup is refused: the role can go mid-run, and so can this. */
+    @Test
+    fun `a lookup refused after the check fails the run and deletes nothing`() =
+        runTest {
+            code(1)
+            contacts.answers = false
+
+            val failure = runCatching { clean.run(bothOn) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+            assertThat(messages.deletedMessages).isEmpty()
+        }
+
+    @Test
+    fun `without contacts access there is no count to confirm`() =
+        runTest {
+            code(1)
+            contacts.permitted = false
+
+            val failure = runCatching { clean.preview(bothOn) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
         }
 
     // ---- pinned conversations (FR-M16, step 2.5a) ----

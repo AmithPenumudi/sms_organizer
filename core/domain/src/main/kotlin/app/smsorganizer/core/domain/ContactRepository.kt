@@ -16,7 +16,8 @@ import app.smsorganizer.core.model.Contact
  * not the caller's. A change signal for the UI arrives with the screen that
  * needs one (1.2b).
  *
- * Neither method reports a refused read as an error. `READ_CONTACTS` is granted
+ * Neither [lookup] nor [numbersNamed] reports a refused read as an error
+ * ([isSaved] does, on purpose). `READ_CONTACTS` is granted
  * after the role (docs/02 §5) and can be revoked at any time; a name this app
  * cannot read is not a failure the user has to be told about, because every
  * screen already has something to show instead -- the address the message
@@ -25,6 +26,19 @@ import app.smsorganizer.core.model.Contact
 interface ContactRepository {
     /** The contact saved under [address], or null if there is none. */
     suspend fun lookup(address: String): Contact?
+
+    /**
+     * Whether contacts access is granted right now. A precondition only: it can be revoked after this answers,
+     * which is why [isSaved] also refuses to guess.
+     */
+    fun canReadContacts(): Boolean
+
+    /**
+     * Whether [address] belongs to a saved contact, **or throws when the contacts cannot say**. [lookup] answers
+     * null both for "not saved" and for "refused", which is right for drawing a name and wrong for a rule that
+     * deletes what is not from a contact (FR-S8).
+     */
+    suspend fun isSaved(address: String): Boolean
 
     /**
      * The phone numbers of the saved contacts whose name matches [name]
