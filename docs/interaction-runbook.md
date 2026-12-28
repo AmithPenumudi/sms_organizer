@@ -121,6 +121,8 @@ The owner sends from the second phone. Texts contain `flat off, shop now`, so th
 
 ## Block 4. App lock (owner unlocks)
 
+**Moot pending the app-lock removal in step 2.23: do not run this block.** Thread AF, which 4.3 would have deleted, is deleted in block 7 instead, so the total stays 7 of the 10.
+
 **Steps 4.1 and 4.2 are about gap 1, now step 2.15: skip them unless that step asks for a phone result.**
 
 Turn the lock on, grace **every time**.
@@ -153,7 +155,7 @@ While the app is not the default it shows **only the onboarding screen**: there 
 
 ## Block 7. Clean up and hand back
 
-Delete the contact if still there; unblock every synthetic and second-phone sender; delete the export files; check both auto-clean switches are off, lock off, channels on, masking off; `device-report.ps1` again; hand the role back to the owner's usual SMS app and confirm it (`11` stage M). **Report: "deleted N of 10 permitted, all Promotional, all synthetic".**
+Delete the AF conversation (see block 4; deletion 7); delete the contact if still there; unblock every synthetic and second-phone sender; delete the export files; check both auto-clean switches are off, lock off, channels on, masking off; `device-report.ps1` again; hand the role back to the owner's usual SMS app and confirm it (`11` stage M). **Report: "deleted N of 10 permitted, all Promotional, all synthetic".**
 
 ## Not on this phone, and why
 
