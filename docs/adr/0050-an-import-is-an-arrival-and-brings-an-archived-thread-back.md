@@ -23,6 +23,15 @@ Import applies the same rule, through the **same implementation**, not a copy of
 - **No notification.** An import is silent (TC-BAK-01..03); this change makes no exception.
 - A store that cannot be written costs the un-archive only: the import carries on and the failure is reported.
 
+**Why no notification** (agreed with the coordinator): TC-BAK-01..03 already assert that an import is silent; "comes
+back" and "notifies" are already decided independently (a waiting MMS comes back and does not notify, ADR-0043); and
+restoring ten thousand messages must not post ten thousand notifications.
+
+## Context correction
+ADR-0043 says "two write sites", which reads as one mechanism with two callers. It was two copies: a private
+`unarchive()` in `ClassifyAndNotify` and an inline `runCatching` in `StoreMmsNotification`; only the blocked check was
+shared. This ADR makes the write shared too.
+
 ## Consequences
 - Three arrival sites, one write. `ClassifyAndNotify` still asks the blocked-sender question itself, because it
   needs the answer for the notification as well; it asks the same shared function.
