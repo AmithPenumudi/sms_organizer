@@ -20,6 +20,9 @@ Import applies the same rule, through the **same implementation**, not a copy of
   message does not bring the thread back.
 - **Once per thread per run.** A blocked sender's message does not count as the thread's arrival, so an unblocked
   one after it in the same thread still does.
+  **That is why `bringBackOnArrival` returns a Boolean:** the thread is recorded as brought back only when it
+  returned true. Recording it unconditionally would let a blocked first message stop a thread ever returning ("import
+  sometimes doesn't un-archive"). Do not simplify it to `Unit`; `ImportArrivalTest` pins it.
 - **No notification.** An import is silent (TC-BAK-01..03); this change makes no exception.
 - A store that cannot be written costs the un-archive only: the import carries on and the failure is reported.
 
