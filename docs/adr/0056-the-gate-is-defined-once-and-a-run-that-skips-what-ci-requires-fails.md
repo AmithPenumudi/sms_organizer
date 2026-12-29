@@ -27,6 +27,13 @@ skip-on-missing-prerequisite sites (both `pwsh`), one deliberate skip (`CorpusAc
 - `gate.sh` runs every step even after a failure, so one CI run shows everything wrong.
 - CI's step names changed (`Gate, tools` and so on), which matters to anyone with branch protection naming them (the checks are the jobs, which keep their names).
 
+- **A reviewer's red run found a second prerequisite nobody had enumerated.** With `pwsh` hidden by rebuilding `PATH`, three more
+  device-script tests failed, and it looked as if the opt-out's skip list were short. It was not: `pwsh` is used only by
+  `ShotRunsTest` (`grep` of every use). Hiding **`rm`** alone reproduces the same three failures (they assert a scratch file was
+  removed), and the rebuilt `PATH` had dropped it. The lesson stands anyway: **enumerate a prerequisite from the dependency, not
+  from the class that obviously has it.** The device tests now have a test that derives the host tools the probes use from the probe
+  text and fails **by name** when one is missing (seen failing: `['rm'] != []`), instead of a file-exists assertion that says nothing.
+
 ## Alternatives considered
 - **A `gate.sh` that duplicates `ci.yml`'s steps** -- two definitions; rejected.
 - **Make `CorpusAccuracyTest` fail without a corpus** -- it would fail every CI run; the corpus is real SMS.

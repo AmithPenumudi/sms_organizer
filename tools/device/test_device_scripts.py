@@ -126,6 +126,15 @@ class PwshPresentTest(unittest.TestCase):
                       "ALLOW_NO_PWSH=1 to run the rest and be told NOT A FULL RUN")
 
 
+    def test_every_host_tool_the_device_scripts_use_is_present(self):
+        # Enumerated from the scripts themselves, not from memory of which ones matter: a missing `rm` made three tests fail on
+        # a file-still-exists assertion that said nothing about why (step 2.30). A missing tool FAILS here, by name.
+        candidates = ("sh", "rm", "grep", "sed", "sort", "uniq", "od", "tr", "head", "wc", "cat", "printf", "mktemp")
+        used = {tool for body in probes().values() for tool in candidates if re.search(rf"(^|[\s|;(`$]){tool}(\s|$)", body, re.M)}
+        missing = sorted(tool for tool in used | {"sh"} if shutil.which(tool) is None)
+        self.assertEqual(missing, [], f"the device-script tests need {missing} on PATH, and it is not there")
+
+
 @unittest.skipIf(PWSH is None, "no pwsh: Shot is NOT executed here (ALLOW_NO_PWSH=1)")
 class ShotRunsTest(unittest.TestCase):
     """Runs the script's own `Shot` function under real PowerShell against a fake adb."""
