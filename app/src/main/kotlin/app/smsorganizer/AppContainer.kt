@@ -1,8 +1,11 @@
 package app.smsorganizer
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import app.smsorganizer.clean.AutoCleanWorker
 import app.smsorganizer.clean.keepAutoCleanScheduled
 import app.smsorganizer.core.classifier.Classifier
@@ -159,8 +162,17 @@ class AppContainer(
         overrides?.messages ?: TelephonyMessageRepository(application, Dispatchers.IO, stageTrace)
     }
 
+    fun canReadContacts(): Boolean =
+        ContextCompat.checkSelfPermission(application, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+
     private val contactRepository: ContactRepository by lazy {
-        overrides?.contacts ?: PhoneLookupContactRepository(application.contentResolver, Dispatchers.IO)
+        overrides?.contacts
+            ?: PhoneLookupContactRepository(
+                application.contentResolver,
+                Dispatchers.IO,
+                permitted = ::canReadContacts,
+            )
     }
 
     /**
@@ -276,6 +288,8 @@ class AppContainer(
             contactRepository,
             conversationMeta,
             deleteMessages,
+            defaultSmsApp,
+            blockedSenderRepository,
             System::currentTimeMillis,
         )
     }
@@ -729,7 +743,9 @@ class AppContainer(
      * No classifier and no notifier: nothing has arrived to classify, and the
      * user is told once, when it does.
      */
-    val storeMmsNotification: StoreMmsNotification by lazy { StoreMmsNotification(messageRepository) }
+    val storeMmsNotification: StoreMmsNotification by lazy {
+        StoreMmsNotification(messageRepository, blockedSenderRepository, conversationMeta, reportFailure)
+    }
 
     /**
      * What a failed fetch leaves behind, reached by `MmsDownloadedReceiver`

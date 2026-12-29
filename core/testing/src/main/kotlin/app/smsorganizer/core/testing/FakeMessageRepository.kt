@@ -348,10 +348,18 @@ class FakeMessageRepository : MessageRepository {
      */
     var messageWriteFailure: Throwable? = null
 
-    override suspend fun deleteMessages(refs: List<MessageRef>) {
+    /**
+     * Rows a bulk delete leaves where they are while still returning normally: what a
+     * provider answering "0 rows" without throwing looks like from here (docs/07 §5.2
+     * observed that for an update by an app without the SMS role).
+     */
+    val undeletable = mutableSetOf<MessageRef>()
+
+    override suspend fun deleteMessages(refs: List<MessageRef>): Boolean {
         messageWriteFailure?.let { throw it }
         deletedMessages += refs
-        pageable.removeAll { MessageRef(it.id, it.kind) in refs }
+        pageable.removeAll { MessageRef(it.id, it.kind).let { ref -> ref in refs && ref !in undeletable } }
+        return refs.none { it in undeletable }
     }
 
     val markedMessagesRead = mutableListOf<List<MessageRef>>()

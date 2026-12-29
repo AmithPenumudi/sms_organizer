@@ -258,7 +258,7 @@ private class BenchmarkMessageRepository : MessageRepository {
 
     override suspend fun markThreadRead(threadId: Long) = error("The benchmark does not mark threads read")
 
-    override suspend fun deleteMessages(refs: List<MessageRef>) = error("The benchmark does not delete")
+    override suspend fun deleteMessages(refs: List<MessageRef>): Boolean = error("The benchmark does not delete")
 
     override suspend fun markMessagesRead(refs: List<MessageRef>) = error("The benchmark does not mark messages read")
 
@@ -288,6 +288,10 @@ private class BenchmarkMessageRepository : MessageRepository {
  */
 private class BenchmarkContactRepository : ContactRepository {
     override suspend fun lookup(address: String): Contact? = null
+
+    override fun canReadContacts() = false
+
+    override suspend fun isSaved(address: String): Boolean = error("The benchmark does not clean")
 
     // Nobody is saved, so no name resolves to a number -- and the search screen
     // is not benchmarked anyway. Empty rather than a throw, unlike the writes on

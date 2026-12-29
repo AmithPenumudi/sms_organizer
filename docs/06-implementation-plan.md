@@ -3206,6 +3206,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 
 - With the ML cases gone from v1 (ADR-0042), nothing in v1 guarded the receive path. `TC-RX-09` pins that the store comes first (NFR-3). The elapsed time is `TC-RX-10`, a phone observation: no automated time bound that can fail honestly was found.
 
+### 2.14 The walk scrolls on a real screen (step id allocated by the coordinator; no new `TC-` id)
+- **Why:** `docs/07` recorded the walk's scroll as never seen on a real screen. It had never moved one: the swipes were off a 320x640 screen, and every "gone" was judged on the first screen.
+- **Scope:** a fixture with rows below the fold; swipes sized from the screen; lookups that read the whole list; the fake `adb` refuses an off-screen swipe.
+- **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
+- **Not built:** lists longer than ten swipes; any new assertion.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
@@ -3218,6 +3224,24 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
 - **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
+
+### 2.16 Auto-clean stops when it cannot see contacts (owner's decision 2026-12-28; step id allocated by the coordinator)
+
+- `AutoClean` refuses to run, and `preview` to count, without contacts access; the worker logs why.
+- Settings: the switches cannot be turned on then, and a line says contacts access is needed.
+- The contact rule asks `ContactRepository.isSaved`, which throws where `lookup` answers null.
+- **Done when:** `AutoCleanTest` and `PhoneLookupContactRepositoryTest` show no delete without contacts, before or during a run.
+
+### 2.17 Auto-clean reaches the Blocked folder (owner's decision 2026-12-28; step id allocated by the coordinator)
+
+- In Blocked, age alone decides, with either existing switch on; the longer age when both are.
+- Nothing there is deleted until the user has confirmed a count that included it (ADR-0045).
+- **Done when:** the Blocked cases of `AutoCleanTest` and `SettingsAutoCleanTest` pass.
+
+### 2.29 Blocking says what auto-clean will delete (owner's decision 2026-12-29; step id allocated by the coordinator)
+
+- Block shows a count and asks, only when a run would really delete the sender's messages (ADR-0053).
+- **Done when:** the step 2.29 cases of `AutoCleanTest`, `ConversationViewModelTest` and `BlockWarningDialogTest` pass.
 
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.
