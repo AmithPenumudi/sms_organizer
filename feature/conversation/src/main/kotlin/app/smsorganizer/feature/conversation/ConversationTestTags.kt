@@ -16,6 +16,9 @@ object ConversationTestTags {
     /** The overflow in the bar, and the Block inside it (step 1.6d). */
     const val MENU = "conversation:menu"
     const val BLOCK_SENDER = "conversation:blockSender"
+    const val BLOCK_WARNING = "conversation:blockWarning"
+    const val BLOCK_WARNING_YES = "conversation:blockWarningYes"
+    const val BLOCK_WARNING_NO = "conversation:blockWarningNo"
 
     /**
      * One bubble. Keyed on the kind as well as the id, because `content://sms`

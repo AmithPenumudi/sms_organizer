@@ -35,6 +35,7 @@ fun SettingsRoute(
     LifecycleResumeEffect(viewModel) {
         viewModel.onRefreshLockCapability()
         viewModel.onRefreshNotificationCapability()
+        viewModel.onRefreshContactsAccess()
         onPauseOrDispose {}
     }
 
@@ -52,6 +53,10 @@ fun SettingsRoute(
 
                 is SettingsEvent.ChooseAutoClean -> {
                     viewModel.onChooseAutoClean(event.settings)
+                }
+
+                SettingsEvent.ReviewBlockedClean -> {
+                    viewModel.onReviewBlockedClean()
                 }
 
                 SettingsEvent.ConfirmAutoClean -> {
