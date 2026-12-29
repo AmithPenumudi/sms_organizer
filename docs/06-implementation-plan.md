@@ -3237,6 +3237,7 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Scope:** the id lists report `ERROR:` like the counts; the sections that use them say `UNANSWERABLE`.
 - **Also (step 2.28 is OPEN):** a section that prints the placeholder's code points, privacy-filtered, so the stored bytes can be observed once. **No matcher is changed**, because nobody has observed that it is wrong (ADR-0038 correction).
 - **Done when:** `tools/device/test_device_scripts.py` passes and `mutants_device_scripts.py` kills every mutant; the first run on a phone is the owner's and is not claimed.
+
 ### 2.16 Auto-clean stops when it cannot see contacts (owner's decision 2026-12-28; step id allocated by the coordinator)
 
 - `AutoClean` refuses to run, and `preview` to count, without contacts access; the worker logs why.
