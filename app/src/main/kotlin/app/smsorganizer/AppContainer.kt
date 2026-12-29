@@ -507,6 +507,8 @@ class AppContainer(
             reader = SmsBackupXmlReader(),
             messages = messageRepository,
             labels = labelRepository,
+            organised = conversationMeta,
+            blockedSenders = blockedSenderRepository,
             newLabeller = {
                 MessageLabeller(
                     contactRepository,

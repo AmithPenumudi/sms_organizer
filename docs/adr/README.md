@@ -50,6 +50,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0044](0044-auto-clean-does-not-run-when-it-cannot-ask-the-contacts.md) | Auto-clean does not run without contacts access, and asks a strict `isSaved` that throws rather than answering null. Amends 0021 | Accepted |
 | [0045](0045-auto-clean-reaches-the-blocked-folder.md) | Auto-clean reaches the Blocked folder, where age alone decides; the first Blocked clean waits for a confirmed count. Amends 0021 | Accepted |
 | [0046](0046-deleting-a-conversation-takes-its-scheduled-messages-and-holds-any-that-fall-due-in-the-undo-window.md) | Deleting a conversation takes its scheduled messages with it, and a message that falls due in the undo window is held | Accepted |
+| [0050](0050-an-import-is-an-arrival-and-brings-an-archived-thread-back.md) | An import is an arrival: a received, newly written message un-archives its thread (once per thread, silently, unless the sender is blocked), through the one shared rule. Extends 0043 | Accepted |
 | [0053](0053-blocking-says-what-auto-clean-will-then-delete.md) | Blocking warns, with a count, when auto-clean will go on to delete the sender's messages. Follows 0045 | Accepted |
 | [0055](0055-a-refused-provider-read-in-the-device-report-is-unanswerable-not-zero.md) | The device report reads a refused provider query as UNANSWERABLE, never as an empty list or zero, and asks the phone for the placeholder's code points (privacy-filtered). Extends 0038 | Accepted |
 | [0057](0057-an-instrumented-failure-keeps-the-lines-that-name-our-code.md) | An instrumented failure's excerpt keeps the message, the throwing frame and our own frames, not the first four lines | Accepted |
@@ -64,3 +65,5 @@ Date: YYYY-MM-DD · Status: Proposed | Accepted | Superseded by NNNN
 ## Consequences
 ## Alternatives considered
 ```
+
+**Gaps in the numbering are permanent: ADR-0049 and ADR-0051 are retired and must not be reallocated.** Steps 2.15 and 2.21 were cancelled with the app lock, so their decisions will never be written; there is no missing decision record. Take the next number above the highest, never a gap.

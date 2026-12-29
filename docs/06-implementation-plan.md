@@ -3218,6 +3218,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** TC-SCHED-12 and TC-SCHED-13 pass with their sixteen mutants each seen to kill (docs/07). **Not run:** a real alarm re-armed for eleven seconds on a phone.
 - The other half of a pairing: **block** (step 2.19) refuses while a message is pending; **delete** takes it with it.
 
+### 2.22 An import brings an archived conversation back (`TC-ARCH-05`; ADR-0050; ids allocated by the coordinator)
+- **Why:** import was a third arrival site that FR-M15 did not cover (owner decision, 2026-12-28).
+- **Scope:** one shared implementation of the arrival rule (`ArrivalRule.kt`), used by `ClassifyAndNotify`, `StoreMmsNotification` and `ImportMessages`; docs/10 rule 15.
+- **Done when:** `ImportArrivalTest` passes and its mutants are killed; the existing arrival tests pass unchanged.
+- **Not built:** a notification on import; any change to when a received message un-archives.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
