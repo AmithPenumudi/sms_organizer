@@ -39,6 +39,7 @@ class RearmScheduledMessagesTest {
             ) { now },
             alarms,
             problems,
+            DeleteWindow(),
             { now },
         ) { s, _ ->
             failures += s

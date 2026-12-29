@@ -1102,6 +1102,8 @@ Widening a module boundary for that is a worse trade than the failed row.
 | TC-MMS-02 | Group MMS shows all participants, replies go to all (send in v1.1) | ✓ |
 | TC-MMS-03 | Mobile data off → MMS shows "Tap to download", downloads later | ✓ device |
 | TC-MMS-04 | An MMS PDU is read correctly, and a malformed one is refused rather than crashing the receiver | ✓ |
+| TC-MMS-05 | A blocked sender's waiting message is fetched like anyone else's: the push path asks the block nothing (step 2.20, ADR-0048) | ✓ |
+| TC-MMS-06 | The manual Download / "Try again" tap fetches a blocked sender's message too -- an explicit tap is the user asking for that one message | ✓ |
 
 #### Step 1.5a: reading MMS (Robolectric)
 
@@ -1831,6 +1833,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-BLK-06 | A failed, missed or interrupted message to a blocked contact is **not revived to pending** by Retry, Send now or Send again; the row stays as it was (R3) | ✓ |
 | TC-BLK-07 | A send to a blocked contact (composer, new message, forward, notification reply) is refused before anything is stored or handed to the radio (R4) | ✓ |
 | TC-BLK-08 | Retrying a failed message to a contact blocked since is refused and the row stays failed (R6) | ✓ |
+| TC-BLK-09 | A blocked sender's **group** message is announced like anyone else's; their one-to-one message is still stored and still silent (step 2.20, ADR-0048) | ✓ |
 | TC-BLK-10 | A pending message that predates the rule, to a contact blocked since, is not sent when it fires and does not stay pending (R5) | ✓ |
 | TC-BLK-11 | A block is **not** refused for a message in `SENDING` (R7): a stated gap, pinned on purpose | ✓ |
 
@@ -2036,6 +2039,19 @@ recorded for Block), and each is one line. The wording itself is the strings'
 and the baselines' (`why_category_light.png`, `why_category_font_scale_2.png`,
 both looked at); no test asserts a sentence is *good*. That the read works under
 SQLCipher is row 2.2-d, extended.
+
+#### Step 2.22, an import is an arrival (TC-ARCH-05; ADR-0050)
+
+**Tests:** `ImportArrivalTest` (9: received un-archives and writes nothing else; sent does not; a duplicate
+does not; blocked does not and an unblocked sender still does; once per thread; a blocked message does not spend
+the thread's arrival; pictures, both boxes; a store that cannot be written; an unreadable block list fails open).
+`ArrivalUnarchivesTest` and its neighbours are **unchanged** and cover the two other sites on the same functions.
+**Mutants (12, `core:domain` tests, each applied to the real file and restored; all killed):** the import
+hook removed for text (J1) and for pictures (J2); a sent message counted (J3, J12); no once-per-thread (J4); a
+blocked message spending the thread (J5); the shared block check dropped (J6, killed by an import test **and**
+an MMS-notification test); the shared write not failing open (J7) or not reporting (J8); the MMS site (J9) and
+the received-message site (J10) detached from the shared rule; the shared check no longer failing open (J11).
+J5 is killed only by the picture-message test with a blocked sender first, J4 only by the three-in-a-thread test.
 
 #### Step 2.2e, reconcile and the app's own deletes (TC-DB-03; ADR-0019)
 
@@ -2385,6 +2401,54 @@ four places:
 | `ObserveInboxTest` and `ObserveBlockedTest` (`:core:domain`) | The two folders, and that they are one predicate: what the inbox drops is what the Blocked folder holds, group threads and nameless threads included |
 | `InMemoryBlockedSenderRepositoryTest` (`:core:data`) | The store itself, which is all there is until 2.1: two senders blocked at once, a kind that is part of the key, and a block reaching a list that is already open |
 | `BlockedViewModelTest`, `BlockedScreenTest`, `ConversationScreenTest`, `ConversationViewModelTest`, `InboxScreenTest` | The folder's three states and its Unblock, the overflow that blocks a thread and the two threads that are not offered one, and the way into the folder |
+
+**TC-BLK-09, TC-MMS-05 and TC-MMS-06 run from step 2.20**, and the three are
+one decision seen from three places (ADR-0048):
+
+| Where | What it holds |
+|---|---|
+| `ProcessIncomingMmsTest` (`:core:domain`) | TC-BLK-09: a blocked sender's group message is notified, their one-to-one message is not, and an unblocked sender's group message is -- the third so the first is known to be about the block and not about groups |
+| `MmsWapPushReceiverTest` (`:core:telephony`) | TC-MMS-05: the push path fetches a blocked sender's waiting message. It asks the block list nothing, and this test is what stops that being quietly reversed |
+| `DownloadWaitingMmsTest` (`:core:domain`) | TC-MMS-06, by construction rather than by assertion -- see below |
+
+**TC-BLK-09 was written red and seen to fail**: `expected 1, but was 0`
+notifications against the pre-fix code, with the other tests in its class green,
+so the gap was the behaviour and not the fixture. The pre-fix code silenced it
+because `ClassifyAndNotify` asks the block about the sender and an incoming MMS
+is stored under its `FROM` row, whoever else is in the thread.
+
+**Evidence for what a block silences (step 2.20, ADR-0048): 7 mutants, each one change restored
+in a `finally`, same tests green on unmutated code in the same run, all killed.** C1 the group
+exemption dropped, so a block silences a group again (TC-BLK-09); C2 the block dropped and only
+the group test left, so every sender is silenced in a one-to-one thread; C3 the MMS path
+saying no message is ever a group; C4 the MMS path saying every message is one, so a block never
+silences a photo; C5 the SMS path claiming its messages are group messages (10 failures, which
+is why `isGroup = false` is passed there explicitly rather than defaulted); C6 one recipient
+counting as a group (`to.isNotEmpty()`), so a one-to-one photo is never silenced; C7 the thread
+built by a second, divergent notion of a group (`to.size > 2` in `TelephonyMmsDataSource`) --
+killed by `:core:data`'s own tests, which is what says writing `isGroup` once on the model
+rather than twice is load-bearing and not tidiness.
+
+**Read C1 against C2 rather than reading either alone.** Dropping the block entirely fails **52**
+tests; dropping only this step's group exemption fails **one**. That asymmetry is the evidence
+that TC-BLK-09 does its own work: a step-specific change with a step-specific signature. Had C1
+also taken 52 tests down, the campaign would have proved that the block is well covered and
+nothing whatever about this step -- the kill would have been somebody else's test doing the
+catching.
+
+**TC-MMS-06 is an absence, and `docs/10` rule 13 asks what the search covered.**
+The claim is that nothing in the manual-tap path consults the block list, and
+the search behind it is the whole population rather than a sample. A fetch can
+be asked for in exactly **two** places in production code -- every call of
+`MmsFetcher.fetch`: `MmsWapPushReceiver` (the push, TC-MMS-05) and
+`DownloadWaitingMms` (the tap). The tap's chain is `ConversationViewModel
+.onDownload` -> `DownloadWaitingMms`, and that use case is constructed in
+`AppContainer` as `DownloadWaitingMms(messageRepository, PlatformMmsFetcher(...))`
+-- a provider, a fetcher and a clock, and no `BlockedSenderRepository` -- so
+there is no block for a test to set and no branch for one to take. That is the decision, not an
+oversight: it is recorded here and in ADR-0048 so a later reader does not add
+the check believing it was forgotten. Were the use case ever given the block
+list, this row becomes an ordinary test with a blocked sender in it.
 
 Three things about these are worth saying out loud.
 
@@ -3182,6 +3246,7 @@ is the one real hole this run found.
 | TC-ARCH-02 | **A new message in an archived thread un-archives it and notifies.** An archive that silently swallows messages is indistinguishable from losing them (NFR-3) | ✓ |
 | TC-ARCH-03 | Swipe to archive shows an undo that puts it back where it was | ✓ |
 | TC-ARCH-04 | A new waiting MMS in an archived thread brings it back to the inbox (no notification until it downloads, ADR-0043) | ✓ |
+| TC-ARCH-05 | **Importing a received message into an archived conversation brings it back**, silently, once per thread; a sent message, a duplicate and a blocked sender's message do not; a store that cannot be written still imports and reports (ADR-0050) | ✓ |
 | TC-PIN-01 | Pinned threads sort above the rest, newest-first among themselves, in every tab | ✓ |
 | TC-PIN-02 | Pinning survives a restart and an app update | ✓ |
 | TC-MUTE-01 | A muted conversation produces no notification and no sound, and still counts its unread messages | ✓ |
@@ -3294,8 +3359,16 @@ argument) and otherwise a phone's.
 | TC-SCHED-09 | An alarm for the **old time of an edited message** arms the new time and sends nothing; the edited text and SIM are what goes | ✓ |
 | TC-SCHED-10 | **Exact when the user has allowed it, inexact and still armed when not**; both wake the phone and fire while idle | ✓ |
 | TC-SCHED-11 | A fire the provider refuses (role lost), a radio that refuses, and a store that fails *after* the send: each is `FAILED` or left `SENDING`, **never marked sent and never sent twice** | ✓ |
+| TC-SCHED-12 | **A deleted conversation takes its scheduled messages with it** (step 2.18, ADR-0046): when the delete commits, a pending message to that person is cancelled (alarm down) and a failed, missed or interrupted one is deleted with its text; a message to anyone else, a message in flight and the final rows are untouched; a group forgets nothing; a delete the provider refused forgets nothing | ✓ |
+| TC-SCHED-13 | **A message that falls due in the undo window is held** (step 2.18, ADR-0046): not claimed, not sent, armed again for just after the window; on commit the re-armed alarm finds nothing pending, on undo it sends; the hold is released only after the delete has taken the scheduled messages, and an undo or an arriving message releases it | ✓ |
 
 Rows 06 to 10 and the engine half of 11 are step **2.6a**; what the user is *told* in each failure (the notifications, *Send now* / *Discard*) is **2.6c**, and the picker and list are **2.6b**.
+
+#### Step 2.18, a deleted conversation takes its scheduled messages (TC-SCHED-12, 13; FR-M21, ADR-0046)
+
+**Tests:** `ForgetScheduledTest` (6), `DeleteWindowTest` (5), `FireHeldByDeleteTest` (8) and three more in `DeleteConversationTest`, in `core:domain`; `InboxDeleteScheduledTest` (5), through the real `InboxViewModel`, in `:feature:inbox`.
+**Mutants (docs/10 §4.6), 16, each applied to the real file and run over the whole module's suite (green unmutated), each seen to fail:** F1 nothing forgotten; F2 pending not cancelled; F3 did-not-go not discarded; F4 matches everyone; F5 matches by raw address (killed only by the two-spellings test); F6 the delete never forgets; F7 forgets before the provider delete (killed by the refused-delete test); F8 held check removed (now also killed by both *Send now* tests: the manual caller of the fire path); F9 held message not re-armed; F10 the held check after the claim (killed by the "not claimed" assertions); F11 release frees all holds (killed only by the counted-holds test); F12 held by raw address; F13 the inbox never holds; F14 undo does not release; F15 released before the delete (killed only because the forget callback asks "still held?" at the moment it runs); F16 the sender not passed to the delete. Two first drafts of the mutants did not apply (a reflowed anchor) or compile (a wrong field name) and were corrected and re-run, not counted.
+**Not run, and not claimed:** that a real alarm re-armed for 11 s fires on a phone, and that the inbox's real undo bar and these holds agree on a device; the timing is virtual in every test here. *Send now* (`SendScheduledNow`) reaches the same fire path and is held by it; that is asserted by two tests in `FireHeldByDeleteTest`, not assumed.
 
 #### Step 2.6a, the scheduled-send engine (TC-SCHED-01..04, 06..11; FR-M21, ADR-0024)
 
@@ -3913,7 +3986,7 @@ jobs were, so that they fail independently and in parallel.
 | `test` | every push / PR | `test`, then `verifyRoborazziDebug` -- separate because `test` alone runs the screenshot tests without comparing anything (§3.12) |
 | `lint` | every push / PR | `tools/check-module-boundaries.py`, `tools/check-adr-index.py` (and its tests), `tools/corpus/test_anonymise.py`, `tools/ml/test_train_text_classifier.py` (data preparation only; training needs TensorFlow and the owner's corpus and is never run in CI), `tools/device/test_device_scripts.py` and `tools/device/mutants_device_scripts.py` under the runner's `pwsh` with `REQUIRE_PWSH=1` (§5.3; they run `Shot` against a fake `adb`, and no other device-script function), `ktlintCheck`, `detekt`, `lint` |
 | `powershell` (`.github/workflows/powershell.yml`) | every push to `main` / PR, and by hand | `pwsh --version` (so a runner without it fails loudly); `tools/test-check-powershell-parse.sh` and `tools/mutants_check_powershell_parse.py` (the verdict logic against a **fake** `pwsh`, seven mutants, all killed); then `tools/check-powershell-parse.sh`, which runs PowerShell's own parser (`tools/check-powershell-parse.ps1`, `Parser::ParseFile`) over **every tracked `*.ps1`** and fails on any error. **A parse that reported on no file, or on fewer files than it was given, is exit 2, never a pass.** It parses its own driver too. Added because `tools/device/device-report.ps1` once shipped a one-character syntax error that 25 string-check tests and 23 killed mutants passed on (§5.3). **Seen red on a known-bad file and green on a good one** (the repository's standard for a check, §5), on the runner's own PowerShell 7.6.11, one run each: **green** run 51064879783 (2 files parsed, 165 and 1,368 tokens, `OK: 2 file(s) parse with no errors`); **red** run 51064942171 on a scratch branch (`smoke/pwsh-parse-bad`, the `.ps1` as of `2ef880c`), failing in the parse step with `line 545 col 54: Variable reference is not valid`, which is exactly the error found by hand. The scratch branch `smoke/pwsh-parse-bad` is **deliberately kept**: it carries a known-bad `.ps1`, so that the job can be seen red again, and it **must never be merged** (do not delete it). **The wrapper owns the verdict**: the driver also exits 1 when a file fails to parse, but the wrapper never relies on that alone (it counts the lines the driver reported), so the decision must not be moved into the driver's exit code. **The job parses on PowerShell 7.6.11 only.** Both `.ps1` files were scanned for syntax that only parses on 7.x (`??`, the ternary, `&&`/`\|\|`, `$PSStyle`, `-Parallel`, `using namespace`) and none was found, which is **not** "parses on 5.1": nothing available here can produce a 5.1 parse. One run each is not a flakiness measurement, and it has not yet run on `main`. Whether it is a **required** check is branch protection, the owner's setting, not this file's. It checks that every tracked PowerShell file **parses**; it does not run any of them |
-| `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **runs on pull requests and can go red there (step 2.8s); cannot block a merge**, see "What a red check means" below. Also pushes to `main`, `smoke/**` and by hand. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts against a fake `adb`, six mutants run, all killed); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
+| `instrumented` (`.github/workflows/launch-smoke.yml`, second job) | **runs on pull requests and can go red there (step 2.8s); cannot block a merge**, see "What a red check means" below. Also pushes to `main`, `smoke/**` and by hand. Replaces "not built" for the instrumented tests; nightly Gradle Managed Devices stay the plan for a wider matrix, and §7 the queue meanwhile | `tools/smoke/test-instrumented.sh` (the script's verdicts and its stack excerpt against a fake `adb`) and `tools/smoke/mutants-instrumented.py` (13 mutants behind an identity control, all killed; ADR-0057); then a clean API 34 emulator: `tools/smoke/instrumented.sh` installs the debug and test APKs, runs every instrumented test under `app.smsorganizer` **except** the `spike` probe package, and decides from what **each test reported** (`am instrument -r`), never from an exit code. **Zero tests reported is exit 2, not a pass**; a crash after a passing test is still a failure. Seen red on a build known to be bad and green on one that is not: see below |
 | `launch` (`.github/workflows/launch-smoke.yml`) | **runs on pull requests and can go red there (step 2.8s); cannot block a merge**, see "What a red check means" below. Also pushes to `main`, `smoke/**` scratch branches (which exist to prove it can fail) and by hand | `tools/smoke/test-launch-smoke.sh` (the script's pass/fail logic against a fake `adb`); then a clean API 34 emulator: install the debug APK with **nothing granted**, launch `MainActivity`, wait ten seconds, **fail if the process is gone or the crash buffer names the app** (exit 1), and treat a failed install or an already-granted permission as a failed *precondition* (exit 2), never as a pass |
 | `first-paint` (`.github/workflows/launch-smoke.yml`, third job) | **report only; gates nothing.** **Cannot fail a pull request: it does not run on one.** Pushes to `main`, `smoke/**` and by hand | `tools/perf/test_first_paint_report.py` and `mutants_first_paint_report.py` (the report's own tests, and 14 mutants that must each fail them); then a clean API 34 emulator: `tools/perf/first-paint.sh` seeds a synthetic inbox of the cross of cells in §3.23 into the real provider, reads it as a cold open does, and writes counts, growth ratios and a verdict to the run's summary and to `first-paint-logs`. **Counts are the measurement; no duration is printed and no figure is a phone figure.** **Not yet run in CI**: its first run is the evidence that it works there |
 | `seeded` (`.github/workflows/launch-smoke.yml`, fourth job) | **report only; gates nothing.** **Cannot fail a pull request: it does not run on one.** Pushes to `main`, `smoke/**` and by hand | `tools/smoke/test-seeded.sh` (the script's verdicts against a fake `adb`) and `tools/smoke/mutants-seeded.py` (19 mutants that must each fail them); then a clean API 34 emulator: `tools/smoke/seeded.sh` seeds a synthetic inbox through instrumentation, opens the app on it, saves a screenshot and a `uiautomator` dump of the inbox and of each tab, reads the app's own `ObserveInbox`, then inserts two messages **after** the first scan and watches whether the scan moves them. Exit 1 = the app is broken on a non-empty inbox, exit 2 = a precondition failed or nothing was measured (zero tests, zero rows, an empty screenshot, no conversation observed). See "The seeded-inbox stage" below for what it proves and does not. |
@@ -4656,6 +4729,8 @@ provider section says whether its device script ran to its end marker; `== sub-s
 `N rows` or `REFUSED`; `== launch ==` prints `no SmsOrg/Perf lines - installed build predates step 2.8k` when no stage line appears, and `NOT ASKED` when the package is not installed. **The counts themselves changed:**
 they count only `Row:` lines, because `wc -l` counted the one line `No result found.` as a row and an error line as one too, which is exactly a plausible number standing in for an answer. The figures in the 2026-12-17 table below were
 taken with `wc -l`, which read the single line `No result found.` as one row: **a true zero would therefore have been recorded as 1**, never as 0. What clears the table is that **no count in it is 1** (the smallest is 3, the threads with no message rows), so none of its figures can be a disguised zero. A zero in a future report is now a real 0, and an error is an `ERROR:` line.
+
+**Row 2.8l-a also reads the placeholder's stored code points (step 2.28, open; ADR-0055).** The report prints how many rows of `canonical-addresses` it read, then, for rows holding `UNKNOWN_SENDER` and no digit only, the code points (`U+0027 U+0055 ...`), never the string. Record that output in the row. **No row has been read on a phone, so what the provider stores is unobserved**, and `TelephonyPlaceholderAddressTest` is green by construction (its fixture is the code's own constant); a fix waits for the observation. **Step 2.24:** a refused thread-id read is `UNANSWERABLE`, not zero rows; `test_device_scripts.py` has 7 new tests, `mutants_device_scripts.py` 11 new mutants (all killed), against **fake** `content` only. Run with PowerShell 7.4.22 and `REQUIRE_PWSH=1` (not by the author, whose container has none): 42 tests OK, 0 skipped; 45 mutants, 45 killed. No run against a phone.
 
 **Row 2.8l-a's second half is scripted.** From the threads the provider lists with no messages, the script picks one and reports **the number of rows in `sms` and in `pdu` for that thread id, and nothing else**: no body,
 no address, no date, no id but the thread id. Both 0 means the thread really holds no message; either non-zero means this app's reader is missing messages, which is the row's actual question.

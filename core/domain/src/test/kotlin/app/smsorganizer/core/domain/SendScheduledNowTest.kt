@@ -41,6 +41,7 @@ class SendScheduledNowTest {
             ) { now },
             alarms,
             problems,
+            DeleteWindow(),
             { now },
         ) { s, _ ->
             failures += s

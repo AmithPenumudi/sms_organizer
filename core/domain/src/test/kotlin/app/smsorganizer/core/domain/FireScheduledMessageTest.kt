@@ -30,6 +30,7 @@ class FireScheduledMessageTest {
     private val appNotifier = FakeNotifier()
     private val contacts = FakeContactRepository()
     private val problems = ScheduledProblems(scheduledNotifier, appNotifier, contacts) { stage, _ -> failures += stage }
+    private val deleteWindow = DeleteWindow()
     private val fire =
         FireScheduledMessage(
             repo,
@@ -42,6 +43,7 @@ class FireScheduledMessageTest {
             ) { now },
             alarms,
             problems,
+            deleteWindow,
             { now },
         ) { stage, _ ->
             failures += stage
@@ -379,6 +381,7 @@ class FireScheduledMessageTest {
                     ) { now },
                     alarms,
                     named,
+                    deleteWindow,
                     { now },
                 ) { _, _ -> }
             val withName = scheduled(address = "+919876500000")

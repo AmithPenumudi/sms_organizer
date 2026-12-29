@@ -26,6 +26,9 @@ enum class FireOutcome {
 
     /** **No row at all**, which is never a cancel or a send: the database was recreated or could not be read. */
     GONE,
+
+    /** Its recipient's conversation is waiting out a delete's undo window: not sent, armed again just after it. */
+    HELD,
 }
 
 /**
@@ -45,11 +48,13 @@ enum class FireOutcome {
  * and the hand-off leaves `SENDING`**, which [RearmScheduledMessages] turns into `FAILED` with words that say the
  * message may or may not have gone: a duplicate text is worse than a doubt.
  */
+@Suppress("LongParameterList")
 class FireScheduledMessage(
     private val messages: ScheduledMessageRepository,
     private val send: SendMessage,
     private val alarms: AlarmScheduler,
     private val problems: ScheduledProblems,
+    private val deleteWindow: DeleteWindow,
     private val now: () -> Long,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
@@ -60,6 +65,7 @@ class FireScheduledMessage(
             row.state != ScheduledState.PENDING -> FireOutcome.SKIPPED
             late < -EARLY_TOLERANCE_MS -> early(id, row.fireAt)
             late > OVERDUE_LIMIT_MS -> missed(row)
+            deleteWindow.isHeld(row.address) -> held(id)
             else -> fire(row)
         }
     }
@@ -83,6 +89,22 @@ class FireScheduledMessage(
             reportFailure("armAlarm", failure)
         }
         return FireOutcome.EARLY
+    }
+
+    /**
+     * The recipient's conversation is being deleted and the user can still undo it (step 2.18): neither send nor cancel
+     * now. Armed again for just after the window; by then the delete has committed (and `ForgetScheduled` took this row
+     * with it) or been undone (and it sends, a few seconds late).
+     */
+    private fun held(id: Long): FireOutcome {
+        try {
+            alarms.arm(id, now() + DeleteWindow.RECHECK_MS)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Exception,
+        ) {
+            reportFailure("armAlarm", failure)
+        }
+        return FireOutcome.HELD
     }
 
     private suspend fun missed(row: ScheduledMessage): FireOutcome =

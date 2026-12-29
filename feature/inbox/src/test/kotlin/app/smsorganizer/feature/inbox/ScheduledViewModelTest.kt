@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.inbox
 
 import app.cash.turbine.test
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ObserveScheduled
@@ -48,6 +49,7 @@ class ScheduledViewModelTest {
             SendMessage(messages, FakeSmsGateway(), guard) { NOW },
             alarms,
             problems,
+            DeleteWindow(),
             { NOW },
         ) { _, _ -> }
 

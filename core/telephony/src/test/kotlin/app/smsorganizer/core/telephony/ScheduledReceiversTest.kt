@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.RearmScheduledMessages
 import app.smsorganizer.core.domain.RecipientGuard
@@ -56,7 +57,10 @@ class ScheduledReceiversTest {
                 failures +=
                     stage
             }
-        val fire = FireScheduledMessage(repo, send, alarms, problems, { NOW }) { stage, _ -> failures += stage }
+        val fire =
+            FireScheduledMessage(repo, send, alarms, problems, DeleteWindow(), { NOW }) { stage, _ ->
+                failures += stage
+            }
         app.fireScheduledMessage = fire
         app.rearmScheduledMessages =
             RearmScheduledMessages(repo, alarms, fire, problems, { NOW }) { stage, _ -> failures += stage }

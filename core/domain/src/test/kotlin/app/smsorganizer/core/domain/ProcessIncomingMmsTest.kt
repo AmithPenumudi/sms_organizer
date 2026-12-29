@@ -302,6 +302,68 @@ class ProcessIncomingMmsTest {
             assertThat(label.classifiedAt).isEqualTo(NOW)
         }
 
+    /**
+     * **TC-BLK-09** (step 2.20, ADR-0048): a blocked person's group message is
+     * announced like anyone else's. A block says "not this person, to me"; a
+     * group is a conversation other people are in.
+     *
+     * Was the red control for this step and failed as predicted against the
+     * pre-fix code -- `expected 1, but was 0` notifications -- because
+     * `ClassifyAndNotify` asked the block about the sender, and a group
+     * message's sender is that person: an incoming MMS is stored under its
+     * `FROM` row (`TelephonyMmsDataSource.readAddress`), whoever else is in the
+     * thread.
+     */
+    @Test
+    fun `a blocked sender's group message is still notified`() =
+        runTest {
+            blocked.blockAddress("+919876500000")
+
+            process()(
+                downloaded(
+                    from = "+919876500000",
+                    // Two recipients: `to.size > 1` is this app's own rule for a
+                    // group message (`IncomingMms.isGroup`), and the thread the
+                    // provider built holds everyone it names.
+                    to = listOf("+919000000000", "+919876500001"),
+                ),
+            )
+
+            assertThat(notifier.shown).hasSize(1)
+        }
+
+    /**
+     * The other side of TC-BLK-09, and the reason it is not simply "the block
+     * stopped working": a blocked sender's **one-to-one** picture message is
+     * still stored and still silent. The message is fetched either way -- what
+     * the block decides is the announcement, not the data (ADR-0048).
+     */
+    @Test
+    fun `a blocked sender's one-to-one photo is still silent`() =
+        runTest {
+            blocked.blockAddress("+919876500000")
+
+            process()(downloaded(from = "+919876500000", to = listOf("+919000000000")))
+
+            assertThat(messages.insertedMms).hasSize(1)
+            assertThat(notifier.shown).isEmpty()
+        }
+
+    /**
+     * A group message from somebody nobody blocked is announced, which says the
+     * test above is about the block and not about groups being notified twice
+     * or not at all.
+     */
+    @Test
+    fun `an unblocked sender's group message is notified`() =
+        runTest {
+            process()(
+                downloaded(from = "+919876500000", to = listOf("+919000000000", "+919876500001")),
+            )
+
+            assertThat(notifier.shown).hasSize(1)
+        }
+
     private fun process(
         contacts: FakeContactRepository = FakeContactRepository(),
         classify: (SmsInput) -> Classification = Classifier()::classify,
@@ -321,9 +383,10 @@ class ProcessIncomingMmsTest {
         from: String? = "+919876500000",
         subject: String? = null,
         parts: List<IncomingMmsPart> = listOf(layoutPart(), textPart("look at this"), imagePart()),
+        to: List<String> = listOf("+919000000000"),
     ) = IncomingMms(
         from = from,
-        to = listOf("+919000000000"),
+        to = to,
         subject = subject,
         parts = parts,
         sentAt = SENT_AT,

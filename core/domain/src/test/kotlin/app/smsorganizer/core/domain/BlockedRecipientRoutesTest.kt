@@ -45,7 +45,7 @@ class BlockedRecipientRoutesTest {
                 stage
         }
     private val fire =
-        FireScheduledMessage(repo, send, alarms, problems, { NOW }) { stage, _ ->
+        FireScheduledMessage(repo, send, alarms, problems, DeleteWindow(), { NOW }) { stage, _ ->
             failures +=
                 stage
         }

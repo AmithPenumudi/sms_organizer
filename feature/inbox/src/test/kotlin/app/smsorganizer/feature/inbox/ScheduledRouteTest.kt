@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ObserveScheduled
@@ -51,6 +52,7 @@ class ScheduledRouteTest {
             SendMessage(messages, FakeSmsGateway(), RecipientGuard { true }) { NOW },
             alarms,
             problems,
+            DeleteWindow(),
             { NOW },
         ) { _, _ -> }
     private var back = 0
