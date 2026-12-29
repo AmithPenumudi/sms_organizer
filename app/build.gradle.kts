@@ -66,6 +66,8 @@ android {
     sourceSets {
         getByName("debug").kotlin.directories.add("src/noBenchmarkData/kotlin")
         getByName("release").kotlin.directories.add("src/noBenchmarkData/kotlin")
+        // `MigrationTestHelper` reads the committed schemas from the test APK's assets (EncryptedMigrationTest).
+        getByName("androidTest").assets.directories.add(rootProject.file("core/database/schemas").path)
     }
 }
 
@@ -157,4 +159,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.truth)
+    // The migration on the real SQLCipher, which only a device or an emulator can load (docs/07 §3.10).
+    androidTestImplementation(libs.room.testing)
+    androidTestImplementation(libs.sqlcipher.android)
 }
