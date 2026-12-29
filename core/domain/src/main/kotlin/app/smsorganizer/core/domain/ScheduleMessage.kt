@@ -18,6 +18,7 @@ import app.smsorganizer.core.model.ScheduledState
 class ScheduleMessage(
     private val messages: ScheduledMessageRepository,
     private val alarms: AlarmScheduler,
+    private val recipients: RecipientGuard,
     private val now: () -> Long,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
@@ -35,6 +36,8 @@ class ScheduleMessage(
         fireAt: Long,
     ): Long? {
         if (address.isBlank() || body.isBlank() || fireAt <= now()) return null
+        // A blocked contact is not scheduled to (step 2.19): refused, and no row is made.
+        if (!recipients.allows(address)) throw RecipientBlockedException()
 
         val id = messages.add(address, body, subscriptionId, fireAt, createdAt = now())
         arm(id, fireAt)

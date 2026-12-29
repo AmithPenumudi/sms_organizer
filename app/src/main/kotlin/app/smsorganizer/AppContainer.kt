@@ -1,8 +1,11 @@
 package app.smsorganizer
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import app.smsorganizer.clean.AutoCleanWorker
 import app.smsorganizer.clean.keepAutoCleanScheduled
 import app.smsorganizer.core.classifier.Classifier
@@ -26,18 +29,21 @@ import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BackupCipher
 import app.smsorganizer.core.domain.BlockSender
+import app.smsorganizer.core.domain.BlockedRecipientGuard
 import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.CallStateRepository
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.ConversationMetaRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.ExportMessages
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ForgetLabels
+import app.smsorganizer.core.domain.ForgetScheduled
 import app.smsorganizer.core.domain.ImportMessages
 import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
@@ -61,6 +67,7 @@ import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RearmScheduledMessages
 import app.smsorganizer.core.domain.RebuildAfterRestore
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ReconcileLabels
 import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
@@ -157,8 +164,17 @@ class AppContainer(
         overrides?.messages ?: TelephonyMessageRepository(application, Dispatchers.IO, stageTrace)
     }
 
+    fun canReadContacts(): Boolean =
+        ContextCompat.checkSelfPermission(application, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+
     private val contactRepository: ContactRepository by lazy {
-        overrides?.contacts ?: PhoneLookupContactRepository(application.contentResolver, Dispatchers.IO)
+        overrides?.contacts
+            ?: PhoneLookupContactRepository(
+                application.contentResolver,
+                Dispatchers.IO,
+                permitted = ::canReadContacts,
+            )
     }
 
     /**
@@ -275,6 +291,7 @@ class AppContainer(
             conversationMeta,
             deleteMessages,
             defaultSmsApp,
+            blockedSenderRepository,
             System::currentTimeMillis,
         )
     }
@@ -385,7 +402,7 @@ class AppContainer(
     }
 
     /** Blocking a sender from one of their threads, and letting them back in. */
-    val blockSender: BlockSender by lazy { BlockSender(blockedSenderRepository) }
+    val blockSender: BlockSender by lazy { BlockSender(blockedSenderRepository, scheduledMessages, reportFailure) }
 
     val unblockSenders: UnblockSenders by lazy { UnblockSenders(blockedSenderRepository) }
 
@@ -479,6 +496,8 @@ class AppContainer(
             reader = SmsBackupXmlReader(),
             messages = messageRepository,
             labels = labelRepository,
+            organised = conversationMeta,
+            blockedSenders = blockedSenderRepository,
             newLabeller = {
                 MessageLabeller(
                     contactRepository,
@@ -532,7 +551,14 @@ class AppContainer(
      * conversation's notification has to come down with it (docs/02 §3.4).
      */
     val deleteConversation: DeleteConversation by lazy {
-        DeleteConversation(messageRepository, notifier, forgetLabels, conversationMeta, reportFailure)
+        DeleteConversation(
+            messageRepository,
+            notifier,
+            forgetLabels,
+            conversationMeta,
+            forgetScheduled::of,
+            reportFailure,
+        )
     }
 
     /**
@@ -553,13 +579,17 @@ class AppContainer(
         )
     }
 
+    /** Whether a message may go to an address: false for a blocked contact (step 2.19, ADR-0047). */
+    val recipientGuard: RecipientGuard by lazy { BlockedRecipientGuard(blockedSenderRepository, reportFailure) }
+
     /**
      * `System::currentTimeMillis` is named here for the reason `Dispatchers.IO`
      * is: the composition root is the one place allowed to know the real clock,
      * and the use case takes a function so a test can hand it a fixed one.
      */
+
     val sendMessage: SendMessage by lazy {
-        SendMessage(messageRepository, smsGateway, System::currentTimeMillis)
+        SendMessage(messageRepository, smsGateway, recipientGuard, System::currentTimeMillis)
     }
 
     /**
@@ -573,8 +603,14 @@ class AppContainer(
 
     private val alarmScheduler: AlarmScheduler by lazy { AlarmManagerScheduler(application) }
 
+    /** Senders whose delete is waiting out its undo window: held by the inbox, honoured by the fire path (2.18). */
+    val deleteWindow: DeleteWindow by lazy { DeleteWindow() }
+
+    /** A deleted conversation's scheduled messages go with it (step 2.18). */
+    val forgetScheduled: ForgetScheduled by lazy { ForgetScheduled(scheduledMessages, scheduleMessage, reportFailure) }
+
     val scheduleMessage: ScheduleMessage by lazy {
-        ScheduleMessage(scheduledMessages, alarmScheduler, System::currentTimeMillis, reportFailure)
+        ScheduleMessage(scheduledMessages, alarmScheduler, recipientGuard, System::currentTimeMillis, reportFailure)
     }
 
     /** The Scheduled screen's list (step 2.6b): names resolved through contacts, an unreadable store said to be
@@ -602,6 +638,7 @@ class AppContainer(
             sendMessage,
             alarmScheduler,
             scheduledProblems,
+            deleteWindow,
             System::currentTimeMillis,
             reportFailure,
         )
@@ -609,7 +646,13 @@ class AppContainer(
 
     /** Retry, Send now and Send again (step 2.6c). */
     val sendScheduledNow: SendScheduledNow by lazy {
-        SendScheduledNow(scheduledMessages, fireScheduledMessage, scheduledProblems, System::currentTimeMillis)
+        SendScheduledNow(
+            scheduledMessages,
+            fireScheduledMessage,
+            scheduledProblems,
+            recipientGuard,
+            System::currentTimeMillis,
+        )
     }
 
     val discardScheduled: DiscardScheduled by lazy {
@@ -640,7 +683,7 @@ class AppContainer(
         RecordSendStatus(messageRepository, contactRepository, notifier)
     }
 
-    val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier) }
+    val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier, recipientGuard) }
 
     /**
      * The Reply action on a conversation notification (step 1.4f). Built out of

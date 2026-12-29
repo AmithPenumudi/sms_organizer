@@ -80,6 +80,7 @@ internal class DataStoreSettingsRepository(
                     otpDays = preferences[CLEAN_OTP_DAYS] ?: AutoCleanSettings.DEFAULT_OTP_DAYS,
                     promoEnabled = preferences[CLEAN_PROMO] ?: false,
                     promoDays = preferences[CLEAN_PROMO_DAYS] ?: AutoCleanSettings.DEFAULT_PROMO_DAYS,
+                    blockedCountSeen = preferences[CLEAN_BLOCKED_SEEN] ?: false,
                 ).coerced()
             }
 
@@ -90,6 +91,7 @@ internal class DataStoreSettingsRepository(
             preferences[CLEAN_OTP_DAYS] = clean.otpDays
             preferences[CLEAN_PROMO] = clean.promoEnabled
             preferences[CLEAN_PROMO_DAYS] = clean.promoDays
+            preferences[CLEAN_BLOCKED_SEEN] = clean.blockedCountSeen
         }
     }
 
@@ -132,6 +134,7 @@ internal class DataStoreSettingsRepository(
         val CLEAN_OTP_DAYS = intPreferencesKey("auto_clean_otp_days")
         val CLEAN_PROMO = booleanPreferencesKey("auto_clean_promo")
         val CLEAN_PROMO_DAYS = intPreferencesKey("auto_clean_promo_days")
+        val CLEAN_BLOCKED_SEEN = booleanPreferencesKey("auto_clean_blocked_count_seen")
 
         /** FR-S11. Absent is off. */
         val MASK_OTP_DURING_CALL = booleanPreferencesKey("mask_otp_during_call")

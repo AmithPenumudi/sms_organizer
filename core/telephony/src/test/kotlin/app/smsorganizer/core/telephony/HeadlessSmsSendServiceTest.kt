@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.telephony.TelephonyManager
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -185,7 +186,7 @@ class HeadlessSmsSendServiceTest {
      * test's scope, and runs whatever it launched to completion.
      */
     private fun TestScope.start(intent: Intent?): HeadlessSmsSendService {
-        app.sendMessage = SendMessage(messages, gateway) { NOW }
+        app.sendMessage = SendMessage(messages, gateway, RecipientGuard { true }) { NOW }
         app.applicationScope = this
 
         val service =

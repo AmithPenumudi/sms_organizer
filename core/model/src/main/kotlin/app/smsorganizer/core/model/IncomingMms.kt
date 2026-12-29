@@ -61,6 +61,25 @@ data class IncomingMms(
      * is a real answer: there is nothing in it to classify on but the sender.
      */
     val text: String get() = parts.filter { it.isBody }.mapNotNull { it.text }.joinToString(separator = "\n")
+
+    /**
+     * Whether this message is addressed to a group rather than to this phone
+     * alone (step 2.20).
+     *
+     * More than one recipient, which is AOSP's own rule and already the one
+     * this app threads by: a one-to-one message names exactly one recipient and
+     * that recipient is us, so two or more are people and the message belongs
+     * to all of them (`04-data-storage.md` §2). Written here, on the message,
+     * rather than a second time wherever it is asked -- `TelephonyMmsDataSource`
+     * decides the thread by it and `ClassifyAndNotify` decides a block by it,
+     * and those two must never be able to disagree about what a group is.
+     *
+     * **Only a downloaded message can answer this.** The push that announced it
+     * carries no recipients at all ([IncomingMmsNotification]), which is why a
+     * block is applied when the message lands and not when it is announced
+     * (ADR-0048).
+     */
+    val isGroup: Boolean get() = to.size > 1
 }
 
 /**

@@ -20,6 +20,7 @@ class SendScheduledNow(
     private val messages: ScheduledMessageRepository,
     private val fire: FireScheduledMessage,
     private val problems: ScheduledProblems,
+    private val recipients: RecipientGuard,
     private val now: () -> Long,
 ) {
     /** True when the row was revived and fired. */
@@ -27,6 +28,12 @@ class SendScheduledNow(
         id: Long,
         from: ScheduledState,
     ): Boolean {
+        // Refused **before** the revive (step 2.19, ADR-0047): D14 lets a blocked contact keep a failed message, and
+        // reviving it makes a pending one, which is the state this rule forbids. The send boundary would refuse it a
+        // moment later, but by then the state would have existed.
+        val row = messages.find(id)
+        if (row != null && row.state == from && !recipients.allows(row.address)) throw RecipientBlockedException()
+
         if (!messages.revive(id, from, now())) return false
 
         problems.clear(id)

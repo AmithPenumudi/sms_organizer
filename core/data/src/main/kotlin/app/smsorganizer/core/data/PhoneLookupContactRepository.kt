@@ -31,9 +31,12 @@ import java.util.concurrent.ConcurrentHashMap
  * it draws while a first scan (docs/04 §6) resolves the same few hundred senders
  * over and over.
  */
+@Suppress("TooManyFunctions") // One provider, both directions; splitting it would split the cache from its observer.
 class PhoneLookupContactRepository(
     private val contentResolver: ContentResolver,
     private val io: CoroutineDispatcher,
+    /** Whether `READ_CONTACTS` is granted now. */
+    private val permitted: () -> Boolean,
     /**
      * How the observer below is registered. A parameter so a test can stand in for a phone that has not granted
      * `READ_CONTACTS`:
@@ -102,6 +105,24 @@ class PhoneLookupContactRepository(
             }
             false
         }
+    }
+
+    override fun canReadContacts(): Boolean = permitted()
+
+    /**
+     * [lookup]'s question for a caller that must not mistake "cannot tell" for "no": a refusal is a
+     * `SecurityException` and a provider that answers no cursor is an `IllegalStateException`. A cached answer
+     * stands, since it was read while allowed. A provider that answers **empty** instead of refusing cannot be
+     * told from "not saved".
+     */
+    override suspend fun isSaved(address: String): Boolean =
+        address.couldBeAPhoneNumber() &&
+            (cache[address]?.let { it.contact != null } ?: withContext(io) { askWhetherSaved(address) })
+
+    private fun askWhetherSaved(address: String): Boolean {
+        if (!startObserving()) throw SecurityException("contacts access is refused")
+        val cursor = contentResolver.query(lookupUri(address), PROJECTION, null, null, null)
+        return checkNotNull(cursor) { "the contacts provider did not answer" }.use { it.moveToFirst() }
     }
 
     override suspend fun lookup(address: String): Contact? {

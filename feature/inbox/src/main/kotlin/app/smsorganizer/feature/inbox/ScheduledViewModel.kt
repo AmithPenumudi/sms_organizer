@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.ObserveScheduled
+import app.smsorganizer.core.domain.RecipientBlockedException
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.ScheduledEntry
 import app.smsorganizer.core.domain.SendScheduledNow
@@ -26,6 +27,9 @@ enum class ScheduledNotice {
 
     /** The store could not be written. */
     COULD_NOT_SAVE,
+
+    /** The contact is blocked since, so the message was not sent or put back to pending (step 2.19, ADR-0047). */
+    RECIPIENT_BLOCKED,
 }
 
 /**
@@ -128,6 +132,8 @@ class ScheduledViewModel(
                     if (work()) null else ScheduledNotice.NO_LONGER_PENDING
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: RecipientBlockedException) {
+                    ScheduledNotice.RECIPIENT_BLOCKED
                 } catch (failure: Exception) {
                     Log.w(TAG, "$stage failed", failure)
                     ScheduledNotice.COULD_NOT_SAVE

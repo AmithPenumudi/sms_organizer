@@ -32,6 +32,8 @@ data class SettingsUiState(
     val confirming: AutoCleanConfirmation? = null,
     /** The count could not be worked out, so the change was **not** made. */
     val autoCleanCheckFailed: Boolean = false,
+    /** Step 2.16 (ADR-0044): without contacts access the auto-clean switches cannot be turned on. */
+    val canReadContacts: Boolean = true,
     /** FR-S12: the channels the user switched off in the app. Empty means every channel notifies. */
     val disabledChannels: Set<MessageChannelId> = emptySet(),
     /**
@@ -84,6 +86,9 @@ sealed interface SettingsEvent {
     data class ChooseAutoClean(
         val settings: AutoCleanSettings,
     ) : SettingsEvent
+
+    /** Asks for the count of a switch that was on before Blocked was cleaned (step 2.17). */
+    data object ReviewBlockedClean : SettingsEvent
 
     /** The user has seen the count and agrees. */
     data object ConfirmAutoClean : SettingsEvent

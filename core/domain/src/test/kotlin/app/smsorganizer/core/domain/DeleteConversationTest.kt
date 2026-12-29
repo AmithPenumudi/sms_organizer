@@ -15,11 +15,17 @@ class DeleteConversationTest {
     private val notifier = FakeNotifier()
     private val organised = FakeConversationMetaRepository()
     private val reported = mutableListOf<String>()
+    private val forgotten = mutableListOf<app.smsorganizer.core.model.SenderBlockKey>()
     private val delete =
-        DeleteConversation(messages, notifier, forgetNothing(messages), organised) { stage, _ ->
+        DeleteConversation(messages, notifier, forgetNothing(messages), organised, { forgotten += it }) { stage, _ ->
             reported +=
                 stage
         }
+    private val asha =
+        app.smsorganizer.core.model.SenderBlockKey(
+            app.smsorganizer.core.model.SenderBlockKind.NUMBER,
+            "9876500000",
+        )
 
     @Test
     fun `deleting a conversation takes its messages and its notification`() =
@@ -98,5 +104,33 @@ class DeleteConversationTest {
 
             assertThat(messages.deletedThreads).containsExactly(42L)
             assertThat(reported).containsExactly("forgetOrganised")
+        }
+
+    /** Step 2.18: a deleted conversation's scheduled messages go with it, asked once, for that sender. */
+    @Test
+    fun `a delete of a conversation with a sender takes that sender's scheduled messages with it`() =
+        runTest {
+            delete(threadId = 42L, sender = asha)
+
+            assertThat(forgotten).containsExactly(asha)
+        }
+
+    @Test
+    fun `a group has no sender to forget`() =
+        runTest {
+            delete(threadId = 42L, sender = null)
+
+            assertThat(forgotten).isEmpty()
+        }
+
+    /** The messages are still there when the provider refused, so the scheduled ones must still be there too. */
+    @Test
+    fun `a delete the provider refused takes no scheduled message with it`() =
+        runTest {
+            messages.deleteFailure = IllegalStateException("provider refused")
+
+            runCatching { delete(threadId = 42L, sender = asha) }
+
+            assertThat(forgotten).isEmpty()
         }
 }

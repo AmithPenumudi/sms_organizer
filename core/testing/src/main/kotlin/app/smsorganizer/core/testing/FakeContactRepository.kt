@@ -23,9 +23,22 @@ class FakeContactRepository(
     /** Every name searched for, in order. */
     val nameSearches = mutableListOf<String>()
 
+    /** What [canReadContacts] answers. */
+    var permitted = true
+
+    /** False: the provider refuses. [lookup] then answers null, as the real one does, and [isSaved] throws. */
+    var answers = true
+
+    override fun canReadContacts() = permitted
+
+    override suspend fun isSaved(address: String): Boolean {
+        if (!answers) throw SecurityException("READ_CONTACTS refused")
+        return lookup(address) != null
+    }
+
     override suspend fun lookup(address: String): Contact? {
         lookups += address
-        return saved[address]
+        return if (answers) saved[address] else null
     }
 
     override suspend fun numbersNamed(name: String): List<String> {

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.ArchiveConversation
+import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
@@ -13,6 +14,7 @@ import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
+import app.smsorganizer.core.domain.RecipientBlockedException
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
@@ -55,7 +57,8 @@ class ConversationViewModel(
     private val sendMessage: SendMessage,
     private val retrySend: RetrySend,
     private val downloadWaitingMms: DownloadWaitingMms,
-    private val blockSender: BlockSender,
+    blockSender: BlockSender,
+    blockImpact: suspend (String) -> AutoClean.BlockImpact?,
     deleteMessages: DeleteMessages,
     markRead: MarkRead,
     markConversationRead: MarkConversationRead,
@@ -68,6 +71,7 @@ class ConversationViewModel(
     threadId: Long,
 ) : ViewModel() {
     private val draft = MutableStateFlow("")
+
     private val sims = MutableStateFlow<List<Sim>>(emptyList())
 
     /**
@@ -93,6 +97,9 @@ class ConversationViewModel(
         launchReporting("markRead") { markConversationRead(threadId) }
     }
 
+    /** Block, and the warning that may come first (step 2.29). */
+    internal val blocking = BlockWithWarning(viewModelScope, blockSender, blockImpact)
+
     /** The answer to "Why this category?" while the dialog is open, else null (step 2.2d). */
     internal val why = WhyCategory()
 
@@ -115,7 +122,7 @@ class ConversationViewModel(
             // The selection and the explanation are the two that change what the
             // screen *shows* rather than what the thread holds; `combine` has
             // typed overloads up to five flows.
-            combine(selection.state, why.state, scheduling.notice, ::Triple),
+            combine(selection.state, why.state, combine(scheduling.notice, blocking.refused, ::Pair), ::Triple),
             ::stateFrom,
         ).stateIn(
             scope = viewModelScope,
@@ -163,7 +170,15 @@ class ConversationViewModel(
         val subscriptionId = state.sendingSubscriptionId
         draft.value = ""
 
-        launchReporting("send") { sendMessage(recipient, body, subscriptionId) }
+        launchReporting("send") {
+            try {
+                sendMessage(recipient, body, subscriptionId)
+            } catch (_: RecipientBlockedException) {
+                // Refused before anything was stored (step 2.19): the words come back, and the screen says why.
+                draft.value = body
+                scheduling.recipientBlocked()
+            }
+        }
     }
 
     /**
@@ -180,7 +195,13 @@ class ConversationViewModel(
 
     /** The Retry on a failed bubble, which is step 1.4c's `RetrySend`. */
     fun onRetry(messageId: Long) {
-        launchReporting("retry") { retrySend(messageId) }
+        launchReporting("retry") {
+            try {
+                retrySend(messageId)
+            } catch (_: RecipientBlockedException) {
+                scheduling.recipientBlocked()
+            }
+        }
     }
 
     /**
@@ -209,12 +230,16 @@ class ConversationViewModel(
      * which the thread has left, and that is why the route leaves the screen
      * with it.
      */
-    fun onBlockSender() {
+    fun onBlockSender(onBlocked: () -> Unit = {}) {
         val state = uiState.value
         if (!state.canBlockSender) return
 
-        val sender = state.recipient
-        launchReporting("block") { blockSender(sender) }
+        blocking.ask(state.recipient, onBlocked)
+    }
+
+    /** The refusal dialog was acknowledged (step 2.19). */
+    fun onBlockRefusedDismissed() {
+        blocking.dismissRefused()
     }
 
     /**
@@ -248,7 +273,7 @@ class ConversationViewModel(
         draft: String,
         sims: List<Sim>,
         chosen: Int?,
-        shown: Triple<MessageSelection.State, CategoryExplanation?, ScheduleNotice?>,
+        shown: Triple<MessageSelection.State, CategoryExplanation?, Pair<ScheduleNotice?, Boolean>>,
     ) = ConversationUiState(
         title = detail.displayName,
         // A message waiting out its undo window is off the screen, exactly as a
@@ -262,7 +287,8 @@ class ConversationViewModel(
         selected = shown.first.chosen - shown.first.hidden,
         pendingCount = shown.first.hidden.size,
         explanation = shown.second,
-        scheduleNotice = shown.third,
+        scheduleNotice = shown.third.first,
+        blockRefused = shown.third.second,
         // Straight through: what the contacts app can be asked about this
         // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
         // nothing here adds to it.

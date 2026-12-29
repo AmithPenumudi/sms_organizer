@@ -28,7 +28,20 @@ class RearmScheduledMessagesTest {
     private val problems =
         ScheduledProblems(scheduledNotifier, FakeNotifier(), FakeContactRepository()) { s, _ -> failures += s }
     private val fire =
-        FireScheduledMessage(repo, SendMessage(messages, FakeSmsGateway()) { now }, alarms, problems, { now }) { s, _ ->
+        FireScheduledMessage(
+            repo,
+            SendMessage(
+                messages,
+                FakeSmsGateway(),
+                RecipientGuard {
+                    true
+                },
+            ) { now },
+            alarms,
+            problems,
+            DeleteWindow(),
+            { now },
+        ) { s, _ ->
             failures += s
         }
     private val rearm = RearmScheduledMessages(repo, alarms, fire, problems, { now }) { stage, _ -> failures += stage }
