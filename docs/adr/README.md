@@ -60,4 +60,4 @@ Date: YYYY-MM-DD · Status: Proposed | Accepted | Superseded by NNNN
 ## Alternatives considered
 ```
 
-**Gaps in the numbering are permanent:** ADR-0049 and ADR-0051 were released unused when steps 2.15 and 2.21 were cancelled with the app lock; there is no missing decision record. (0047 and 0048 are on branches not yet merged.)
+**Gaps in the numbering are permanent: ADR-0049 and ADR-0051 are retired and must not be reallocated.** Steps 2.15 and 2.21 were cancelled with the app lock, so their decisions will never be written; there is no missing decision record. Take the next number above the highest, never a gap.
