@@ -42,7 +42,16 @@ fun ConversationRoute(
     openAt: MessageRef? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val blockWarning by viewModel.blocking.warning.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    blockWarning?.let { asked ->
+        BlockWarningDialog(
+            impact = asked.impact,
+            onConfirm = { viewModel.blocking.confirm(onSenderBlocked) },
+            onCancel = viewModel.blocking::cancel,
+        )
+    }
 
     ConversationScreen(
         state = state,
@@ -52,7 +61,7 @@ fun ConversationRoute(
         onSend = viewModel::onSend,
         onRetry = viewModel::onRetry,
         onDownload = viewModel::onDownload,
-        onBlockSender = { viewModel.onBlockSender(onBlocked = onSenderBlocked) },
+        onBlockSender = { viewModel.onBlockSender(onSenderBlocked) },
         onDismissBlockRefused = viewModel::onBlockRefusedDismissed,
         onForward = onForward,
         // Straight to the selection rather than through five more methods on

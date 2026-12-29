@@ -43,6 +43,12 @@ class BlockSender(
     private val scheduled: ScheduledMessageRepository,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
+    /**
+     * Whether [invoke] would refuse, without blocking. A screen that wants to ask the user something **before** a
+     * block asks this first: a block that cannot happen must not first ask for a confirmation (2.29 meeting 2.19).
+     */
+    suspend fun wouldRefuse(address: String): Boolean = hasPending(SenderParser.blockKey(address))
+
     suspend operator fun invoke(address: String): BlockResult {
         val sender = SenderParser.blockKey(address)
         if (hasPending(sender)) return BlockResult.RefusedPending

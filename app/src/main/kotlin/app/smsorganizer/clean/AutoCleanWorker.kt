@@ -97,7 +97,8 @@ internal suspend fun runAutoClean(
         val now = settings().coerced()
         if (now.anyEnabled) {
             val result = clean(now)
-            log("auto-clean deleted otps=${result.otps} promotions=${result.promotions}")
+            val counts = "otps=${result.otps} promotions=${result.promotions} blocked=${result.blocked}"
+            log(result.refused?.let { "auto-clean did not run: $it" } ?: "auto-clean deleted $counts")
         }
         CleanOutcome.DONE
     } catch (cancelled: CancellationException) {

@@ -220,6 +220,7 @@ class ConversationBlockedRecipientTest {
             retrySend = RetrySend(messages, gateway, notifier, guard),
             downloadWaitingMms = DownloadWaitingMms(messages, {}) { 0L },
             blockSender = BlockSender(blockedSenders, scheduled) { _, _ -> },
+            blockImpact = { null },
             deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
             markRead = MarkRead(messages),
             markConversationRead = MarkConversationRead(messages, notifier),

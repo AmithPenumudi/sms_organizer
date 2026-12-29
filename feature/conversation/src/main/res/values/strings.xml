@@ -9,6 +9,24 @@
          whoever sends, on every route they reach the phone by, and their other
          threads go quiet too. -->
     <string name="conversation_block_sender">Block sender</string>
+    <!-- Step 2.29: shown only when auto-clean will go on to delete the sender's messages. -->
+    <string name="conversation_block_warning_title">Block this sender?</string>
+    <plurals name="conversation_block_warning_now">
+        <item quantity="one">Auto-clean will also delete %1$d message with them within a day.</item>
+        <item quantity="other">Auto-clean will also delete your %1$d messages with them within a day.</item>
+    </plurals>
+    <plurals name="conversation_block_warning_over_days">
+        <item quantity="one">Auto-clean will also delete %1$d message with them over the next days.</item>
+        <item quantity="other">Auto-clean will also delete your %1$d messages with them over the next days.</item>
+    </plurals>
+    <plurals name="conversation_block_warning_later">
+        <item quantity="one">Auto-clean will also delete %1$d newer message once it is older than %2$d days.</item>
+        <item quantity="other">Auto-clean will also delete %1$d newer messages as they get older than %2$d days.</item>
+    </plurals>
+    <string name="conversation_block_warning_uncounted">Auto-clean will also delete your old messages with them. They could not be counted.</string>
+    <string name="conversation_block_warning_always">Pinning or saving them does not protect these. This cannot be undone.</string>
+    <string name="conversation_block_warning_yes">Block</string>
+    <string name="conversation_block_warning_no">Cancel</string>
     <!-- "Why this category?" (step 2.2d): the category, then the one signal
          that decided it. The category names match the inbox's tabs. -->
     <!-- Step 2.19: a block is refused while a message is scheduled to this person. -->

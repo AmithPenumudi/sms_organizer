@@ -92,6 +92,7 @@ class ConversationRouteOrganiseTest {
                 retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier(), RecipientGuard { true }),
                 downloadWaitingMms = DownloadWaitingMms(messages, {}) { 0L },
                 blockSender = BlockSender(FakeBlockedSenderRepository(), FakeScheduledMessageRepository()) { _, _ -> },
+                blockImpact = { null },
                 deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
                 markRead = MarkRead(messages),
                 markConversationRead = MarkConversationRead(messages, FakeNotifier()),
