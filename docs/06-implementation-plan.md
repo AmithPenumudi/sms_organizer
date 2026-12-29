@@ -3231,7 +3231,6 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
 - **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
 
-
 ### 2.24 A refused provider read is not a zero (step id allocated by the coordinator; no new `TC-` id; ADR-0055)
 - **Why:** the device report read a refused thread-id query as an empty list, so a refusal printed as "0 rows" or "none listed".
 - **Scope:** the id lists report `ERROR:` like the counts; the sections that use them say `UNANSWERABLE`.
@@ -3255,6 +3254,11 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 
 - Block shows a count and asks, only when a run would really delete the sender's messages (ADR-0053).
 - **Done when:** the step 2.29 cases of `AutoCleanTest`, `ConversationViewModelTest` and `BlockWarningDialogTest` pass.
+
+### 2.27 An instrumented failure shows where it failed in our code (step id allocated by the coordinator; no new `TC-` id)
+
+- `tools/smoke/instrumented.sh` printed the first four lines of a trace. It now prints an excerpt that keeps our own frames (ADR-0057).
+- **Done when:** `test-instrumented.sh` shows a frame of ours from below line 4, and every mutant in `mutants-instrumented.py` fails it.
 
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.

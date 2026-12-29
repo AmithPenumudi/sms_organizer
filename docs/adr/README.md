@@ -52,6 +52,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0046](0046-deleting-a-conversation-takes-its-scheduled-messages-and-holds-any-that-fall-due-in-the-undo-window.md) | Deleting a conversation takes its scheduled messages with it, and a message that falls due in the undo window is held | Accepted |
 | [0053](0053-blocking-says-what-auto-clean-will-then-delete.md) | Blocking warns, with a count, when auto-clean will go on to delete the sender's messages. Follows 0045 | Accepted |
 | [0055](0055-a-refused-provider-read-in-the-device-report-is-unanswerable-not-zero.md) | The device report reads a refused provider query as UNANSWERABLE, never as an empty list or zero, and asks the phone for the placeholder's code points (privacy-filtered). Extends 0038 | Accepted |
+| [0057](0057-an-instrumented-failure-keeps-the-lines-that-name-our-code.md) | An instrumented failure's excerpt keeps the message, the throwing frame and our own frames, not the first four lines | Accepted |
 
 Template:
 
