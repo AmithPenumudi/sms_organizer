@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.ArchiveConversation
+import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
@@ -55,7 +56,8 @@ class ConversationViewModel(
     private val sendMessage: SendMessage,
     private val retrySend: RetrySend,
     private val downloadWaitingMms: DownloadWaitingMms,
-    private val blockSender: BlockSender,
+    blockSender: BlockSender,
+    blockImpact: suspend (String) -> AutoClean.BlockImpact?,
     deleteMessages: DeleteMessages,
     markRead: MarkRead,
     markConversationRead: MarkConversationRead,
@@ -92,6 +94,9 @@ class ConversationViewModel(
         // write (the app is not the default) must cost the badge and never the screen.
         launchReporting("markRead") { markConversationRead(threadId) }
     }
+
+    /** Block, and the warning that may come first (step 2.29). */
+    internal val blocking = BlockWithWarning(viewModelScope, blockSender, blockImpact)
 
     /** The answer to "Why this category?" while the dialog is open, else null (step 2.2d). */
     internal val why = WhyCategory()
@@ -209,12 +214,11 @@ class ConversationViewModel(
      * which the thread has left, and that is why the route leaves the screen
      * with it.
      */
-    fun onBlockSender() {
+    fun onBlockSender(onBlocked: () -> Unit = {}) {
         val state = uiState.value
         if (!state.canBlockSender) return
 
-        val sender = state.recipient
-        launchReporting("block") { blockSender(sender) }
+        blocking.ask(state.recipient, onBlocked)
     }
 
     /**
