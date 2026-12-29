@@ -3212,6 +3212,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
 - **Not built:** lists longer than ten swipes; any new assertion.
 
+### 2.24 A refused provider read is not a zero (step id allocated by the coordinator; no new `TC-` id; ADR-0055)
+- **Why:** the device report read a refused thread-id query as an empty list, so a refusal printed as "0 rows" or "none listed".
+- **Scope:** the id lists report `ERROR:` like the counts; the sections that use them say `UNANSWERABLE`.
+- **Also (step 2.28 is OPEN):** a section that prints the placeholder's code points, privacy-filtered, so the stored bytes can be observed once. **No matcher is changed**, because nobody has observed that it is wrong (ADR-0038 correction).
+- **Done when:** `tools/device/test_device_scripts.py` passes and `mutants_device_scripts.py` kills every mutant; the first run on a phone is the owner's and is not claimed.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

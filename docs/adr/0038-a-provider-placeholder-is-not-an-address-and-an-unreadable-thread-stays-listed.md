@@ -30,6 +30,14 @@ evidence of one row, and a thread that exists in the provider but is not shown i
 is in the reader and this ADR's decision 2 should be revisited. What would settle it: **a count of such threads on a real device**, which `tools/device/device-report.ps1` on `claude/serene-pasteur-ms6be0` collects as
 `threads_zero_messages`, and, for one such thread, a read of its `sms` and `pdu` rows by thread id. Until then nothing here claims the thread is empty.
 
+## Correction (2026-12-29, step 2.28)
+**The stored bytes of the placeholder have never been observed.** Decision 1's exact string is two ASCII quotes (U+0027) around
+`UNKNOWN_SENDER!`; that came from two screenshots, which cannot tell U+0027 from a look-alike such as U+02BC. **`TelephonyPlaceholderAddressTest`
+builds its fixture from the same constant as the code, so it passes whatever the provider stores:** it proves the filter matches the
+string it was written with, and nothing about the provider. A claim in circulation that the stored value is wrapped in U+02BC has no
+evidence in the repository, and is not adopted. **This ADR stays Proposed; no filter is changed.** The device report now asks the phone
+for the code points (row 2.8l-a, ADR-0055); a fix, if the bytes differ, waits for that observation.
+
 ## Consequences
 - The inbox row for that thread says "Unknown sender" with the avatar of a blank name, not `'UNKNOWN_SENDER!'`. Its preview still says "Attachment"; changing it is not done here.
 - Another app's placeholder spelled differently is not caught. That is accepted: it is the one string observed.
