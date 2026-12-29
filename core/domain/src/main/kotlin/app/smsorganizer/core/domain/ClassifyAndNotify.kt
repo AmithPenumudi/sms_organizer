@@ -22,6 +22,15 @@ import app.smsorganizer.core.model.ref
  * words come from and which table they were written to, and that is the caller's
  * half.
  *
+ * **A blocked sender's group message is announced** (step 2.20, ADR-0048). A
+ * block says "not this person, to me"; a group is a conversation other people
+ * are in, and silencing it would silence them. This is also the only place the
+ * question can be asked: whether a message is a group one is known from its
+ * recipients, and those arrive with the *download* -- the push that announced it
+ * carries none -- so the push path fetches a blocked sender's message and this
+ * path judges it. What that costs is the sender's data, spent before the verdict
+ * (docs/02 §4.1).
+ *
  * **This is also where a block is honoured** (FR-M12, step 1.6d), for the
  * reason the order is here: it is the one place both arrival paths pass through
  * once the message is safely stored, so the rule is testable in one place rather
@@ -113,14 +122,23 @@ internal class ClassifyAndNotify(
      *   notification is built from and what gets marked seen.
      * @param address the sender, for the lookup and for the classifier.
      * @param body the words to classify, which for an MMS are its text parts.
+     * @param isGroup whether the message is addressed to a group (step 2.20,
+     *   ADR-0048). A block is a statement about a person in a conversation with
+     *   the user, and it does not reach into a group other people are also in,
+     *   so a blocked sender's group message is announced like anyone else's.
+     *   `IncomingMms.isGroup` is the one definition; an SMS is never a group
+     *   message, which is why [ProcessIncomingSms] passes false rather than
+     *   this defaulting to it -- a default would make the SMS path's answer
+     *   look like an omission.
      */
     suspend operator fun invoke(
         stored: Message,
         address: String,
         body: String,
+        isGroup: Boolean,
     ) {
         val sender = SenderParser.blockKey(address)
-        if (blockedSenders.isBlockedFailingOpen(sender, reportFailure)) {
+        if (!isGroup && blockedSenders.isBlockedFailingOpen(sender, reportFailure)) {
             // FR-M12: stored, never announced. The row is already in the
             // provider -- blocking a sender hides their messages, it does not
             // throw them away, and the Blocked folder is that same row read

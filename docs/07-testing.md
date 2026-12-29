@@ -1102,6 +1102,8 @@ Widening a module boundary for that is a worse trade than the failed row.
 | TC-MMS-02 | Group MMS shows all participants, replies go to all (send in v1.1) | ✓ |
 | TC-MMS-03 | Mobile data off → MMS shows "Tap to download", downloads later | ✓ device |
 | TC-MMS-04 | An MMS PDU is read correctly, and a malformed one is refused rather than crashing the receiver | ✓ |
+| TC-MMS-05 | A blocked sender's waiting message is fetched like anyone else's: the push path asks the block nothing (step 2.20, ADR-0048) | ✓ |
+| TC-MMS-06 | The manual Download / "Try again" tap fetches a blocked sender's message too -- an explicit tap is the user asking for that one message | ✓ |
 
 #### Step 1.5a: reading MMS (Robolectric)
 
@@ -1826,6 +1828,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
 | TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
 | TC-BLK-03 | Blocking a 10-digit number does not block a DLT sender that happens to contain those digits | ✓ |
+| TC-BLK-09 | A blocked sender's **group** message is announced like anyone else's; their one-to-one message is still stored and still silent (step 2.20, ADR-0048) | ✓ |
 
 **Evidence for the scan looking again (step 2.8d, ADR-0033): 15 mutants, each one change restored in a `finally`, same tests green on unmutated code in the same run, all killed.** Domain (`ScanInboxCatchUpTest`, with `ScanInboxTest`
 as the baseline): C1 labels not written; C2 checkpoint not persisted; C3 read from 0 and not from the checkpoint; C4 no complete-and-current check, C4b completeness only, C4c version only (an unfinished scan and a scan from older rules
@@ -2391,6 +2394,54 @@ four places:
 | `ObserveInboxTest` and `ObserveBlockedTest` (`:core:domain`) | The two folders, and that they are one predicate: what the inbox drops is what the Blocked folder holds, group threads and nameless threads included |
 | `InMemoryBlockedSenderRepositoryTest` (`:core:data`) | The store itself, which is all there is until 2.1: two senders blocked at once, a kind that is part of the key, and a block reaching a list that is already open |
 | `BlockedViewModelTest`, `BlockedScreenTest`, `ConversationScreenTest`, `ConversationViewModelTest`, `InboxScreenTest` | The folder's three states and its Unblock, the overflow that blocks a thread and the two threads that are not offered one, and the way into the folder |
+
+**TC-BLK-09, TC-MMS-05 and TC-MMS-06 run from step 2.20**, and the three are
+one decision seen from three places (ADR-0048):
+
+| Where | What it holds |
+|---|---|
+| `ProcessIncomingMmsTest` (`:core:domain`) | TC-BLK-09: a blocked sender's group message is notified, their one-to-one message is not, and an unblocked sender's group message is -- the third so the first is known to be about the block and not about groups |
+| `MmsWapPushReceiverTest` (`:core:telephony`) | TC-MMS-05: the push path fetches a blocked sender's waiting message. It asks the block list nothing, and this test is what stops that being quietly reversed |
+| `DownloadWaitingMmsTest` (`:core:domain`) | TC-MMS-06, by construction rather than by assertion -- see below |
+
+**TC-BLK-09 was written red and seen to fail**: `expected 1, but was 0`
+notifications against the pre-fix code, with the other tests in its class green,
+so the gap was the behaviour and not the fixture. The pre-fix code silenced it
+because `ClassifyAndNotify` asks the block about the sender and an incoming MMS
+is stored under its `FROM` row, whoever else is in the thread.
+
+**Evidence for what a block silences (step 2.20, ADR-0048): 7 mutants, each one change restored
+in a `finally`, same tests green on unmutated code in the same run, all killed.** C1 the group
+exemption dropped, so a block silences a group again (TC-BLK-09); C2 the block dropped and only
+the group test left, so every sender is silenced in a one-to-one thread; C3 the MMS path
+saying no message is ever a group; C4 the MMS path saying every message is one, so a block never
+silences a photo; C5 the SMS path claiming its messages are group messages (10 failures, which
+is why `isGroup = false` is passed there explicitly rather than defaulted); C6 one recipient
+counting as a group (`to.isNotEmpty()`), so a one-to-one photo is never silenced; C7 the thread
+built by a second, divergent notion of a group (`to.size > 2` in `TelephonyMmsDataSource`) --
+killed by `:core:data`'s own tests, which is what says writing `isGroup` once on the model
+rather than twice is load-bearing and not tidiness.
+
+**Read C1 against C2 rather than reading either alone.** Dropping the block entirely fails **52**
+tests; dropping only this step's group exemption fails **one**. That asymmetry is the evidence
+that TC-BLK-09 does its own work: a step-specific change with a step-specific signature. Had C1
+also taken 52 tests down, the campaign would have proved that the block is well covered and
+nothing whatever about this step -- the kill would have been somebody else's test doing the
+catching.
+
+**TC-MMS-06 is an absence, and `docs/10` rule 13 asks what the search covered.**
+The claim is that nothing in the manual-tap path consults the block list, and
+the search behind it is the whole population rather than a sample. A fetch can
+be asked for in exactly **two** places in production code -- every call of
+`MmsFetcher.fetch`: `MmsWapPushReceiver` (the push, TC-MMS-05) and
+`DownloadWaitingMms` (the tap). The tap's chain is `ConversationViewModel
+.onDownload` -> `DownloadWaitingMms`, and that use case is constructed in
+`AppContainer` as `DownloadWaitingMms(messageRepository, PlatformMmsFetcher(...))`
+-- a provider, a fetcher and a clock, and no `BlockedSenderRepository` -- so
+there is no block for a test to set and no branch for one to take. That is the decision, not an
+oversight: it is recorded here and in ADR-0048 so a later reader does not add
+the check believing it was forgotten. Were the use case ever given the block
+list, this row becomes an ordinary test with a blocked sender in it.
 
 Three things about these are worth saying out loud.
 

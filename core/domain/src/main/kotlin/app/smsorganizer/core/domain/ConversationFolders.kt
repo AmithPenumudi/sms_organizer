@@ -23,8 +23,15 @@ internal fun Conversation.blockedBy(blocked: Set<SenderBlockKey>): List<SenderBl
 
     // Every sender, not any: a group thread with one blocked member still holds
     // messages from people the user has not blocked, and hiding it would hide
-    // theirs. Suppressing the notification is per message and so exactly right
-    // whatever the thread holds (`ClassifyAndNotify`).
+    // theirs.
+    //
+    // 1.6d's comment here went on to say that suppressing the notification is
+    // per message and "exactly right whatever the thread holds". That was the
+    // one place the two halves of a block disagreed: this folder kept such a
+    // thread in the inbox while the receive path silenced its messages. Step
+    // 2.20 settled it the way this line already read -- a block does not reach
+    // into a group -- so the folder and the notification now say the same thing
+    // (ADR-0048, `ClassifyAndNotify`).
     //
     // A thread whose recipient row has gone names nobody, and `all` on an empty
     // list is true -- but what it then returns is the empty list, which is this

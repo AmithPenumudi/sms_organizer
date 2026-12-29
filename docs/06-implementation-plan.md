@@ -3224,6 +3224,15 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** `ImportArrivalTest` passes and its mutants are killed; the existing arrival tests pass unchanged.
 - **Not built:** a notification on import; any change to when a received message un-archives.
 
+### 2.20 What a block silences, and what it costs (`TC-BLK-09`, `TC-MMS-05`, `TC-MMS-06`; ADR-0048)
+- **Why:** the two halves of FR-M12 disagreed. `Conversation.blockedBy` keeps a group thread with one blocked member in the inbox -- hiding it would hide messages the user never blocked -- while `ClassifyAndNotify` silenced that thread's messages one at a time. 1.6d's own comment argued for the half that is now gone.
+- **Scope:** a block is judged when the message lands, not when it is announced. `IncomingMms.isGroup` (more than one recipient -- the rule the provider already threads by, now written once on the model) is passed to `ClassifyAndNotify`, which suppresses for a blocked sender **unless** the message is a group one. An SMS passes `false` explicitly: it is never a group message, and a default would make that look like an omission.
+- **The push path is deliberately unchanged**, and that is the step's finding. Whether a message is a group one is known from its recipients; those arrive with the *download*; the push that announces it carries none, and the row it writes is threaded on the sender alone. So the only moment a fetch could be refused is the one moment the phone cannot tell a group message from a one-to-one one. Refusing it would make a blocked person's group messages never arrive -- and since group messages are MMS-only, the rule above would govern nothing. **No new call site:** `isBlockedFailingOpen` keeps the two callers ADR-0043 gave it.
+- **The cost is accepted, not hidden:** a blocked sender's picture message is downloaded before it is judged, so "no mobile data spent on a blocked sender" is not met for MMS and will not be (docs/01 FR-M12, docs/02 §4.1, ADR-0048).
+- **The manual Download / "Try again" tap fetches too** -- an explicit tap is the user asking for that one message. A coordinator's decision; recorded in ADR-0048 and asserted by construction rather than by a test, because `DownloadWaitingMms` takes no block list for a test to set (docs/07, rule 13's coverage statement).
+- **Done when:** TC-BLK-09, TC-MMS-05 and TC-MMS-06 pass, and TC-BLK-09 has been seen to fail against the pre-fix code.
+- **Not built:** no guard for a push that names nobody or a store that failed (`docs/10` rule 11 -- neither has a sender to ask about, and both fetch as before); no change to who may be blocked, to the Blocked folder, or to what an SMS does.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

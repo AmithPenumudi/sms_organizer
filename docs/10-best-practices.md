@@ -182,10 +182,17 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     absence assertion exactly the answer it wants. A search that cannot finish is *not measured*, never "gone". Violated twice in `tools/smoke/walk.sh`, by two different mechanisms: step 2.8o's `expect_gone` judged the first screen only (its
     scroll was first absent, then off the screen), and step 2.14's two-way lookup swiped back past the row and returned "not found" without reading that screen (`docs/07` section 5).
 
+14. **The gate is whatever `docs/07` section 5 says today: rebuild the command list from it each time, never from a script
+    kept from last time.** A gate script that passed a month ago proves nothing about this month's gate -- it runs the
+    checks that existed when it was written, passes, and reports a green the session has not earned. It is the vacuous
+    pass in its purest form, and worse than a red: the session believes it ran the gate. Found in step 2.20, where a
+    session returning to a three-week-old container rebuilt the list and discovered three checks it had never run --
+    `tools/ml/test_train_text_classifier.py` and the two ADR-index checks. The same reasoning as rule 13: a check that
+    was never run is *not measured*, never "passing".
 15. **A behavioural claim in an ADR or a PR body needs a test that would fail if the claim were false, or must say it is unverified.** A claim read off code is
     a hypothesis. Instance: ADR-0046 asserted that *Send now* bypasses the undo window; `SendScheduledNow` fires through the same `FireScheduledMessage`,
     so it is held, and the claim was wrong, and the instruction built on it was wrong too. It was caught at review, by reading, not by a test (rule 14, a
-    compile-list built once goes stale, is in #145 and takes the number between 13 and this).
+    compile-list built once goes stale, takes the number between 13 and this).
 
 ## 5. UI and accessibility
 
