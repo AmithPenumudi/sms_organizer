@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.MarkConversationRead
@@ -88,6 +89,7 @@ class NotificationActionReceiverTest {
                 SendMessage(messages, gateway) { SENT_AT },
                 alarms,
                 problems,
+                DeleteWindow(),
                 { SENT_AT },
             ) { _, _ -> }
         app.sendScheduledNow = SendScheduledNow(scheduled, fire, problems) { SENT_AT }

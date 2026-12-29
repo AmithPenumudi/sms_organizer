@@ -10,6 +10,7 @@ import androidx.compose.ui.test.swipeRight
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.DeleteConversation
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
@@ -81,7 +82,9 @@ class InboxRouteOrganiseTest {
                         notifier,
                         forgetNothing(messages),
                         meta,
+                        {},
                     ) { _, _ -> },
+                deleteWindow = DeleteWindow(),
                 markConversationRead = MarkConversationRead(messages, notifier),
                 markAllRead = MarkAllRead(messages, notifier),
                 moveConversation = MoveConversation(labels) { 0L },

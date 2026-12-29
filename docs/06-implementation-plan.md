@@ -3212,6 +3212,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
 - **Not built:** lists longer than ten swipes; any new assertion.
 
+### 2.18 A deleted conversation takes its scheduled messages (`TC-SCHED-12`, `TC-SCHED-13`, ADR-0046; owner decision 2026-12-28)
+- Deleting a conversation that has a message scheduled to that person: the message does not send and it is gone, **pending and failed alike**. A message that falls due **inside the ten-second undo window** is held (not sent, not cancelled) and decided when the delete is: commit forgets it, undo lets it send, up to about eleven seconds late (the stated cost).
+- `DeleteConversation` takes the sender and calls `ForgetScheduled`; a shared `DeleteWindow` is held by the inbox and honoured by `FireScheduledMessage`. The matching is the app's own sender key (`SenderParser.blockKey`), not a new rule.
+- **Done when:** TC-SCHED-12 and TC-SCHED-13 pass with their sixteen mutants each seen to kill (docs/07). **Not run:** a real alarm re-armed for eleven seconds on a phone.
+- The other half of a pairing: **block** (step 2.19) refuses while a message is pending; **delete** takes it with it.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
