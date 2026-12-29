@@ -170,13 +170,13 @@ class RoomLabelMaintenanceUnencryptedTest {
             exec("$PROFILE_INSERT ('NUMBER', '9876543210', NULL, 1, 43)")
             exec(
                 "UPDATE conversation_meta SET pinned = 1, pinned_at = 9, archived = 1, archived_at = 8, " +
-                    "muted = 1, last_sub_id = 3 WHERE thread_id = 7",
+                    "muted = 1, hidden = 1, last_sub_id = 3 WHERE thread_id = 7",
             )
             val profilesBefore = dump("sender_profile")
             val userColumnsBefore =
                 dump(
                     "conversation_meta",
-                    "thread_id, pinned, pinned_at, archived, archived_at, muted, last_sub_id",
+                    "thread_id, pinned, pinned_at, archived, archived_at, muted, hidden, last_sub_id",
                 )
             // One message exists, so this is not the all-orphans shape that is refused: two labels go.
             val provider = FakeMessageRepository()
@@ -190,7 +190,7 @@ class RoomLabelMaintenanceUnencryptedTest {
             assertThat(
                 dump(
                     "conversation_meta",
-                    "thread_id, pinned, pinned_at, archived, archived_at, muted, last_sub_id",
+                    "thread_id, pinned, pinned_at, archived, archived_at, muted, hidden, last_sub_id",
                 ),
             ).isEqualTo(userColumnsBefore)
             assertThat(cacheOf(7)).containsExactly(null, null).inOrder()
@@ -295,6 +295,6 @@ class RoomLabelMaintenanceUnencryptedTest {
         const val PROFILE_INSERT =
             "INSERT INTO sender_profile (sender_kind, sender_key, override_category, blocked, updated_at) VALUES"
 
-        const val USER_COLUMNS = "thread_id, pinned, pinned_at, archived, archived_at, muted, last_sub_id"
+        const val USER_COLUMNS = "thread_id, pinned, pinned_at, archived, archived_at, muted, hidden, last_sub_id"
     }
 }

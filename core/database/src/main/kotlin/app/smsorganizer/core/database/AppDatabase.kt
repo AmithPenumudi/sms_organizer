@@ -40,6 +40,6 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** The schema version; `schemas/` holds one JSON per version (docs/04 §5). */
-        const val VERSION = 4
+        const val VERSION = 3
     }
 }

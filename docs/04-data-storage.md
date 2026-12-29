@@ -263,6 +263,7 @@ erDiagram
     INTEGER archived
     INTEGER archived_at "FR-M15; cleared when a new message arrives"
     INTEGER muted "FR-M19, per conversation"
+    INTEGER hidden "dead: was for FR-P2, ADR-0052"
     INTEGER last_sub_id "SIM used last time"
   }
   SCHEDULED_MESSAGE {
@@ -312,7 +313,7 @@ alternative, a `sender_key` with the kind glued on as a prefix, was rejected: it
 is a second encoding of a value that already has a type, to be kept in step with
 the first by every reader and writer. Both columns store the enum's *name*.
 
-**Schema version 4 (step 2.23, ADR-0052)** rebuilds `conversation_meta` without the `hidden` column, which only FR-P2 would have used (`MIGRATION_3_4`); every other column and row is kept.
+**`conversation_meta.hidden` is dead since step 2.23** (FR-P2 was removed). It is deliberately left in the schema: see ADR-0052.
 
 **What step 2.1 built of this** (`core:database`, schema version 1):
 `message_label` as drawn, and `sender_profile` with `override_category`,

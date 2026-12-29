@@ -50,29 +50,3 @@ val MIGRATION_2_3: Migration =
             )
         }
     }
-
-/**
- * Version 3 to 4 (step 2.23, ADR-0052): `conversation_meta.hidden` goes with FR-P2. SQLite on API 26 has no
- * `DROP COLUMN`, so the table is rebuilt: create the new one as Room wrote it into `schemas/4.json`, copy every
- * other column by name, drop the old, rename. **Nothing else in the row changes** -- pins, archive and mutes are
- * the user's own. Room runs a migration in one transaction, so a failure leaves version 3 as it was.
- */
-val MIGRATION_3_4: Migration =
-    object : Migration(3, 4) {
-        override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL(
-                "CREATE TABLE IF NOT EXISTS `conversation_meta_new` (`thread_id` INTEGER NOT NULL, `category` TEXT, " +
-                    "`category_at` INTEGER, `pinned` INTEGER NOT NULL DEFAULT 0, `pinned_at` INTEGER, " +
-                    "`archived` INTEGER NOT NULL DEFAULT 0, `archived_at` INTEGER, " +
-                    "`muted` INTEGER NOT NULL DEFAULT 0, `last_sub_id` INTEGER, PRIMARY KEY(`thread_id`))",
-            )
-            val columns =
-                "`thread_id`, `category`, `category_at`, `pinned`, `pinned_at`, `archived`, `archived_at`, " +
-                    "`muted`, `last_sub_id`"
-            db.execSQL(
-                "INSERT INTO `conversation_meta_new` ($columns) SELECT $columns FROM `conversation_meta`",
-            )
-            db.execSQL("DROP TABLE `conversation_meta`")
-            db.execSQL("ALTER TABLE `conversation_meta_new` RENAME TO `conversation_meta`")
-        }
-    }

@@ -3215,9 +3215,9 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Not built:** lists longer than ten swipes; any new assertion.
 
 ### 2.23 Remove the app lock (ADR-0052)
-- **Removed:** the unlock gate, the state machine and grace periods, the biometric prompt and `androidx.biometric` with its two permissions, the Settings section, screenshot and recent-apps blocking, FR-P1 and FR-P2, the unused `conversation_meta.hidden` column (schema 3 → 4), TC-LOCK-01..05c and stage I of docs/11.
-- **Kept:** the default-SMS-app (read-only) gate and TC-ROLE-07, and the encrypted database.
-- **Done when:** the suite is green, TC-ROLE-07 passes, the release APK holds none of the lock's preference keys or biometric classes, and a version 3 database opens at version 4 with its pins, archive and mutes.
+- **Removed:** the unlock gate, the state machine and grace periods, the biometric prompt and `androidx.biometric` with its two permissions, the Settings section, screenshot and recent-apps blocking, FR-P1 and FR-P2, TC-LOCK-01..05c and stage I of docs/11.
+- **Kept:** the default-SMS-app (read-only) gate and TC-ROLE-07, the encrypted database, and the now-dead `conversation_meta.hidden` column (ADR-0052).
+- **Done when:** the suite is green, TC-ROLE-07 passes, and the release APK holds none of the lock's preference keys or biometric classes.
 
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.

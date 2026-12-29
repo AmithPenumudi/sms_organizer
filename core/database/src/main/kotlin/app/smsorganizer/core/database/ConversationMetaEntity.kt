@@ -17,8 +17,9 @@ import androidx.room.PrimaryKey
  * [pinnedAt] is the tie-break between pinned threads whose newest messages share a date and a
  * record of when; FR-M16 orders pinned threads by their newest message, not by it.
  *
- * **Written in 2.5b:** [muted]. **No writer yet:** [lastSubId]. A `hidden` column for FR-P2 was here until
- * version 4 removed it with the app lock (ADR-0052).
+ * **Written in 2.5b:** [muted]. **No writer yet:** [lastSubId]. **Dead:** [hidden] was for FR-P2, removed with the
+ * app lock. It stays because dropping it rebuilds this table, which holds pins and mutes that no backup carries
+ * (ADR-0052).
  */
 @Entity(tableName = "conversation_meta")
 data class ConversationMetaEntity(
@@ -30,5 +31,6 @@ data class ConversationMetaEntity(
     @ColumnInfo(name = "archived", defaultValue = "0") val archived: Boolean = false,
     @ColumnInfo(name = "archived_at") val archivedAt: Long? = null,
     @ColumnInfo(name = "muted", defaultValue = "0") val muted: Boolean = false,
+    @ColumnInfo(name = "hidden", defaultValue = "0") val hidden: Boolean = false,
     @ColumnInfo(name = "last_sub_id") val lastSubId: Int? = null,
 )

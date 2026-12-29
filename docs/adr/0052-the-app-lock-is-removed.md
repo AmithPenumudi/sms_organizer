@@ -17,9 +17,12 @@ Not run: other grace periods, a failing export, a real phone. **This was fixable
 ## Decision
 Remove it entirely: the unlock gate, the state machine and grace periods, the biometric prompt and `androidx.biometric` (with `USE_BIOMETRIC` and `USE_FINGERPRINT`), the Settings section, **screenshot and recent-apps blocking**, FR-P1, TC-LOCK-01..05c and `LockIsolationTest`.
 
-**FR-P2 (hidden conversations) goes with it.** It was written as "needs FR-P1", nothing implemented it, and its only trace was an unused `conversation_meta.hidden` column, which `MIGRATION_3_4` removes (the table is rebuilt: SQLite on API 26 cannot drop a column). The idea can return as a new requirement, "authenticate to open the hidden list", which needs a prompt and not this lock's state machine.
+**FR-P2 (hidden conversations) goes with it.** It was written as "needs FR-P1", nothing implemented it, and its only trace is an unused `conversation_meta.hidden` column, **which stays** (below). The idea can return as a new requirement, "authenticate to open the hidden list", which needs a prompt and not this lock's state machine.
 
 Kept, and unrelated: the default-SMS-app (read-only) gate, and the encrypted database.
+
+### The unused column is left in place
+**Removing `hidden` on API 26 means rebuilding `conversation_meta`** (SQLite there has no `DROP COLUMN`), and that table holds the user's pins, archive state and mutes. **Nothing in the backup format can restore them:** FR-B1's export is messages only, in SMS Backup & Restore's XML. **The cost of dead schema is confusion; the cost of a bad migration is unrecoverable.** The owner weighed the two and kept the column, after a 3 → 4 migration had been written and had passed, with a red control, on the CI emulator under SQLCipher (`07` §3.20): the decision is about what could not be undone on the one real phone, not about a failing test.
 
 ## What is given up, plainly
 - **The app's messages now show in the app switcher's card, and can be screenshotted**, by the user or by anything the system allows to capture the screen. The owner was shown this and chose it, partly so that they can screenshot a message to forward it.
@@ -29,7 +32,8 @@ Kept, and unrelated: the default-SMS-app (read-only) gate, and the encrypted dat
 
 ## Consequences
 - The two preference keys (`app_lock_enabled`, `app_lock_grace_seconds`) stay in an existing settings file; nothing reads them.
-- A database at version 4 cannot be opened by an older build (Room refuses a downgrade), so going back means reinstalling.
+- The database schema does not change (version 3), so an older build can still open it.
+- **Pins, archive and mutes have no backup.** That was true before this decision and is not addressed by it.
 - `FragmentActivity` is no longer needed; `MainActivity` is a `ComponentActivity`.
 
 ## Alternatives considered
