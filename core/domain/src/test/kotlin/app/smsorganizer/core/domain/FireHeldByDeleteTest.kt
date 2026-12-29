@@ -133,10 +133,11 @@ class FireHeldByDeleteTest {
     }
 
     /**
-     * The second caller of the fire path: **Send now / Retry / Send again** on the Scheduled screen and in a notification
-     * (`SendScheduledNow`). It revives the row and fires it **through the same `FireScheduledMessage`**, so the hold applies
-     * to it as it does to the alarm. A hold that only one of two callers respects is not a hold, so this is asserted, not
-     * assumed: tap delete, open the Scheduled screen inside the ten seconds, tap Send now -- it does not send.
+     * The second caller of the fire path: **Send now / Retry / Send again** on the Scheduled screen and in a
+     * notification (`SendScheduledNow`). It revives the row and fires it **through the same `FireScheduledMessage`**,
+     * so the hold applies to it as it does to the alarm. A hold that only one of two callers respects is not a hold,
+     * so this is asserted, not assumed: tap delete, open the Scheduled screen inside the ten seconds, tap Send now,
+     * and it does not send.
      */
     @Test
     fun `Send now inside the window is held like the alarm, and the delete then takes it`() =
@@ -151,7 +152,8 @@ class FireHeldByDeleteTest {
             assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.PENDING)
             assertThat(alarms.armed[id]).isEqualTo(FIRE_AT + DeleteWindow.RECHECK_MS)
 
-            // The delete commits: its scheduled messages go before the hold is released, and the re-armed alarm finds nothing.
+            // The delete commits: its scheduled messages go before the hold is released, and the re-armed alarm
+            // finds nothing.
             forget.of(asha)
             window.release(listOf(asha))
             now = FIRE_AT + DeleteWindow.RECHECK_MS
