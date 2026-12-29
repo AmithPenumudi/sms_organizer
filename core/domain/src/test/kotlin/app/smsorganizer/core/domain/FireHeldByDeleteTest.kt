@@ -34,6 +34,8 @@ class FireHeldByDeleteTest {
             failures += s
         }
     private val schedule = ScheduleMessage(repo, alarms, { now - 120_000 }) { _, _ -> }
+    private val sendNow = SendScheduledNow(repo, fire, problems) { now }
+    private val forget = ForgetScheduled(repo, schedule) { s, _ -> failures += s }
     private val asha = SenderBlockKey(SenderBlockKind.NUMBER, "9876500000")
 
     private suspend fun scheduled(address: String = "+919876500000") =
@@ -114,6 +116,61 @@ class FireHeldByDeleteTest {
 
             assertThat(failures).contains("armAlarm")
             assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.PENDING)
+        }
+
+    private fun didNotGo(state: ScheduledState): Long {
+        repo.rows[9] =
+            app.smsorganizer.core.model.ScheduledMessage(
+                9,
+                "+919876500000",
+                "happy birthday",
+                4,
+                FIRE_AT - 5_000,
+                state,
+                1L,
+            )
+        return 9
+    }
+
+    /**
+     * The second caller of the fire path: **Send now / Retry / Send again** on the Scheduled screen and in a notification
+     * (`SendScheduledNow`). It revives the row and fires it **through the same `FireScheduledMessage`**, so the hold applies
+     * to it as it does to the alarm. A hold that only one of two callers respects is not a hold, so this is asserted, not
+     * assumed: tap delete, open the Scheduled screen inside the ten seconds, tap Send now -- it does not send.
+     */
+    @Test
+    fun `Send now inside the window is held like the alarm, and the delete then takes it`() =
+        runTest {
+            val id = didNotGo(ScheduledState.FAILED)
+            window.hold(listOf(asha))
+
+            assertThat(sendNow(id, ScheduledState.FAILED)).isTrue()
+
+            assertThat(messages.sent).isEmpty()
+            assertThat(gateway.sent).isEmpty()
+            assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.PENDING)
+            assertThat(alarms.armed[id]).isEqualTo(FIRE_AT + DeleteWindow.RECHECK_MS)
+
+            // The delete commits: its scheduled messages go before the hold is released, and the re-armed alarm finds nothing.
+            forget.of(asha)
+            window.release(listOf(asha))
+            now = FIRE_AT + DeleteWindow.RECHECK_MS
+            assertThat(fire(id)).isEqualTo(FireOutcome.SKIPPED)
+            assertThat(messages.sent).isEmpty()
+        }
+
+    @Test
+    fun `Send now inside the window sends after an undo`() =
+        runTest {
+            val id = didNotGo(ScheduledState.MISSED)
+            window.hold(listOf(asha))
+            sendNow(id, ScheduledState.MISSED)
+
+            window.release(listOf(asha))
+            now = FIRE_AT + DeleteWindow.RECHECK_MS
+
+            assertThat(fire(id)).isEqualTo(FireOutcome.SENT)
+            assertThat(messages.sent.single().body).isEqualTo("happy birthday")
         }
 
     private companion object {
