@@ -52,6 +52,10 @@ fun ScheduleNoticeBar(
                 ScheduleNotice.Failed -> {
                     stringResource(R.string.schedule_failed)
                 }
+
+                ScheduleNotice.RecipientBlocked -> {
+                    stringResource(R.string.recipient_blocked)
+                }
             },
         )
     }

@@ -83,6 +83,9 @@ class ProcessIncomingSms(
             return
         }
 
-        classifyAndNotify(stored.message, address = sms.address, body = sms.body)
+        // Never a group: an SMS names one sender and the provider threads it
+        // one-to-one, so there is no group message for step 2.20's rule to be
+        // about on this path.
+        classifyAndNotify(stored.message, address = sms.address, body = sms.body, isGroup = false)
     }
 }

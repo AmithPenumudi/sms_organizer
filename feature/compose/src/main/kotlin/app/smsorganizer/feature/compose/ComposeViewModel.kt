@@ -3,6 +3,7 @@ package app.smsorganizer.feature.compose
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.RecipientBlockedException
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
@@ -112,6 +113,9 @@ class ComposeViewModel(
         viewModelScope.launch {
             try {
                 sent.value = sendMessage(recipient, body, subscriptionId)?.threadId
+            } catch (_: RecipientBlockedException) {
+                // Refused before anything was stored (step 2.19): the words come back and the screen says why.
+                state.update { it.copy(draft = body, scheduleNotice = ScheduleNotice.RecipientBlocked) }
             } catch (failure: Exception) {
                 // Stage and exception only: never the recipient, the words or
                 // the SIM (CLAUDE.md).
@@ -134,6 +138,9 @@ class ComposeViewModel(
             val id =
                 try {
                     scheduleMessage.schedule(current.recipient, current.draft, current.sendingSubscriptionId, fireAt)
+                } catch (_: RecipientBlockedException) {
+                    state.update { it.copy(scheduleNotice = ScheduleNotice.RecipientBlocked) }
+                    return@launch
                 } catch (failure: Exception) {
                     // Stage and exception only: never the recipient, the words or the SIM (CLAUDE.md).
                     Log.w(TAG, "schedule failed", failure)

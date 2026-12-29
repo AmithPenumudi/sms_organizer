@@ -108,6 +108,7 @@ class SendMessageTest {
         SendMessage(
             messages = messages,
             gateway = gateway,
+            RecipientGuard { true },
             now = { PRESSED_SEND_AT },
         )
 

@@ -1,9 +1,12 @@
 package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.classifier.SenderParser
+import app.smsorganizer.core.model.ScheduledMessage
+import app.smsorganizer.core.model.ScheduledState
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
+import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
@@ -19,7 +22,9 @@ import org.junit.jupiter.api.Test
  */
 class BlockSenderTest {
     private val blocked = FakeBlockedSenderRepository()
-    private val block = BlockSender(blocked)
+    private val scheduled = FakeScheduledMessageRepository()
+    private val reported = mutableListOf<String>()
+    private val block = BlockSender(blocked, scheduled) { stage, _ -> reported += stage }
     private val unblock = UnblockSenders(blocked)
 
     @Test
@@ -111,5 +116,77 @@ class BlockSenderTest {
 
             assertThat(blocked.blocked.value)
                 .containsExactly(SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"))
+        }
+
+    // ---- Step 2.19 (ADR-0047): a block is refused while a message is genuinely scheduled to that person (R2) ----
+
+    private fun row(
+        id: Long,
+        state: ScheduledState,
+        address: String = "+919876500000",
+    ) {
+        scheduled.rows[id] =
+            ScheduledMessage(id, address, "happy birthday", 1, 1_000L + id, state, createdAt = 1L)
+    }
+
+    @Test
+    fun `R2 a block is refused while a message is pending to that person, and nothing is blocked`() =
+        runTest {
+            row(1, ScheduledState.PENDING)
+
+            assertThat(block("+919876500000")).isEqualTo(BlockResult.RefusedPending)
+
+            assertThat(blocked.blocked.value).isEmpty()
+        }
+
+    @Test
+    fun `R2 the same person under another spelling of the number is refused too`() =
+        runTest {
+            row(1, ScheduledState.PENDING, address = "+91 98765 00000")
+
+            assertThat(block("09876500000")).isEqualTo(BlockResult.RefusedPending)
+        }
+
+    /** D14: a failed, missed or interrupted message does not prevent a block. A user must always be able to block a
+     * spammer. */
+    @Test
+    fun `R2 a message that did not go does not prevent a block`() =
+        runTest {
+            row(1, ScheduledState.FAILED)
+            row(2, ScheduledState.MISSED)
+            row(3, ScheduledState.INTERRUPTED)
+
+            assertThat(block("+919876500000")).isEqualTo(BlockResult.Blocked)
+
+            assertThat(blocked.blocked.value).hasSize(1)
+        }
+
+    /** TC-BLK-11: a message in flight is not "pending". A stated gap, pinned so that a later reader finds it on
+     * purpose. */
+    @Test
+    fun `R7 a message in flight does not prevent a block, on purpose`() =
+        runTest {
+            row(1, ScheduledState.SENDING)
+
+            assertThat(block("+919876500000")).isEqualTo(BlockResult.Blocked)
+        }
+
+    @Test
+    fun `R2 a pending message to somebody else does not prevent a block`() =
+        runTest {
+            row(1, ScheduledState.PENDING, address = "+919876500001")
+
+            assertThat(block("+919876500000")).isEqualTo(BlockResult.Blocked)
+        }
+
+    @Test
+    fun `R2 a store that cannot be read does not stop a block, and is reported`() =
+        runTest {
+            scheduled.failure = IllegalStateException("database unreadable")
+
+            assertThat(block("+919876500000")).isEqualTo(BlockResult.Blocked)
+
+            assertThat(blocked.blocked.value).hasSize(1)
+            assertThat(reported).containsExactly("blockPendingCheck")
         }
 }

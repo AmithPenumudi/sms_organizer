@@ -12,4 +12,7 @@ sealed interface ScheduleNotice {
 
     /** Nothing was scheduled: the store could not be written, or the time had already passed. The draft is kept. */
     data object Failed : ScheduleNotice
+
+    /** The contact is blocked (step 2.19, ADR-0047): nothing was sent or scheduled, and the draft is kept. */
+    data object RecipientBlocked : ScheduleNotice
 }

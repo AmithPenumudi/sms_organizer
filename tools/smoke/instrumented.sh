@@ -57,13 +57,40 @@ other = sorted(k for k, v in results.items() if v not in (0, -1, -2))
 crashed = bool(re.search(r"Process crashed|INSTRUMENTATION_RESULT: shortMsg=", text))
 print(f"ran={len(results)} ok={len(ok)} failed={len(bad)} other={len(other)} crashed={int(crashed)}")
 for k in ok: print("OK   ", k)
+# What to show of a stack trace (ADR-0057). Each section of it (the failure, then each cause) keeps its message, the frame that threw,
+# and the first OWN frames that name our code, however deep they are: a flat cut of the first lines lost exactly those.
+MESSAGE, OWN, FOREIGN, TOTAL = 8, 3, 4, 40
+def excerpt(trace):
+    lines = trace.strip().splitlines()
+    frame = re.compile(r"\s*(at |\.\.\. \d+ more)")
+    ours = re.compile(r"\s*at app\.smsorganizer\.")
+    none_of_ours = not any(ours.match(l) for l in lines)
+    keep, message, frames, own = [], 0, 0, 0
+    for i, line in enumerate(lines):
+        if line.startswith(("Caused by:", "Suppressed:")): message, frames, own = 0, 0, 0
+        if not frame.match(line):
+            message += 1
+            if message <= MESSAGE: keep.append(i)
+            continue
+        frames += 1
+        mine = bool(ours.match(line))
+        own += mine
+        if frames == 1 or (mine and own <= OWN) or (none_of_ours and frames <= FOREIGN): keep.append(i)
+    out, last = [], -1
+    for i in keep:
+        if i > last + 1: out.append(f"... {i - last - 1} lines left out")
+        out.append(lines[i]); last = i
+    if last < len(lines) - 1: out.append(f"... {len(lines) - 1 - last} lines left out")
+    # A long chain of causes is cut in the middle: the failure is at the top and the root cause at the bottom.
+    if len(out) > TOTAL: out = out[:TOTAL // 2] + [f"... {len(out) - TOTAL} lines left out"] + out[-(TOTAL // 2):]
+    return out
 traces = {}
 for b in blocks:
     cls = re.search(r"^INSTRUMENTATION_STATUS: class=(.*)$", b, re.M)
     test = re.search(r"^INSTRUMENTATION_STATUS: test=(.*)$", b, re.M)
     stack = re.search(r"^INSTRUMENTATION_STATUS: stack=(.*?)(?=^INSTRUMENTATION_STATUS)", b, re.M | re.S)
     if cls and test and stack:
-        traces[f"{cls.group(1)}#{test.group(1)}"] = stack.group(1).strip().splitlines()[:4]
+        traces[f"{cls.group(1)}#{test.group(1)}"] = excerpt(stack.group(1))
 for k in bad:
     print("FAIL ", k)
     # WHY it failed, so that a red run says so in its own log (a flaky test and a broken one look the same without it).

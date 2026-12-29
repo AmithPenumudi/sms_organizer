@@ -30,11 +30,25 @@ class FireScheduledMessageTest {
     private val appNotifier = FakeNotifier()
     private val contacts = FakeContactRepository()
     private val problems = ScheduledProblems(scheduledNotifier, appNotifier, contacts) { stage, _ -> failures += stage }
+    private val deleteWindow = DeleteWindow()
     private val fire =
-        FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, problems, { now }) { stage, _ ->
+        FireScheduledMessage(
+            repo,
+            SendMessage(
+                messages,
+                gateway,
+                RecipientGuard {
+                    true
+                },
+            ) { now },
+            alarms,
+            problems,
+            deleteWindow,
+            { now },
+        ) { stage, _ ->
             failures += stage
         }
-    private val schedule = ScheduleMessage(repo, alarms, { now - 120_000 }) { _, _ -> }
+    private val schedule = ScheduleMessage(repo, alarms, RecipientGuard { true }, { now - 120_000 }) { _, _ -> }
 
     private suspend fun scheduled(
         address: String = "+919876500000",
@@ -356,7 +370,20 @@ class FireScheduledMessageTest {
             val saved = FakeContactRepository(mapOf("+919876500000" to Contact(name = "Asha")))
             val named = ScheduledProblems(scheduledNotifier, appNotifier, saved) { _, _ -> }
             val namedFire =
-                FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, named, { now }) { _, _ -> }
+                FireScheduledMessage(
+                    repo,
+                    SendMessage(
+                        messages,
+                        gateway,
+                        RecipientGuard {
+                            true
+                        },
+                    ) { now },
+                    alarms,
+                    named,
+                    deleteWindow,
+                    { now },
+                ) { _, _ -> }
             val withName = scheduled(address = "+919876500000")
             val without = scheduled(address = "+919999999999")
             messages.insertOutgoingFailure = SecurityException("no SMS role")

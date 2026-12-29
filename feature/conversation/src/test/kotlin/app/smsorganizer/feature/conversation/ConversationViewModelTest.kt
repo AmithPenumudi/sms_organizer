@@ -11,6 +11,7 @@ import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
@@ -844,10 +845,10 @@ class ConversationViewModelTest {
                 meta,
                 UnconfinedTestDispatcher(),
             ),
-        sendMessage = SendMessage(messages, gateway) { NOW },
-        retrySend = RetrySend(messages, gateway, FakeNotifier()),
+        sendMessage = SendMessage(messages, gateway, RecipientGuard { true }) { NOW },
+        retrySend = RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
-        blockSender = BlockSender(blocked),
+        blockSender = BlockSender(blocked, scheduled) { _, _ -> },
         blockImpact = { null },
         deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
         markRead = MarkRead(messages),
@@ -855,7 +856,7 @@ class ConversationViewModelTest {
         simRepository = sims,
         explainCategory = ExplainCategory(labels),
         pinConversation = PinConversation(meta) { NOW },
-        scheduleMessage = ScheduleMessage(scheduled, alarms, { NOW }) { _, _ -> },
+        scheduleMessage = ScheduleMessage(scheduled, alarms, RecipientGuard { true }, { NOW }) { _, _ -> },
         muteConversation = MuteConversation(meta),
         archiveConversation = ArchiveConversation(meta) { NOW },
         threadId = threadId,

@@ -473,7 +473,7 @@ internal class TelephonyMmsDataSource(
     private fun IncomingMms.threadRecipients(from: String): Set<String> =
         buildSet {
             add(from)
-            if (to.size > 1) addAll(to)
+            if (isGroup) addAll(to)
         }
 
     /**

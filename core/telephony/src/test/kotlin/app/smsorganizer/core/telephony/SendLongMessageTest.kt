@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.telephony.SmsManager
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
@@ -33,7 +34,7 @@ class SendLongMessageTest {
             val body = (1..200).joinToString("") { it.toString() }.take(400)
             val status = { _: Long, part: Int -> statusIntent(part) }
             val sender = SmsSender(context, status, status)
-            val send = SendMessage(messages, sender, now = { 1L })
+            val send = SendMessage(messages, sender, RecipientGuard { true }, now = { 1L })
 
             send("+919876543210", body, subscriptionId = SIM)
 

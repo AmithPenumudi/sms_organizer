@@ -5,8 +5,10 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.RearmScheduledMessages
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.ScheduledState
@@ -49,13 +51,16 @@ class ScheduledReceiversTest {
     private val failures = mutableListOf<String>()
 
     private fun TestScope.host() {
-        val send = SendMessage(messages, FakeSmsGateway()) { NOW }
+        val send = SendMessage(messages, FakeSmsGateway(), RecipientGuard { true }) { NOW }
         val problems =
             ScheduledProblems(FakeScheduledNotifier(), FakeNotifier(), FakeContactRepository()) { stage, _ ->
                 failures +=
                     stage
             }
-        val fire = FireScheduledMessage(repo, send, alarms, problems, { NOW }) { stage, _ -> failures += stage }
+        val fire =
+            FireScheduledMessage(repo, send, alarms, problems, DeleteWindow(), { NOW }) { stage, _ ->
+                failures += stage
+            }
         app.fireScheduledMessage = fire
         app.rearmScheduledMessages =
             RearmScheduledMessages(repo, alarms, fire, problems, { NOW }) { stage, _ -> failures += stage }

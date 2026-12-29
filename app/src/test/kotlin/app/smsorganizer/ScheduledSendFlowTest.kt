@@ -9,9 +9,11 @@ import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.data.RoomScheduledMessageRepository
 import app.smsorganizer.core.database.AppDatabase
 import app.smsorganizer.core.database.buildAppDatabase
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.RearmScheduledMessages
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.ScheduledProblem
 import app.smsorganizer.core.domain.ScheduledProblems
@@ -79,14 +81,28 @@ class ScheduledSendFlowTest {
         }
         val problems = ScheduledProblems(told, appNotifier, FakeContactRepository(), report)
         val fire =
-            FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, problems, { now }, report)
+            FireScheduledMessage(
+                repo,
+                SendMessage(
+                    messages,
+                    gateway,
+                    RecipientGuard {
+                        true
+                    },
+                ) { now },
+                alarms,
+                problems,
+                DeleteWindow(),
+                { now },
+                report,
+            )
         return Stack(
-            ScheduleMessage(repo, alarms, { now }, report),
+            ScheduleMessage(repo, alarms, RecipientGuard { true }, { now }, report),
             fire,
             RearmScheduledMessages(repo, alarms, fire, problems, { now }, report),
             alarms,
             repo,
-            SendScheduledNow(repo, fire, problems) { now },
+            SendScheduledNow(repo, fire, problems, RecipientGuard { true }) { now },
             DiscardScheduled(repo, alarms, problems, report),
         )
     }

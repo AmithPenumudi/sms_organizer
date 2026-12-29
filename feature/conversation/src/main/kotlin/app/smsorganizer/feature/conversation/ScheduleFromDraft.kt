@@ -1,6 +1,7 @@
 package app.smsorganizer.feature.conversation
 
 import android.util.Log
+import app.smsorganizer.core.domain.RecipientBlockedException
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.model.ScheduleNotice
 import kotlinx.coroutines.CancellationException
@@ -43,6 +44,9 @@ internal class ScheduleFromDraft(
                     scheduleMessage.schedule(recipient, body, subscriptionId, fireAt)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: RecipientBlockedException) {
+                    shown.value = ScheduleNotice.RecipientBlocked
+                    return@launch
                 } catch (failure: Exception) {
                     Log.w(TAG, "schedule failed", failure)
                     null
@@ -54,6 +58,11 @@ internal class ScheduleFromDraft(
                 shown.value = ScheduleNotice.Scheduled(fireAt)
             }
         }
+    }
+
+    /** A send or a retry was refused because the contact is blocked (step 2.19): said in the same place. */
+    fun recipientBlocked() {
+        shown.value = ScheduleNotice.RecipientBlocked
     }
 
     fun dismiss() {

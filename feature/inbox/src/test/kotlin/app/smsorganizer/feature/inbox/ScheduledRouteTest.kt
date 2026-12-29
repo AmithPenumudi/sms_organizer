@@ -9,9 +9,11 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ObserveScheduled
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
@@ -47,9 +49,10 @@ class ScheduledRouteTest {
     private val fire =
         FireScheduledMessage(
             repo,
-            SendMessage(messages, FakeSmsGateway()) { NOW },
+            SendMessage(messages, FakeSmsGateway(), RecipientGuard { true }) { NOW },
             alarms,
             problems,
+            DeleteWindow(),
             { NOW },
         ) { _, _ -> }
     private var back = 0
@@ -58,8 +61,8 @@ class ScheduledRouteTest {
         val viewModel =
             ScheduledViewModel(
                 ObserveScheduled(repo, FakeContactRepository()) { _, _ -> },
-                ScheduleMessage(repo, alarms, { NOW }) { _, _ -> },
-                SendScheduledNow(repo, fire, problems) { NOW },
+                ScheduleMessage(repo, alarms, RecipientGuard { true }, { NOW }) { _, _ -> },
+                SendScheduledNow(repo, fire, problems, RecipientGuard { true }) { NOW },
                 DiscardScheduled(repo, alarms, problems) { _, _ -> },
                 FakeSimRepository(),
             )
