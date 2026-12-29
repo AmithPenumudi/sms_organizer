@@ -22,8 +22,9 @@ provider stores (see its correction).
   always printed**, so "no row matched" means every row was read; a refused or unfinished read is `UNANSWERABLE`.
 
 ## Consequences
-- **Not executed here:** there is no PowerShell in this environment. The shell probes run against fakes; the PowerShell
-  changes are checked lexically and by the `powershell` CI job's parse only. The first real run is the owner's.
+- **Executed against a fake provider, never against a real one.** In the author's environment there is no PowerShell, so the suite
+  skips its PowerShell tests there; the coordinator ran it with PowerShell 7.4.22 (`REQUIRE_PWSH=1`): 42 tests OK, 0 skipped, and
+  45 mutants killed, 0 survived, 0 rejected. **No run has been made against a phone's provider; the first is the owner's.**
 - The matcher is unchanged. If the observed bytes differ from the ASCII-quoted string, the fix is a separate step (2.28).
 
 ## Alternatives considered

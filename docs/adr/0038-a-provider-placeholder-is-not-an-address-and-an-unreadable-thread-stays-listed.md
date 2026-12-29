@@ -31,6 +31,8 @@ is in the reader and this ADR's decision 2 should be revisited. What would settl
 `threads_zero_messages`, and, for one such thread, a read of its `sms` and `pdu` rows by thread id. Until then nothing here claims the thread is empty.
 
 ## Correction (2026-12-29, step 2.28)
+This ADR met the standard of docs/10 rule 15 before the rule existed: its first decision is headed "explained from the code, not yet run on a phone". What follows corrects the part that stood on the screenshots.
+
 **The stored bytes of the placeholder have never been observed.** Decision 1's exact string is two ASCII quotes (U+0027) around
 `UNKNOWN_SENDER!`; that came from two screenshots, which cannot tell U+0027 from a look-alike such as U+02BC. **`TelephonyPlaceholderAddressTest`
 builds its fixture from the same constant as the code, so it passes whatever the provider stores:** it proves the filter matches the
