@@ -3232,6 +3232,12 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - The contact rule asks `ContactRepository.isSaved`, which throws where `lookup` answers null.
 - **Done when:** `AutoCleanTest` and `PhoneLookupContactRepositoryTest` show no delete without contacts, before or during a run.
 
+### 2.17 Auto-clean reaches the Blocked folder (owner's decision 2026-12-28; step id allocated by the coordinator)
+
+- In Blocked, age alone decides, with either existing switch on; the longer age when both are.
+- Nothing there is deleted until the user has confirmed a count that included it (ADR-0045).
+- **Done when:** the Blocked cases of `AutoCleanTest` and `SettingsAutoCleanTest` pass.
+
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.
 - Note: Play's updated *SMS or Call Log permission* policy (preview published July 2026) takes effect **27 Jan 2027**; re-read it before submitting.

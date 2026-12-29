@@ -42,18 +42,9 @@ internal fun AutoCleanSection(
     checkFailed: Boolean,
     canReadContacts: Boolean,
     onChange: (AutoCleanSettings) -> Unit,
+    onReviewBlocked: () -> Unit,
 ) {
-    if (!canReadContacts) {
-        Text(
-            text = stringResource(R.string.settings_clean_needs_contacts),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier =
-                Modifier
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .testTag(SettingsTestTags.CLEAN_NEEDS_CONTACTS),
-        )
-    }
+    if (!canReadContacts) NeedsContacts()
     CleanSwitch(
         title = R.string.settings_clean_otp,
         explanation = R.string.settings_clean_otp_explanation,
@@ -86,6 +77,10 @@ internal fun AutoCleanSection(
             onChoose = { onChange(settings.copy(promoDays = it)) },
         )
     }
+    BlockedNotice(
+        offerCount = canReadContacts && settings.anyEnabled && !settings.blockedCountSeen,
+        onReview = onReviewBlocked,
+    )
     if (checkFailed) {
         Text(
             text = stringResource(R.string.settings_clean_check_failed),
@@ -98,6 +93,48 @@ internal fun AutoCleanSection(
                         vertical = 8.dp,
                     ).testTag(SettingsTestTags.CLEAN_CHECK_FAILED),
         )
+    }
+}
+
+/** Why the switches are unavailable (step 2.16). */
+@Composable
+private fun NeedsContacts() {
+    Text(
+        text = stringResource(R.string.settings_clean_needs_contacts),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier =
+            Modifier
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag(SettingsTestTags.CLEAN_NEEDS_CONTACTS),
+    )
+}
+
+/** What the two switches do to the Blocked folder (step 2.17), and the count for one that has not shown it. */
+@Composable
+private fun BlockedNotice(
+    offerCount: Boolean,
+    onReview: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.settings_clean_blocked_explanation),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    if (offerCount) {
+        Text(
+            text = stringResource(R.string.settings_clean_blocked_waiting),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        TextButton(
+            onClick = onReview,
+            modifier = Modifier.padding(horizontal = 8.dp).testTag(SettingsTestTags.CLEAN_REVIEW_BLOCKED),
+        ) {
+            Text(stringResource(R.string.settings_clean_blocked_review))
+        }
     }
 }
 
@@ -192,6 +229,16 @@ internal fun AutoCleanConfirmDialog(
                 Text(
                     text = stringResource(R.string.settings_clean_confirm_body),
                     modifier = Modifier.testTag(SettingsTestTags.CLEAN_CONFIRM_BODY),
+                )
+                val blocked = confirmation.count.blocked
+                Text(
+                    text =
+                        pluralStringResource(
+                            R.plurals.settings_clean_confirm_blocked,
+                            blocked,
+                            NumberFormat.getIntegerInstance().format(blocked),
+                        ),
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
         },

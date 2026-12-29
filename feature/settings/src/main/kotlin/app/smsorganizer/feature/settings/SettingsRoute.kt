@@ -55,6 +55,10 @@ fun SettingsRoute(
                     viewModel.onChooseAutoClean(event.settings)
                 }
 
+                SettingsEvent.ReviewBlockedClean -> {
+                    viewModel.onReviewBlockedClean()
+                }
+
                 SettingsEvent.ConfirmAutoClean -> {
                     viewModel.onConfirmAutoClean()
                 }

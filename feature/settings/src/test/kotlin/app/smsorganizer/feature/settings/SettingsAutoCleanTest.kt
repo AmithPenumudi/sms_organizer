@@ -114,7 +114,7 @@ class SettingsAutoCleanTest {
 
                 val state = expectMostRecentItem()
                 assertThat(state.confirming).isNull()
-                assertThat(state.autoClean).isEqualTo(otpOn)
+                assertThat(state.autoClean).isEqualTo(otpOn.copy(blockedCountSeen = true))
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -155,13 +155,32 @@ class SettingsAutoCleanTest {
                 viewModel.onChooseAutoClean(settings.autoCleanStored.value.copy(otpDays = 14))
                 assertThat(expectMostRecentItem().autoClean.otpDays).isEqualTo(14)
 
-                viewModel.onChooseAutoClean(settings.autoCleanStored.value.copy(promoEnabled = false))
+                // The shorter one: switching off the longer shortens the age in Blocked, which is asked about.
+                viewModel.onChooseAutoClean(settings.autoCleanStored.value.copy(otpEnabled = false))
                 val state = expectMostRecentItem()
-                assertThat(state.autoClean.promoEnabled).isFalse()
+                assertThat(state.autoClean.otpEnabled).isFalse()
                 assertThat(state.confirming).isNull()
                 cancelAndIgnoreRemainingEvents()
             }
             assertThat(asked).isEmpty()
+        }
+
+    /** Nothing runs without contacts, and no count can be made: switching off must still work (2.16). */
+    @Test
+    fun `without contacts access the longer switch can still be turned off`() =
+        runTest {
+            contactsGranted = false
+            preview = { throw SecurityException("contacts access is not granted") }
+            val both = AutoCleanSettings(otpEnabled = true, otpDays = 7, promoEnabled = true, promoDays = 30)
+            settings.autoCleanStored.value = both
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onChooseAutoClean(both.copy(promoEnabled = false))
+
+                assertThat(expectMostRecentItem().autoClean.promoEnabled).isFalse()
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -273,6 +292,40 @@ class SettingsAutoCleanTest {
         }
 
     // ---- the screen ----
+
+    @Test
+    fun `a switch already on offers the Blocked count, and confirming it records that it was seen`() =
+        runTest {
+            settings.autoCleanStored.value = otpOn
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onReviewBlockedClean()
+                assertThat(expectMostRecentItem().confirming?.settings).isEqualTo(otpOn)
+
+                viewModel.onConfirmAutoClean()
+
+                assertThat(expectMostRecentItem().autoClean).isEqualTo(otpOn.copy(blockedCountSeen = true))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `the offer is there while a switch is on and the count unseen`() {
+        val events = mutableListOf<SettingsEvent>()
+        show(SettingsUiState(autoClean = otpOn), events)
+
+        compose.onNodeWithTag(SettingsTestTags.CLEAN_REVIEW_BLOCKED).performScrollTo().performClick()
+
+        assertThat(events).containsExactly(SettingsEvent.ReviewBlockedClean)
+    }
+
+    @Test
+    fun `there is no offer once the count has been seen`() {
+        show(SettingsUiState(autoClean = otpOn.copy(blockedCountSeen = true)))
+
+        compose.onNodeWithTag(SettingsTestTags.CLEAN_REVIEW_BLOCKED).assertDoesNotExist()
+    }
 
     /** Step 2.16: unavailable and saying why, not a switch that silently does nothing. */
     @Test

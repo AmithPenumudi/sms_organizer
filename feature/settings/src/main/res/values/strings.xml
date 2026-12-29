@@ -44,6 +44,13 @@
         <item quantity="other">%d days</item>
     </plurals>
     <string name="settings_clean_needs_contacts">Clean up needs access to your contacts, to protect messages from people you know. You can allow it in Android\'s settings for this app.</string>
+    <string name="settings_clean_blocked_explanation">While either is on, everything in the Blocked folder older than your days is deleted too, whether read or not. With both on, the longer of the two is used.</string>
+    <plurals name="settings_clean_confirm_blocked">
+        <item quantity="one">%1$s of them is in the Blocked folder, where age alone decides: unread, pinned and saved contacts included.</item>
+        <item quantity="other">%1$s of them are in the Blocked folder, where age alone decides: unread, pinned and saved contacts included.</item>
+    </plurals>
+    <string name="settings_clean_blocked_waiting">Nothing in Blocked is deleted until you have seen how much that would be.</string>
+    <string name="settings_clean_blocked_review">See what would be deleted</string>
     <string name="settings_clean_check_failed">Could not check how many messages this would delete, so nothing was changed.</string>
     <plurals name="settings_clean_confirm_title">
         <item quantity="one">Delete %1$s message now?</item>

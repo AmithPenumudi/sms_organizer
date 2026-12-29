@@ -100,6 +100,7 @@ fun SettingsScreen(
                 checkFailed = state.autoCleanCheckFailed,
                 canReadContacts = state.canReadContacts,
                 onChange = { onEvent(SettingsEvent.ChooseAutoClean(it)) },
+                onReviewBlocked = { onEvent(SettingsEvent.ReviewBlockedClean) },
             )
             BackupEntry(onOpen = { onEvent(SettingsEvent.OpenBackup) })
             PrivacySection(maskOtp = state.maskOtpDuringCall, onEvent = onEvent)
