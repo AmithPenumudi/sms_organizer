@@ -34,9 +34,13 @@ class FireScheduledMessageTest {
     private val fire =
         FireScheduledMessage(
             repo,
-            SendMessage(messages, gateway) {
-                now
-            },
+            SendMessage(
+                messages,
+                gateway,
+                RecipientGuard {
+                    true
+                },
+            ) { now },
             alarms,
             problems,
             deleteWindow,
@@ -44,7 +48,7 @@ class FireScheduledMessageTest {
         ) { stage, _ ->
             failures += stage
         }
-    private val schedule = ScheduleMessage(repo, alarms, { now - 120_000 }) { _, _ -> }
+    private val schedule = ScheduleMessage(repo, alarms, RecipientGuard { true }, { now - 120_000 }) { _, _ -> }
 
     private suspend fun scheduled(
         address: String = "+919876500000",
@@ -368,7 +372,13 @@ class FireScheduledMessageTest {
             val namedFire =
                 FireScheduledMessage(
                     repo,
-                    SendMessage(messages, gateway) { now },
+                    SendMessage(
+                        messages,
+                        gateway,
+                        RecipientGuard {
+                            true
+                        },
+                    ) { now },
                     alarms,
                     named,
                     deleteWindow,

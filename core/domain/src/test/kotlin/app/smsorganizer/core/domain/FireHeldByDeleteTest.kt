@@ -30,11 +30,24 @@ class FireHeldByDeleteTest {
     private val problems =
         ScheduledProblems(FakeScheduledNotifier(), FakeNotifier(), FakeContactRepository()) { s, _ -> failures += s }
     private val fire =
-        FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, problems, window, { now }) { s, _ ->
+        FireScheduledMessage(
+            repo,
+            SendMessage(
+                messages,
+                gateway,
+                RecipientGuard {
+                    true
+                },
+            ) { now },
+            alarms,
+            problems,
+            window,
+            { now },
+        ) { s, _ ->
             failures += s
         }
-    private val schedule = ScheduleMessage(repo, alarms, { now - 120_000 }) { _, _ -> }
-    private val sendNow = SendScheduledNow(repo, fire, problems) { now }
+    private val schedule = ScheduleMessage(repo, alarms, RecipientGuard { true }, { now - 120_000 }) { _, _ -> }
+    private val sendNow = SendScheduledNow(repo, fire, problems, RecipientGuard { true }) { now }
     private val forget = ForgetScheduled(repo, schedule) { s, _ -> failures += s }
     private val asha = SenderBlockKey(SenderBlockKind.NUMBER, "9876500000")
 

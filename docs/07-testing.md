@@ -1828,7 +1828,14 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-BLK-01 | Blocked sender: no notification, message in Blocked list | ✓ |
 | TC-BLK-02 | Blocking `AX-HDFCBK-T` also blocks `VM-HDFCBK-T`: the brand is blocked, not one operator route (FR-M12) | ✓ |
 | TC-BLK-03 | Blocking a 10-digit number does not block a DLT sender that happens to contain those digits | ✓ |
+| TC-BLK-04 | A blocked contact cannot be scheduled to: refused, no row, no alarm; two spellings of one number are one person (R1, ADR-0047) | ✓ |
+| TC-BLK-05 | A block is refused while a message is `PENDING` to that person, and nothing is blocked; a failed, missed or interrupted message does not prevent it; an unreadable store does not stop it (R2) | ✓ |
+| TC-BLK-06 | A failed, missed or interrupted message to a blocked contact is **not revived to pending** by Retry, Send now or Send again; the row stays as it was (R3) | ✓ |
+| TC-BLK-07 | A send to a blocked contact (composer, new message, forward, notification reply) is refused before anything is stored or handed to the radio (R4) | ✓ |
+| TC-BLK-08 | Retrying a failed message to a contact blocked since is refused and the row stays failed (R6) | ✓ |
 | TC-BLK-09 | A blocked sender's **group** message is announced like anyone else's; their one-to-one message is still stored and still silent (step 2.20, ADR-0048) | ✓ |
+| TC-BLK-10 | A pending message that predates the rule, to a contact blocked since, is not sent when it fires and does not stay pending (R5) | ✓ |
+| TC-BLK-11 | A block is **not** refused for a message in `SENDING` (R7): a stated gap, pinned on purpose | ✓ |
 
 **Evidence for the scan looking again (step 2.8d, ADR-0033): 15 mutants, each one change restored in a `finally`, same tests green on unmutated code in the same run, all killed.** Domain (`ScanInboxCatchUpTest`, with `ScanInboxTest`
 as the baseline): C1 labels not written; C2 checkpoint not persisted; C3 read from 0 and not from the checkpoint; C4 no complete-and-current check, C4b completeness only, C4c version only (an unfinished scan and a scan from older rules
@@ -2444,6 +2451,8 @@ the check believing it was forgotten. Were the use case ever given the block
 list, this row becomes an ordinary test with a blocked sender in it.
 
 Three things about these are worth saying out loud.
+
+**The enumeration (step 2.19, TC-BLK-04..08, 10, 11; ADR-0047).** One case per route into "a blocked contact with a pending message", found from the writers (`block`, `gateway.send`, `revive`, `add`) and not from memory: `BlockedRecipientRoutesTest` (13, against the real `BlockedRecipientGuard` over the block list), seven in `BlockSenderTest`, four in `ConversationBlockedRecipientTest`, two in `ComposeViewModelTest`, one in `ScheduledViewModelTest`, and `BlockedRecipientWiringTest` (instrumented: the container's own doors, which only run where the real Keystore is). **Mutants (docs/10 §4.6), 28, each applied to the real file and run over the whole module, each seen to fail:** G1..G12 on the guards (each door removed or moved **after** its side effect: the row stored, the outcome recorded, the row revived, the row added; the guard inverted, comparing the raw address, and failing closed), U1..U7 on the screens (draft not restored, no notice, blocked reported as a plain failure), H1..H9 on the block (never refuses, refuses after blocking, counts a message in flight, counts any pending message of the same kind, an unreadable store stops the block, a refused block still leaves the screen / shows no dialog / cannot be dismissed, a successful block does not leave). **The wiring test, on the emulator job (API 34):** green with the real wiring, run 52457166467 (`ran=11 ok=11`); and with `AppContainer`'s `SendMessage` wired to an allow-all guard it fails, run 52457171229 (the send reached the provider and was refused by the platform with a `SecurityException`, where the guard would have refused first). **Not run, and not claimed:** the dialog and the notices on a real screen (Compose is not rendered by these tests).
 
 **TC-BLK-03 is a test about a collision that looks unlikely until it is
 spelled out.** A registered DLT brand may be digits (`[A-Z0-9]{2,6}`), so

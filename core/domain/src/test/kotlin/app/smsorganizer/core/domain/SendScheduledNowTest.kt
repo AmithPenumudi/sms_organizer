@@ -32,7 +32,13 @@ class SendScheduledNowTest {
     private val fire =
         FireScheduledMessage(
             repo,
-            SendMessage(messages, gateway) { now },
+            SendMessage(
+                messages,
+                gateway,
+                RecipientGuard {
+                    true
+                },
+            ) { now },
             alarms,
             problems,
             DeleteWindow(),
@@ -40,7 +46,7 @@ class SendScheduledNowTest {
         ) { s, _ ->
             failures += s
         }
-    private val sendNow = SendScheduledNow(repo, fire, problems) { now }
+    private val sendNow = SendScheduledNow(repo, fire, problems, RecipientGuard { true }) { now }
 
     private fun row(
         id: Long,

@@ -51,6 +51,7 @@ import app.smsorganizer.feature.conversation.components.MessageDetailsDialog
 import app.smsorganizer.feature.conversation.components.MessageOtpChip
 import app.smsorganizer.feature.conversation.components.MessageUndoBar
 import app.smsorganizer.feature.conversation.components.ThreadBar
+import app.smsorganizer.feature.conversation.components.ThreadDialogs
 import app.smsorganizer.feature.conversation.components.ThreadOrganise
 import app.smsorganizer.feature.conversation.components.WhyCategoryDialog
 import java.time.Instant
@@ -115,6 +116,7 @@ fun ConversationScreen(
     modifier: Modifier = Modifier,
     onWhyThisCategory: (() -> Unit)? = null,
     onDismissWhy: () -> Unit = {},
+    onDismissBlockRefused: () -> Unit = {},
     organise: ThreadOrganise? = null,
     onSchedule: ((Long) -> Unit)? = null,
     exactAllowed: () -> Boolean = { true },
@@ -129,7 +131,7 @@ fun ConversationScreen(
     // messages by accident should not have to find the X.
     BackHandler(enabled = state.isSelecting) { onClearSelection() }
 
-    state.explanation?.let { WhyCategoryDialog(it, onDismiss = onDismissWhy) }
+    ThreadDialogs(state, onDismissWhy, onDismissBlockRefused)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

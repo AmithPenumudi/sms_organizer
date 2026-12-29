@@ -30,9 +30,13 @@ class RearmScheduledMessagesTest {
     private val fire =
         FireScheduledMessage(
             repo,
-            SendMessage(messages, FakeSmsGateway()) {
-                now
-            },
+            SendMessage(
+                messages,
+                FakeSmsGateway(),
+                RecipientGuard {
+                    true
+                },
+            ) { now },
             alarms,
             problems,
             DeleteWindow(),

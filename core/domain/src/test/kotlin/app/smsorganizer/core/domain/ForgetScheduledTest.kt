@@ -18,7 +18,11 @@ class ForgetScheduledTest {
     private val repo = FakeScheduledMessageRepository()
     private val alarms = FakeAlarmScheduler()
     private val reported = mutableListOf<String>()
-    private val schedule = ScheduleMessage(repo, alarms, { 0L }) { stage, _ -> reported += stage }
+    private val schedule =
+        ScheduleMessage(repo, alarms, RecipientGuard { true }, { 0L }) { stage, _ ->
+            reported +=
+                stage
+        }
     private val forget = ForgetScheduled(repo, schedule) { stage, _ -> reported += stage }
     private val asha = SenderBlockKey(SenderBlockKind.NUMBER, "9876500000")
 

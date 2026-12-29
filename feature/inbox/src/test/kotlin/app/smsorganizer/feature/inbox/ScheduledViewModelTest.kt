@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ObserveScheduled
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.ScheduledProblems
 import app.smsorganizer.core.domain.SendMessage
@@ -35,13 +36,17 @@ import org.junit.Test
 class ScheduledViewModelTest {
     private val repo = FakeScheduledMessageRepository()
     private val alarms = FakeAlarmScheduler()
+
+    /** Whether the recipient may be messaged: set to false for the blocked-contact cases (step 2.19). */
+    private var allowed = true
+    private val guard = RecipientGuard { allowed }
     private val messages = FakeMessageRepository()
     private val problems =
         ScheduledProblems(FakeScheduledNotifier(), FakeNotifier(), FakeContactRepository()) { _, _ -> }
     private val fire =
         FireScheduledMessage(
             repo,
-            SendMessage(messages, FakeSmsGateway()) { NOW },
+            SendMessage(messages, FakeSmsGateway(), guard) { NOW },
             alarms,
             problems,
             DeleteWindow(),
@@ -57,8 +62,8 @@ class ScheduledViewModelTest {
     private fun viewModel() =
         ScheduledViewModel(
             ObserveScheduled(repo, FakeContactRepository()) { _, _ -> },
-            ScheduleMessage(repo, alarms, { NOW }) { _, _ -> },
-            SendScheduledNow(repo, fire, problems) { NOW },
+            ScheduleMessage(repo, alarms, guard, { NOW }) { _, _ -> },
+            SendScheduledNow(repo, fire, problems, guard) { NOW },
             DiscardScheduled(repo, alarms, problems) { _, _ -> },
             FakeSimRepository(),
         )
@@ -273,6 +278,24 @@ class ScheduledViewModelTest {
                 assertThat(expectMostRecentItem().notice).isEqualTo(ScheduledNotice.NO_LONGER_PENDING)
                 cancelAndIgnoreRemainingEvents()
             }
+            assertThat(messages.sent).isEmpty()
+        }
+
+    /** Step 2.19, ADR-0047: Retry, Send now and Send again are refused for a contact blocked since, and say why. */
+    @Test
+    fun `a send now to a contact blocked since is refused, says why and leaves the message as it was`() =
+        runTest {
+            val id = didNotGo(ScheduledState.FAILED)
+            allowed = false
+            val model = viewModel()
+
+            model.uiState.test {
+                expectMostRecentItem()
+                model.onSendNow(id, ScheduledState.FAILED)
+                assertThat(expectMostRecentItem().notice).isEqualTo(ScheduledNotice.RECIPIENT_BLOCKED)
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.FAILED)
             assertThat(messages.sent).isEmpty()
         }
 

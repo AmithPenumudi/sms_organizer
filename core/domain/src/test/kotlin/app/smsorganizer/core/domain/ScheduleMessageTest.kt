@@ -16,7 +16,11 @@ class ScheduleMessageTest {
     private val alarms = FakeAlarmScheduler()
     private val failures = mutableListOf<String>()
     private var now = NOW
-    private val schedule = ScheduleMessage(repo, alarms, { now }) { stage, _ -> failures += stage }
+    private val schedule =
+        ScheduleMessage(repo, alarms, RecipientGuard { true }, { now }) { stage, _ ->
+            failures +=
+                stage
+        }
 
     private suspend fun scheduled(fireAt: Long = NOW + 120_000) =
         schedule.schedule("+919876500000", "hello", 3, fireAt)!!

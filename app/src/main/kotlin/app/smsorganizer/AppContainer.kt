@@ -30,6 +30,7 @@ import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.AutoClean
 import app.smsorganizer.core.domain.BackupCipher
 import app.smsorganizer.core.domain.BlockSender
+import app.smsorganizer.core.domain.BlockedRecipientGuard
 import app.smsorganizer.core.domain.BlockedSenderRepository
 import app.smsorganizer.core.domain.CallStateRepository
 import app.smsorganizer.core.domain.ContactRepository
@@ -68,6 +69,7 @@ import app.smsorganizer.core.domain.ProcessIncomingMms
 import app.smsorganizer.core.domain.ProcessIncomingSms
 import app.smsorganizer.core.domain.RearmScheduledMessages
 import app.smsorganizer.core.domain.RebuildAfterRestore
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ReconcileLabels
 import app.smsorganizer.core.domain.RecordMmsDownloadFailure
 import app.smsorganizer.core.domain.RecordSendStatus
@@ -402,7 +404,7 @@ class AppContainer(
     }
 
     /** Blocking a sender from one of their threads, and letting them back in. */
-    val blockSender: BlockSender by lazy { BlockSender(blockedSenderRepository) }
+    val blockSender: BlockSender by lazy { BlockSender(blockedSenderRepository, scheduledMessages, reportFailure) }
 
     val unblockSenders: UnblockSenders by lazy { UnblockSenders(blockedSenderRepository) }
 
@@ -590,13 +592,17 @@ class AppContainer(
         )
     }
 
+    /** Whether a message may go to an address: false for a blocked contact (step 2.19, ADR-0047). */
+    val recipientGuard: RecipientGuard by lazy { BlockedRecipientGuard(blockedSenderRepository, reportFailure) }
+
     /**
      * `System::currentTimeMillis` is named here for the reason `Dispatchers.IO`
      * is: the composition root is the one place allowed to know the real clock,
      * and the use case takes a function so a test can hand it a fixed one.
      */
+
     val sendMessage: SendMessage by lazy {
-        SendMessage(messageRepository, smsGateway, System::currentTimeMillis)
+        SendMessage(messageRepository, smsGateway, recipientGuard, System::currentTimeMillis)
     }
 
     /**
@@ -617,7 +623,7 @@ class AppContainer(
     val forgetScheduled: ForgetScheduled by lazy { ForgetScheduled(scheduledMessages, scheduleMessage, reportFailure) }
 
     val scheduleMessage: ScheduleMessage by lazy {
-        ScheduleMessage(scheduledMessages, alarmScheduler, System::currentTimeMillis, reportFailure)
+        ScheduleMessage(scheduledMessages, alarmScheduler, recipientGuard, System::currentTimeMillis, reportFailure)
     }
 
     /** The Scheduled screen's list (step 2.6b): names resolved through contacts, an unreadable store said to be
@@ -653,7 +659,13 @@ class AppContainer(
 
     /** Retry, Send now and Send again (step 2.6c). */
     val sendScheduledNow: SendScheduledNow by lazy {
-        SendScheduledNow(scheduledMessages, fireScheduledMessage, scheduledProblems, System::currentTimeMillis)
+        SendScheduledNow(
+            scheduledMessages,
+            fireScheduledMessage,
+            scheduledProblems,
+            recipientGuard,
+            System::currentTimeMillis,
+        )
     }
 
     val discardScheduled: DiscardScheduled by lazy {
@@ -684,7 +696,7 @@ class AppContainer(
         RecordSendStatus(messageRepository, contactRepository, notifier)
     }
 
-    val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier) }
+    val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier, recipientGuard) }
 
     /**
      * The Reply action on a conversation notification (step 1.4f). Built out of
