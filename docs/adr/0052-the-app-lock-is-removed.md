@@ -33,7 +33,7 @@ Kept, and unrelated: the default-SMS-app (read-only) gate, and the encrypted dat
 ## Consequences
 - The two preference keys (`app_lock_enabled`, `app_lock_grace_seconds`) stay in an existing settings file; nothing reads them.
 - The database schema does not change (version 3), so an older build can still open it.
-- **Pins, archive and mutes have no backup.** That was true before this decision and is not addressed by it.
+- **Pins, archive and mutes have no backup.** That was true before this decision and is not addressed by it. **Open:** whether they should have one is the owner's question, raised with them and not yet answered.
 - `FragmentActivity` is no longer needed; `MainActivity` is a `ComponentActivity`.
 
 ## Alternatives considered
