@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
  * the inbox and the Blocked folder have, so a rotation does not tear the
  * collection down and start it again.
  */
+@Suppress("TooManyFunctions") // One function per thing the screen can ask; see SettingsEvent.
 class SettingsViewModel(
     private val settings: SettingsRepository,
     /** The count a change would delete now (`AutoClean.preview`), asked before one that enlarges the set is made. */
@@ -106,20 +107,35 @@ class SettingsViewModel(
         viewModelScope.launch {
             val current = settings.autoClean.first()
             checkFailed.value = false
-            if (!current.isEnlargedBy(next)) {
+            // Without contacts nothing runs and no count can be made, so a switch going off is just stored.
+            val offWithoutContacts = next.turnsOneOff(current) && !contactsAccess()
+            if (offWithoutContacts || !current.isEnlargedBy(next)) {
                 settings.setAutoClean(next)
                 return@launch
             }
-            try {
-                confirming.value = AutoCleanConfirmation(next.coerced(), previewAutoClean(next))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (
-                @Suppress("TooGenericExceptionCaught") failure: Exception,
-            ) {
-                Log.w(TAG, "auto-clean preview failed", failure)
-                checkFailed.value = true
-            }
+            ask(next)
+        }
+    }
+
+    /** A switch on since before Blocked was cleaned: its count, on request (step 2.17). */
+    fun onReviewBlockedClean() {
+        viewModelScope.launch {
+            checkFailed.value = false
+            ask(settings.autoClean.first())
+        }
+    }
+
+    /** Puts the count of what [next] would delete in front of the user; nothing is stored. */
+    private suspend fun ask(next: AutoCleanSettings) {
+        try {
+            confirming.value = AutoCleanConfirmation(next.coerced(), previewAutoClean(next))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Exception,
+        ) {
+            Log.w(TAG, "auto-clean preview failed", failure)
+            checkFailed.value = true
         }
     }
 
@@ -127,7 +143,8 @@ class SettingsViewModel(
     fun onConfirmAutoClean() {
         val asked = confirming.value ?: return
         confirming.value = null
-        viewModelScope.launch { settings.setAutoClean(asked.settings) }
+        // The dialog carried the Blocked count, so it has now been seen.
+        viewModelScope.launch { settings.setAutoClean(asked.settings.copy(blockedCountSeen = true)) }
     }
 
     /** The user has seen the count and declined: nothing was changed. */
@@ -193,3 +210,6 @@ class SettingsViewModel(
         const val SUBSCRIPTION_GRACE_MS = 5_000L
     }
 }
+
+private fun AutoCleanSettings.turnsOneOff(from: AutoCleanSettings) =
+    this == from.copy(otpEnabled = false) || this == from.copy(promoEnabled = false)

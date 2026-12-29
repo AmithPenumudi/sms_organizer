@@ -20,6 +20,7 @@ object SettingsTestTags {
     const val CLEAN_CONFIRM_YES = "settings:cleanConfirmYes"
     const val CLEAN_CONFIRM_NO = "settings:cleanConfirmNo"
     const val CLEAN_CHECK_FAILED = "settings:cleanCheckFailed"
+    const val CLEAN_REVIEW_BLOCKED = "settings:cleanReviewBlocked"
     const val CLEAN_NEEDS_CONTACTS = "settings:cleanNeedsContacts"
 
     fun cleanOtpDays(days: Int) = "settings:cleanOtp:$days"

@@ -93,6 +93,9 @@ sealed interface SettingsEvent {
         val settings: AutoCleanSettings,
     ) : SettingsEvent
 
+    /** Asks for the count of a switch that was on before Blocked was cleaned (step 2.17). */
+    data object ReviewBlockedClean : SettingsEvent
+
     /** The user has seen the count and agrees. */
     data object ConfirmAutoClean : SettingsEvent
 

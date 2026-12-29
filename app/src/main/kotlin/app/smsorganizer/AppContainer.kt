@@ -289,6 +289,7 @@ class AppContainer(
             conversationMeta,
             deleteMessages,
             defaultSmsApp,
+            blockedSenderRepository,
             System::currentTimeMillis,
         )
     }
