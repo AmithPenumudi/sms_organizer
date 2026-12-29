@@ -37,6 +37,12 @@ Forbidding a combination only works if **every route into it** is closed. Refusi
 - Messages the user sends from **another app** are not governed by this one's block list, and are not claimed to be.
 - `SendMessage` and `RetrySend` now take a `RecipientGuard`, so every construction site chooses one; the real one is `BlockedRecipientGuard`, wired once in `AppContainer`, and an instrumented test asks the **container** for each door so an unwired one fails (the JVM tests build their own).
 
+- **Meeting step 2.29 (ADR-0053).** Block now also warns when auto-clean will go on to delete the sender's messages. **The refusal comes
+  first**: a block that cannot happen must not first ask the user to confirm deletions that will not occur. `BlockWithWarning.ask`
+  asks `BlockSender.wouldRefuse` before it counts, and asks again at confirmation (`BlockResult.RefusedPending` there keeps the
+  screen and shows the refusal), because a message can be scheduled while the warning is up. Neither PR's own tests could see this:
+  it is pinned by `BlockWithWarningTest` (4 tests, 4 distinct mutants killed).
+
 ## Alternatives considered
 - **Guard only where messages are created** (`ScheduleMessage`, `SendMessage`). Rejected: revival (R3) and legacy rows (R5) never pass through creation.
 - **Guard only the block**, and let scheduling and sending to a blocked contact through. Rejected: the other order of the same steps reaches the same state.
