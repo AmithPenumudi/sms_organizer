@@ -3283,8 +3283,16 @@ argument) and otherwise a phone's.
 | TC-SCHED-09 | An alarm for the **old time of an edited message** arms the new time and sends nothing; the edited text and SIM are what goes | ✓ |
 | TC-SCHED-10 | **Exact when the user has allowed it, inexact and still armed when not**; both wake the phone and fire while idle | ✓ |
 | TC-SCHED-11 | A fire the provider refuses (role lost), a radio that refuses, and a store that fails *after* the send: each is `FAILED` or left `SENDING`, **never marked sent and never sent twice** | ✓ |
+| TC-SCHED-12 | **A deleted conversation takes its scheduled messages with it** (step 2.18, ADR-0046): when the delete commits, a pending message to that person is cancelled (alarm down) and a failed, missed or interrupted one is deleted with its text; a message to anyone else, a message in flight and the final rows are untouched; a group forgets nothing; a delete the provider refused forgets nothing | ✓ |
+| TC-SCHED-13 | **A message that falls due in the undo window is held** (step 2.18, ADR-0046): not claimed, not sent, armed again for just after the window; on commit the re-armed alarm finds nothing pending, on undo it sends; the hold is released only after the delete has taken the scheduled messages, and an undo or an arriving message releases it | ✓ |
 
 Rows 06 to 10 and the engine half of 11 are step **2.6a**; what the user is *told* in each failure (the notifications, *Send now* / *Discard*) is **2.6c**, and the picker and list are **2.6b**.
+
+#### Step 2.18, a deleted conversation takes its scheduled messages (TC-SCHED-12, 13; FR-M21, ADR-0046)
+
+**Tests:** `ForgetScheduledTest` (6), `DeleteWindowTest` (5), `FireHeldByDeleteTest` (6) and three more in `DeleteConversationTest`, in `core:domain`; `InboxDeleteScheduledTest` (5), through the real `InboxViewModel`, in `:feature:inbox`.
+**Mutants (docs/10 §4.6), 16, each applied to the real file and run over the whole module's suite (green unmutated), each seen to fail:** F1 nothing forgotten; F2 pending not cancelled; F3 did-not-go not discarded; F4 matches everyone; F5 matches by raw address (killed only by the two-spellings test); F6 the delete never forgets; F7 forgets before the provider delete (killed by the refused-delete test); F8 held check removed; F9 held message not re-armed; F10 the held check after the claim (killed by the "not claimed" assertions); F11 release frees all holds (killed only by the counted-holds test); F12 held by raw address; F13 the inbox never holds; F14 undo does not release; F15 released before the delete (killed only because the forget callback asks "still held?" at the moment it runs); F16 the sender not passed to the delete. Two first drafts of the mutants did not apply (a reflowed anchor) or compile (a wrong field name) and were corrected and re-run, not counted.
+**Not run, and not claimed:** that a real alarm re-armed for 11 s fires on a phone, and that the inbox's real undo bar and these holds agree on a device; the timing is virtual in every test here. The "Send now" path does not consult the window (ADR-0046).
 
 #### Step 2.6a, the scheduled-send engine (TC-SCHED-01..04, 06..11; FR-M21, ADR-0024)
 

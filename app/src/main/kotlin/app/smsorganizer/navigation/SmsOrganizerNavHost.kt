@@ -267,6 +267,7 @@ private fun NavGraphBuilder.inboxDestination(
                         InboxViewModel(
                             container.observeInbox,
                             container.deleteConversation,
+                            container.deleteWindow,
                             container.markConversationRead,
                             container.markAllRead,
                             container.moveConversation,

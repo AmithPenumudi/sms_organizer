@@ -226,7 +226,7 @@ class RoomLabelMaintenanceUnencryptedTest {
                     RefreshConversationCategories(provider, labels, maintenance) { _, _ -> },
                 ) { _, _ -> }
 
-            DeleteConversation(provider, FakeNotifier(), forget, FakeConversationMetaRepository()) { _, _ -> }(7)
+            DeleteConversation(provider, FakeNotifier(), forget, FakeConversationMetaRepository(), {}) { _, _ -> }(7)
 
             assertThat(maintenance.labelRefsAfter(MessageKind.SMS, 0, 10).map { it.threadId }).containsExactly(8L)
             assertThat(cacheOf(7)).containsExactly(null, null).inOrder()
