@@ -1,5 +1,6 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.classifier.SenderParser
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
@@ -84,6 +85,46 @@ class AutoClean(
         val refused: Refusal? = null,
         val blocked: Int = 0,
     )
+
+    /** What blocking a sender would hand to auto-clean (step 2.29): [now] at the next runs, [later] as they age. */
+    data class BlockImpact(
+        val now: Int,
+        val later: Int,
+        val days: Int,
+    )
+
+    /** What blocking [address] would get deleted, or null when nothing would be. Deletes nothing. */
+    suspend fun blockImpact(
+        address: String,
+        settings: AutoCleanSettings,
+    ): BlockImpact? {
+        val rules = Rules(settings.coerced(), now())
+        // The run's own conditions, not a stand-in for them: a switch on, the count seen, and not refused.
+        val days =
+            rules.settings.blockedDays?.takeIf { rules.settings.blockedCountSeen && refusal() == null }
+                ?: return null
+
+        val before = blockedSenders.observeBlocked().first()
+        val after = before + SenderParser.blockKey(address)
+        val moving =
+            messages
+                .observeConversations()
+                .first()
+                .filter { it.blockedBy(before).isEmpty() && it.blockedBy(after).isNotEmpty() }
+        var goNow = 0
+        var goLater = 0
+        for (conversation in moving) {
+            val (old, newer) =
+                messages
+                    .observeMessages(conversation.threadId)
+                    .first()
+                    .filter { it.box == MessageBox.INBOX || it.box == MessageBox.SENT }
+                    .partition(rules::isOldInBlocked)
+            goNow += old.size
+            goLater += newer.size
+        }
+        return BlockImpact(goNow, goLater, days).takeIf { goNow + goLater > 0 }
+    }
 
     /** What the confirmation shows: the count [select] gives, and deleting nothing. */
     suspend fun preview(settings: AutoCleanSettings): Count {

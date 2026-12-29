@@ -3238,6 +3238,11 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - Nothing there is deleted until the user has confirmed a count that included it (ADR-0045).
 - **Done when:** the Blocked cases of `AutoCleanTest` and `SettingsAutoCleanTest` pass.
 
+### 2.29 Blocking says what auto-clean will delete (owner's decision 2026-12-29; step id allocated by the coordinator)
+
+- Block shows a count and asks, only when a run would really delete the sender's messages (ADR-0053).
+- **Done when:** the step 2.29 cases of `AutoCleanTest`, `ConversationViewModelTest` and `BlockWarningDialogTest` pass.
+
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.
 - Note: Play's updated *SMS or Call Log permission* policy (preview published July 2026) takes effect **27 Jan 2027**; re-read it before submitting.
