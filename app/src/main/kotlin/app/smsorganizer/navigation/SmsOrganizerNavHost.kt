@@ -267,6 +267,7 @@ private fun NavGraphBuilder.inboxDestination(
                         InboxViewModel(
                             container.observeInbox,
                             container.deleteConversation,
+                            container.deleteWindow,
                             container.markConversationRead,
                             container.markAllRead,
                             container.moveConversation,
@@ -312,6 +313,12 @@ private fun NavGraphBuilder.conversationDestination(
                             retrySend = container.retrySend,
                             downloadWaitingMms = container.downloadWaitingMms,
                             blockSender = container.blockSender,
+                            blockImpact = { address ->
+                                container.autoClean.blockImpact(
+                                    address,
+                                    container.settingsRepository.autoClean.first(),
+                                )
+                            },
                             deleteMessages = container.deleteMessages,
                             markRead = container.markRead,
                             markConversationRead = container.markConversationRead,
@@ -491,6 +498,7 @@ private fun NavGraphBuilder.settingsDestination(
                             container.autoClean::preview,
                             container.lockCapability,
                             container.notificationCapability,
+                            container::canReadContacts,
                         )
                     }
                 },
