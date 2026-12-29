@@ -193,6 +193,17 @@ class DeviceScriptsTest(unittest.TestCase):
         self.log = self.tmp / "invocations.log"
         self.log.write_text("")
 
+    def assert_scratch_gone(self, name: str) -> None:
+        """A scratch file still on disk after a probe that exited 0 is a silent zero in this harness: say what the machine did."""
+        path = self.tmp / name
+        if not path.exists():
+            return
+        def where(tool):
+            found = shutil.which(tool)
+            return f"{tool} -> {found} -> {os.path.realpath(found) if found else None}"
+        self.fail(f"{name} is still there after the probe finished. Directory: {sorted(os.listdir(self.tmp))}. "
+                  f"{where('rm')}; {where('sh')}; PATH={os.environ['PATH']}. Its content: {path.read_text()[:200]!r}")
+
     def run_probe(self, name: str, scenario: str = "normal", **tokens: str) -> tuple[dict[str, list[str]], str]:
         body = probes()[name]
         for key, value in tokens.items():
@@ -298,7 +309,7 @@ class DeviceScriptsTest(unittest.TestCase):
 
     def test_the_scratch_file_is_removed(self):
         self.run_probe("ProbeCounts")
-        self.assertFalse((self.tmp / "dr-query.out").exists())
+        self.assert_scratch_gone("dr-query.out")
 
     # ---- the one zero-message thread (row 2.8l-a) -------------------------------------------------------------------
 
@@ -307,7 +318,7 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertEqual(sec["zt_sms"], ["0"])
         self.assertEqual(sec["zt_pdu"], ["0"])
         self.assertIn("end3", sec)
-        self.assertFalse((self.tmp / "dr-thread.out").exists())
+        self.assert_scratch_gone("dr-thread.out")
         self.assertNotIn("Row:", out)
 
     def test_zero_thread_reports_rows_that_exist_as_a_count_only(self):
@@ -330,8 +341,8 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertEqual([ln.split() for ln in sec["unread_mms"]], [["2", "thread_id=9"]])
         self.assertNotIn("Row:", out)
         self.assertIn("end_unread", sec)
-        self.assertFalse((self.tmp / "dr-unread.out").exists())
-        self.assertFalse((self.tmp / "dr-notif.out").exists())
+        self.assert_scratch_gone("dr-unread.out")
+        self.assert_scratch_gone("dr-notif.out")
 
     def test_no_unread_is_an_empty_list_and_a_refusal_is_an_error_line(self):
         sec, _ = self.run_probe("ProbeUnreadByThread", PKG="app.smsorganizer.debug")
