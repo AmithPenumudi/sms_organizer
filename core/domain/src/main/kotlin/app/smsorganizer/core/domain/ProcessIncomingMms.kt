@@ -90,6 +90,14 @@ class ProcessIncomingMms(
             return
         }
 
-        classifyAndNotify(stored.message, address = stored.message.address, body = mms.text)
+        classifyAndNotify(
+            stored.message,
+            address = stored.message.address,
+            body = mms.text,
+            // The PDU's own recipients, not the stored thread's: this is the
+            // message being judged, and `IncomingMms.isGroup` is the same rule
+            // the thread was built by (step 2.20).
+            isGroup = mms.isGroup,
+        )
     }
 }

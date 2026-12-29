@@ -28,7 +28,7 @@ class RetrySendTest {
             val gateway = FakeSmsGateway()
             val notifier = FakeNotifier()
 
-            RetrySend(messages, gateway, notifier)(ID)
+            RetrySend(messages, gateway, notifier, RecipientGuard { true })(ID)
 
             assertThat(messages.outcomes).containsExactly(ID to SendOutcome.Sending)
             // The stored row, so the retry's status reports land on the message
@@ -51,7 +51,7 @@ class RetrySendTest {
                     }
                 }
 
-            RetrySend(messages, gateway, FakeNotifier())(ID)
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true })(ID)
 
             // Not a sequencing assertion for its own sake: a report that arrives
             // while the row still reads FAILED is dropped by the guard in
@@ -69,7 +69,7 @@ class RetrySendTest {
             val messages = FakeMessageRepository().apply { rows[ID] = failed(box = MessageBox.OUTBOX) }
             val gateway = FakeSmsGateway()
 
-            RetrySend(messages, gateway, FakeNotifier())(ID)
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true })(ID)
 
             assertThat(gateway.sent).isEmpty()
             assertThat(messages.outcomes).isEmpty()
@@ -81,7 +81,7 @@ class RetrySendTest {
             val messages = FakeMessageRepository()
             val gateway = FakeSmsGateway()
 
-            RetrySend(messages, gateway, FakeNotifier())(ID)
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true })(ID)
 
             assertThat(messages.requestedMessageIds).containsExactly(ID)
             assertThat(gateway.sent).isEmpty()
@@ -95,7 +95,15 @@ class RetrySendTest {
             val refusal = IllegalStateException("no SIM")
             val gateway = FakeSmsGateway().apply { failure = refusal }
 
-            val thrown = runCatching { RetrySend(messages, gateway, FakeNotifier())(ID) }.exceptionOrNull()
+            val thrown =
+                runCatching {
+                    RetrySend(
+                        messages,
+                        gateway,
+                        FakeNotifier(),
+                        RecipientGuard { true },
+                    )(ID)
+                }.exceptionOrNull()
 
             // The row is sitting in the outbox by now, and no status report will
             // ever arrive for a send the platform refused outright -- so without

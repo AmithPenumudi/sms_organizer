@@ -24,6 +24,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 EMULATOR_WORKFLOW_ONLY = {
     "tools/perf/mutants_first_paint_report.py": "first-paint job, report only",
     "tools/perf/test_first_paint_report.py": "first-paint job, report only",
+    "tools/smoke/mutants-instrumented.py": "instrumented job (added by #153 after this step was written; the drift check found it)",
     "tools/smoke/mutants-seeded.py": "seeded job, report only",
     "tools/smoke/mutants-walk.py": "walk job, the two-hour campaign (does not run on pull requests)",
     "tools/smoke/test-instrumented.sh": "instrumented job",

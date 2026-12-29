@@ -330,6 +330,7 @@ private fun NoticeBar(
                 when (notice) {
                     ScheduledNotice.NO_LONGER_PENDING -> R.string.scheduled_notice_gone
                     ScheduledNotice.COULD_NOT_SAVE -> R.string.scheduled_notice_not_saved
+                    ScheduledNotice.RECIPIENT_BLOCKED -> R.string.scheduled_notice_blocked
                 },
             ),
         )

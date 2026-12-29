@@ -12,9 +12,22 @@ data class AutoCleanSettings(
     val otpDays: Int = DEFAULT_OTP_DAYS,
     val promoEnabled: Boolean = false,
     val promoDays: Int = DEFAULT_PROMO_DAYS,
+    /**
+     * The user has confirmed a count that included the Blocked folder (step 2.17). Until then a run leaves
+     * Blocked alone: a switch turned on before that step was consented to for less.
+     */
+    val blockedCountSeen: Boolean = false,
 ) {
     /** Either switch is on: whether the daily work is queued at all. */
     val anyEnabled: Boolean get() = otpEnabled || promoEnabled
+
+    /**
+     * The age past which a message in the Blocked folder goes (step 2.17), or null when neither switch is on.
+     * **The longer** of the ages in use: deleting there is by age alone, so where two are set the smaller
+     * deletion is taken.
+     */
+    val blockedDays: Int?
+        get() = listOfNotNull(otpDays.takeIf { otpEnabled }, promoDays.takeIf { promoEnabled }).maxOrNull()
 
     /** These settings with each N lifted to its minimum. */
     fun coerced(): AutoCleanSettings =
@@ -23,12 +36,19 @@ data class AutoCleanSettings(
     /**
      * Whether moving from `this` to [next] can delete messages the user has **not
      * yet been shown the count of**: a switch going on, or N going down on a switch
-     * that is on. Changes that shrink the set (N up, a switch off) need no
-     * confirmation (ADR-0021).
+     * that is on, or [blockedDays] going down -- which switching off the longer switch does. Changes that shrink
+     * the set need no confirmation (ADR-0021).
      */
     fun isEnlargedBy(next: AutoCleanSettings): Boolean =
         (next.otpEnabled && (!otpEnabled || next.otpDays < otpDays)) ||
-            (next.promoEnabled && (!promoEnabled || next.promoDays < promoDays))
+            (next.promoEnabled && (!promoEnabled || next.promoDays < promoDays)) ||
+            shortensBlockedAge(next)
+
+    private fun shortensBlockedAge(next: AutoCleanSettings): Boolean {
+        val before = blockedDays
+        val after = next.blockedDays
+        return before != null && after != null && after < before
+    }
 
     companion object {
         const val DEFAULT_OTP_DAYS = 7

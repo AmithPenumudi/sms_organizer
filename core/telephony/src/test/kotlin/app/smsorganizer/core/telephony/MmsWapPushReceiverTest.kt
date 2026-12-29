@@ -84,12 +84,18 @@ class MmsWapPushReceiverTest {
     private val receiver = MmsWapPushReceiver()
     private val messages = FakeMessageRepository()
 
+    /**
+     * Held, not built inline, so a test can block the sender the push names and
+     * see what the push path does about it (TC-MMS-05).
+     */
+    private val blocked = FakeBlockedSenderRepository()
+
     @Before
     fun giveThePhoneAnMmsStack() {
         context.storeMmsNotification =
             StoreMmsNotification(
                 messages,
-                FakeBlockedSenderRepository(),
+                blocked,
                 FakeConversationMetaRepository(),
             ) { _, _ -> }
         context.recordMmsDownloadFailure = RecordMmsDownloadFailure(messages)
@@ -119,6 +125,33 @@ class MmsWapPushReceiverTest {
 
     @Test
     fun `a waiting message is fetched from where the carrier said`() {
+        receiver.onReceive(context, push(MmsPdu.notification(contentLocation = MMSC_URL)))
+
+        val asked = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION))
+        assertThat(asked.locationUrl).isEqualTo(MMSC_URL)
+    }
+
+    /**
+     * **TC-MMS-05** (step 2.20, ADR-0048): a blocked sender's waiting message is
+     * fetched like anyone else's.
+     *
+     * This is the accepted cost of judging a block at landing, pinned so that a
+     * later change cannot quietly reverse it. The push carries no recipients
+     * (`IncomingMmsNotification`), so refusing the fetch here would refuse the
+     * only evidence that could tell a group message from a one-to-one one --
+     * and a blocked person's group message, which FR-M12 does not cover, would
+     * never arrive at all. What the user's data buys is the ability to tell
+     * those two apart; what the block then decides is the announcement
+     * (`ClassifyAndNotify`).
+     *
+     * The push path asks the block list **nothing**, and that is the point:
+     * `StoreMmsNotification` asks it for the un-archive (ADR-0043) and this
+     * receiver never sees the answer.
+     */
+    @Test
+    fun `a blocked sender's waiting message is still fetched`() {
+        blocked.blockAddress("+919876500000")
+
         receiver.onReceive(context, push(MmsPdu.notification(contentLocation = MMSC_URL)))
 
         val asked = requireNotNull(download(Message.UNKNOWN_SUBSCRIPTION))

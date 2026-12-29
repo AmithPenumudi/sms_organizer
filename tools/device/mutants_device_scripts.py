@@ -20,11 +20,11 @@ ERRORS = 'if [ "$n" -eq 0 ] && [ -n "$bad" ]; then echo "ERROR: $bad"; else echo
 
 # (name, old, new, how many times old must occur)
 MUTANTS = [
-    ("rows are counted with wc -l, so 'No result found.' is 1", COUNT, "n=$(wc -l < $Q)", 2),
+    ("rows are counted with wc -l, so 'No result found.' is 1", COUNT, "n=$(wc -l < $Q)", 3),
     ("an error line is reported as the count it happens to produce", ERRORS, 'echo "$n"', 2),
     ("a package that only starts with the name is called installed", 'grep -qx "package:$P"', 'grep -q "package:$P"', 1),
     ("the sub-select projects a body", "--projection thread_id:_id:date", "--projection _id:body", 2),
-    ("the scratch file is left on the phone", "rm -f $Q", ":", 3),
+    ("the scratch file is left on the phone", "rm -f $Q", ":", 4),
     ("the MMS table is asked for under the wrong name", "FROM pdu WHERE", "FROM mms WHERE", 1),
     ("the sub-select ids are not substituted", "IN (%IDS%)", "IN (IDS)", 2),
     ("the thread token is never substituted", ".Replace('%THREAD%', \"$zt\")", ".Replace('%THREAD_X%', \"$zt\")", 1),
@@ -53,6 +53,17 @@ MUTANTS = [
     ("a zero-byte screenshot counts as written", "-and $size -gt 0) {", "-and $size -ge 0) {", 1),
     ("adb pull's exit code is ignored", "$pulled -eq 0 -and ", "", 1),
     ("an earlier run's screenshot is left in place", "Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue", "$null = $file", 1),
+    ("a refused id list is an empty list again (step 2.24)", "if [ -n \"$bad\" ]; then echo \"ERROR: $bad\"; else grep '^Row:' $Q; fi", "grep '^Row:' $Q", 1),
+    ("the preview cost prints zeros for a refused id list", "if ($idRefusals) {\n  # Not zeros", "if ($false) {\n  # Not zeros", 1),
+    ("a refused zero-message id read is reported as none listed", "elseif (Refusal 'zero_message_thread_ids') {", "elseif ($false) {", 1),
+    ("the sub-select reads a refused id list as no thread ids", "if ($idRefusals) {\n  Say \"NOT ASKED: the thread ids it needs", "if ($false) {\n  Say \"NOT ASKED: the thread ids it needs", 1),
+    ("the canonical probe prints rows with digits (real numbers)", " | grep -v '[0-9]'", "", 1),
+    ("the canonical probe prints every row, not only the placeholder", "| grep -i 'UNKNOWN_SENDER' ", "", 1),
+    ("the canonical probe matches case-sensitively", "grep -i 'UNKNOWN_SENDER'", "grep 'UNKNOWN_SENDER'", 1),
+    ("the canonical probe prints the raw string, not its bytes", "printf '%s' \"$v\" | od -An -v -tx1 | tr -d ' \\n'", "printf '%s' \"$v\"", 1),
+    ("the canonical probe prints the scratch file", "rm -f $Q\necho \"## end_ca\"", "cat $Q\nrm -f $Q\necho \"## end_ca\"", 1),
+    ("a refused canonical read is reported as 0 rows searched", "elif [ \"$n\" -eq 0 ] && [ -n \"$bad\" ]; then echo \"ERROR: $bad\"\nelse echo \"$n\"; fi\necho \"## ca_matches\"", "else echo \"$n\"; fi\necho \"## ca_matches\"", 1),
+    ("the canonical probe skips the count of rows searched", "n=$(grep -c '^Row:' $Q 2>/dev/null)\nbad=", "n=0\nbad=", 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 

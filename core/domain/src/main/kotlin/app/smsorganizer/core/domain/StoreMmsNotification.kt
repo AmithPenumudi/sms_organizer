@@ -38,11 +38,14 @@ class StoreMmsNotification(
      */
     suspend operator fun invoke(notification: IncomingMmsNotification): StoredMessage {
         val stored = messages.insertWaitingMms(notification)
-        val sender = SenderParser.blockKey(notification.from)
-        if (stored.isNew && !blockedSenders.isBlockedFailingOpen(sender, reportFailure)) {
+        if (stored.isNew) {
             // Fails open: the caller still needs the row to ask for the download.
-            runCatching { organised.unarchiveOnArrival(stored.message.threadId) }
-                .onFailure { failure -> reportFailure("unarchiveOnArrival", failure) }
+            organised.bringBackOnArrival(
+                stored.message.threadId,
+                SenderParser.blockKey(notification.from),
+                blockedSenders,
+                reportFailure,
+            )
         }
         return stored
     }

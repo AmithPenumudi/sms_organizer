@@ -30,6 +30,8 @@ import app.smsorganizer.core.model.Sim
  *   group, a short code (FR-M17, step 1.7c). `ConversationDetail.contactTarget`,
  *   passed straight through: the decision needs the contacts provider and the
  *   sender parser, and a screen may see neither (docs/03 §1).
+ * @param blockRefused a block was refused because a message is scheduled to this person, and its dialog is open
+ *   (step 2.19, ADR-0047).
  * @param explanation the answer to "Why this category?" while its dialog is open,
  *   null otherwise (step 2.2d).
  */
@@ -45,6 +47,7 @@ data class ConversationUiState(
     val pendingCount: Int = 0,
     val contactTarget: ContactTarget? = null,
     val explanation: CategoryExplanation? = null,
+    val blockRefused: Boolean = false,
     val otps: Map<MessageRef, String> = emptyMap(),
     /** Pinned (FR-M16): the overflow says Unpin. */
     val isPinned: Boolean = false,

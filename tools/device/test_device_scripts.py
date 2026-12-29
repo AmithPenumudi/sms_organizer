@@ -41,6 +41,18 @@ case "$uri|$where" in
   'content://mms|') rows thread_id=2 thread_id=3;;
   'content://sms|thread_id=5') if [ "$FAKE_SCENARIO" = nonzero ]; then rows _id=9 _id=10; else none; fi;;
   'content://mms|thread_id=5') none;;
+  'content://mms-sms/canonical-addresses|')
+    # Synthetic. The placeholder is written three ways, and none of them is printed by eye: the point of the probe is that
+    # an ASCII quote and U+02BC are different bytes.
+    echo "Row: 0 address=+919876500000"
+    echo "Row: 1 address=AX-HDFCBK-T"
+    if [ "$FAKE_SCENARIO" = placeholder ]; then
+      printf "Row: 2 address=\047UNKNOWN_SENDER!\047\n"
+      printf "Row: 3 address=\312\274UNKNOWN_SENDER!\312\274\n"
+      printf "Row: 4 address=unknown_sender\n"
+      echo "Row: 5 address=UNKNOWN_SENDER9"
+      echo "Row: 6 address=+919876500001UNKNOWN_SENDER"
+    fi;;
   content://sms*SELECT*) rows thread_id=1 thread_id=2;;
   content://mms*SELECT*) rows thread_id=2;;
   *) echo "fake content: unexpected query: $uri | $where" >&2; exit 2;;
@@ -221,7 +233,7 @@ class DeviceScriptsTest(unittest.TestCase):
 
     def test_every_probe_is_found_and_parses_with_sh_n(self):
         found = probes()
-        self.assertEqual(set(found), {"ProbeIdentity", "ProbeCounts", "ProbeSubselect", "ProbeZeroThread", "ProbeUnreadByThread"})
+        self.assertEqual(set(found), {"ProbeIdentity", "ProbeCounts", "ProbeSubselect", "ProbeZeroThread", "ProbeUnreadByThread", "ProbeCanonical"})
         for name, body in found.items():
             path = self.tmp / f"{name}-syntax.sh"
             path.write_text(body.replace("%PKG%", "app.smsorganizer.debug").replace("%IDS%", "1,2,3").replace("%THREAD%", "5") + "\n")
@@ -248,11 +260,23 @@ class DeviceScriptsTest(unittest.TestCase):
     # ---- privacy: structural columns only ---------------------------------------------------------------------------
 
     def test_no_probe_projects_a_body_a_snippet_or_an_address(self):
-        allowed = {"_id", "thread_id", "thread_id:_id:date", '"$2"'}
+        allowed = {"_id", "thread_id", "thread_id:_id:date", '"$2"', "address"}
         for name, body in probes().items():
             for projection in re.findall(r"--projection\s+(\S+)", body):
                 self.assertIn(projection, allowed, f"{name} projects {projection}")
-            self.assertNotRegex(body, r"--projection\s+\S*(body|snippet|address)", name)
+            if name != "ProbeCanonical":
+                self.assertNotRegex(body, r"--projection\s+\S*(body|snippet|address)", name)
+
+    def test_the_one_probe_that_reads_addresses_prints_only_what_it_filters(self):
+        # canonical-addresses holds real numbers. The probe may read them, and may print only rows that hold UNKNOWN_SENDER
+        # and no digit, as hex. The filter chain, and nothing printing the scratch file, is what keeps a number off the report.
+        body = probes()["ProbeCanonical"]
+        self.assertIn("grep -i 'UNKNOWN_SENDER' | grep -v '[0-9]'", body)
+        self.assertIn("od -An -v -tx1", body)
+        self.assertNotRegex(body, r"(cat|head|tail)\s+\$Q", "the scratch file must not be printed")
+        text = PS1.read_text()
+        for line in text.splitlines():
+            self.assertNotRegex(line, r'^\s*Say .*\$m\b(?!\.)', f"a matched row must reach the report only as code points: {line}")
 
     # ---- identity ---------------------------------------------------------------------------------------------------
 
@@ -475,6 +499,65 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertIn("FROM pdu WHERE", log)
         self.assertEqual(len([ln for ln in sec["subselect_sms"] if ln.startswith("Row:")]), 2)
         self.assertIn("end2", sec)
+
+    # ---- the id lists: a refusal is not an empty list (step 2.24) ------------------------------------------------------
+
+    ID_LISTS = ("blank_thread_ids", "zero_message_thread_ids", "sms_thread_ids", "mms_thread_ids")
+
+    def test_a_refused_id_list_is_one_error_line_not_an_empty_list(self):
+        sec, _ = self.run_probe("ProbeCounts", "errors")
+        for name in self.ID_LISTS:
+            self.assertEqual(len(sec[name]), 1, f"{name}: {sec[name]}")
+            self.assertTrue(sec[name][0].startswith("ERROR: "), f"{name}: {sec[name]}")
+
+    def test_an_answered_id_list_still_lists_its_rows_and_is_not_an_error(self):
+        sec, _ = self.run_probe("ProbeCounts")
+        self.assertEqual(len(sec["sms_thread_ids"]), 3)
+        self.assertEqual(len(sec["mms_thread_ids"]), 2)
+        self.assertEqual(len(sec["blank_thread_ids"]), 2)
+        for name in self.ID_LISTS:
+            self.assertFalse(any(ln.startswith("ERROR") for ln in sec[name]), name)
+
+    def test_the_report_says_unanswerable_where_an_id_list_was_refused_and_not_zero(self):
+        # Lexical only: no pwsh here to run the section (see the header of this file).
+        text = PS1.read_text()
+        self.assertIn("function Refusal([string] $name)", text)
+        self.assertIn("$idRefusals = @('blank_thread_ids', 'sms_thread_ids', 'mms_thread_ids')", text)
+        self.assertIn('if ($idRefusals) {\n  # Not zeros', text)
+        self.assertIn('Say "message rows in them   : UNANSWERABLE"', text)
+        self.assertIn("elseif (Refusal 'zero_message_thread_ids')", text)
+        self.assertIn("if ($idRefusals) {\n  Say \"NOT ASKED: the thread ids it needs were refused above", text)
+
+    # ---- the stored bytes of the placeholder (step 2.28) --------------------------------------------------------------
+
+    @staticmethod
+    def codepoints(hexbytes: str) -> list[str]:
+        # What the report's Get-CodepointText does, in Python: UTF-8 bytes to U+XXXX.
+        return ["U+%04X" % ord(c) for c in bytes.fromhex(hexbytes).decode("utf-8")]
+
+    def test_the_canonical_probe_tells_an_ascii_quote_from_u02bc_and_prints_no_other_row(self):
+        sec, out = self.run_probe("ProbeCanonical", "placeholder")
+        self.assertEqual(sec["ca_searched"], ["7"])
+        got = sorted(self.codepoints(ln) for ln in sec["ca_matches"] if ln.strip())
+        ascii_quoted = list("U+0027 U+0055 U+004E U+004B U+004E U+004F U+0057 U+004E U+005F U+0053 U+0045 U+004E U+0044 U+0045 U+0052 U+0021 U+0027".split())
+        modifier_quoted = ["U+02BC"] + ascii_quoted[1:-1] + ["U+02BC"]
+        lower = ["U+%04X" % ord(c) for c in "unknown_sender"]
+        self.assertEqual(got, sorted([ascii_quoted, modifier_quoted, lower]))
+        self.assertIn("end_ca", sec)
+        # No number, no brand, no raw placeholder text on the output; the digit rows are not printed at all.
+        for text in ("9876500000", "HDFCBK", "UNKNOWN", "9876500001", "UNKNOWN_SENDER9"):
+            self.assertNotIn(text, out)
+        self.assertFalse((self.tmp / "dr-canon.out").exists())
+
+    def test_the_canonical_probe_with_no_match_says_how_many_rows_it_searched_and_nothing_else(self):
+        sec, _ = self.run_probe("ProbeCanonical")
+        self.assertEqual(sec["ca_searched"], ["2"])
+        self.assertEqual([ln for ln in sec["ca_matches"] if ln.strip()], [])
+
+    def test_a_refused_canonical_read_is_an_error_not_zero_rows_searched(self):
+        sec, _ = self.run_probe("ProbeCanonical", "errors")
+        self.assertTrue(sec["ca_searched"][0].startswith("ERROR: "), sec["ca_searched"])
+        self.assertEqual([ln for ln in sec["ca_matches"] if ln.strip()], [])
 
 
 if __name__ == "__main__":

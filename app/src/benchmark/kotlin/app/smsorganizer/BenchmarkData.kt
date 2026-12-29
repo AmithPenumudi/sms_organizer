@@ -289,6 +289,10 @@ private class BenchmarkMessageRepository : MessageRepository {
 private class BenchmarkContactRepository : ContactRepository {
     override suspend fun lookup(address: String): Contact? = null
 
+    override fun canReadContacts() = false
+
+    override suspend fun isSaved(address: String): Boolean = error("The benchmark does not clean")
+
     // Nobody is saved, so no name resolves to a number -- and the search screen
     // is not benchmarked anyway. Empty rather than a throw, unlike the writes on
     // the message repository: this one is a read with an honest empty answer,

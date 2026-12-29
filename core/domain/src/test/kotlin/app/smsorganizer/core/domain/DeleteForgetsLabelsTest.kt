@@ -34,7 +34,7 @@ class DeleteForgetsLabelsTest {
             ) { stage, _ -> reported += stage },
         ) { stage, _ -> reported += stage }
     private val deleteConversation =
-        DeleteConversation(messages, notifier, forget, FakeConversationMetaRepository()) { stage, _ ->
+        DeleteConversation(messages, notifier, forget, FakeConversationMetaRepository(), {}) { stage, _ ->
             reported +=
                 stage
         }

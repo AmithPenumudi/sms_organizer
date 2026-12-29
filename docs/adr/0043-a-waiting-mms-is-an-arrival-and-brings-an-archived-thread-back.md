@@ -23,6 +23,7 @@ It posts no notification. Step 1.5d-i's rule of one alert per message, when it l
   again in between comes back with its notification.
 - **FR-M15 is still not met in full:** a waiting MMS does not "notify normally", and one whose
   download fails is never announced. Whether a waiting MMS should notify is open.
+- **Resolved 2026-12-28, the owner:** a waiting MMS does not notify; step 1.5d-i's one alert per message stands, and a failed download going unannounced is accepted.
 
 ## Alternatives considered
 - **Wait for the download** -- it may never succeed.

@@ -37,7 +37,7 @@ class AutoCleanWorkerTest {
         runTest {
             assertThat(attempt()).isEqualTo(CleanOutcome.DONE)
 
-            assertThat(lines).containsExactly("auto-clean deleted otps=3 promotions=4")
+            assertThat(lines).containsExactly("auto-clean deleted otps=3 promotions=4 blocked=0")
             assertThat(ran).containsExactly(on)
         }
 
