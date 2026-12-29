@@ -69,9 +69,6 @@ val MIGRATION_3_4: Migration =
             val columns =
                 "`thread_id`, `category`, `category_at`, `pinned`, `pinned_at`, `archived`, `archived_at`, " +
                     "`muted`, `last_sub_id`"
-            db.execSQL(
-                "INSERT INTO `conversation_meta_new` ($columns) SELECT $columns FROM `conversation_meta`",
-            )
             db.execSQL("DROP TABLE `conversation_meta`")
             db.execSQL("ALTER TABLE `conversation_meta_new` RENAME TO `conversation_meta`")
         }

@@ -97,6 +97,8 @@ class EncryptedMigrationTest {
             object : Migration(3, 4) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     MIGRATION_3_4.migrate(db)
+                    db.execSQL("COMMIT")
+                    db.execSQL("BEGIN")
                     error("injected after the old table was dropped")
                 }
             }
