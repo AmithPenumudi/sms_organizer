@@ -101,7 +101,11 @@ def sections(output: str) -> dict[str, list[str]]:
     return result
 
 
-PWSH = shutil.which("pwsh")
+# `PWSH` names the executable (as in tools/check-powershell-parse.sh). A run without it FAILS, because CI has it and a run that
+# skipped what CI runs is not the same green (step 2.30, ADR-0056). Only ALLOW_NO_PWSH=1 turns the absence into skips, and the
+# run then ends with a `NOT A FULL RUN` line that tools/gate.sh counts.
+PWSH = shutil.which(os.environ.get("PWSH") or "pwsh")
+ALLOW_NO_PWSH = os.environ.get("ALLOW_NO_PWSH") == "1"
 
 # $1 is the adb verb; for `pull`, $3 is the destination on the computer.
 ADB_FAKE = """#!/bin/sh
@@ -115,7 +119,14 @@ esac
 """
 
 
-@unittest.skipIf(PWSH is None and not os.environ.get("REQUIRE_PWSH"), "no pwsh: Shot is NOT executed here")
+class PwshPresentTest(unittest.TestCase):
+    def test_pwsh_is_present_unless_the_run_says_it_is_partial(self):
+        if PWSH is None and not ALLOW_NO_PWSH:
+            self.fail("no pwsh on this machine: the Shot tests would not run, and CI runs them. Install PowerShell, or set "
+                      "ALLOW_NO_PWSH=1 to run the rest and be told NOT A FULL RUN")
+
+
+@unittest.skipIf(PWSH is None, "no pwsh: Shot is NOT executed here (ALLOW_NO_PWSH=1)")
 class ShotRunsTest(unittest.TestCase):
     """Runs the script's own `Shot` function under real PowerShell against a fake adb."""
 
@@ -447,4 +458,8 @@ class DeviceScriptsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    program = unittest.main(exit=False)
+    skipped = len(program.result.skipped)
+    if skipped and ALLOW_NO_PWSH:
+        print(f"NOT A FULL RUN: SKIPPED {skipped} of {program.result.testsRun} tests (no pwsh, ALLOW_NO_PWSH=1)")
+    sys.exit(0 if program.result.wasSuccessful() else 1)

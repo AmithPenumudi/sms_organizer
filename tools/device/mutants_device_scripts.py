@@ -59,9 +59,13 @@ MUTANTS = [
 # These are only caught by running PowerShell. Without pwsh they are reported NOT RUN, never as killed or survived.
 NEEDS_PWSH = {"a screenshot is reported written without looking", "a zero-byte screenshot counts as written",
               "adb pull's exit code is ignored", "an earlier run's screenshot is left in place"}
-if shutil.which("pwsh") is None:
-    if os.environ.get("REQUIRE_PWSH"):
-        sys.exit("REQUIRE_PWSH is set and pwsh is not on PATH")
+NOT_RUN = 0
+if shutil.which(os.environ.get("PWSH") or "pwsh") is None:
+    # CI has pwsh, so a run without it is not the run CI does: it fails, unless the runner says it knows (step 2.30, ADR-0056).
+    if os.environ.get("ALLOW_NO_PWSH") != "1":
+        sys.exit("no pwsh on this machine, so mutants that need it cannot run, and CI runs them. Install PowerShell, or set "
+                 "ALLOW_NO_PWSH=1 to run the rest and be told NOT A FULL RUN")
+    NOT_RUN = sum(1 for mutant in MUTANTS if mutant[0] in NEEDS_PWSH)
     for name, *_ in MUTANTS:
         if name in NEEDS_PWSH:
             print(f"NOT RUN   {name} (no pwsh)")
@@ -86,4 +90,6 @@ for name, old, new, expected in MUTANTS:
         failed = [ln for ln in run.stderr.splitlines() if ln.startswith(("FAIL:", "ERROR:"))]
         print(f"KILLED    {name}   <- {failed[0] if failed else 'a test failed'}")
 print(f"{len(MUTANTS)} mutants: {len(MUTANTS) - len(survivors) - len(rejected)} killed, {len(survivors)} survived, {len(rejected)} rejected")
+if NOT_RUN:
+    print(f"NOT A FULL RUN: {NOT_RUN} mutants were NOT RUN (no pwsh, ALLOW_NO_PWSH=1)")
 sys.exit(2 if rejected else 1 if survivors else 0)

@@ -32,16 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: pwsh is present
-        run: pwsh --version
-
-      # The verdict logic against a fake pwsh, and the mutants that must each fail it: a parse that reported on nothing,
-      # or on fewer files than it was given, is never a pass.
-      - name: Test the verdict logic
-        run: |
-          tools/test-check-powershell-parse.sh
-          python3 -I tools/mutants_check_powershell_parse.py
-
-      # The real parser, over every tracked .ps1, the driver and this job's own script included.
-      - name: Parse every tracked .ps1
-        run: tools/check-powershell-parse.sh
+      # `pwsh --version` (so a runner without it fails loudly), the verdict logic against a fake pwsh and its mutants, then the
+      # real parser over every tracked .ps1. Defined in tools/gate.sh (ADR-0056).
+      - name: Gate, powershell
+        run: tools/gate.sh powershell

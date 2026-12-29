@@ -3212,6 +3212,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
 - **Not built:** lists longer than ten swipes; any new assertion.
 
+### 2.30 A local run must not silently skip what CI requires (step id allocated by the coordinator; no new `TC-` id; ADR-0056)
+- **Why:** `test_device_scripts.py` and `mutants_device_scripts.py` skipped without `pwsh` unless `REQUIRE_PWSH=1`, so a run without it was green and covered less than CI's; and "the gate" had no definition, so each session ran its own, smaller list (one test script was run by nothing).
+- **Scope:** `tools/gate.sh` is the single definition and CI calls it; the two scripts fail without `pwsh` (`ALLOW_NO_PWSH=1` opts out and prints `NOT A FULL RUN`); `tools/test_gate.py` makes drift detectable; `accuracyTest` prints a banner.
+- **Done when:** `tools/test_gate.py` passes and each of its mutants is killed; the red case (no `pwsh`) is seen to fail.
+- **Not built:** the emulator jobs are not in the gate; no change to `CorpusAccuracyTest`'s skip, which is deliberate.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**

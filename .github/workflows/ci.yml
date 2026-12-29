@@ -53,51 +53,11 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "platform-tools"
 
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug --stacktrace
-
-      # The benchmarks themselves need a phone and never run in CI (docs/07
-      # §3.23). Everything short of the device does not, and without these steps
-      # nothing would notice the module broke until someone next plugged a phone
-      # in -- which is exactly how the `matchingFallbacks` bug reached a run.
-      - name: Compile the benchmarks
-        run: ./gradlew :benchmark:assembleBenchmark :app:assembleBenchmark --stacktrace
-
-      # docs/07 §5: the release-leak check. `assembleRelease` is finalized by
-      # `verifyNoDebugToolsRelease` (app/build.gradle.kts), which reads the BUILT
-      # release APK for the debug-only SMS injector (ADR-0035) and fails the
-      # build if it is there. Nothing built release before this step, so that
-      # check had never run in CI. No signing config is needed: the release build
-      # type deliberately has none (docs/10 §2.4), the APK comes out
-      # `app-release-unsigned.apk`, and the check reads an unsigned APK as well as
-      # a signed one. The grep is the second half: a finalizer that was skipped,
-      # or that found no APK, would otherwise leave this step green having looked
-      # at nothing (the script exits 2 for that, but the log line is the proof).
-      - name: Assemble release and check no debug tool leaked
-        run: |
-          set -euo pipefail
-          ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee release-build.log
-          grep -E "check-no-debug-tools: .*app-release.*: looked in [1-9][0-9]* entries, 0 marker\(s\)" release-build.log
-
-      # Assembling the APKs is NOT enough on its own: it never resolves
-      # `benchmarkTestedApks`, the configuration that picks which variant of each
-      # library module to install alongside the app. A missing build-type
-      # fallback there fails at task-graph time, which `--dry-run` reaches and a
-      # build of the APKs does not. No device is touched: the task is SKIPPED.
-      - name: Resolve what the benchmarks would install
-        run: ./gradlew :benchmark:connectedBenchmarkAndroidTest --dry-run --stacktrace
-
-      # An unsigned APK builds and resolves perfectly and then fails at
-      # `adb install` with INSTALL_PARSE_FAILED_NO_CERTIFICATES -- on a device,
-      # which CI does not have. A test module does not debug-sign a build type
-      # it did not define itself, so this is easy to get wrong and invisible
-      # until someone plugs a phone in. apksigner answers it here.
-      - name: Check the benchmark APKs are signed
-        run: |
-          set -euo pipefail
-          APKSIGNER="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS#*;}/apksigner"
-          "$APKSIGNER" verify --print-certs benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/benchmark/app-benchmark.apk
+      # The steps are defined once, in tools/gate.sh (docs/07 section 5, ADR-0056): assemble the debug and benchmark
+      # APKs, assemble release and check no debug tool leaked, resolve what the benchmarks would install, check they are
+      # signed. The benchmarks themselves need a phone and never run in CI (docs/07 §3.23).
+      - name: Gate, build
+        run: tools/gate.sh build
 
       # docs/06 §0.1: a debug APK on every push to main, ready to sideload.
       - name: Upload debug APK
@@ -146,14 +106,9 @@ jobs:
           key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: robolectric-${{ runner.os }}-
 
-      - name: Unit tests
-        run: ./gradlew test --stacktrace
-
-      # Separate from `test` because it is the same test task run with
-      # Roborazzi's verify flag: `test` alone runs the screenshot tests without
-      # comparing anything (docs/07 §3.12).
-      - name: Screenshot baselines
-        run: ./gradlew verifyRoborazziDebug --stacktrace
+      # `test`, then `verifyRoborazziDebug` (the same task with Roborazzi's verify flag, docs/07 §3.12). Defined in tools/gate.sh.
+      - name: Gate, unit
+        run: tools/gate.sh unit
 
       - name: Upload screenshot differences
         if: ${{ failure() }}
@@ -198,53 +153,16 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS"
 
-      # docs/03 §1: features may not reach into each other, and the pure-Kotlin
-      # core may not reach into Android modules.
-      - name: Module boundaries
-        run: python3 tools/check-module-boundaries.py
-
-      # docs/10 §7: every ADR has a row in the index, no number twice, none skipped.
-      - name: ADR index
-        run: |
-          python3 -I tools/test_check_adr_index.py
-          python3 -I tools/check-adr-index.py
-
-      # No CI job passes --strict: ADRs merge out of order (0027 merged before 0026), so main carries a gap
-      # whenever a higher number lands first, and a gap is not a defect anywhere.
-
-      # docs/06 step 0.3a. Standard library only, so there is nothing to
-      # install; -I keeps the run from picking anything up off the checkout.
-      - name: Corpus tools tests
-        run: python3 -I tools/corpus/test_anonymise.py
-
-      # Step 2.4's laptop-side training script: only its data preparation, which is standard library. Training
-      # needs TensorFlow and the owner's corpus and is never run here.
-      - name: ML training script tests
-        run: python3 -I tools/ml/test_train_text_classifier.py
-
-      # docs/07 §5.3. The device report script's tests and mutants. Some run its functions under the runner's PowerShell
-      # against a fake adb; REQUIRE_PWSH makes a runner without pwsh fail rather than skip them.
-      # A walk mutant whose pattern no longer matches is rejected and silently stops testing; the two-hour campaign does not run on pull requests.
-      - name: Walk mutant patterns still apply
-        run: python3 -I tools/smoke/test_walk.py --patterns-only
-
-      - name: Device report script tests
+      # Module boundaries, ADR index, the Python tool tests, the device report tests and mutants, then ktlint, detekt and
+      # Android Lint. Defined in tools/gate.sh; this job runs nothing else for them. Without PowerShell the device tests FAIL
+      # (they do not skip): the runner has pwsh, and a run that skipped what CI runs is not the same green (ADR-0056).
+      - name: Gate, tools
         env:
-          REQUIRE_PWSH: "1"
           POWERSHELL_TELEMETRY_OPTOUT: "1"
-        run: |
-          pwsh --version
-          python3 -I tools/device/test_device_scripts.py
-          python3 -I tools/device/mutants_device_scripts.py
+        run: tools/gate.sh tools
 
-      - name: ktlint
-        run: ./gradlew ktlintCheck --stacktrace
-
-      - name: detekt
-        run: ./gradlew detekt --stacktrace
-
-      - name: Android Lint
-        run: ./gradlew lint --stacktrace
+      - name: Gate, static analysis
+        run: tools/gate.sh static
 
       - name: Upload analysis reports
         if: ${{ !cancelled() }}
