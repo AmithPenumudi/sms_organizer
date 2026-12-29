@@ -33,6 +33,10 @@ skip-on-missing-prerequisite sites (both `pwsh`), one deliberate skip (`CorpusAc
   removed), and the rebuilt `PATH` had dropped it. The lesson stands anyway: **enumerate a prerequisite from the dependency, not
   from the class that obviously has it.** The device tests now have a test that derives the host tools the probes use from the probe
   text and fails **by name** when one is missing (seen failing: `['rm'] != []`), instead of a file-exists assertion that says nothing.
+  **The reviewer's rig then showed the same mistake a second time, from the other side:** it rebuilt `PATH` from symlinks and checked
+  that `rm` was *present*, not that it *worked*. The harness's own `rm` wrapper runs "only the next `rm` on `PATH`", and with no
+  next one it did nothing and exited 0, so a file the test created was still there. The tests were right. A prerequisite is
+  checked by its effect, which is why `assert_scratch_gone` prints where `rm` resolved to, not just that the file survived.
 
 ## Alternatives considered
 - **A `gate.sh` that duplicates `ci.yml`'s steps** -- two definitions; rejected.
