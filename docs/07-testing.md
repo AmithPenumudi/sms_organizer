@@ -3484,6 +3484,8 @@ so, with a count, every time any exist.
 
 TC-LOCK-01..05c were removed with the feature (step 2.23, ADR-0052); the ids are not reused and the section number is kept so later ones do not move. `ManifestPermissionsTest` now asserts that neither biometric permission is requested, and `MigrationUnencryptedTest` that a version 3 database reaches version 4 without the `hidden` column and with every other value of its `conversation_meta` rows.
 
+**The 3 → 4 migration on the real SQLCipher (TC-DB-02, `EncryptedMigrationTest`, instrumented).** The JVM tests cannot load SQLCipher, and this migration rebuilds the table holding the user's pins, archive and mutes. On the CI emulator: every value of six seeded rows comes through on an encrypted file, and a migration that fails **after** dropping the old table leaves version 3, rows and `hidden` included. *Green* run 52454919480 (head `c8716a78`, `ran=11 ok=11`); *red* run 52454923653 on `smoke/2.23-migration-bad` (head `7eae6949`, `ran=11 ok=9 failed=2`): the copy removed empties the table and the first test fails; a failing migration that commits first is seen by the second. Not shown: a real phone's Keystore-held passphrase and its own upgrade.
+
 ### 3.21 Call-aware OTP warning (TC-CALL) — step 2.3
 
 | ID | Case | v1 |
