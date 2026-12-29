@@ -235,8 +235,7 @@ internal class ClassifyAndNotify(
      * accepted, and why "archived" is not derived at read time instead, is ADR-0022's.
      */
     private suspend fun unarchive(threadId: Long) {
-        runCatching { organised.unarchiveOnArrival(threadId) }
-            .onFailure { failure -> reportFailure("unarchiveOnArrival", failure) }
+        organised.unarchiveFailingOpen(threadId, reportFailure)
     }
 
     /**

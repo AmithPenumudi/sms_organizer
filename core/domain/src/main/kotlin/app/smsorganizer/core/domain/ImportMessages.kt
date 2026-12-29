@@ -83,6 +83,9 @@ class ImportMessages(
     private val messages: MessageRepository,
     private val labels: LabelRepository,
     private val newLabeller: () -> MessageLabeller,
+    /** Step 2.22: a received message imported into an archived thread brings it back (ADR-0050). */
+    private val organised: ConversationMetaRepository,
+    private val blockedSenders: BlockedSenderRepository,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
     @Suppress("TooGenericExceptionCaught")
@@ -128,6 +131,9 @@ class ImportMessages(
         var labelled = 0
         var mmsImported = 0
         var partsOmitted = 0
+
+        /** Threads already brought back this run (step 2.22): each is touched once, however many messages arrive. */
+        val broughtBack = HashSet<Long>()
     }
 
     private class FileFacts(
@@ -267,6 +273,7 @@ class ImportMessages(
         counts: Counts,
     ) {
         val stored = checkNotNull(messages.importMms(mms)) { "the provider refused a picture message" }
+        organised.bringBackReceived(listOf(stored), counts.broughtBack, blockedSenders, reportFailure)
         counts.imported++
         counts.mmsImported++
         counts.partsOmitted += mms.parts.count { it.omitted }
@@ -284,6 +291,7 @@ class ImportMessages(
     ) {
         if (batch.isEmpty()) return
         val stored = messages.importSms(batch.toList())
+        organised.bringBackReceived(stored, counts.broughtBack, blockedSenders, reportFailure)
         counts.imported += stored.size
         val writes = stored.mapNotNull { labeller.labelOf(it) }
         if (writes.isNotEmpty()) labels.saveAll(writes)

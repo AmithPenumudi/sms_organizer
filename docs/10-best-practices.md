@@ -182,6 +182,11 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     absence assertion exactly the answer it wants. A search that cannot finish is *not measured*, never "gone". Violated twice in `tools/smoke/walk.sh`, by two different mechanisms: step 2.8o's `expect_gone` judged the first screen only (its
     scroll was first absent, then off the screen), and step 2.14's two-way lookup swiped back past the row and returned "not found" without reading that screen (`docs/07` section 5).
 
+15. **A behavioural claim in an ADR or a PR body needs a test that would fail if the claim were false, or must say it is unverified.** A claim read off code is
+    a hypothesis. Instance: ADR-0046 asserted that *Send now* bypasses the undo window; `SendScheduledNow` fires through the same `FireScheduledMessage`,
+    so it is held, and the claim was wrong, and the instruction built on it was wrong too. It was caught at review, by reading, not by a test (rule 14, a
+    compile-list built once goes stale, is in #145 and takes the number between 13 and this).
+
 ## 5. UI and accessibility
 
 1. Material 3, dynamic colour on Android 12+, dark theme.

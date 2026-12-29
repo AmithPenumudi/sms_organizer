@@ -17,7 +17,9 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MmsAddress
 import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import com.google.common.truth.Truth.assertThat
@@ -90,6 +92,8 @@ class ImportFlowTest {
             reader = SmsBackupXmlReader(),
             messages = target,
             labels = labels,
+            organised = FakeConversationMetaRepository(),
+            blockedSenders = FakeBlockedSenderRepository(),
             newLabeller = {
                 MessageLabeller(
                     FakeContactRepository(),

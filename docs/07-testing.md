@@ -2028,6 +2028,19 @@ and the baselines' (`why_category_light.png`, `why_category_font_scale_2.png`,
 both looked at); no test asserts a sentence is *good*. That the read works under
 SQLCipher is row 2.2-d, extended.
 
+#### Step 2.22, an import is an arrival (TC-ARCH-05; ADR-0050)
+
+**Tests:** `ImportArrivalTest` (9: received un-archives and writes nothing else; sent does not; a duplicate
+does not; blocked does not and an unblocked sender still does; once per thread; a blocked message does not spend
+the thread's arrival; pictures, both boxes; a store that cannot be written; an unreadable block list fails open).
+`ArrivalUnarchivesTest` and its neighbours are **unchanged** and cover the two other sites on the same functions.
+**Mutants (12, `core:domain` tests, each applied to the real file and restored; all killed):** the import
+hook removed for text (J1) and for pictures (J2); a sent message counted (J3, J12); no once-per-thread (J4); a
+blocked message spending the thread (J5); the shared block check dropped (J6, killed by an import test **and**
+an MMS-notification test); the shared write not failing open (J7) or not reporting (J8); the MMS site (J9) and
+the received-message site (J10) detached from the shared rule; the shared check no longer failing open (J11).
+J5 is killed only by the picture-message test with a blocked sender first, J4 only by the three-in-a-thread test.
+
 #### Step 2.2e, reconcile and the app's own deletes (TC-DB-03; ADR-0019)
 
 Reconcile deletes rows from the encrypted database on the strength of what the
@@ -3171,6 +3184,7 @@ is the one real hole this run found.
 | TC-ARCH-02 | **A new message in an archived thread un-archives it and notifies.** An archive that silently swallows messages is indistinguishable from losing them (NFR-3) | ✓ |
 | TC-ARCH-03 | Swipe to archive shows an undo that puts it back where it was | ✓ |
 | TC-ARCH-04 | A new waiting MMS in an archived thread brings it back to the inbox (no notification until it downloads, ADR-0043) | ✓ |
+| TC-ARCH-05 | **Importing a received message into an archived conversation brings it back**, silently, once per thread; a sent message, a duplicate and a blocked sender's message do not; a store that cannot be written still imports and reports (ADR-0050) | ✓ |
 | TC-PIN-01 | Pinned threads sort above the rest, newest-first among themselves, in every tab | ✓ |
 | TC-PIN-02 | Pinning survives a restart and an app update | ✓ |
 | TC-MUTE-01 | A muted conversation produces no notification and no sound, and still counts its unread messages | ✓ |

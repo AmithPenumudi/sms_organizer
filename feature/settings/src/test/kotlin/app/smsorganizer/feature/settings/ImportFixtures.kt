@@ -15,7 +15,9 @@ import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.ImportedSms
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
+import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import kotlinx.coroutines.flow.Flow
@@ -66,6 +68,8 @@ internal class ImportFixtures(
             reader = reader,
             messages = repo,
             labels = labels,
+            organised = FakeConversationMetaRepository(),
+            blockedSenders = FakeBlockedSenderRepository(),
             newLabeller = {
                 MessageLabeller(
                     FakeContactRepository(),
