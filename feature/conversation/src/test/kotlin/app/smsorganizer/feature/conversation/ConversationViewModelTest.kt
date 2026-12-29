@@ -848,6 +848,7 @@ class ConversationViewModelTest {
         retrySend = RetrySend(messages, gateway, FakeNotifier()),
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
         blockSender = BlockSender(blocked),
+        blockImpact = { null },
         deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
         markRead = MarkRead(messages),
         markConversationRead = MarkConversationRead(messages, FakeNotifier()),

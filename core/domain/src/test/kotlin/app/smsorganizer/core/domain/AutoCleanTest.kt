@@ -552,6 +552,61 @@ class AutoCleanTest {
         inThread(9, id)
     }
 
+    // ---- what blocking would delete (step 2.29) ----
+
+    @Test
+    fun `blocking is counted as what goes now and what goes later`() =
+        runTest {
+            fromSender(1, ageDays = 40.0)
+            fromSender(2, ageDays = 40.0, box = MessageBox.SENT)
+            fromSender(3, ageDays = 2.0)
+            fromSender(4, box = MessageBox.DRAFT)
+            pins.setPinned(listOf(9), pinned = true, now = 1)
+
+            val impact = clean.blockImpact(BLOCKED, otpsOn.copy(blockedCountSeen = true))
+
+            assertThat(impact).isEqualTo(AutoClean.BlockImpact(now = 2, later = 1, days = 7))
+            assertThat(messages.deletedMessages).isEmpty()
+        }
+
+    /** A warning about a deletion that will not happen teaches the user to tap through. */
+    @Test
+    fun `there is nothing to warn about unless a run would delete in Blocked`() =
+        runTest {
+            fromSender(1, ageDays = 40.0)
+            val on = otpsOn.copy(blockedCountSeen = true)
+
+            assertThat(clean.blockImpact(BLOCKED, AutoCleanSettings(blockedCountSeen = true))).isNull()
+            assertThat(clean.blockImpact(BLOCKED, otpsOn)).isNull()
+            holdsRole = false
+            assertThat(clean.blockImpact(BLOCKED, on)).isNull()
+            holdsRole = true
+            contacts.permitted = false
+            assertThat(clean.blockImpact(BLOCKED, on)).isNull()
+        }
+
+    /** In a group with someone not blocked, blocking this sender moves nothing to Blocked. */
+    @Test
+    fun `only the threads the block would move are counted`() =
+        runTest {
+            fromSender(1, ageDays = 40.0)
+            messages.conversations.value = listOf(conversation(9, listOf(BLOCKED, "+919876500001")))
+
+            assertThat(clean.blockImpact(BLOCKED, otpsOn.copy(blockedCountSeen = true))).isNull()
+        }
+
+    /** A thread from [BLOCKED], not yet blocked. */
+    private suspend fun fromSender(
+        id: Long,
+        ageDays: Double = 40.0,
+        box: MessageBox = MessageBox.INBOX,
+    ) {
+        messages.conversations.value = listOf(conversation(9, listOf(BLOCKED)))
+        add(id, "See you", Category.PERSONAL, null, Reason.CONTENT, ageDays, null, null, true, box, BLOCKED)
+        inThread(9, id)
+        messages.messages.value = messages.pageable.filter { it.threadId == 9L }
+    }
+
     // ---- pinned conversations (FR-M16, step 2.5a) ----
 
     @Test

@@ -49,6 +49,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0043](0043-a-waiting-mms-is-an-arrival-and-brings-an-archived-thread-back.md) | A waiting MMS is an arrival: a new one un-archives its thread without notifying, unless the sender is blocked, and fails open. Extends 0022 | Accepted |
 | [0044](0044-auto-clean-does-not-run-when-it-cannot-ask-the-contacts.md) | Auto-clean does not run without contacts access, and asks a strict `isSaved` that throws rather than answering null. Amends 0021 | Accepted |
 | [0045](0045-auto-clean-reaches-the-blocked-folder.md) | Auto-clean reaches the Blocked folder, where age alone decides; the first Blocked clean waits for a confirmed count. Amends 0021 | Accepted |
+| [0053](0053-blocking-says-what-auto-clean-will-then-delete.md) | Blocking warns, with a count, when auto-clean will go on to delete the sender's messages. Follows 0045 | Accepted |
 
 Template:
 
