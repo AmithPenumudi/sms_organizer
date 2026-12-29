@@ -408,6 +408,15 @@ class PhoneLookupContactRepositoryTest {
             assertThat(repository(registration).numbersNamed("Sakura")).containsExactly("+919876500000")
         }
 
+    /** Auto-clean deletes what is not from a contact, so "cannot tell" must not read as "not saved". */
+    @Test
+    fun `asking whether a number is saved throws when contacts are refused`() =
+        runTest {
+            val asked = runCatching { repository(Registration(refused = true)).isSaved("+919876500000") }
+
+            assertThat(asked.exceptionOrNull()).isInstanceOf(SecurityException::class.java)
+        }
+
     private fun saved(
         name: String = "Sakura",
         photoUri: String? = null,
@@ -416,7 +425,7 @@ class PhoneLookupContactRepositoryTest {
     ) = SavedContact(name = name, photoUri = photoUri, lookupKey = lookupKey, contactId = contactId)
 
     private fun TestScope.repository(registration: Registration = Registration()) =
-        PhoneLookupContactRepository(contentResolver(), StandardTestDispatcher(testScheduler)) { observer ->
+        PhoneLookupContactRepository(contentResolver(), StandardTestDispatcher(testScheduler), { true }) { observer ->
             registration.attempts++
             if (registration.refused) {
                 throw SecurityException(

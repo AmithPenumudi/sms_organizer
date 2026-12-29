@@ -1,8 +1,11 @@
 package app.smsorganizer
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import app.smsorganizer.clean.AutoCleanWorker
 import app.smsorganizer.clean.keepAutoCleanScheduled
 import app.smsorganizer.core.classifier.Classifier
@@ -33,12 +36,14 @@ import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.ConversationMetaRepository
 import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteMessages
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.ExportMessages
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.ForgetLabels
+import app.smsorganizer.core.domain.ForgetScheduled
 import app.smsorganizer.core.domain.ImportMessages
 import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
@@ -159,8 +164,17 @@ class AppContainer(
         overrides?.messages ?: TelephonyMessageRepository(application, Dispatchers.IO, stageTrace)
     }
 
+    fun canReadContacts(): Boolean =
+        ContextCompat.checkSelfPermission(application, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+
     private val contactRepository: ContactRepository by lazy {
-        overrides?.contacts ?: PhoneLookupContactRepository(application.contentResolver, Dispatchers.IO)
+        overrides?.contacts
+            ?: PhoneLookupContactRepository(
+                application.contentResolver,
+                Dispatchers.IO,
+                permitted = ::canReadContacts,
+            )
     }
 
     /**
@@ -277,6 +291,7 @@ class AppContainer(
             conversationMeta,
             deleteMessages,
             defaultSmsApp,
+            blockedSenderRepository,
             System::currentTimeMillis,
         )
     }
@@ -492,6 +507,8 @@ class AppContainer(
             reader = SmsBackupXmlReader(),
             messages = messageRepository,
             labels = labelRepository,
+            organised = conversationMeta,
+            blockedSenders = blockedSenderRepository,
             newLabeller = {
                 MessageLabeller(
                     contactRepository,
@@ -545,7 +562,14 @@ class AppContainer(
      * conversation's notification has to come down with it (docs/02 §3.4).
      */
     val deleteConversation: DeleteConversation by lazy {
-        DeleteConversation(messageRepository, notifier, forgetLabels, conversationMeta, reportFailure)
+        DeleteConversation(
+            messageRepository,
+            notifier,
+            forgetLabels,
+            conversationMeta,
+            forgetScheduled::of,
+            reportFailure,
+        )
     }
 
     /**
@@ -586,6 +610,12 @@ class AppContainer(
 
     private val alarmScheduler: AlarmScheduler by lazy { AlarmManagerScheduler(application) }
 
+    /** Senders whose delete is waiting out its undo window: held by the inbox, honoured by the fire path (2.18). */
+    val deleteWindow: DeleteWindow by lazy { DeleteWindow() }
+
+    /** A deleted conversation's scheduled messages go with it (step 2.18). */
+    val forgetScheduled: ForgetScheduled by lazy { ForgetScheduled(scheduledMessages, scheduleMessage, reportFailure) }
+
     val scheduleMessage: ScheduleMessage by lazy {
         ScheduleMessage(scheduledMessages, alarmScheduler, System::currentTimeMillis, reportFailure)
     }
@@ -615,6 +645,7 @@ class AppContainer(
             sendMessage,
             alarmScheduler,
             scheduledProblems,
+            deleteWindow,
             System::currentTimeMillis,
             reportFailure,
         )

@@ -189,6 +189,10 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     session returning to a three-week-old container rebuilt the list and discovered three checks it had never run --
     `tools/ml/test_train_text_classifier.py` and the two ADR-index checks. The same reasoning as rule 13: a check that
     was never run is *not measured*, never "passing".
+15. **A behavioural claim in an ADR or a PR body needs a test that would fail if the claim were false, or must say it is unverified.** A claim read off code is
+    a hypothesis. Instance: ADR-0046 asserted that *Send now* bypasses the undo window; `SendScheduledNow` fires through the same `FireScheduledMessage`,
+    so it is held, and the claim was wrong, and the instruction built on it was wrong too. It was caught at review, by reading, not by a test (rule 14, a
+    compile-list built once goes stale, takes the number between 13 and this).
 
 ## 5. UI and accessibility
 

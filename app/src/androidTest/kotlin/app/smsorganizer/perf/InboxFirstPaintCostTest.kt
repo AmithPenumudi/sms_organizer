@@ -131,7 +131,7 @@ class InboxFirstPaintCostTest {
             .isEqualTo(0)
 
         // The contacts half of building a row, as `summarise` asks it: one lookup per distinct address, cold.
-        val contacts = PhoneLookupContactRepository(recording, Dispatchers.IO)
+        val contacts = PhoneLookupContactRepository(recording, Dispatchers.IO, permitted = { true })
         val contactsStart = SystemClock.elapsedRealtime()
         runBlocking { conversations.flatMap { it.addresses }.distinct().forEach { contacts.lookup(it) } }
         say("EMULATOR_MS contact_lookups", SystemClock.elapsedRealtime() - contactsStart)

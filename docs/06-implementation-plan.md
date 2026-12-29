@@ -3212,6 +3212,18 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
 - **Not built:** lists longer than ten swipes; any new assertion.
 
+### 2.18 A deleted conversation takes its scheduled messages (`TC-SCHED-12`, `TC-SCHED-13`, ADR-0046; owner decision 2026-12-28)
+- Deleting a conversation that has a message scheduled to that person: the message does not send and it is gone, **pending and failed alike**. A message that falls due **inside the ten-second undo window** is held (not sent, not cancelled) and decided when the delete is: commit forgets it, undo lets it send, up to about eleven seconds late (the stated cost).
+- `DeleteConversation` takes the sender and calls `ForgetScheduled`; a shared `DeleteWindow` is held by the inbox and honoured by `FireScheduledMessage`. The matching is the app's own sender key (`SenderParser.blockKey`), not a new rule.
+- **Done when:** TC-SCHED-12 and TC-SCHED-13 pass with their sixteen mutants each seen to kill (docs/07). **Not run:** a real alarm re-armed for eleven seconds on a phone.
+- The other half of a pairing: **block** (step 2.19) refuses while a message is pending; **delete** takes it with it.
+
+### 2.22 An import brings an archived conversation back (`TC-ARCH-05`; ADR-0050; ids allocated by the coordinator)
+- **Why:** import was a third arrival site that FR-M15 did not cover (owner decision, 2026-12-28).
+- **Scope:** one shared implementation of the arrival rule (`ArrivalRule.kt`), used by `ClassifyAndNotify`, `StoreMmsNotification` and `ImportMessages`; docs/10 rule 15.
+- **Done when:** `ImportArrivalTest` passes and its mutants are killed; the existing arrival tests pass unchanged.
+- **Not built:** a notification on import; any change to when a received message un-archives.
+
 ### 2.20 What a block silences, and what it costs (`TC-BLK-09`, `TC-MMS-05`, `TC-MMS-06`; ADR-0048)
 - **Why:** the two halves of FR-M12 disagreed. `Conversation.blockedBy` keeps a group thread with one blocked member in the inbox -- hiding it would hide messages the user never blocked -- while `ClassifyAndNotify` silenced that thread's messages one at a time. 1.6d's own comment argued for the half that is now gone.
 - **Scope:** a block is judged when the message lands, not when it is announced. `IncomingMms.isGroup` (more than one recipient -- the rule the provider already threads by, now written once on the model) is passed to `ClassifyAndNotify`, which suppresses for a blocked sender **unless** the message is a group one. An SMS passes `false` explicitly: it is never a group message, and a default would make that look like an omission.
@@ -3233,6 +3245,35 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
 - **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
+
+### 2.24 A refused provider read is not a zero (step id allocated by the coordinator; no new `TC-` id; ADR-0055)
+- **Why:** the device report read a refused thread-id query as an empty list, so a refusal printed as "0 rows" or "none listed".
+- **Scope:** the id lists report `ERROR:` like the counts; the sections that use them say `UNANSWERABLE`.
+- **Also (step 2.28 is OPEN):** a section that prints the placeholder's code points, privacy-filtered, so the stored bytes can be observed once. **No matcher is changed**, because nobody has observed that it is wrong (ADR-0038 correction).
+- **Done when:** `tools/device/test_device_scripts.py` passes and `mutants_device_scripts.py` kills every mutant; the first run on a phone is the owner's and is not claimed.
+
+### 2.16 Auto-clean stops when it cannot see contacts (owner's decision 2026-12-28; step id allocated by the coordinator)
+
+- `AutoClean` refuses to run, and `preview` to count, without contacts access; the worker logs why.
+- Settings: the switches cannot be turned on then, and a line says contacts access is needed.
+- The contact rule asks `ContactRepository.isSaved`, which throws where `lookup` answers null.
+- **Done when:** `AutoCleanTest` and `PhoneLookupContactRepositoryTest` show no delete without contacts, before or during a run.
+
+### 2.17 Auto-clean reaches the Blocked folder (owner's decision 2026-12-28; step id allocated by the coordinator)
+
+- In Blocked, age alone decides, with either existing switch on; the longer age when both are.
+- Nothing there is deleted until the user has confirmed a count that included it (ADR-0045).
+- **Done when:** the Blocked cases of `AutoCleanTest` and `SettingsAutoCleanTest` pass.
+
+### 2.29 Blocking says what auto-clean will delete (owner's decision 2026-12-29; step id allocated by the coordinator)
+
+- Block shows a count and asks, only when a run would really delete the sender's messages (ADR-0053).
+- **Done when:** the step 2.29 cases of `AutoCleanTest`, `ConversationViewModelTest` and `BlockWarningDialogTest` pass.
+
+### 2.27 An instrumented failure shows where it failed in our code (step id allocated by the coordinator; no new `TC-` id)
+
+- `tools/smoke/instrumented.sh` printed the first four lines of a trace. It now prints an excerpt that keeps our own frames (ADR-0057).
+- **Done when:** `test-instrumented.sh` shows a frame of ours from below line 4, and every mutant in `mutants-instrumented.py` fails it.
 
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.

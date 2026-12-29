@@ -5,12 +5,14 @@ import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.Contact
+import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Reason
+import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
@@ -32,6 +34,7 @@ class AutoCleanTest {
     private val messages = FakeMessageRepository()
     private val labels = FakeLabelRepository()
     private val saved = mutableMapOf<String, Contact>()
+    private val contacts = FakeContactRepository(saved)
     private val pins = FakeConversationMetaRepository()
     private val delete = DeleteMessages(messages, forgetNothing(messages))
     private var holdsRole = true
@@ -43,7 +46,8 @@ class AutoCleanTest {
 
             override fun isSmsRoleAvailable() = true
         }
-    private val clean = AutoClean(messages, labels, FakeContactRepository(saved), pins, delete, role) { NOW }
+    private val blockList = FakeBlockedSenderRepository()
+    private val clean = AutoClean(messages, labels, contacts, pins, delete, role, blockList) { NOW }
 
     private val otpsOn = AutoCleanSettings(otpEnabled = true, otpDays = 7)
     private val promosOn = AutoCleanSettings(promoEnabled = true, promoDays = 30)
@@ -387,8 +391,221 @@ class AutoCleanTest {
             val result = clean.run(bothOn)
 
             assertThat(messages.deletedMessages).isEmpty()
-            assertThat(result).isEqualTo(AutoClean.Result(otps = 0, promotions = 0))
+            assertThat(result).isEqualTo(AutoClean.Result(0, 0, AutoClean.Refusal.NOT_SMS_APP))
         }
+
+    /** Without contacts access every friend looks like a stranger, so nothing runs (step 2.16). */
+    @Test
+    fun `without contacts access a run deletes nothing`() =
+        runTest {
+            code(1)
+            contacts.permitted = false
+            contacts.answers = false
+
+            val result = clean.run(bothOn)
+
+            assertThat(messages.deletedMessages).isEmpty()
+            assertThat(result.refused).isEqualTo(AutoClean.Refusal.NO_CONTACTS_ACCESS)
+        }
+
+    /** The permission check said yes and the lookup is refused: the role can go mid-run, and so can this. */
+    @Test
+    fun `a lookup refused after the check fails the run and deletes nothing`() =
+        runTest {
+            code(1)
+            contacts.answers = false
+
+            val failure = runCatching { clean.run(bothOn) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+            assertThat(messages.deletedMessages).isEmpty()
+        }
+
+    @Test
+    fun `without contacts access there is no count to confirm`() =
+        runTest {
+            code(1)
+            contacts.permitted = false
+
+            val failure = runCatching { clean.preview(bothOn) }.exceptionOrNull()
+
+            assertThat(failure).isInstanceOf(SecurityException::class.java)
+        }
+
+    // ---- the Blocked folder (step 2.17) ----
+
+    /** Every protection is for a message the user might still want; blocking says they do not. */
+    @Test
+    fun `in Blocked an old message goes whatever it is`() =
+        runTest {
+            saved[BLOCKED] = Contact("Sakura")
+            inBlocked(1, isRead = false)
+            inBlocked(2, box = MessageBox.SENT)
+            inBlocked(3, timestamp = 0) // undated: deliberate, the owner's choice
+            inBlocked(4, body = "You paid Rs 500 from a/c XX1234")
+            pins.setPinned(listOf(9), pinned = true, now = 1)
+
+            val result = clean.run(otpsOn.copy(blockedCountSeen = true))
+
+            assertThat(messages.deletedMessages.flatten()).containsExactly(ref(1), ref(2), ref(3), ref(4))
+            assertThat(result).isEqualTo(AutoClean.Result(0, 0, blocked = 4))
+        }
+
+    @Test
+    fun `in Blocked a newer message stays, and so do a draft and an unsent one`() =
+        runTest {
+            inBlocked(1, ageDays = 6.0)
+            inBlocked(2, box = MessageBox.DRAFT)
+            inBlocked(3, box = MessageBox.OUTBOX)
+            inBlocked(4, box = MessageBox.FAILED)
+            inBlocked(5, box = MessageBox.QUEUED)
+            inBlocked(6, box = MessageBox.UNKNOWN)
+
+            assertThat(selected(otpsOn).blocked).isEmpty()
+        }
+
+    @Test
+    fun `with both switches on Blocked uses the longer age`() =
+        runTest {
+            inBlocked(1, ageDays = 20.0)
+            inBlocked(2, ageDays = 40.0)
+
+            assertThat(selected(bothOn).blocked).containsExactly(ref(2))
+            assertThat(selected(promosOn).blocked).containsExactly(ref(2))
+            assertThat(selected(otpsOn).blocked).containsExactly(ref(1), ref(2))
+        }
+
+    @Test
+    fun `with neither switch on Blocked is left alone`() =
+        runTest {
+            inBlocked(1)
+
+            assertThat(selected(AutoCleanSettings()).blocked).isEmpty()
+        }
+
+    /** The folder's own rule: a group with one member not blocked is in the inbox. */
+    @Test
+    fun `a group thread with someone not blocked is not in Blocked`() =
+        runTest {
+            inBlocked(1, isRead = false)
+            messages.conversations.value = listOf(conversation(9, listOf(BLOCKED, "+919876500001")))
+
+            assertThat(selected(otpsOn).blocked).isEmpty()
+        }
+
+    @Test
+    fun `the count shown includes Blocked, and a run takes at most the cap of it`() =
+        runTest {
+            repeat(AutoClean.CAP_PER_RUN + 1) { inBlocked(it + 1L) }
+
+            assertThat(clean.preview(otpsOn).total).isEqualTo(AutoClean.CAP_PER_RUN + 1)
+            assertThat(clean.run(otpsOn.copy(blockedCountSeen = true)).blocked).isEqualTo(AutoClean.CAP_PER_RUN)
+        }
+
+    /** A switch turned on before this step was consented to for less: nothing in Blocked until the count is seen. */
+    @Test
+    fun `until the count has been seen a run leaves Blocked alone and cleans the rest`() =
+        runTest {
+            inBlocked(1)
+            code(2)
+
+            val result = clean.run(otpsOn)
+
+            assertThat(messages.deletedMessages.flatten()).containsExactly(ref(2))
+            assertThat(result).isEqualTo(AutoClean.Result(1, 0))
+            assertThat(clean.preview(otpsOn).blocked).isEqualTo(1)
+        }
+
+    /** Switching off the longer one shortens Blocked's age, so more goes: it has to be confirmed. */
+    @Test
+    fun `a change that shortens the age in Blocked counts as enlarging`() {
+        assertThat(bothOn.isEnlargedBy(bothOn.copy(promoEnabled = false))).isTrue()
+        assertThat(bothOn.isEnlargedBy(bothOn.copy(otpEnabled = false))).isFalse()
+        assertThat(bothOn.isEnlargedBy(AutoCleanSettings())).isFalse()
+    }
+
+    private fun conversation(
+        threadId: Long,
+        addresses: List<String>,
+    ) = Conversation(
+        threadId = threadId,
+        timestamp = 1_000L,
+        snippet = "x",
+        messageCount = 1,
+        isRead = true,
+        recipientIds = addresses.indices.map { it.toLong() },
+        addresses = addresses,
+    )
+
+    @Suppress("LongParameterList")
+    private suspend fun inBlocked(
+        id: Long,
+        body: String = "Flat 50% off today",
+        ageDays: Double = 40.0,
+        timestamp: Long? = null,
+        isRead: Boolean = true,
+        box: MessageBox = MessageBox.INBOX,
+    ) {
+        blockList.blockAddress(BLOCKED)
+        messages.conversations.value = listOf(conversation(9, listOf(BLOCKED)))
+        add(id, body, Category.PERSONAL, null, Reason.CONTENT, ageDays, null, timestamp, isRead, box, BLOCKED)
+        inThread(9, id)
+    }
+
+    // ---- what blocking would delete (step 2.29) ----
+
+    @Test
+    fun `blocking is counted as what goes now and what goes later`() =
+        runTest {
+            fromSender(1, ageDays = 40.0)
+            fromSender(2, ageDays = 40.0, box = MessageBox.SENT)
+            fromSender(3, ageDays = 2.0)
+            fromSender(4, box = MessageBox.DRAFT)
+            pins.setPinned(listOf(9), pinned = true, now = 1)
+
+            val impact = clean.blockImpact(BLOCKED, otpsOn.copy(blockedCountSeen = true))
+
+            assertThat(impact).isEqualTo(AutoClean.BlockImpact(now = 2, later = 1, days = 7))
+            assertThat(messages.deletedMessages).isEmpty()
+        }
+
+    /** A warning about a deletion that will not happen teaches the user to tap through. */
+    @Test
+    fun `there is nothing to warn about unless a run would delete in Blocked`() =
+        runTest {
+            fromSender(1, ageDays = 40.0)
+            val on = otpsOn.copy(blockedCountSeen = true)
+
+            assertThat(clean.blockImpact(BLOCKED, AutoCleanSettings(blockedCountSeen = true))).isNull()
+            assertThat(clean.blockImpact(BLOCKED, otpsOn)).isNull()
+            holdsRole = false
+            assertThat(clean.blockImpact(BLOCKED, on)).isNull()
+            holdsRole = true
+            contacts.permitted = false
+            assertThat(clean.blockImpact(BLOCKED, on)).isNull()
+        }
+
+    /** In a group with someone not blocked, blocking this sender moves nothing to Blocked. */
+    @Test
+    fun `only the threads the block would move are counted`() =
+        runTest {
+            fromSender(1, ageDays = 40.0)
+            messages.conversations.value = listOf(conversation(9, listOf(BLOCKED, "+919876500001")))
+
+            assertThat(clean.blockImpact(BLOCKED, otpsOn.copy(blockedCountSeen = true))).isNull()
+        }
+
+    /** A thread from [BLOCKED], not yet blocked. */
+    private suspend fun fromSender(
+        id: Long,
+        ageDays: Double = 40.0,
+        box: MessageBox = MessageBox.INBOX,
+    ) {
+        messages.conversations.value = listOf(conversation(9, listOf(BLOCKED)))
+        add(id, "See you", Category.PERSONAL, null, Reason.CONTENT, ageDays, null, null, true, box, BLOCKED)
+        inThread(9, id)
+        messages.messages.value = messages.pageable.filter { it.threadId == 9L }
+    }
 
     // ---- pinned conversations (FR-M16, step 2.5a) ----
 
@@ -539,6 +756,7 @@ class AutoCleanTest {
 
     private companion object {
         const val NOW = 1_800_000_000_000L
+        const val BLOCKED = "+919876500000"
         val DAY = TimeUnit.DAYS.toMillis(1)
     }
 }

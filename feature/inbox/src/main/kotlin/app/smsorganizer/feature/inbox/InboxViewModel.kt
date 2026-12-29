@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.DeleteConversation
+import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MoveConversation
@@ -14,6 +15,7 @@ import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.domain.ScanProgressSource
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.ConversationSummary
+import app.smsorganizer.core.model.SenderBlockKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class InboxViewModel(
     observeInbox: ObserveInbox,
     private val deleteConversation: DeleteConversation,
+    private val deleteWindow: DeleteWindow,
     private val markConversationRead: MarkConversationRead,
     private val markAllRead: MarkAllRead,
     moveConversation: MoveConversation,
@@ -146,8 +149,11 @@ class InboxViewModel(
                 // it to go and it goes.
                 rows.firstOrNull { it.threadId == threadId }?.timestamp ?: Long.MAX_VALUE
             }
+        // Who each conversation is with, read now: after the delete there is no row to ask, and the delete takes that
+        // person's scheduled messages with it (step 2.18). Null for a group, which has no single recipient.
+        val senders = rows.filter { it.threadId in baselines }.associate { it.threadId to it.sender }
         selected.value = emptySet()
-        startDelete(baselines)
+        startDelete(baselines, senders)
     }
 
     fun onUndoDelete() {
@@ -187,7 +193,10 @@ class InboxViewModel(
      * instead would be a delete that silently did not happen, after the user
      * watched three rows disappear.
      */
-    private fun startDelete(baselines: Map<Long, Long>) {
+    private fun startDelete(
+        baselines: Map<Long, Long>,
+        senders: Map<Long, SenderBlockKey?>,
+    ) {
         // Not tidiness: without this an empty delete would `cancel()` the
         // window below and clear `pending`, so a delete still waiting out its
         // undo would quietly never happen.
@@ -195,25 +204,37 @@ class InboxViewModel(
         val superseded = pending.value
         window?.cancel()
         pending.value = baselines.keys
+        // Held for the whole window: a scheduled message to one of these people that comes due now is neither sent
+        // nor cancelled, and is decided when the delete is (step 2.18). Released in `finally`, so an undo (which
+        // cancels this coroutine) releases it too -- and only after the delete has taken that person's scheduled
+        // messages with it.
+        val held = baselines.keys.mapNotNull { senders[it] }
+        deleteWindow.hold(held)
         window =
             viewModelScope.launch {
-                // A second gesture while a window is open commits the first:
-                // the user has moved on, and two open windows would need two
-                // undo bars (step 1.6c).
-                superseded.forEach { threadId -> guarded { deleteConversation(threadId) } }
-                val spared = mutableSetOf<Long>()
-                withTimeoutOrNull(UNDO_WINDOW_MS) {
-                    conversations.filterNotNull().collect { rows ->
-                        baselines.forEach { (threadId, since) ->
-                            if (threadId !in spared && rows.hasNewerMessage(threadId, since)) {
-                                spared += threadId
-                                pending.value = pending.value - threadId
+                try {
+                    // A second gesture while a window is open commits the first:
+                    // the user has moved on, and two open windows would need two
+                    // undo bars (step 1.6c).
+                    superseded.forEach { threadId -> guarded { deleteConversation(threadId, senders[threadId]) } }
+                    val spared = mutableSetOf<Long>()
+                    withTimeoutOrNull(UNDO_WINDOW_MS) {
+                        conversations.filterNotNull().collect { rows ->
+                            baselines.forEach { (threadId, since) ->
+                                if (threadId !in spared && rows.hasNewerMessage(threadId, since)) {
+                                    spared += threadId
+                                    pending.value = pending.value - threadId
+                                }
                             }
                         }
                     }
+                    (baselines.keys - spared).forEach { threadId ->
+                        guarded { deleteConversation(threadId, senders[threadId]) }
+                    }
+                    pending.value = pending.value - baselines.keys
+                } finally {
+                    deleteWindow.release(held)
                 }
-                (baselines.keys - spared).forEach { threadId -> guarded { deleteConversation(threadId) } }
-                pending.value = pending.value - baselines.keys
             }
     }
 
