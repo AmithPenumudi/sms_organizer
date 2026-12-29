@@ -13,7 +13,7 @@ class ReplyToConversationTest {
     private val gateway = FakeSmsGateway()
     private val reply =
         ReplyToConversation(
-            sendMessage = SendMessage(messages, gateway, now = { SENT_AT }),
+            sendMessage = SendMessage(messages, gateway, RecipientGuard { true }, now = { SENT_AT }),
             markConversationRead = MarkConversationRead(messages, notifier),
         )
 

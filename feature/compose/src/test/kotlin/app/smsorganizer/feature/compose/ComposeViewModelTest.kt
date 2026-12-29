@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.compose
 
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Message
@@ -117,6 +118,36 @@ class ComposeViewModelTest {
             val sent = gateway.sent.single()
             assertThat(sent.address).isEqualTo("+919876500000")
             assertThat(sent.body).isEqualTo("on my way")
+        }
+
+    /** Step 2.19, ADR-0047: a blocked contact is not messaged, and the words come back with a reason. */
+    @Test
+    fun `sending to a blocked contact keeps the words, stores nothing and says why`() =
+        runTest(dispatcher) {
+            allowed = false
+            val viewModel = viewModel(address = "+919876500000", body = "on my way")
+
+            viewModel.onSend()
+            testScheduler.advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.draft).isEqualTo("on my way")
+            assertThat(viewModel.uiState.value.scheduleNotice).isEqualTo(ScheduleNotice.RecipientBlocked)
+            assertThat(messages.sent).isEmpty()
+            assertThat(gateway.sent).isEmpty()
+        }
+
+    @Test
+    fun `scheduling to a blocked contact keeps the words, makes no row and says why`() =
+        runTest(dispatcher) {
+            allowed = false
+            val viewModel = viewModel(address = "+919876500000", body = "happy birthday")
+
+            viewModel.onSchedule(LATER)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.draft).isEqualTo("happy birthday")
+            assertThat(viewModel.uiState.value.scheduleNotice).isEqualTo(ScheduleNotice.RecipientBlocked)
+            assertThat(scheduled.rows).isEmpty()
         }
 
     /**
@@ -365,13 +396,17 @@ class ComposeViewModelTest {
         assertThat(viewModel().canScheduleExact()).isTrue()
     }
 
+    /** Whether the recipient may be messaged: set to false for the blocked-contact cases (step 2.19). */
+    private var allowed = true
+    private val guard = RecipientGuard { allowed }
+
     private fun viewModel(
         address: String? = null,
         body: String? = null,
     ) = ComposeViewModel(
-        sendMessage = SendMessage(messages, gateway) { NOW },
+        sendMessage = SendMessage(messages, gateway, guard) { NOW },
         simRepository = sims,
-        scheduleMessage = ScheduleMessage(scheduled, alarms, { NOW }) { _, _ -> },
+        scheduleMessage = ScheduleMessage(scheduled, alarms, guard, { NOW }) { _, _ -> },
         address = address,
         body = body,
     )

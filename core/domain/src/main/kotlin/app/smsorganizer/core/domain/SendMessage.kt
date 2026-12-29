@@ -28,6 +28,7 @@ import app.smsorganizer.core.model.SendOutcome
 class SendMessage(
     private val messages: MessageRepository,
     private val gateway: SmsGateway,
+    private val recipients: RecipientGuard,
     private val now: () -> Long,
 ) {
     /**
@@ -54,6 +55,9 @@ class SendMessage(
         when (val attempt = attempt(address, body, subscriptionId)) {
             is SendAttempt.NothingToSend -> null
 
+            // Refused before anything was stored (step 2.19): a screen says so, and nothing is thrown away silently.
+            is SendAttempt.BlockedRecipient -> throw RecipientBlockedException()
+
             is SendAttempt.Handed -> attempt.stored
 
             // Still thrown: the caller is a receiver or a service that has to log it, the same bargain
@@ -73,6 +77,10 @@ class SendMessage(
         subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
     ): SendAttempt {
         if (address.isBlank() || body.isBlank()) return SendAttempt.NothingToSend
+        // At the send boundary, before the row exists (step 2.19, ADR-0047): the composer, the new-message screen, a
+        // forward, a notification reply, the call screen's quick reply and a scheduled message's fire all come through
+        // here, so none of them can reach a blocked contact.
+        if (!recipients.allows(address)) return SendAttempt.BlockedRecipient
 
         val stored =
             messages.insertOutgoing(
@@ -102,6 +110,9 @@ class SendMessage(
 sealed interface SendAttempt {
     /** A blank address or body: nothing was stored and nothing sent. */
     data object NothingToSend : SendAttempt
+
+    /** The recipient is blocked (step 2.19): nothing was stored and nothing sent. */
+    data object BlockedRecipient : SendAttempt
 
     /** Stored and handed to the radio. */
     data class Handed(

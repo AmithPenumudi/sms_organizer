@@ -13,6 +13,7 @@ import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
+import app.smsorganizer.core.domain.RecipientBlockedException
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
@@ -163,7 +164,15 @@ class ConversationViewModel(
         val subscriptionId = state.sendingSubscriptionId
         draft.value = ""
 
-        launchReporting("send") { sendMessage(recipient, body, subscriptionId) }
+        launchReporting("send") {
+            try {
+                sendMessage(recipient, body, subscriptionId)
+            } catch (blocked: RecipientBlockedException) {
+                // Refused before anything was stored (step 2.19): the words come back, and the screen says why.
+                draft.value = body
+                scheduling.recipientBlocked()
+            }
+        }
     }
 
     /**
@@ -180,7 +189,13 @@ class ConversationViewModel(
 
     /** The Retry on a failed bubble, which is step 1.4c's `RetrySend`. */
     fun onRetry(messageId: Long) {
-        launchReporting("retry") { retrySend(messageId) }
+        launchReporting("retry") {
+            try {
+                retrySend(messageId)
+            } catch (blocked: RecipientBlockedException) {
+                scheduling.recipientBlocked()
+            }
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import app.smsorganizer.core.designsystem.ComposerTestTags
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.testing.FakeAlarmScheduler
@@ -63,12 +64,13 @@ class ComposeRouteTest {
     private fun show(onSent: (Long) -> Unit) {
         val viewModel =
             ComposeViewModel(
-                sendMessage = SendMessage(messages, gateway) { NOW },
+                sendMessage = SendMessage(messages, gateway, RecipientGuard { true }) { NOW },
                 simRepository = FakeSimRepository(),
                 scheduleMessage =
                     ScheduleMessage(
                         FakeScheduledMessageRepository(),
                         FakeAlarmScheduler(),
+                        RecipientGuard { true },
                         { NOW },
                     ) { _, _ -> },
                 address = "+919876500000",

@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.smsorganizer.core.domain.DiscardScheduled
 import app.smsorganizer.core.domain.FireScheduledMessage
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.ReplyToConversation
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScheduledProblems
@@ -77,20 +78,20 @@ class NotificationActionReceiverTest {
         app.markConversationRead = markRead
         app.replyToConversation =
             ReplyToConversation(
-                sendMessage = SendMessage(messages, gateway, now = { SENT_AT }),
+                sendMessage = SendMessage(messages, gateway, RecipientGuard { true }, now = { SENT_AT }),
                 markConversationRead = markRead,
             )
-        app.retrySend = RetrySend(messages, gateway, notifier)
+        app.retrySend = RetrySend(messages, gateway, notifier, RecipientGuard { true })
         val problems = ScheduledProblems(scheduledNotifier, notifier, FakeContactRepository()) { _, _ -> }
         val fire =
             FireScheduledMessage(
                 scheduled,
-                SendMessage(messages, gateway) { SENT_AT },
+                SendMessage(messages, gateway, RecipientGuard { true }) { SENT_AT },
                 alarms,
                 problems,
                 { SENT_AT },
             ) { _, _ -> }
-        app.sendScheduledNow = SendScheduledNow(scheduled, fire, problems) { SENT_AT }
+        app.sendScheduledNow = SendScheduledNow(scheduled, fire, problems, RecipientGuard { true }) { SENT_AT }
         app.discardScheduled = DiscardScheduled(scheduled, alarms, problems) { _, _ -> }
         app.applicationScope = this
     }

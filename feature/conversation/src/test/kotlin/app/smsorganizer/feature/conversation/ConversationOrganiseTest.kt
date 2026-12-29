@@ -19,6 +19,7 @@ import app.smsorganizer.core.domain.MarkRead
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
+import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.RetrySend
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
@@ -81,8 +82,8 @@ class ConversationOrganiseTest {
                     meta,
                     UnconfinedTestDispatcher(),
                 ),
-            sendMessage = SendMessage(messages, FakeSmsGateway()) { 0L },
-            retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier()),
+            sendMessage = SendMessage(messages, FakeSmsGateway(), RecipientGuard { true }) { 0L },
+            retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier(), RecipientGuard { true }),
             downloadWaitingMms = DownloadWaitingMms(messages, {}) { 0L },
             blockSender = BlockSender(FakeBlockedSenderRepository()),
             deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
@@ -95,6 +96,7 @@ class ConversationOrganiseTest {
                 ScheduleMessage(
                     FakeScheduledMessageRepository(),
                     FakeAlarmScheduler(),
+                    RecipientGuard { true },
                     { 5L },
                 ) { _, _ -> },
             muteConversation = MuteConversation(meta),
