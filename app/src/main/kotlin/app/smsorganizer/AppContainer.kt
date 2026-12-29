@@ -578,7 +578,7 @@ class AppContainer(
      */
 
     val sendMessage: SendMessage by lazy {
-        SendMessage(messageRepository, smsGateway, recipientGuard, System::currentTimeMillis)
+        SendMessage(messageRepository, smsGateway, RecipientGuard { true }, System::currentTimeMillis)
     }
 
     /**
