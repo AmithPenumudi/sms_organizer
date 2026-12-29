@@ -1,5 +1,7 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.SenderBlockKey
+
 /**
  * Deletes a conversation and takes its notification down (FR-M10, step 1.6c).
  *
@@ -32,9 +34,18 @@ class DeleteConversation(
     private val notifier: Notifier,
     private val forget: ForgetLabels,
     private val organised: ConversationMetaRepository,
+    /** Step 2.18: the conversation's scheduled messages go with it (`ForgetScheduled.of`). */
+    private val forgetScheduled: suspend (SenderBlockKey) -> Unit,
     private val reportFailure: (String, Throwable) -> Unit,
 ) {
-    suspend operator fun invoke(threadId: Long) {
+    /**
+     * @param sender who the conversation is with, as the app keys a sender, or null for a group and a thread with no
+     * recipient left: a scheduled message is to one recipient, so a group has nothing to take with it.
+     */
+    suspend operator fun invoke(
+        threadId: Long,
+        sender: SenderBlockKey? = null,
+    ) {
         messages.deleteConversation(threadId)
         notifier.cancel(threadId)
         forget.ofThread(threadId)
@@ -49,5 +60,9 @@ class DeleteConversation(
         ) {
             reportFailure("forgetOrganised", failure)
         }
+        // Its scheduled messages, last: they are the one part that can still *send*, and a failure here is
+        // `ForgetScheduled`'s
+        // to report and not this delete's.
+        sender?.let { forgetScheduled(it) }
     }
 }
