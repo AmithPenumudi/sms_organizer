@@ -30,8 +30,18 @@ class FireScheduledMessageTest {
     private val appNotifier = FakeNotifier()
     private val contacts = FakeContactRepository()
     private val problems = ScheduledProblems(scheduledNotifier, appNotifier, contacts) { stage, _ -> failures += stage }
+    private val deleteWindow = DeleteWindow()
     private val fire =
-        FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, problems, { now }) { stage, _ ->
+        FireScheduledMessage(
+            repo,
+            SendMessage(messages, gateway) {
+                now
+            },
+            alarms,
+            problems,
+            deleteWindow,
+            { now },
+        ) { stage, _ ->
             failures += stage
         }
     private val schedule = ScheduleMessage(repo, alarms, { now - 120_000 }) { _, _ -> }
@@ -356,7 +366,14 @@ class FireScheduledMessageTest {
             val saved = FakeContactRepository(mapOf("+919876500000" to Contact(name = "Asha")))
             val named = ScheduledProblems(scheduledNotifier, appNotifier, saved) { _, _ -> }
             val namedFire =
-                FireScheduledMessage(repo, SendMessage(messages, gateway) { now }, alarms, named, { now }) { _, _ -> }
+                FireScheduledMessage(
+                    repo,
+                    SendMessage(messages, gateway) { now },
+                    alarms,
+                    named,
+                    deleteWindow,
+                    { now },
+                ) { _, _ -> }
             val withName = scheduled(address = "+919876500000")
             val without = scheduled(address = "+919999999999")
             messages.insertOutgoingFailure = SecurityException("no SMS role")

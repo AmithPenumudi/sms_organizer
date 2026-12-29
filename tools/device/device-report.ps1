@@ -120,15 +120,23 @@ echo "## sms_unread"
 ask content://sms/inbox _id "read=0"
 echo "## mms_total"
 ask content://mms _id
-rm -f $Q
+# The id lists are read the way the counts are: a refusal is ONE `ERROR:` line, never an empty list. An empty list is a
+# plausible answer ("no rows in blank threads"), which is exactly what a refusal must not be mistaken for (step 2.24).
+ids() {
+  if [ -n "$3" ]; then content query --uri "$1" --projection "$2" --where "$3" > $Q 2>&1
+  else content query --uri "$1" --projection "$2" > $Q 2>&1; fi
+  bad=$(grep -v '^Row:' $Q | grep -v '^No result found' | head -1)
+  if [ -n "$bad" ]; then echo "ERROR: $bad"; else grep '^Row:' $Q; fi
+}
 echo "## blank_thread_ids"
-content query --uri "$C" --projection _id --where "snippet IS NULL OR snippet=''"
+ids "$C" _id "snippet IS NULL OR snippet=''"
 echo "## zero_message_thread_ids"
-content query --uri "$C" --projection _id --where "message_count=0"
+ids "$C" _id "message_count=0"
 echo "## sms_thread_ids"
-content query --uri content://sms --projection thread_id
+ids content://sms thread_id
 echo "## mms_thread_ids"
-content query --uri content://mms --projection thread_id
+ids content://mms thread_id
+rm -f $Q
 echo "## end"
 '@
 
@@ -186,6 +194,29 @@ elif [ "$total" -eq 0 ]; then echo "UNANSWERABLE: dumpsys notification listed no
 else grep 'NotificationRecord' $N | grep -c 'pkg=%PKG%'; fi
 rm -f $N
 echo "## end_unread"
+'@
+
+# Row 2.28 (the stored bytes of the provider's placeholder, which nobody has observed): `canonical-addresses` holds real phone
+# numbers, so this selects ONLY rows whose address contains UNKNOWN_SENDER (any case) and no digit, and prints those as hex
+# BYTES (decoded to code points on the computer, so the raw string is never printed). It also prints how many rows it searched,
+# so "no row matched" means every row was read. Nothing else leaves the phone.
+$ProbeCanonical = @'
+#!/system/bin/sh
+Q=/data/local/tmp/dr-canon.out
+content query --uri content://mms-sms/canonical-addresses --projection address > $Q 2>&1
+echo "## ca_searched"
+n=$(grep -c '^Row:' $Q 2>/dev/null)
+bad=$(grep -v '^Row:' $Q | grep -v '^No result found' | head -1)
+if [ -z "$n" ]; then echo "ERROR: could not read the query output"
+elif [ "$n" -eq 0 ] && [ -n "$bad" ]; then echo "ERROR: $bad"
+else echo "$n"; fi
+echo "## ca_matches"
+sed -n 's/^Row: [0-9]* address=//p' $Q | grep -i 'UNKNOWN_SENDER' | grep -v '[0-9]' | while IFS= read -r v; do
+  printf '%s' "$v" | od -An -v -tx1 | tr -d ' \n'
+  echo
+done
+rm -f $Q
+echo "## end_ca"
 '@
 
 # Pushes a device script, runs it, removes it, and returns the output lines.
@@ -285,6 +316,14 @@ function CountText([string] $name) {
   $v = ($section[$name] | Select-Object -First 1)
   return "UNANSWERABLE ($(if ($v) { "$v".Trim() } else { 'the probe printed nothing for it' }))"
 }
+# The first `ERROR:` line of an id list the probe could not read, or $null when it read it (step 2.24). A refused list is
+# NOT an empty one: counting it as empty prints "0 rows" for a query the provider never answered.
+function Refusal([string] $name) {
+  if (-not $section.ContainsKey($name)) { return "the probe printed no section for it" }
+  $hit = $section[$name] | Where-Object { $_ -match '^ERROR: ' } | Select-Object -First 1
+  if ($hit) { return "$hit".Trim() }
+  return $null
+}
 function Ids([string] $name, [string] $col) {
   $out = New-Object System.Collections.Generic.List[int]
   foreach ($line in $section[$name]) {
@@ -328,12 +367,20 @@ foreach ($t in $blankSet) {
     if ($perThread[$t] -gt $biggestBlank) { $biggestBlank = $perThread[$t] }
   }
 }
+$idRefusals = @('blank_thread_ids', 'sms_thread_ids', 'mms_thread_ids') | Where-Object { Refusal $_ }
 Say ""
 Say "== the cold-open preview cost =="
-Say "blank threads counted  : $($blankSet.Count)"
-Say "message rows in them   : $rowsInBlank      <- rows the unbounded query returns"
-Say "biggest blank thread   : $biggestBlank rows"
-Say "rows per preview       : $(if ($blankSet.Count -gt 0) { [math]::Round($rowsInBlank / $blankSet.Count, 1) } else { 'n/a' })  (1.0 would be the fix)"
+if ($idRefusals) {
+  # Not zeros: a read the provider refused says nothing about how many rows there are.
+  foreach ($n in $idRefusals) { Say "UNANSWERABLE           : $n -- $(Refusal $n)" }
+  Say "blank threads counted  : UNANSWERABLE"
+  Say "message rows in them   : UNANSWERABLE"
+} else {
+  Say "blank threads counted  : $($blankSet.Count)"
+  Say "message rows in them   : $rowsInBlank      <- rows the unbounded query returns"
+  Say "biggest blank thread   : $biggestBlank rows"
+  Say "rows per preview       : $(if ($blankSet.Count -gt 0) { [math]::Round($rowsInBlank / $blankSet.Count, 1) } else { 'n/a' })  (1.0 would be the fix)"
+}
 
 # ---- 1a. one zero-message thread (row 2.8l-a, second half) -----------------
 # The provider lists some threads that hold no message rows. Either they really
@@ -346,6 +393,8 @@ Say "== zero-message thread, rows by thread id (row 2.8l-a) =="
 $zeroIds = Ids 'zero_message_thread_ids' '_id'
 if ($threadsEmpty -lt 0) {
   Say "NOT ASKED: the zero-message count above is UNANSWERABLE"
+} elseif (Refusal 'zero_message_thread_ids') {
+  Say "UNANSWERABLE: the read of the zero-message thread ids was refused -- $(Refusal 'zero_message_thread_ids')"
 } elseif ($zeroIds.Count -lt 1) {
   Say "NOT ASKED: this provider lists no thread with zero messages"
 } else {
@@ -376,7 +425,9 @@ $busiest = ($perThread.GetEnumerator() | Sort-Object -Property Value -Descending
 Say ""
 Say "== sub-select, accepted or refused =="
 Say "probe in this copy      : yes"
-if ($busiest.Count -lt 1) {
+if ($idRefusals) {
+  Say "NOT ASKED: the thread ids it needs were refused above, which is not the same as there being none"
+} elseif ($busiest.Count -lt 1) {
   Say "NOT ASKED: no thread ids to ask about"
 } else {
   $ids = ($busiest -join ',')
@@ -402,6 +453,43 @@ if ($busiest.Count -lt 1) {
     } else {
       Say "$name : $($rows[$name]) rows (3 or fewer means the sub-select is honoured)"
     }
+  }
+}
+
+# ---- 1c. the provider's placeholder, as stored (step 2.28) --------------------
+# ADR-0038 took `'UNKNOWN_SENDER!'` from two screenshots, which cannot tell an ASCII quote from a look-alike. This asks the
+# phone for the code points. Privacy: the phone selects only rows holding UNKNOWN_SENDER (any case) and no digit, prints
+# them as hex bytes, and counts every row it searched. Here the bytes become CODE POINTS ONLY: the string itself is never
+# printed, and a length alone would not tell the quote characters apart.
+
+function Get-CodepointText([string] $hex) {
+  $bytes = New-Object System.Collections.Generic.List[byte]
+  for ($i = 0; $i + 1 -lt $hex.Length; $i += 2) { $bytes.Add([Convert]::ToByte($hex.Substring($i, 2), 16)) }
+  $text = [Text.Encoding]::UTF8.GetString($bytes.ToArray())
+  $points = New-Object System.Collections.ArrayList
+  for ($i = 0; $i -lt $text.Length; $i++) {
+    [void] $points.Add(('U+{0:X4}' -f [char]::ConvertToUtf32($text, $i)))
+    if ([char]::IsHighSurrogate($text[$i])) { $i++ }
+  }
+  return ($points -join ' ')
+}
+
+Say ""
+Say "== the provider's placeholder address, as stored (step 2.28) =="
+$ca = Split-Sections (Invoke-DeviceScript 'dr-canon' $ProbeCanonical)
+$caSearched = ($ca['ca_searched'] | Select-Object -First 1)
+if (-not $ca.ContainsKey('end_ca')) {
+  Say "UNANSWERABLE: the device script stopped before its end marker"
+} elseif ($caSearched -notmatch '^\s*\d+\s*$') {
+  Say "UNANSWERABLE: canonical-addresses could not be read -- $(if ($caSearched) { "$caSearched".Trim() } else { 'the probe printed nothing' })"
+} else {
+  $caMatches = @($ca['ca_matches'] | Where-Object { $_.Trim().Length -gt 0 })
+  Say "rows searched          : $($caSearched.Trim())  (every row of canonical-addresses was read)"
+  if ($caMatches.Count -eq 0) {
+    Say "no row matched         : none holds UNKNOWN_SENDER without a digit, among the $($caSearched.Trim()) searched"
+  } else {
+    Say "rows that matched      : $($caMatches.Count)  (code points only; the text itself is not printed)"
+    foreach ($m in $caMatches) { Say "code points             : $(Get-CodepointText $m.Trim())" }
   }
 }
 

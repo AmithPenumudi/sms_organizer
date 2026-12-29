@@ -222,7 +222,14 @@ class DataStoreSettingsRepositoryTest {
     @Test
     fun `every field of auto-clean survives a restart`() =
         runTest {
-            val chosen = AutoCleanSettings(otpEnabled = true, otpDays = 3, promoEnabled = true, promoDays = 60)
+            val chosen =
+                AutoCleanSettings(
+                    otpEnabled = true,
+                    otpDays = 3,
+                    promoEnabled = true,
+                    promoDays = 60,
+                    blockedCountSeen = true,
+                )
             val file = file()
             val before = open(file)
             before.repository.setAutoClean(chosen)
