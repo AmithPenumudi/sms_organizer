@@ -3231,6 +3231,13 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
 - **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
 
+
+### 2.24 A refused provider read is not a zero (step id allocated by the coordinator; no new `TC-` id; ADR-0055)
+- **Why:** the device report read a refused thread-id query as an empty list, so a refusal printed as "0 rows" or "none listed".
+- **Scope:** the id lists report `ERROR:` like the counts; the sections that use them say `UNANSWERABLE`.
+- **Also (step 2.28 is OPEN):** a section that prints the placeholder's code points, privacy-filtered, so the stored bytes can be observed once. **No matcher is changed**, because nobody has observed that it is wrong (ADR-0038 correction).
+- **Done when:** `tools/device/test_device_scripts.py` passes and `mutants_device_scripts.py` kills every mutant; the first run on a phone is the owner's and is not claimed.
+
 ### 2.16 Auto-clean stops when it cannot see contacts (owner's decision 2026-12-28; step id allocated by the coordinator)
 
 - `AutoClean` refuses to run, and `preview` to count, without contacts access; the worker logs why.

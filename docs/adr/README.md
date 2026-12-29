@@ -51,6 +51,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0045](0045-auto-clean-reaches-the-blocked-folder.md) | Auto-clean reaches the Blocked folder, where age alone decides; the first Blocked clean waits for a confirmed count. Amends 0021 | Accepted |
 | [0046](0046-deleting-a-conversation-takes-its-scheduled-messages-and-holds-any-that-fall-due-in-the-undo-window.md) | Deleting a conversation takes its scheduled messages with it, and a message that falls due in the undo window is held | Accepted |
 | [0053](0053-blocking-says-what-auto-clean-will-then-delete.md) | Blocking warns, with a count, when auto-clean will go on to delete the sender's messages. Follows 0045 | Accepted |
+| [0055](0055-a-refused-provider-read-in-the-device-report-is-unanswerable-not-zero.md) | The device report reads a refused provider query as UNANSWERABLE, never as an empty list or zero, and asks the phone for the placeholder's code points (privacy-filtered). Extends 0038 | Accepted |
 
 Template:
 
