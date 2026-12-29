@@ -75,13 +75,24 @@ class SendMessage(
         address: String,
         body: String,
         subscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
-    ): SendAttempt {
-        if (address.isBlank() || body.isBlank()) return SendAttempt.NothingToSend
-        // At the send boundary, before the row exists (step 2.19, ADR-0047): the composer, the new-message screen, a
-        // forward, a notification reply, the call screen's quick reply and a scheduled message's fire all come through
-        // here, so none of them can reach a blocked contact.
-        if (!recipients.allows(address)) return SendAttempt.BlockedRecipient
+    ): SendAttempt =
+        when {
+            address.isBlank() || body.isBlank() -> SendAttempt.NothingToSend
 
+            // At the send boundary, before the row exists (step 2.19, ADR-0047): the composer, the new-message
+            // screen, a
+            // forward, a notification reply, the call screen's quick reply and a scheduled message's fire all come
+            // through here, so none of them can reach a blocked contact.
+            !recipients.allows(address) -> SendAttempt.BlockedRecipient
+
+            else -> storeAndSend(address, body, subscriptionId)
+        }
+
+    private suspend fun storeAndSend(
+        address: String,
+        body: String,
+        subscriptionId: Int,
+    ): SendAttempt {
         val stored =
             messages.insertOutgoing(
                 OutgoingSms(

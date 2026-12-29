@@ -8,7 +8,8 @@ import app.smsorganizer.core.classifier.SenderParser
  * The rule the owner chose is that **a blocked contact can never have a pending message**, which is a statement about
  * every way a message can come to exist or to be sent, not about one screen. Guarding where a message is *created*
  * cannot catch one that is *resurrected* (a failed scheduled message revived by Retry), so the guard sits at the
- * **send boundary** -- [SendMessage], [RetrySend] -- and at the two doors that make a pending row: [ScheduleMessage] and
+ * **send boundary** -- [SendMessage], [RetrySend] -- and at the two doors that make a pending row: [ScheduleMessage]
+ * and
  * [SendScheduledNow]. Blocking itself refuses while one is pending (the other half, in `BlockSender`).
  */
 fun interface RecipientGuard {
@@ -16,7 +17,8 @@ fun interface RecipientGuard {
 }
 
 /**
- * The real guard: the contact's sender key (`SenderParser.blockKey`, the one a block and a label use) is looked up in the
+ * The real guard: the contact's sender key (`SenderParser.blockKey`, the one a block and a label use) is looked up in
+ * the
  * block list. **Fails open** (ADR-0015): a block list that cannot be read means "not blocked" and is reported, because
  * refusing every send to repair a table the user cannot see would stop the phone texting. The failure is the arrival
  * paths' rule too, and one function serves them all.

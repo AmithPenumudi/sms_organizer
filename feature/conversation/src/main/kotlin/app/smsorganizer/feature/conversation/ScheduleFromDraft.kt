@@ -44,7 +44,7 @@ internal class ScheduleFromDraft(
                     scheduleMessage.schedule(recipient, body, subscriptionId, fireAt)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (blocked: RecipientBlockedException) {
+                } catch (_: RecipientBlockedException) {
                     shown.value = ScheduleNotice.RecipientBlocked
                     return@launch
                 } catch (failure: Exception) {

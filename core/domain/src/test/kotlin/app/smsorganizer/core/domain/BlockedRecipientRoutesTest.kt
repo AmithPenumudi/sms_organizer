@@ -18,12 +18,15 @@ import org.junit.jupiter.api.Test
 
 /**
  * **The enumeration** (step 2.19, ADR-0047): a blocked contact can never have a pending message, and **forbidding a
- * combination only works if every route into it is closed**. One case per route, each against the **real** guard over the
- * block list (so the key is the app's own, not a hand-built one), each asserting both that the route was refused and that
+ * combination only works if every route into it is closed**. One case per route, each against the **real** guard over
+ * the
+ * block list (so the key is the app's own, not a hand-built one), each asserting both that the route was refused and
+ * that
  * the forbidden state was **not reached**: no row, no revived row, nothing stored, nothing handed to the radio.
  *
  * The routes were found by grepping every writer, not by remembering them: `gateway.send` has two callers
- * ([SendMessage], [RetrySend]); `revive` has one ([SendScheduledNow]); `add` has one ([ScheduleMessage]); `block` has one
+ * ([SendMessage], [RetrySend]); `revive` has one ([SendScheduledNow]); `add` has one ([ScheduleMessage]); `block` has
+ * one
  * (`BlockSender`, in `BlockSenderTest`). A route found later belongs here.
  */
 class BlockedRecipientRoutesTest {

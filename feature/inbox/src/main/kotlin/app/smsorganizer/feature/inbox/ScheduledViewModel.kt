@@ -132,7 +132,7 @@ class ScheduledViewModel(
                     if (work()) null else ScheduledNotice.NO_LONGER_PENDING
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (blocked: RecipientBlockedException) {
+                } catch (_: RecipientBlockedException) {
                     ScheduledNotice.RECIPIENT_BLOCKED
                 } catch (failure: Exception) {
                     Log.w(TAG, "$stage failed", failure)

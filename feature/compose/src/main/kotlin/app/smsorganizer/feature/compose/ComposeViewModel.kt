@@ -113,7 +113,7 @@ class ComposeViewModel(
         viewModelScope.launch {
             try {
                 sent.value = sendMessage(recipient, body, subscriptionId)?.threadId
-            } catch (blocked: RecipientBlockedException) {
+            } catch (_: RecipientBlockedException) {
                 // Refused before anything was stored (step 2.19): the words come back and the screen says why.
                 state.update { it.copy(draft = body, scheduleNotice = ScheduleNotice.RecipientBlocked) }
             } catch (failure: Exception) {
@@ -138,7 +138,7 @@ class ComposeViewModel(
             val id =
                 try {
                     scheduleMessage.schedule(current.recipient, current.draft, current.sendingSubscriptionId, fireAt)
-                } catch (blocked: RecipientBlockedException) {
+                } catch (_: RecipientBlockedException) {
                     state.update { it.copy(scheduleNotice = ScheduleNotice.RecipientBlocked) }
                     return@launch
                 } catch (failure: Exception) {

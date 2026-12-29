@@ -47,6 +47,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0041](0041-a-notification-switch-suppresses-by-not-posting-and-shows-the-systems-state.md) | A per-channel notification switch suppresses by **not posting**, never by rewriting the channel's importance (which can only be lowered, only while the user has not touched it, and never raised); and every row reads the system's own state, because the app's switch is a second gate and never a louder one | Accepted |
 | [0042](0042-the-ml-fallback-moves-to-v1-1.md) | The ML fallback moves to v1.1 and v1 ships on rules only; the labelled corpus is still needed to measure v1. Amends the timing in 0004 | Accepted |
 | [0043](0043-a-waiting-mms-is-an-arrival-and-brings-an-archived-thread-back.md) | A waiting MMS is an arrival: a new one un-archives its thread without notifying, unless the sender is blocked, and fails open. Extends 0022 | Accepted |
+| [0047](0047-a-blocked-contact-can-never-have-a-pending-message-and-the-guard-sits-at-the-send-boundary.md) | A blocked contact can never have a pending message; the guard sits at the send boundary, and every route into the state is enumerated | Accepted |
 
 Template:
 

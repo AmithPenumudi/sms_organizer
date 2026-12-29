@@ -389,7 +389,7 @@ class AppContainer(
     }
 
     /** Blocking a sender from one of their threads, and letting them back in. */
-    val blockSender: BlockSender by lazy { BlockSender(blockedSenderRepository) }
+    val blockSender: BlockSender by lazy { BlockSender(blockedSenderRepository, scheduledMessages, reportFailure) }
 
     val unblockSenders: UnblockSenders by lazy { UnblockSenders(blockedSenderRepository) }
 

@@ -36,7 +36,8 @@ class RetrySend(
         if (message.box != MessageBox.FAILED) return
 
         // The other door to the radio (step 2.19, ADR-0047): a failed bubble's Retry and the notification's Retry go
-        // straight to the gateway, so a contact blocked since the message failed must be refused here too. The row stays
+        // straight to the gateway, so a contact blocked since the message failed must be refused here too. The row
+        // stays
         // failed, untouched.
         if (!recipients.allows(message.address)) throw RecipientBlockedException()
 

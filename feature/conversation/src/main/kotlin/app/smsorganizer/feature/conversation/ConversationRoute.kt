@@ -52,10 +52,8 @@ fun ConversationRoute(
         onSend = viewModel::onSend,
         onRetry = viewModel::onRetry,
         onDownload = viewModel::onDownload,
-        onBlockSender = {
-            viewModel.onBlockSender()
-            onSenderBlocked()
-        },
+        onBlockSender = { viewModel.onBlockSender(onBlocked = onSenderBlocked) },
+        onDismissBlockRefused = viewModel::onBlockRefusedDismissed,
         onForward = onForward,
         // Straight to the selection rather than through five more methods on
         // the ViewModel: `MessageSelection` is the ViewModel's own state, it is

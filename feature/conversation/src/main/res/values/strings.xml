@@ -11,6 +11,10 @@
     <string name="conversation_block_sender">Block sender</string>
     <!-- "Why this category?" (step 2.2d): the category, then the one signal
          that decided it. The category names match the inbox's tabs. -->
+    <!-- Step 2.19: a block is refused while a message is scheduled to this person. -->
+    <string name="conversation_block_refused_title">Can\'t block yet</string>
+    <string name="conversation_block_refused_body">There is a message scheduled to this person. Delete it from the Scheduled list, or wait for it to send, and then block them.</string>
+    <string name="conversation_block_refused_ok">OK</string>
     <string name="conversation_why_category">Why this category?</string>
     <string name="conversation_why_title">In %1$s</string>
     <string name="conversation_why_close">Close</string>

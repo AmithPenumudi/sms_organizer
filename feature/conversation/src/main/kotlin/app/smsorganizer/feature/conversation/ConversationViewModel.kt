@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.ArchiveConversation
+import app.smsorganizer.core.domain.BlockResult
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.DownloadWaitingMms
@@ -69,6 +70,9 @@ class ConversationViewModel(
     threadId: Long,
 ) : ViewModel() {
     private val draft = MutableStateFlow("")
+
+    /** A block was refused because a message is scheduled to this person (step 2.19, ADR-0047): its dialog is open. */
+    private val blockRefused = MutableStateFlow(false)
     private val sims = MutableStateFlow<List<Sim>>(emptyList())
 
     /**
@@ -116,7 +120,7 @@ class ConversationViewModel(
             // The selection and the explanation are the two that change what the
             // screen *shows* rather than what the thread holds; `combine` has
             // typed overloads up to five flows.
-            combine(selection.state, why.state, scheduling.notice, ::Triple),
+            combine(selection.state, why.state, combine(scheduling.notice, blockRefused, ::Pair), ::Triple),
             ::stateFrom,
         ).stateIn(
             scope = viewModelScope,
@@ -167,7 +171,7 @@ class ConversationViewModel(
         launchReporting("send") {
             try {
                 sendMessage(recipient, body, subscriptionId)
-            } catch (blocked: RecipientBlockedException) {
+            } catch (_: RecipientBlockedException) {
                 // Refused before anything was stored (step 2.19): the words come back, and the screen says why.
                 draft.value = body
                 scheduling.recipientBlocked()
@@ -192,7 +196,7 @@ class ConversationViewModel(
         launchReporting("retry") {
             try {
                 retrySend(messageId)
-            } catch (blocked: RecipientBlockedException) {
+            } catch (_: RecipientBlockedException) {
                 scheduling.recipientBlocked()
             }
         }
@@ -224,12 +228,26 @@ class ConversationViewModel(
      * which the thread has left, and that is why the route leaves the screen
      * with it.
      */
-    fun onBlockSender() {
+    fun onBlockSender(onBlocked: () -> Unit = {}) {
         val state = uiState.value
         if (!state.canBlockSender) return
 
         val sender = state.recipient
-        launchReporting("block") { blockSender(sender) }
+        launchReporting("block") {
+            when (blockSender(sender)) {
+                // Only now does the screen leave: the thread has left the inbox (the route's `onBlocked`).
+                BlockResult.Blocked -> onBlocked()
+
+                // Refused (step 2.19): a message is scheduled to this person. Nothing was blocked, so the screen stays
+                // and says why; it must NOT leave as though the block had happened.
+                BlockResult.RefusedPending -> blockRefused.value = true
+            }
+        }
+    }
+
+    /** The refusal dialog was acknowledged (step 2.19). */
+    fun onBlockRefusedDismissed() {
+        blockRefused.value = false
     }
 
     /**
@@ -263,7 +281,7 @@ class ConversationViewModel(
         draft: String,
         sims: List<Sim>,
         chosen: Int?,
-        shown: Triple<MessageSelection.State, CategoryExplanation?, ScheduleNotice?>,
+        shown: Triple<MessageSelection.State, CategoryExplanation?, Pair<ScheduleNotice?, Boolean>>,
     ) = ConversationUiState(
         title = detail.displayName,
         // A message waiting out its undo window is off the screen, exactly as a
@@ -277,7 +295,8 @@ class ConversationViewModel(
         selected = shown.first.chosen - shown.first.hidden,
         pendingCount = shown.first.hidden.size,
         explanation = shown.second,
-        scheduleNotice = shown.third,
+        scheduleNotice = shown.third.first,
+        blockRefused = shown.third.second,
         // Straight through: what the contacts app can be asked about this
         // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
         // nothing here adds to it.

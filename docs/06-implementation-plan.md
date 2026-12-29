@@ -3212,6 +3212,12 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
 - **Not built:** lists longer than ten swipes; any new assertion.
 
+### 2.19 A blocked contact can never have a pending message (`TC-BLK-04`..`08`, `TC-BLK-10`, `TC-BLK-11`, ADR-0047; owner decisions 2026-12-28)
+- Three decisions, one rule: you cannot block a contact while a message is scheduled to them (refused, with a dialog); you cannot schedule or send to a blocked contact (refused, words kept); and only a genuinely scheduled message counts (failed and interrupted ones do not, so a spammer can always be blocked).
+- **The routes were enumerated from the writers**, and that enumeration is the test (`BlockedRecipientRoutesTest`): schedule, block, revive, send, fire of a legacy row, Retry; plus the stated gap for a message in flight. The guard is at the **send boundary**, because a message scheduled before the rule existed, and one revived after a failure, never pass through creation.
+- The other half of the pairing with 2.18 (delete takes the scheduled message with it; block refuses while one exists).
+- **Done when:** the enumeration and the 28 mutants pass (docs/07), and `BlockedRecipientWiringTest` has been seen green on the emulator job. `BlockSender` is also 2.20's file: this step adds `BlockResult` and the refusal only.
+
 ### 2.9 Hardening
 - 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
 - **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
