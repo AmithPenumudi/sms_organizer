@@ -32,21 +32,37 @@ import java.text.NumberFormat
  * A change that could delete messages the user has not been shown the count of does
  * not take effect until [AutoCleanConfirmDialog] is confirmed; the view model decides
  * which, and this only reports what was asked.
+ *
+ * Without contacts access (step 2.16, ADR-0044) a switch cannot be turned on and there are no days to choose,
+ * and a line says why. One already on can still be turned off.
  */
 @Composable
 internal fun AutoCleanSection(
     settings: AutoCleanSettings,
     checkFailed: Boolean,
+    canReadContacts: Boolean,
     onChange: (AutoCleanSettings) -> Unit,
 ) {
+    if (!canReadContacts) {
+        Text(
+            text = stringResource(R.string.settings_clean_needs_contacts),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier =
+                Modifier
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag(SettingsTestTags.CLEAN_NEEDS_CONTACTS),
+        )
+    }
     CleanSwitch(
         title = R.string.settings_clean_otp,
         explanation = R.string.settings_clean_otp_explanation,
         checked = settings.otpEnabled,
+        enabled = canReadContacts || settings.otpEnabled,
         tag = SettingsTestTags.CLEAN_OTP,
         onCheckedChange = { onChange(settings.copy(otpEnabled = it)) },
     )
-    if (settings.otpEnabled) {
+    if (canReadContacts && settings.otpEnabled) {
         DayChoices(
             choices = AutoCleanSettings.OTP_DAY_CHOICES,
             selected = settings.otpDays,
@@ -58,10 +74,11 @@ internal fun AutoCleanSection(
         title = R.string.settings_clean_promo,
         explanation = R.string.settings_clean_promo_explanation,
         checked = settings.promoEnabled,
+        enabled = canReadContacts || settings.promoEnabled,
         tag = SettingsTestTags.CLEAN_PROMO,
         onCheckedChange = { onChange(settings.copy(promoEnabled = it)) },
     )
-    if (settings.promoEnabled) {
+    if (canReadContacts && settings.promoEnabled) {
         DayChoices(
             choices = AutoCleanSettings.PROMO_DAY_CHOICES,
             selected = settings.promoDays,
@@ -89,6 +106,7 @@ private fun CleanSwitch(
     title: Int,
     explanation: Int,
     checked: Boolean,
+    enabled: Boolean,
     tag: String,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -97,7 +115,8 @@ private fun CleanSwitch(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .toggleable(value = checked, onValueChange = onCheckedChange, role = Role.Switch)
+                    // The row is what is pressed, so it is what has to say it is unavailable.
+                    .toggleable(value = checked, enabled = enabled, onValueChange = onCheckedChange, role = Role.Switch)
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag(tag),
@@ -109,7 +128,7 @@ private fun CleanSwitch(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = checked, onCheckedChange = null)
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
         Text(
             text = stringResource(explanation),

@@ -43,6 +43,7 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
+    <string name="settings_clean_needs_contacts">Clean up needs access to your contacts, to protect messages from people you know. You can allow it in Android\'s settings for this app.</string>
     <string name="settings_clean_check_failed">Could not check how many messages this would delete, so nothing was changed.</string>
     <plurals name="settings_clean_confirm_title">
         <item quantity="one">Delete %1$s message now?</item>

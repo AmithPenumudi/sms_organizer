@@ -59,10 +59,19 @@ class AutoClean(
         val total: Int get() = otps + promotions
     }
 
-    /** What a run deleted. */
+    /** Why a run did not start. */
+    enum class Refusal {
+        NOT_SMS_APP,
+
+        /** Without it "not from a saved contact" does not fail, it inverts: every friend is a stranger. */
+        NO_CONTACTS_ACCESS,
+    }
+
+    /** What a run deleted, or why it did not start. */
     data class Result(
         val otps: Int,
         val promotions: Int,
+        val refused: Refusal? = null,
     )
 
     /** What the confirmation shows: the count [select] gives, and deleting nothing. */
@@ -73,9 +82,7 @@ class AutoClean(
 
     /** Deletes what [select] gives, at most [CAP_PER_RUN] of each kind. Throws on a refused read or delete. */
     suspend fun run(settings: AutoCleanSettings): Result {
-        // ADR-0021: "It runs only as the SMS role holder." A precondition only: the role can go after
-        // this line, which is why DeleteMessages also checks what the delete actually removed.
-        if (!defaultSmsApp.isDefaultSmsApp()) return Result(0, 0)
+        refusal()?.let { return Result(0, 0, it) }
         val selection = select(settings)
         val otps = selection.otps.take(CAP_PER_RUN)
         val promotions = selection.promotions.take(CAP_PER_RUN)
@@ -83,12 +90,28 @@ class AutoClean(
         return Result(otps.size, promotions.size)
     }
 
+    /**
+     * Preconditions only, since either can go after being asked: `DeleteMessages` checks what a delete
+     * removed, and `isSaved` throws (step 2.16).
+     */
+    private fun refusal(): Refusal? =
+        when {
+            // ADR-0021: "It runs only as the SMS role holder."
+            !defaultSmsApp.isDefaultSmsApp() -> Refusal.NOT_SMS_APP
+
+            !contacts.canReadContacts() -> Refusal.NO_CONTACTS_ACCESS
+
+            else -> null
+        }
+
     /** The one selection (see the class comment). */
     suspend fun select(requested: AutoCleanSettings): Selection {
         // Here and not only in the callers: this is the one place the settings become a
         // cutoff, so no caller can ask for "older than zero days" (ADR-0021).
         val rules = Rules(requested.coerced(), now())
         if (!rules.settings.anyEnabled) return Selection(emptyList(), emptyList())
+        // [preview] comes through here: a count made without contacts would include friends.
+        if (!contacts.canReadContacts()) throw SecurityException("contacts access is not granted")
 
         val otps = mutableListOf<MessageRef>()
         val promotions = mutableListOf<MessageRef>()
@@ -116,7 +139,9 @@ class AutoClean(
                         )
                     }
                 val kept = labelled.filterNot { it.threadId in pinned }
-                for (message in kept.filterNot { savedContacts.getOrPut(it.address) { isSaved(it.address) } }) {
+                val strangers =
+                    kept.filterNot { savedContacts.getOrPut(it.address) { contacts.isSaved(it.address) } }
+                for (message in strangers) {
                     val verdict = verdicts.getValue(message.ref)
                     if (rules.isExpendableOtp(message, verdict)) {
                         otps += message.ref
@@ -128,8 +153,6 @@ class AutoClean(
         }
         return Selection(otps, promotions)
     }
-
-    private suspend fun isSaved(address: String) = contacts.lookup(address) != null
 
     /** Walks one table by `_id`, a page at a time; the cursor must advance or the run fails. */
     private suspend fun forEachPage(

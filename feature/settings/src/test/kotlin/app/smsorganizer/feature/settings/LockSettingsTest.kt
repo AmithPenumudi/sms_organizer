@@ -47,7 +47,7 @@ class LockSettingsTest {
     @After
     fun resetMainDispatcher() = Dispatchers.resetMain()
 
-    private fun viewModel() = SettingsViewModel(settings, ::noPreview, { capability }, ::allowAllNotifications)
+    private fun viewModel() = SettingsViewModel(settings, ::noPreview, { capability }, ::allowAllNotifications) { true }
 
     // ---- the view model ----
 

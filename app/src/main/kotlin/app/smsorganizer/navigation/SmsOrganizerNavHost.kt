@@ -491,6 +491,7 @@ private fun NavGraphBuilder.settingsDestination(
                             container.autoClean::preview,
                             container.lockCapability,
                             container.notificationCapability,
+                            container::canReadContacts,
                         )
                     }
                 },
