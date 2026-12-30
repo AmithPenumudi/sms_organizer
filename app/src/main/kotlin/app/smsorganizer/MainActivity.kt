@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,7 +110,10 @@ class MainActivity : ComponentActivity() {
             // everything below it (FR-U1, step 1.8).
             SmsOrganizerAppTheme(container.settingsRepository) {
                 CallStateProvider(container.callState, container.otpMasking) {
-                    Surface(modifier = Modifier.fillMaxSize()) {
+                    // imePadding is for Android 15 and later: edge-to-edge there, so `adjustResize` leaves the
+                    // window its full height and hands the keyboard over as an inset. Before 15 the window itself
+                    // is resized and the inset is zero, so nothing is padded twice.
+                    Surface(modifier = Modifier.fillMaxSize().imePadding()) {
                         val viewModel: OnboardingViewModel =
                             viewModel(
                                 factory =

@@ -236,6 +236,8 @@ private fun Messages(
         }
     }
 
+    KeepBottomInPlace(listState)
+
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize().testTag(ConversationTestTags.MESSAGE_LIST),
