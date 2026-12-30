@@ -200,6 +200,15 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     so it is held, and the claim was wrong, and the instruction built on it was wrong too. It was caught at review, by reading, not by a test (rule 14, a
     compile-list built once goes stale, takes the number between 13 and this).
 
+16. **A refusal the user cannot see is a defect, even where refusing is right.** Three places in this app decline to act and say nothing: auto-clean's confirmed delete, discarded
+    because the daily work already exists (`AutoCleanWorker.kt`:51-53, against `strings.xml`:56-57); an MMS download on a device with no MMS stack, correctly guarded and logged
+    only (`MmsDownload.kt`:49); and a send that threw, caught and logged while the composer has already cleared the box (`ComposeViewModel.kt`:86-120). **Each guard is right and
+    each silence is wrong**, which is why this is one rule and not three separate bugs: the test to write is not "does it refuse" but "can the user tell, and can the user
+    recover". `ComposeUiState` has no error field at all, so the third cannot report even if it wanted to. Found across the 2026-12-30 emulator sitting; step 2.33 fixes the
+    three instances and ADR-0059 decides how a refusal surfaces, so that the three fixes do not each invent their own answer. **The counter-case that keeps the rule honest:**
+    FR-S11's Copy OTP action is *absent* during a call and says nothing, deliberately -- a notification action cannot show a dialog, and a confirmation the caller can talk the
+    user through protects less than an action that is not there (ADR-0020). Silence chosen and written down is not this defect.
+
 ## 5. UI and accessibility
 
 1. Material 3, dynamic colour on Android 12+, dark theme.
