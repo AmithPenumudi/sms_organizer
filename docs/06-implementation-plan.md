@@ -3308,13 +3308,54 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Done when:** `TC-SCAN-18` passes and has been seen to fail against the pre-fix code.
 - **Not cosmetic, and recorded as such because it was first called so:** FR-S6 names progress as a requirement, and a resumed scan is exactly what the walkthrough's B5 exercises, so this is that row's own result rather than an aside to it.
 
-### 2.33 A refusal the user cannot see is a defect (step id allocated by the coordinator; `TC-CLEAN-05`, `TC-MMS-07`, `TC-TX-07`; ADR-0059; `docs/10` rule 16)
+### 2.33 A refusal the user cannot see is a defect (step id allocated by the coordinator; `TC-CLEAN-05`, `TC-MMS-07`, `TC-TX-07`, `TC-TX-08`; ADR-0059; `docs/10` rule 16)
 - **Why:** three places decline to act and tell nobody. Auto-clean's confirmed delete is discarded when the daily work already exists, so "Delete N messages now?" does not delete *now* (`AutoCleanWorker.kt`:51-53 enqueues with `ExistingPeriodicWorkPolicy.KEEP`, against `strings.xml`:56-57). An MMS download on a device with no MMS stack returns after a log line (`MmsDownload.kt`:49). A send that threw is caught and logged while the composer has already cleared the box (`ComposeViewModel.kt`:86-120), and the inbox row then previews the failed text as an ordinary unread message.
 - **Each guard is correct, and that is why this is one step.** The MMS guard stops an `UnsupportedOperationException` taking the receive path down with it, and ADR-0045 requires a confirmed count before anything is deleted. What is wrong in all three is that the user cannot tell and cannot recover.
 - **Scope:** one step, three tests, each red before green. `ComposeUiState` has no error field at all, so the send case needs one before it can report anything.
 - **ADR-0059 records the decision that has not been made:** how a refusal surfaces. Decide it once, so the three fixes do not each invent an answer.
-- **Done when:** `TC-CLEAN-05`, `TC-MMS-07` and `TC-TX-07` pass, and each has been seen to fail against the pre-fix code.
+- **A fourth instance, added 2026-12-31 from the phone sitting (`TC-TX-08`):** two threads have shown "Sending..." for months with no Retry. Same shape, same step -- refused, silent, unrecoverable.
+- **Done when:** `TC-CLEAN-05`, `TC-MMS-07`, `TC-TX-07` and `TC-TX-08` pass, and each has been seen to fail against the pre-fix code.
 - **Not built:** no change to what any of the three guards refuses, and no notification-action confirmation anywhere -- FR-S11's absent Copy OTP action is silence chosen on purpose (ADR-0020) and is not this defect.
+
+### 2.34 A thread nothing will ever arrive in is not told it is waiting (step id allocated by the coordinator; `TC-SCAN-19`)
+- **Why:** a thread with only sent messages shows "not been sorted yet ... shown in Personal until it is". Sorting happens when a message is classified on arrival, so a thread the user has only ever sent to has no arrival to classify and the wait never ends. Observed on the owner's phone, 29-31 Dec 2026.
+- **Scope:** such a thread is not given the waiting explanation. Whether it gets a different one or none is this step's to decide.
+- **Done when:** `TC-SCAN-19` passes and has been seen to fail against the pre-fix code.
+
+### 2.35 Mark unread exists (step id allocated by the coordinator; `TC-READ-16`)
+- **Why:** FR-M10 says "Mark read/unread". The read direction works; **there is no unread direction anywhere in the app**, and before this step "Mark unread" occurred zero times in `docs/07` too, so nothing claimed to cover it. Absent rather than broken (`docs/10` rule 13).
+- **Scope:** mark unread on a message and on a conversation, and the row returns to unread.
+- **Done when:** `TC-READ-16` passes and has been seen to fail against the pre-fix code.
+
+### 2.36 What "From" means on a message the phone sent (step id allocated by the coordinator; `TC-DET-02`; ADR-0060)
+- **Why:** a sent message's details label the recipient's number "From". **FR-M20 is silent on sent messages**, so nothing is breached -- there is nothing to breach. This is a decision before it is a fix.
+- **Scope:** ADR-0060 decides what the details screen names on a sent message; the fix follows it. Do not fix first and record afterwards.
+- **Done when:** `TC-DET-02` passes and has been seen to fail against the pre-fix code, and ADR-0060 is accepted.
+
+### 2.37 One scope-picker pair, not two (step id allocated by the coordinator; `TC-SEL-05`, `TC-UI-17`)
+- **Why:** two findings that are one. `conversation_scope_sender` / `conversation_scope_conversation` (`feature/conversation/src/main/res/values/strings.xml`:169-170) are duplicated verbatim as `inbox_scope_*` (`feature/inbox/src/main/res/values/strings.xml`:94-95). The conversation copy draws a header with no item under it; the inbox copy says "This conversation" with two conversations selected.
+- **Scope:** the duplication and both misuses. **Check whether the root cause is shared before writing the tests:** if one fix kills both, the second test must be written to fail for its own reason and not as a copy of the first.
+- **Done when:** `TC-SEL-05` and `TC-UI-17` pass, each seen to fail against the pre-fix code.
+
+### 2.39 The largest font reaches everything (step id allocated by the coordinator; `TC-UI-18`, `TC-UI-19`, `TC-UI-20`)
+- **Why:** at the largest font the Promotions tab sits off screen until the tab strip is swiped, "a.m./p.m." is clipped in the time picker, and "Allow exact times" is clipped until the dialog is scrolled. The first is the serious one: a whole category is unreachable unless the user discovers the strip scrolls. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour.
+- **Scope:** the three clippings. **No `TC-A11Y` family is opened here** -- it has zero instances and opening one is a convention change; if font-scale coverage keeps growing, propose the family as its own step with the convention written down.
+- **Done when:** `TC-UI-18`, `TC-UI-19` and `TC-UI-20` pass, each seen to fail against the pre-fix code.
+
+### 2.40 The device report cannot see drafts, and says so (step id allocated by the coordinator; no new `TC-` id)
+- **Why:** `tools/device/device-report.ps1` reports a thread holding only a draft as empty, because the shell it queries through cannot see drafts. **Row 2.8l-a instructs future runs to read `threads_zero_messages` from that script**, so the row's own method can manufacture the finding it is looking for (`docs/07` §7.4).
+- **Scope:** the script either counts drafts or states that it cannot, and row 2.8l-a's instruction is corrected either way. **A number it cannot take must print as `UNANSWERABLE`, not as a zero** -- step 2.24's rule, which this is a missed instance of.
+- **Done when:** `tools/device/test_device_scripts.py` covers the draft-only case and its mutants are killed.
+
+### 2.41 Label an unsent draft as a draft (step id allocated retroactively by the coordinator; PR #157)
+- **Why:** a draft-only thread was drawn as an ordinary sent bubble, so an unsent message read as sent. Observed on the owner's phone and fixed in PR #157, which was opened **before any id was allocated**.
+- **Recorded retroactively, and why that matters:** the fix is real and verified on the phone, so this is bookkeeping, not a challenge to it. But a fix that lands without a step teaches the next session that the step order is optional, which is why the id is being written down rather than left out.
+- **Done when:** PR #157's tests pass; the step exists so the fix has a place in the plan.
+
+### 2.42 The keyboard does not push the conversation off screen (step id allocated retroactively by the coordinator; PR #158)
+- **Why:** opening the keyboard in a short conversation pushed the title, the Back affordance and every message off screen; also seen at the largest font. Observed on the owner's phone and fixed in PR #158, which was opened **before any id was allocated**.
+- **Recorded retroactively**, for the reason given in 2.41. Verified on the phone at normal font; **not tried at the largest font**, which is where 2.39 lives.
+- **Done when:** PR #158's tests pass; the step exists so the fix has a place in the plan.
 
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.

@@ -97,7 +97,7 @@ A `✓` case can also have a device row in §7.2. CI then covers only its off-de
 | TC-OTP-07 | `aapka OTP 4821 hai` | 4821 | ✓ |
 | TC-OTP-08 | `Meet at 1930 tomorrow` (no trigger) | null | ✓ |
 | TC-OTP-09 | `PIN reset successful for card XX9876` | null | ✓ |
-| TC-OTP-10 | `Your OTP is A1B2C3` | A1B2C3 | v1.1 |
+| TC-OTP-10 | `Your OTP is A1B2C3` | A1B2C3 | v1.1 **First seen on a real message 2026-12-31** (owner's phone): an 8-character letters-and-digits "Verification Code" got no Copy chip, where 19 of 20 numeric codes did. The limitation is user-visible, not theoretical. No new id: this row is it |
 
 ### 3.3 Classifier (TC-CL) — unit
 
@@ -296,6 +296,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-11 | `ObserveInbox` emits nothing until **each** of its five sources (provider conversations, block list, cached categories, sender overrides, organised flags) has emitted once; releasing the held source brings the row (ADR-0036) | ✓ |
 | TC-READ-13 | The newest message of each blank-snippet thread is chosen **by date**, not by id, and read as **one row per thread**: with ids and dates in different orders the preview is the newest message's TEXT (SMS, MMS, and across the two tables, seconds against milliseconds), and a thread of many messages contributes one row (step 2.8j, ADR-0037) | ✓ |
 | TC-READ-14 | A recipient whose provider address is the placeholder `'UNKNOWN_SENDER!'` has no address, in a group only the placeholder is dropped, and an address that merely resembles it is kept (ADR-0038) | ✓ |
+| TC-READ-16 | **Mark unread** is offered on a message and on a conversation, and the row returns to unread (FR-M10's other half; step 2.35) | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
 these on an emulator with a seeded provider, which is where TC-READ-01..04 end
@@ -648,6 +649,7 @@ instrumented.
 | TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled (unit: the intent parser, which intents the activity opens a composer for, and the screen that draws the result; on a handset, tapping a `tel:`/`sms:` link in another app) | ✓ |
 | TC-TX-06 | Respond-via-message intent sends without UI (unit: the service against a real `Service` lifecycle; on a handset, an actual incoming call -- §7 row 1.4e-b) | ✓ |
 | TC-TX-07 | A send that threw is reported in the composer, not only logged: the user is told rather than left with a cleared box (step 2.33, ADR-0059) | ✓ |
+| TC-TX-08 | A send that never completed does not sit as "Sending..." with no way out: the user can tell and can retry (step 2.33's fourth instance) | ✓ |
 
 #### Step 1.4a: the provider write path for sending (Robolectric)
 
@@ -1814,6 +1816,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-SCAN-16 | The worker queues the scan again only when labels were discarded, and a failed check never stops reconcile; the log line is counts only | ✓ |
 | TC-SCAN-17 | A message arriving on a **reused** `content://sms` id, below a completed scan's checkpoint, is still labelled: the catch-up does not rest on ids only ever going up (step 2.31, ADR-0058) | ✓ |
 | TC-SCAN-18 | A resumed first scan reports progress against work it still has to do, and does not restart at 0 against the whole inbox (FR-S6's "with progress"; step 2.32) | ✓ |
+| TC-SCAN-19 | A thread with only sent messages is not told it is waiting to be sorted: nothing will ever arrive in it to classify (step 2.34) | ✓ |
 | TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ (the `walk` job covers *leaves Transactions / appears in Promotions* on a list longer than a screen, step 2.14; **not** *survives restart*) |
 | TC-MOVE-02 | Next message from same brand with different prefix lands in Promotional | ✓ |
 | TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
@@ -2544,6 +2547,10 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-14 | App-lock section screenshot: on, off, and the state where the phone has no screen lock to gate on (3). Step **2.8**. `LockScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-15 | Auto-clean screenshot: the Settings section and its confirmation dialog (2). Step **2.3c**. `SettingsScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-16 | "Why this category?" screenshot: light and font scale 2.0 (2). Step **2.2d**. `ConversationScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-17 | The sender-scope menu shows an item under every header it draws, in the inbox and in a conversation (step 2.37) | ✓ |
+| TC-UI-18 | At the largest font every category tab is reachable without discovering that the tab strip scrolls (step 2.39) | ✓ |
+| TC-UI-19 | At the largest font the time picker's a.m./p.m. is not clipped (step 2.39) | ✓ |
+| TC-UI-20 | At the largest font the exact-alarm dialog's action is readable without scrolling (step 2.39) | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **The Settings screen's baselines also carry FR-S12's notification section** since step 2.10, and the three states that must look different from each other are pinned by **TC-NOTIF-15** (§3.24), not by a TC-UI id. Adding the section changed 13 existing Settings baselines, which were re-recorded deliberately: each was predicted by `verifyRoborazziDebug` first, and the set that changed was exactly the set predicted. **Two of them were the auto-clean confirmation *dialogs*, which looks wrong until it is measured** -- a dialog should not care what is behind it. The differing pixels are rows 394-469 of a 470-row image, the strip below the dialog card: `captureDialog` captures the dialog *window*, which spans the screen, so the scrimmed content behind it is in the image. Worth writing down because it is the **opposite** of 1.7c's finding that a `DropdownMenu` is its own window and closed in every baseline (§7.4) -- "it is a separate window" does not by itself say whether the screen behind it is in the picture.
@@ -2814,7 +2821,9 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-SEL-02 | Select several messages in a thread, mark read: unread count drops by that many | ✓ |
 | TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
 | TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
+| TC-SEL-05 | With more than one conversation selected the menu heading is not singular (step 2.37) | ✓ |
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
+| TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
 
@@ -5143,13 +5152,19 @@ row (§7.2).
   field at all. **Before trusting a zero, ask what the instrument can see**, not
   only what it returned: this is the `snippet` trap above with the blindness
   moved from the provider to the shell.
-- **Nineteen agreements out of twenty is not a rule, and the twentieth is the
-  result.** Of 20 sampled conversations whose newest message looked like a
-  one-time code, 19 offered a working Copy chip. Read as "95 %, passes", the
-  sitting would have reported a feature that works. The one that did not was an
-  8-character letters-and-digits code, and it names the boundary the other 19
-  cannot: the extractor reads digits. **A sample's disagreements carry the
-  information; its agreements only carry the count.**
+- **An outlier in a sample is not yet a defect: read what the code says it
+  does.** Of 20 sampled conversations whose newest message looked like a
+  one-time code, 19 offered a working Copy chip; the twentieth, an 8-character
+  letters-and-digits code, did not. This sitting filed the twentieth as a
+  defect, and **it is not one**: `OtpExtractor.kt:39` matches digit runs not
+  glued to a letter, and the KDoc two lines above names "the digits inside an
+  alphanumeric token" as a deliberate exclusion. `TC-OTP-10` already carries the
+  case, already expects `A1B2C3`, and is already scheduled for v1.1 behind a
+  `@Disabled` test that gives that reason. **A sample's disagreements do carry
+  the information** -- the twentieth is what made the limitation visible on a
+  real message rather than only in a catalog -- but the step between "the sample
+  disagreed" and "the app is wrong" is reading the code, and it was skipped
+  here. Two reviews caught it; neither was a test.
 - **A state change during a run is not necessarily the run's.** On the owner's
   phone the default-SMS-app role was granted by a person tapping the prompt, and
   the button that restored working mode was tapped by a person too -- both
@@ -5158,33 +5173,29 @@ row (§7.2).
   it perform. **Record who acted, not only what changed**, and on a phone the
   owner is holding, assume they may have.
 
-### 7.5 Observed on a phone, waiting for ids
+### 7.5 The phone sitting of 29-31 December 2026
 
-**Nothing here has a `TC-`, step or ADR number, and none was taken.** Those are
-allocated centrally and the request for these is out; until it returns, these
-are observations with nowhere to live, which is better than observations given
-numbers two sessions might both claim (§7.2 says what that cost last time).
-When the allocation lands, each line below becomes a row above and leaves this
-list.
+The owner's Pixel 9 Pro (Android 17 / API 37), debug build `0.1.0` (1) from
+`main` at `f5176c48`, installed over `e590ca3` with data kept, on an inbox of
+about 2,550 conversations, 14,500 SMS and 600 MMS. **No message was sent,
+deleted or marked unread by any of it**, and the deletion budget closed at **0
+of the 10 permitted**. Stated by property throughout: no content, no number, no
+name.
 
-Every line was observed on the owner's Pixel 9 Pro (Android 17 / API 37), debug
-build `0.1.0` (1) from `main` at `f5176c48`, installed over `e590ca3` with data
-kept, across 29-31 December 2026, on an inbox of about 2,550 conversations,
-14,500 SMS and 600 MMS. **No message was sent, deleted or marked unread by any
-of it**, and the deletion budget closed at **0 of the 10 permitted**. Stated by
-property throughout: no content, no number, no name.
+**The ids below were allocated centrally after the sitting, not taken by it**
+(§7.2 says what a locally-invented id cost before). The work lives in
+`docs/06` as steps; this section is the record of what a phone showed.
 
-| What was seen | Why it is a defect, and against what |
+| What was seen | Where it went, and why |
 |---|---|
-| A thread with only sent messages shows "not been sorted yet ... shown in Personal until it is" | **A promise the app cannot keep.** Sorting happens when a message is classified on arrival; a thread the owner has only ever sent to has no arrival to classify, so "until it is" never comes. Not a wrong label but a wrong *explanation*, which is worse, because it tells the user to wait |
-| No **Mark unread**, on a message or a conversation, anywhere | **FR-M10 says "Mark read/unread".** The read direction works and changed exactly one row when tested. **"Mark unread" occurs zero times in all of this document**, so nothing ever claimed to cover it: this is absent rather than broken, and no test would have caught it (`docs/10` rule 13) |
-| A **sent** message's details label the recipient's number "From" | **FR-M20 is silent on sent messages**, so nothing is breached -- there is nothing there to breach. That makes this a decision before it is a fix: what "From" and "To" mean on a message the phone sent. Recorded as a gap, not a failure |
-| The unknown-sender thread's overflow menu has the header "All messages from this sender" with no item under it | A menu section with nothing in it. Small, and it sits in the same thread whose heading row 2.8l-a still fails on, so whatever feeds that row may feed this too |
-| Two threads have shown "Sending..." for months, with no Retry | **Probably a fourth instance of `docs/10` rule 16** rather than a defect of its own: refused, silent, and the user can neither tell nor recover. Whether it folds into step 2.33 or stands alone is the coordinator's call, not this sitting's |
-| An 8-character letters-and-digits "Verification Code" got no Copy chip, where 19 of 20 numeric codes did | The extractor reads digits, so a code that is not digits must be selected by hand. **The 19 are not the result; the 1 is** (§7.4) |
-| With **two** conversations selected, the menu heading still says "This conversation" | Singular wording against a plural selection |
-| At largest font: the Promotions tab is off screen until the tab strip is swiped; "a.m./p.m." is clipped in the time picker; "Allow exact times" is clipped until the dialog is scrolled | Three instances of one shape, and the first is the serious one: a whole category is unreachable unless the user discovers that the strip scrolls. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour |
-| `tools/device/device-report.ps1` reports a **draft-only** thread as empty | The shell cannot see drafts, so the script counts a thread that holds a message as holding none. **Row 2.8l-a tells future runs to read `threads_zero_messages` from this script**, which makes that row's own method unsound. See §7.4 |
+| A thread with only sent messages shows "not been sorted yet ... shown in Personal until it is" | **Step 2.34, `TC-SCAN-19`.** A promise the app cannot keep: sorting happens when a message is classified on arrival, and a thread the owner has only ever sent to has no arrival to classify, so "until it is" never comes. Not a wrong label but a wrong *explanation*, which is worse, because it tells the user to wait |
+| No **Mark unread**, on a message or a conversation, anywhere | **Step 2.35, `TC-READ-16`.** FR-M10 says "Mark read/unread"; the read direction works and changed exactly one row when tested. **"Mark unread" occurred zero times in all of this document before this entry**, so nothing ever claimed to cover it: absent rather than broken, and no test would have caught it (`docs/10` rule 13) |
+| A **sent** message's details label the recipient's number "From" | **Step 2.36, `TC-DET-02`, ADR-0060.** FR-M20 is silent on sent messages, so nothing is breached -- there is nothing there to breach. A decision before it is a fix: what "From" and "To" mean on a message the phone sent |
+| The unknown-sender thread's overflow menu has the header "All messages from this sender" with no item under it; and with **two** conversations selected the menu heading still says "This conversation" | **Step 2.37, `TC-SEL-05` and `TC-UI-17`** -- **filed as two findings and they are one**: `conversation_scope_sender` / `conversation_scope_conversation` (`feature/conversation/.../strings.xml`:169-170) are duplicated verbatim as `inbox_scope_*` (`feature/inbox/.../strings.xml`:94-95). One scope-picker pair, misused in two places. Two tests, because one fix may kill both and the second must then fail for its own reason rather than as a copy |
+| Two threads have shown "Sending..." for months, with no Retry | **Folded into step 2.33 as `TC-TX-08`**, not given a step of its own: it is a fourth instance of `docs/10` rule 16 -- refused, silent, and the user can neither tell nor recover |
+| An 8-character letters-and-digits "Verification Code" got no Copy chip, where 19 of 20 numeric codes did | **No id, and not a defect.** `OtpExtractor.kt`:39 matches digit runs not glued to a letter, and its KDoc names "the digits inside an alphanumeric token" as a deliberate exclusion. **`TC-OTP-10` already holds this case**, already expects `A1B2C3`, and is already scheduled for v1.1 behind a `@Disabled` test giving that reason. Recorded there as the first sighting on a real message. **This sitting filed it as a defect and a step and an ADR were allocated for it; both were declined after the code was read** (§7.4) |
+| At largest font: the Promotions tab is off screen until the tab strip is swiped; "a.m./p.m." is clipped in the time picker; "Allow exact times" is clipped until the dialog is scrolled | **Step 2.39, `TC-UI-18`, `TC-UI-19`, `TC-UI-20`.** Three instances of one shape, and the first is the serious one: a whole category is unreachable unless the user discovers that the strip scrolls. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour. **No `TC-A11Y` family was opened** -- it has zero instances, and opening one is a convention change that needs its own step |
+| `tools/device/device-report.ps1` reports a **draft-only** thread as empty | **Step 2.40.** The shell cannot see drafts, so the script counts a thread that holds a message as holding none. **Row 2.8l-a tells future runs to read `threads_zero_messages` from this script**, which makes that row's own method unsound. See §7.4 |
 
 **Three of this sitting's findings are not defects at all.** They are the
 documents disagreeing with the code, and only the owner settles them; a test
