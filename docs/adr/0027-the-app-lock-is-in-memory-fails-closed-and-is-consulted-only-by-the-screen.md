@@ -1,5 +1,5 @@
 # 0027. The app lock is held in memory, fails closed, and is consulted only by the code that draws a screen
-Date: 2026-12-15 · Status: Accepted
+Date: 2026-12-15 · Status: Superseded by [0052](0052-the-app-lock-is-removed.md)
 
 ## Context
 FR-P1 (docs/01 §4.4): an optional app lock, off by default, biometric or device credential, with a configurable grace

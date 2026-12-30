@@ -2,11 +2,13 @@
 
 Status: analysis at `307b0d22` (v1 scope). It is the appendix to `interaction-runbook.md`, which says what to run on a phone. It proposes tests. It adds none, and proposes no code change (`10` §4 rule 11).
 
+**Since then step 2.23 removed the app lock (ADR-0052).** Dimension 5, function H and every row that names the lock are history: there is nothing left to test or to forbid there.
+
 ## 1. What this shows, in one page
 
 - Single features are well covered. **Arrival is also well covered in combination**: block, mute, archive and the channel switches are tested against each other.
 - **The gaps are where one feature deletes, hides or interrupts what another owns**: the app lock and the file picker, auto-clean and the SMS role, a waiting picture message and the archive, deleting a conversation and a scheduled message.
-- **13 ranked gaps were found and 6 unknowns** (number 8 is withdrawn). Since then **2 and 3 are fixed** (#141, #142) and 1 is step 2.15, being worked on. Of the 13, 11 were plain JVM tests; one needs an emulator and one is partly reachable on the JVM.
+- **13 ranked gaps were found and 6 unknowns** (number 8 is withdrawn). Since then **2 and 3 are fixed** (#141, #142) and 1 (step 2.15) was cancelled with the app lock. Of the 13, 11 were plain JVM tests; one needs an emulator and one is partly reachable on the JVM.
 - There are **26 dimensions, not about 17**: 9 settings, 5 per-conversation states, 8 platform states, 4 properties of a message.
 
 **How far to trust it.** A pair marked tested rests on a test's **name** or a citation, not on a re-read of its body. "No shared code" is from reading the code paths, not from a tool. Pairs are cross-referenced between **dimensions**; the generated cases give the value-level combinations but have not each been looked up. No mutant was run and nothing was executed for this document.
@@ -411,18 +413,18 @@ Eighteen decisions, each **decided by the owner on 2026-12-28**, and one by the 
 | D6 | Should a blocked sender's picture messages be downloaded? | No | unblocking does not have the picture already | **no** |
 | D7 | You import a backup into an archived conversation. Should it come back? | Yes | a restore can refill the inbox with archived threads | **no** |
 | D8 | You send in an archived conversation. Should it come back? | No | your reply stays out of sight in Archived | **yes**; no test says so |
-| D9 | With app lock on, may you reply from a notification without unlocking? | No **Moot pending the app-lock removal in step 2.23.** | a reply takes an unlock. It **reverses `ADR-0027` decision 6**, which `LockIsolationTest` actively guards: whoever builds it must supersede the decision and change that test, and say so plainly in the pull request | **no: it replies today, deliberately** |
+| D9 | With app lock on, may you reply from a notification without unlocking? | No **Superseded 2026-12-28: step 2.23 removed the app lock (ADR-0052).** | a reply takes an unlock. It **reverses `ADR-0027` decision 6**, which `LockIsolationTest` actively guards: whoever builds it must supersede the decision and change that test, and say so plainly in the pull request | **no: it replies today, deliberately** |
 | D10 | Blocked messages are stored unread and auto-clean never deletes unread ones. Should it remove **every** old blocked message? | **Yes: by age alone**, read or unread, advertisement or not | **it cannot be undone; this is the most destructive thing in `FR-S8`** | **no** |
-| D11 | Retry on a failed message also sends. Should it need unlocking? | No. **Only Reply does** **Moot pending the app-lock removal in step 2.23.** | someone holding the locked phone can make it send. The owner was shown that and chose it | **yes** (today's behaviour) |
+| D11 | Retry on a failed message also sends. Should it need unlocking? | No. **Only Reply does** **Superseded 2026-12-28: step 2.23 removed the app lock (ADR-0052).** | someone holding the locked phone can make it send. The owner was shown that and chose it | **yes** (today's behaviour) |
 | D12 | Should you be told about a picture that has not downloaded yet? | No. One alert per message, when it lands (step 1.5d-i stands) | **a picture whose download fails is never announced**; the only sign is "Download failed" in the thread | **yes** (today's behaviour) |
 | D13 | If someone is already blocked, may you schedule or send a message to them? | **No. Refused.** The rule closes in both directions | to write to a blocked contact you unblock first | **no**: nothing on a send path reads the block list |
 | D14 | Do failed or interrupted messages stop you blocking? | **No. Only a genuinely pending scheduled message does.** You can always block a spammer | a failed message to a blocked contact stays on the Scheduled screen | **no** (part of D5) |
 | D15 | What if contacts access was never granted? | Auto-clean is **unavailable**, and the switches say why rather than silently doing nothing | no clean-up at all for someone who declines contacts; the owner accepted that over running without the saved-contact protection | **no** |
 | D16 | Does the Blocked folder get its own switch and age? | No. It **rides the two existing switches**; with neither on, Blocked is not cleaned | Blocked cannot be cleaned on its own | **no** |
 | D17 | Inside Blocked, do pinned conversations, your own sent messages and undated messages go too? | **All of them** | **an undated message has no usable date, so its age was never established: a feature whose rule is age deletes something whose age is unknown. Deliberate, not a bug** | **no** |
-| D18 | With app lock on, does the call screen's quick reply need unlocking? | **Yes** **Moot pending the app-lock removal in step 2.23.** | a quick reply during a call takes an unlock | **no: it sends today, deliberately** (`ADR-0027` decision 6: nothing without a screen consults the lock) |
+| D18 | With app lock on, does the call screen's quick reply need unlocking? | **Yes** **Superseded 2026-12-28: step 2.23 removed the app lock (ADR-0052).** | a quick reply during a call takes an unlock | **no: it sends today, deliberately** (`ADR-0027` decision 6: nothing without a screen consults the lock) |
 
-**D18 reframes D9.** The rule is not "notification actions consult the lock". It is: **anywhere that composes and sends new content requires unlocking**. Retry is exempt (D11) because it re-sends content already approved. The building of this is with step 2.21.
+**D18 reframes D9.** The rule is not "notification actions consult the lock". It is: **anywhere that composes and sends new content requires unlocking**. Retry is exempt (D11) because it re-sends content already approved. It was to be built by step 2.21, cancelled with the app lock.
 
 **A coordinating session's decision, not the owner's (CD1), reversible if the owner disagrees:** when both auto-clean switches are on with different ages, Blocked uses the **longer** age. The deletion cannot be undone, ignores type and reaches pinned and undated messages, so an ambiguous setting should delete less.
 
@@ -451,6 +453,8 @@ Eighteen decisions, each **decided by the owner on 2026-12-28**, and one by the 
 
 **The standing caution: a forbidden state is only forbidden once you have enumerated every route in, and the routes are usually found in the code, not in the decision.** Three rules written on 2026-12-28 were found leaky at a seam nobody was watching: blocking's two orderings, the revival of a failed scheduled message, and the call screen outside the notification layer.
 
+**When a feature is removed, search for what breaks if it is gone, not for what mentioned it.**
+
 An unreachable state needs no behaviour and no test; a reachable one needs both, for good. **Forbidding a combination only works if every route into it is forbidden.** A rule that blocks one ordering and not the other does not make the state unreachable; it makes it rarer and harder to find. So each entry lists its routes, as traced in the code; a route not traced is a route not closed.
 
 **Already unreachable**
@@ -466,7 +470,7 @@ An unreachable state needs no behaviour and no test; a reachable one needs both,
 |---|---|
 | a message scheduled or going to a blocked contact (D5, D13, D14) | (1) **Block** with one pending: one entry point, the conversation screen's block, so check in `BlockSender`. (2) **Schedule** to a blocked contact: `ScheduleMessage`. (3) **Revive**: block while a scheduled message has failed, been missed or interrupted (allowed, D14), then Retry, Send now or Send again, on the screen or the notification: all through `SendScheduledNow`, which puts it back to pending. (4) **Send**: conversation composer, new-message screen, call-screen quick reply and notification reply, all through `SendMessage`. (5) **Retry** on a failed bubble or its notification: `RetrySend` **does not go through `SendMessage`**. Numbers must be compared by the block key, not as typed. **So the guard belongs where a message is sent, not only where it is scheduled** |
 | auto-clean running without contacts access (D3, D15) | the daily worker; the preview in Settings; turning a switch on; access revoked mid-run; access never granted |
-| *Historical, moot pending step 2.23:* new content sent without unlocking (D9, D18). No call-screen guard was built; sending from there is deliberate today (`ADR-0027` decision 6) | the notification **Reply** action, including one already posted before the lock was turned on; the **call-screen quick reply** (`HeadlessSmsSendService`). The in-app screens and a shared-text intent are already behind the lock. Retry is exempt (D11) |
+| *Historical, superseded by step 2.23:* new content sent without unlocking (D9, D18). No call-screen guard was built; sending from there is deliberate today (`ADR-0027` decision 6) | the notification **Reply** action, including one already posted before the lock was turned on; the **call-screen quick reply** (`HeadlessSmsSendService`). The in-app screens and a shared-text intent are already behind the lock. Retry is exempt (D11) |
 | a blocked sender's picture being fetched (D6) | the automatic fetch on the push; a redelivered push after a failure; the **Download** button (`DownloadWaitingMms`), if a waiting row is stored. A push naming no sender cannot be checked |
 
 **Candidates, not decisions**

@@ -1,7 +1,6 @@
 package app.smsorganizer.core.testing
 
 import app.smsorganizer.core.domain.SettingsRepository
-import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
@@ -48,14 +47,6 @@ class FakeSettingsRepository(
 
     override suspend fun setMaskOtpDuringCall(enabled: Boolean) {
         maskStored.value = enabled
-    }
-
-    val appLockStored = MutableStateFlow(AppLockSettings())
-
-    override val appLock: Flow<AppLockSettings> get() = appLockStored
-
-    override suspend fun setAppLock(settings: AppLockSettings) {
-        appLockStored.value = settings.coerced()
     }
 
     val disabledChannelsStored = MutableStateFlow(emptySet<MessageChannelId>())

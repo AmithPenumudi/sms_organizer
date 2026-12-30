@@ -496,7 +496,6 @@ private fun NavGraphBuilder.settingsDestination(
                         SettingsViewModel(
                             container.settingsRepository,
                             container.autoClean::preview,
-                            container.lockCapability,
                             container.notificationCapability,
                             container::canReadContacts,
                         )

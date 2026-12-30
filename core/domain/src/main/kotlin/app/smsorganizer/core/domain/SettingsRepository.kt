@@ -1,6 +1,5 @@
 package app.smsorganizer.core.domain
 
-import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
@@ -74,18 +73,6 @@ interface SettingsRepository {
 
     /** Remembers the choice; re-emitted from [maskOtpDuringCall]. */
     suspend fun setMaskOtpDuringCall(enabled: Boolean)
-
-    /**
-     * FR-P1, step 2.8 (ADR-0027): the app lock. Off by default, **never fails**, and the one
-     * preference whose unreadable-file answer is not the default: a file that cannot be read is
-     * [AppLockSettings.UNREADABLE] (on), because off would open the app to anyone holding the phone.
-     * A file that is *present but corrupt* is replaced with an empty one by the store's corruption
-     * handler and reads as off: that case fails open and the ADR says so.
-     */
-    val appLock: Flow<AppLockSettings>
-
-    /** Remembers [settings], with a grace period the screen could have offered. */
-    suspend fun setAppLock(settings: AppLockSettings)
 
     /**
      * FR-S12, step 2.10: which notification channels the user has switched

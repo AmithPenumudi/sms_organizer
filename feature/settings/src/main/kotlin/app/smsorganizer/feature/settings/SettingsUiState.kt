@@ -1,9 +1,7 @@
 package app.smsorganizer.feature.settings
 
 import app.smsorganizer.core.domain.AutoClean
-import app.smsorganizer.core.domain.DeviceLockCapability
 import app.smsorganizer.core.domain.SystemNotificationState
-import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
@@ -36,10 +34,6 @@ data class SettingsUiState(
     val autoCleanCheckFailed: Boolean = false,
     /** Step 2.16 (ADR-0044): without contacts access the auto-clean switches cannot be turned on. */
     val canReadContacts: Boolean = true,
-    /** FR-P1 (ADR-0027): the app lock, off by default. */
-    val appLock: AppLockSettings = AppLockSettings(),
-    /** Whether the phone could ask for a credential; with none the lock cannot be turned on. */
-    val lockCapability: DeviceLockCapability = DeviceLockCapability.AVAILABLE,
     /** FR-S12: the channels the user switched off in the app. Empty means every channel notifies. */
     val disabledChannels: Set<MessageChannelId> = emptySet(),
     /**
@@ -101,11 +95,6 @@ sealed interface SettingsEvent {
 
     /** The user has seen the count and does not. Nothing was changed. */
     data object CancelAutoClean : SettingsEvent
-
-    /** FR-P1: the switch or the grace period of the app lock (ADR-0027). */
-    data class ChooseAppLock(
-        val settings: AppLockSettings,
-    ) : SettingsEvent
 
     /**
      * FR-S12: one channel's notifications on or off.

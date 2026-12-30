@@ -51,7 +51,6 @@ class SettingsAutoCleanTest {
                 asked += requested
                 preview(requested)
             },
-            lockCapability = ::available,
             notificationCapability = ::allowAllNotifications,
             contactsAccess = { contactsGranted },
         )

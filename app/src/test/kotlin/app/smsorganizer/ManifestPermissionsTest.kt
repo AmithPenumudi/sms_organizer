@@ -45,30 +45,20 @@ class ManifestPermissionsTest {
                 "android.permission.RECEIVE_BOOT_COMPLETED",
                 // Exact alarms for a scheduled send (FR-M21, ADR-0024). Not USE_EXACT_ALARM.
                 "android.permission.SCHEDULE_EXACT_ALARM",
-                // The app lock's prompt (FR-P1, ADR-0027). USE_FINGERPRINT is capped at maxSdk 28 and so is absent
-                // here.
-                "android.permission.USE_BIOMETRIC",
                 // The app's own, for receivers it registers at runtime.
                 "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
             )
     }
 
     /**
-     * The app lock's fingerprint permission is capped at Android 9 (`maxSdkVersion` 28, ADR-0027): present on API 28,
-     * which the
-     * library's `FingerprintManager` path needs, and absent above it, where the platform prompt needs only
-     * `USE_BIOMETRIC`.
+     * The app lock is gone (ADR-0052), and with it the two permissions its prompt needed. API 28 is where the library
+     * used to merge `USE_FINGERPRINT` in, so a dependency that brought either back would show here.
      */
     @Test
     @Config(sdk = [28])
-    fun `the fingerprint permission is requested on API 28`() {
-        assertThat(requested()).contains("android.permission.USE_FINGERPRINT")
-        assertThat(requested()).contains("android.permission.USE_BIOMETRIC")
-    }
-
-    @Test
-    fun `and not above it`() {
+    fun `neither biometric permission is requested, on API 28 either`() {
         assertThat(requested()).doesNotContain("android.permission.USE_FINGERPRINT")
+        assertThat(requested()).doesNotContain("android.permission.USE_BIOMETRIC")
     }
 
     private fun requested(): List<String> {

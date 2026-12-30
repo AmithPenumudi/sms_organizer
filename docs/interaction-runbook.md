@@ -17,7 +17,7 @@ For the session on the owner's machine, with the phone on `adb`. **Not to be sta
 | D8, D11, D12 (today's behaviour) | step 3.5 (D8) and step 3.4 (D12). D11 has no step |
 | D4 to D7, D9, D13 to D18 (**not built**; D5 is "a contact with a scheduled message cannot be blocked") | no step. Do not test them on the phone yet |
 
-**About 75 to 100 minutes, in blocks you can stop between. The owner is needed for about 35 of them.** These are estimates; nothing here has been run.
+**About 65 to 90 minutes, in blocks you can stop between. The owner is needed for about 25 of them.** These are estimates; nothing here has been run.
 
 | Block | What | Owner needed | Minutes |
 |---|---|---|---|
@@ -25,7 +25,6 @@ For the session on the owner's machine, with the phone on `adb`. **Not to be sta
 | 1 | Auto-clean counts, never confirmed | no | 15 |
 | 2 | Organise and delete, on synthetic threads | no | 20 |
 | 3 | Arrivals (second phone) | yes | 15 |
-| 4 | App lock | yes (unlocking) | 10 |
 | 5 | A phone call | yes | 5 |
 | 6 | Without the SMS role | 2 min (role dialog, if `adb` cannot) | 5 |
 | 7 | Clean up and hand back | 2 min | 5 |
@@ -43,10 +42,10 @@ Each block ends with the settings it changed put back, so stopping after any blo
 
 | Write | Where | Reversible? | If declined, unproven |
 |---|---|---|---|
-| Import 7 synthetic messages | block 1 | yes: they are the 7 deletions below. A kept row is a junk thread | all of blocks 1, 2 and part of 4 |
+| Import 7 synthetic messages | block 1 | yes: they are the 7 deletions below. A kept row is a junk thread | all of blocks 1 and 2 |
 | Save the second phone's number as a contact | block 1 | yes: delete the contact | auto-clean × contacts permission (gap 7) |
 | Pin, mute, archive, block on synthetic threads | block 2 | yes | the matching delete case |
-| Delete 7 synthetic messages | blocks 2, 4 | **no** (they are synthetic; re-importing the file restores them) | delete × pinned, muted, archived, blocked, scheduled, lock |
+| Delete 7 synthetic messages | blocks 2, 7 | **no** (they are synthetic; re-importing the file restores them) | delete × pinned, muted, archived, blocked, scheduled |
 | One scheduled message, one day ahead, cancelled | block 2 | yes: never sent | delete × scheduled (gap 4) |
 | 3 or 4 SMS from the second phone arrive | block 3 | **not deleted by this plan**: they stay, from the owner's own number | arrival × archive, block, channel switch |
 | 1 MMS from the second phone | block 3 | **no**: it stays; it is not a Promotional message | waiting MMS × archive (gap 3) |
@@ -58,7 +57,7 @@ Each block ends with the settings it changed put back, so stopping after any blo
 
 | Steps | Fixture | A pass proves | It does not prove |
 |---|---|---|---|
-| 2.1 to 2.6, 4.3 | a synthetic message written by the app's **Import** | the delete removes the provider row and the app's labels for a thread the classifier filed as Promotional | anything about arrival: the receiver never ran |
+| 2.1 to 2.6 | a synthetic message written by the app's **Import** | the delete removes the provider row and the app's labels for a thread the classifier filed as Promotional | anything about arrival: the receiver never ran |
 | 2.7 | the same, with the second phone's number | the same, and what happens to a message scheduled to that number | the same |
 | block 3 (nothing deleted) | real SMS from the second phone | the arrival path | — |
 
@@ -66,15 +65,15 @@ Each block ends with the settings it changed put back, so stopping after any blo
 
 ## Settings, and why this order
 
-Expensive changes happen once: the app lock (block 4) and the SMS role (block 6) are each turned one way and back. Contacts permission, one channel switch and call masking are each toggled once. No theme or font changes: no behaviour reads them. No reinstall, no reboot.
+Expensive changes happen once: the SMS role (block 6) is turned one way and back. Contacts permission, one channel switch and call masking are each toggled once. No theme or font changes: no behaviour reads them. No reinstall, no reboot.
 
 ## Block 0. Baseline
 
 | Step | Do | Observe |
 |---|---|---|
 | 0.1 | `tools/device/device-report.ps1`, no switches | build, date, role, counts. **Keep them: every result cites the build** |
-| 0.2 | Check: the debug build holds the SMS role; a device screen lock exists; a second phone is at hand | if no role, do `11` stages A and B first. **Never set or change the screen lock**: without one, skip block 4 |
-| 0.3 | Settings: both auto-clean switches **off**, app lock off, masking off, all four channel switches on | **if an auto-clean switch is already on, stop and tell the owner** |
+| 0.2 | Check: the debug build holds the SMS role; a second phone is at hand | if no role, do `11` stages A and B first |
+| 0.3 | Settings: both auto-clean switches **off**, masking off, all four channel switches on | **if an auto-clean switch is already on, stop and tell the owner** |
 | 0.4 | Export, **encrypted**, to a file (the owner types the passphrase; the session does not learn it) | it reports a count. Do not pull the file to the computer |
 
 ## Block 1. Auto-clean, by its own count
@@ -119,21 +118,9 @@ The owner sends from the second phone. Texts contain `flat off, shop now`, so th
 | 3.4 | Archive it; turn mobile data and Wi-Fi off; send an **MMS** | the thread is back in the inbox (#142), and **nothing** announces it (ADR-0043 leaves that open). Data back on |
 | 3.5 | Archive the second phone's thread; send one SMS to it from the app | D8: the thread **stays** in Archived. **A real SMS is sent**, and the sent message stays: it is not Promotional |
 
-## Block 4. App lock (owner unlocks)
+## Block 4. Removed
 
-**Moot pending the app-lock removal in step 2.23: do not run this block.** Thread AF, which 4.3 would have deleted, is deleted in block 7 instead, so the total stays 7 of the 10.
-
-**Steps 4.1 and 4.2 are about gap 1, now step 2.15: skip them unless that step asks for a phone result.**
-
-Turn the lock on, grace **every time**.
-
-| Step | Do | Expect | Deleted |
-|---|---|---|---|
-| 4.1 | Settings, Backup, **Import** a second file holding only AF's message (still on the phone); choose it in the system picker; unlock | gap 1: a working import answers "0 imported, 1 already there" and writes nothing. Record what the app shows | 0 |
-| 4.2 | Same with **Export** (encrypted) | gap 1: is there a file, is it non-empty, did the app say so? Delete the file |
-| 4.3 | Delete AF, and **at once** press Home; wait 15 s; return and unlock | record whether the delete happened | 7 |
-
-Turn the lock off.
+Step 2.23 removed the app lock (ADR-0052). Thread AF, which this block would have deleted, is deleted in block 7, so the total stays 7 of the 10. The later blocks keep their numbers.
 
 ## Block 5. During a call
 
@@ -155,7 +142,7 @@ While the app is not the default it shows **only the onboarding screen**: there 
 
 ## Block 7. Clean up and hand back
 
-Delete the AF conversation (see block 4; deletion 7); delete the contact if still there; unblock every synthetic and second-phone sender; delete the export files; check both auto-clean switches are off, lock off, channels on, masking off; `device-report.ps1` again; hand the role back to the owner's usual SMS app and confirm it (`11` stage M). **Report: "deleted N of 10 permitted, all Promotional, all synthetic".**
+Delete the AF conversation (deletion 7); delete the contact if still there; unblock every synthetic and second-phone sender; delete the export files; check both auto-clean switches are off, channels on, masking off; `device-report.ps1` again; hand the role back to the owner's usual SMS app and confirm it (`11` stage M). **Report: "deleted N of 10 permitted, all Promotional, all synthetic".**
 
 ## Not on this phone, and why
 
@@ -166,11 +153,10 @@ Delete the AF conversation (see block 4; deletion 7); delete the contact if stil
 | Delete in read-only mode from the app's screens | unreachable: onboarding covers them | not a case |
 | Hidden conversations | FR-P2 is not built (phase 5). **`11` step I7 asks for it and should not** | — |
 | Simulated incoming SMS | **there is no such screen**: the 2.8g injector has no component, and only an instrumented test can call it (ADR-0035) | arrivals use the second phone. See "The data each deleting step uses" |
-| Remove the screen lock with the app lock on | changes the owner's phone security; already `11` I6 | the owner's choice |
 | Dual SIM, SIM removed before a scheduled send | physical | only if the owner wants it |
 | Pairs already tested in CI (block × mute × channel on arrival, and the rest) | re-running by hand proves nothing new (`11` §5) | CI |
 
-**What this does not reach:** of the gaps still open, blocks 1 to 5 observe 4, 5, 6, 7 and 12; block 3.4 checks the fix for 3 on a real carrier. Gaps 9, 10, 11, 13 and 14 are not run here and are cheap JVM tests once the owner has said what is correct. Gap 1 is step 2.15.
+**What this does not reach:** of the gaps still open, blocks 1 to 3 and 5 observe 4, 5, 6, 7 and 12; block 3.4 checks the fix for 3 on a real carrier. Gaps 9, 10, 11, 13 and 14 are not run here and are cheap JVM tests once the owner has said what is correct. Gap 1 went with the app lock.
 
 ## Recording
 

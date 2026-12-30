@@ -1842,8 +1842,8 @@ What 1.6d settles:
   have to ask which of them, and a picker is not something this step builds. The
   route leaves the thread afterwards, because the screen looks identical after a
   block and the inbox it was opened from no longer holds it.
-- **Blocked messages stay searchable, which is how a block is undone.** FR-P2
-  says hidden conversations are out of search; FR-M12 says nothing of the kind,
+- **Blocked messages stay searchable, which is how a block is undone.** FR-M12
+  says nothing about search,
   and search reads the provider, which still holds every blocked message. That is
   deliberate: it is a second way back to a thread the inbox no longer shows,
   beside the Blocked folder itself.
@@ -3002,6 +3002,8 @@ What 2.7d-ii settles (ADR-0028):
 - **Not claimed:** that a file written by SMS Backup & Restore imports (owner row 2.7-d), and that a real provider accepts this write sequence.
 
 ### 2.8 App lock (FR-P1)
+> **Removed by step 2.23 (2026-12-28, ADR-0052).** What follows is the record of what 2.8 built; none of it is in the app.
+
 - `BiometricPrompt` with device-credential fallback, a grace period, and the setting in the screen 1.8 built. Off by default.
 - Hidden conversations (FR-P2) are deliberately **not** here: they are only worth building on a lock that has been lived with, so they sit in phase 5.
 - **Done when:** TC-LOCK-* pass, including that the inbox is not in the recents screenshot while locked.
@@ -3212,6 +3214,11 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
 - **Not built:** lists longer than ten swipes; any new assertion.
 
+### 2.23 Remove the app lock (ADR-0052)
+- **Removed:** the unlock gate, the state machine and grace periods, the biometric prompt and `androidx.biometric` with its two permissions, the Settings section, screenshot and recent-apps blocking, FR-P1 and FR-P2, TC-LOCK-01..05c and stage I of docs/11.
+- **Kept:** the default-SMS-app (read-only) gate and TC-ROLE-07, the encrypted database, and the now-dead `conversation_meta.hidden` column (ADR-0052).
+- **Done when:** the suite is green, TC-ROLE-07 passes, and the release APK holds none of the lock's preference keys or biometric classes.
+
 ### 2.19 A blocked contact can never have a pending message (`TC-BLK-04`..`08`, `TC-BLK-10`, `TC-BLK-11`, ADR-0047; owner decisions 2026-12-28)
 - Three decisions, one rule: you cannot block a contact while a message is scheduled to them (refused, with a dialog); you cannot schedule or send to a blocked contact (refused, words kept); and only a genuinely scheduled message counts (failed and interrupted ones do not, so a spammer can always be blocked).
 - **The routes were enumerated from the writers**, and that enumeration is the test (`BlockedRecipientRoutesTest`): schedule, block, revive, send, fire of a legacy row, Retry; plus the stated gap for a message in flight. The guard is at the **send boundary**, because a message scheduled before the rule existed, and one revived after a failure, never pass through creation.
@@ -3289,7 +3296,7 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - Extraction templates per type, `card`/`reminder` tables, reminder notifications via exact alarms (`SCHEDULE_EXACT_ALARM` justification) or WorkManager, signed rule pack download (adds `INTERNET`).
 
 ## Phase 5: Later
-- Encrypted Drive backup (FR-L4; the local export of FR-B1 ships in v1 instead -- ADR-0005), hidden conversations (FR-P2, on top of the 2.8 app lock), spam tab, Hindi UI, finance summary, FTS search.
+- Encrypted Drive backup (FR-L4; the local export of FR-B1 ships in v1 instead -- ADR-0005), spam tab, Hindi UI, finance summary, FTS search.
 
 ## Definition of done (every PR)
 

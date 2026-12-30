@@ -13,7 +13,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import app.smsorganizer.core.domain.SettingsRepository
-import app.smsorganizer.core.model.AppLockSettings
 import app.smsorganizer.core.model.AutoCleanSettings
 import app.smsorganizer.core.model.MessageChannelId
 import app.smsorganizer.core.model.ThemePreference
@@ -96,31 +95,6 @@ internal class DataStoreSettingsRepository(
         }
     }
 
-    // The one preference that reads an unreadable file as something other than its default
-    // (AppLockSettings.UNREADABLE): off would open the app to whoever holds the phone.
-    override val appLock: Flow<AppLockSettings> =
-        dataStore
-            .data
-            .catch { failure -> if (failure is IOException) emit(UNREADABLE_PREFERENCES) else throw failure }
-            .map { preferences ->
-                if (preferences === UNREADABLE_PREFERENCES) {
-                    AppLockSettings.UNREADABLE
-                } else {
-                    AppLockSettings(
-                        enabled = preferences[APP_LOCK] ?: false,
-                        graceSeconds = preferences[APP_LOCK_GRACE_SECONDS] ?: AppLockSettings.DEFAULT_GRACE_SECONDS,
-                    ).coerced()
-                }
-            }
-
-    override suspend fun setAppLock(settings: AppLockSettings) {
-        val lock = settings.coerced()
-        dataStore.edit { preferences ->
-            preferences[APP_LOCK] = lock.enabled
-            preferences[APP_LOCK_GRACE_SECONDS] = lock.graceSeconds
-        }
-    }
-
     override suspend fun setMaskOtpDuringCall(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[MASK_OTP_DURING_CALL] = enabled }
     }
@@ -161,13 +135,6 @@ internal class DataStoreSettingsRepository(
         val CLEAN_PROMO = booleanPreferencesKey("auto_clean_promo")
         val CLEAN_PROMO_DAYS = intPreferencesKey("auto_clean_promo_days")
         val CLEAN_BLOCKED_SEEN = booleanPreferencesKey("auto_clean_blocked_count_seen")
-
-        /** FR-P1. Absent is off, and the default grace period. */
-        val APP_LOCK = booleanPreferencesKey("app_lock_enabled")
-        val APP_LOCK_GRACE_SECONDS = intPreferencesKey("app_lock_grace_seconds")
-
-        /** A marker emitted in place of a file that could not be read; compared by identity. */
-        val UNREADABLE_PREFERENCES: Preferences = emptyPreferences()
 
         /** FR-S11. Absent is off. */
         val MASK_OTP_DURING_CALL = booleanPreferencesKey("mask_otp_during_call")

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,10 +13,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -46,7 +45,7 @@ import kotlinx.coroutines.launch
  * `ComposeRequestFromIntent`, which is shared with `HeadlessSmsSendService` --
  * the call screen's quick reply is the same shape of intent (FR-M9).
  */
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     /**
      * The conversation a notification tap asked for, until the nav graph has
      * opened it. `singleTop` (manifest) means a tap with the app already open
@@ -66,26 +65,6 @@ class MainActivity : FragmentActivity() {
      * is already composed.
      */
     private val pendingCompose = mutableStateOf<ComposeRequest?>(null)
-
-    /**
-     * The app came back to the front. Whether it has been away longer than the grace period is decided here, and
-     * only here and in [onStop] (FR-P1, ADR-0027): the lock is a property of this activity's screen, never of the
-     * process.
-     */
-    override fun onStart() {
-        super.onStart()
-        (application as SmsOrganizerApp).container.appLock.onForegrounded()
-    }
-
-    /**
-     * The app went out of sight, the screen turning off included. **Not** for a configuration change: a rotation
-     * stops and restarts this activity and is not the user leaving, which with "every time" chosen would lock
-     * the app each time the phone was turned.
-     */
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations) (application as SmsOrganizerApp).container.appLock.onBackgrounded()
-    }
 
     override fun onResume() {
         super.onResume()
@@ -125,97 +104,75 @@ class MainActivity : FragmentActivity() {
         val container = (application as SmsOrganizerApp).container
         container.stageTrace.stage(PerfStage.ActivityCreated, 0L)
 
-        watchLockSettings(container)
-
-        val authenticator =
-            BiometricAppAuthenticator(this, title = getString(R.string.lock_prompt_title))
-
         setContent {
             // The user's Light/Dark/Follow-the-system choice, wrapped around
             // everything below it (FR-U1, step 1.8).
             SmsOrganizerAppTheme(container.settingsRepository) {
-                AppLockGate(container.appLock, container.lockCapability, authenticator) {
-                    CallStateProvider(container.callState, container.otpMasking) {
-                        Surface(modifier = Modifier.fillMaxSize()) {
-                            val viewModel: OnboardingViewModel =
-                                viewModel(
-                                    factory =
-                                        viewModelFactory {
-                                            initializer { OnboardingViewModel(container.defaultSmsApp) }
-                                        },
-                                )
-
-                            // Coming back from the role dialog is itself a resume, and
-                            // The role is re-read on every resume (below), so the result
-                            // carries nothing we need. The launcher exists only so the
-                            // dialog can be started from inside the app.
-                            val roleRequest =
-                                rememberLauncherForActivityResult(
-                                    ActivityResultContracts.StartActivityForResult(),
-                                ) { }
-
-                            val onboarding by viewModel.uiState.collectAsStateWithLifecycle()
-
-                            // docs/02 §4.5: the role is re-read on EVERY resume, in either state, as well as by
-                            // the broadcast. This sits outside the `if` below on purpose: the state that matters
-                            // most is the app being default, and the only other re-read was inside
-                            // `OnboardingRoute`, which is composed only when it is not. Losing the role usually
-                            // revokes the SMS permissions and the platform then kills the process, but that is
-                            // the platform's behaviour and not the design: a process that survives must still
-                            // fall back to read-only (send and delete off) rather than keep showing the inbox.
-                            LifecycleResumeEffect(viewModel) {
-                                viewModel.refresh()
-                                onPauseOrDispose { }
-                            }
-
-                            // `showsInboxWithoutRole` is false in every build that
-                            // ships. It is true in the benchmark build, which must not
-                            // hold the SMS role (ADR-0006).
-                            if (onboarding.isDefaultSmsApp || container.showsInboxWithoutRole) {
-                                // Only once the role is held, which is the order docs/02
-                                // §4.3 sets out and a Play requirement for the SMS
-                                // permissions these sit beside. Each of the three costs
-                                // the user something real if it is missing, and the
-                                // notifications one costs it silently: Android 13+ drops
-                                // every notification with nothing in the log.
-                                RequestRuntimePermissions()
-                                SmsOrganizerNavHost(
-                                    container = container,
-                                    openConversation = pendingThread.value,
-                                    onConversationOpened = ::conversationOpened,
-                                    openScheduled = pendingScheduled.value,
-                                    onScheduledOpened = ::scheduledOpened,
-                                    openCompose = pendingCompose.value,
-                                    onComposeOpened = ::composeOpened,
-                                )
-                            } else {
-                                OnboardingRoute(
-                                    viewModel = viewModel,
-                                    onRequestDefaultSmsApp = {
-                                        container.defaultSmsApp
-                                            .createRequestRoleIntent()
-                                            ?.let(roleRequest::launch)
+                CallStateProvider(container.callState, container.otpMasking) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        val viewModel: OnboardingViewModel =
+                            viewModel(
+                                factory =
+                                    viewModelFactory {
+                                        initializer { OnboardingViewModel(container.defaultSmsApp) }
                                     },
-                                )
-                            }
+                            )
+
+                        // Coming back from the role dialog is itself a resume, and
+                        // The role is re-read on every resume (below), so the result
+                        // carries nothing we need. The launcher exists only so the
+                        // dialog can be started from inside the app.
+                        val roleRequest =
+                            rememberLauncherForActivityResult(
+                                ActivityResultContracts.StartActivityForResult(),
+                            ) { }
+
+                        val onboarding by viewModel.uiState.collectAsStateWithLifecycle()
+
+                        // docs/02 §4.5: the role is re-read on EVERY resume, in either state, as well as by
+                        // the broadcast. This sits outside the `if` below on purpose: the state that matters
+                        // most is the app being default, and the only other re-read was inside
+                        // `OnboardingRoute`, which is composed only when it is not. Losing the role usually
+                        // revokes the SMS permissions and the platform then kills the process, but that is
+                        // the platform's behaviour and not the design: a process that survives must still
+                        // fall back to read-only (send and delete off) rather than keep showing the inbox.
+                        LifecycleResumeEffect(viewModel) {
+                            viewModel.refresh()
+                            onPauseOrDispose { }
+                        }
+
+                        // `showsInboxWithoutRole` is false in every build that
+                        // ships. It is true in the benchmark build, which must not
+                        // hold the SMS role (ADR-0006).
+                        if (onboarding.isDefaultSmsApp || container.showsInboxWithoutRole) {
+                            // Only once the role is held, which is the order docs/02
+                            // §4.3 sets out and a Play requirement for the SMS
+                            // permissions these sit beside. Each of the three costs
+                            // the user something real if it is missing, and the
+                            // notifications one costs it silently: Android 13+ drops
+                            // every notification with nothing in the log.
+                            RequestRuntimePermissions()
+                            SmsOrganizerNavHost(
+                                container = container,
+                                openConversation = pendingThread.value,
+                                onConversationOpened = ::conversationOpened,
+                                openScheduled = pendingScheduled.value,
+                                onScheduledOpened = ::scheduledOpened,
+                                openCompose = pendingCompose.value,
+                                onComposeOpened = ::composeOpened,
+                            )
+                        } else {
+                            OnboardingRoute(
+                                viewModel = viewModel,
+                                onRequestDefaultSmsApp = {
+                                    container.defaultSmsApp
+                                        .createRequestRoleIntent()
+                                        ?.let(roleRequest::launch)
+                                },
+                            )
                         }
                     }
                 }
-            }
-        }
-    }
-
-    /**
-     * FR-P1 (ADR-0027, TC-LOCK-04): secure until the settings say otherwise, so the first frame of a phone with the
-     * lock on cannot be captured. The same collection tells the lock what the settings are, for as long as this
-     * activity lives -- also while it is in the background, which is when the grace period is running.
-     */
-    private fun watchLockSettings(container: AppContainer) {
-        window.keepSecure(true)
-        lifecycleScope.launch {
-            container.settingsRepository.appLock.collect { lock ->
-                container.appLock.updateSettings(lock)
-                window.keepSecure(lock.enabled)
             }
         }
     }

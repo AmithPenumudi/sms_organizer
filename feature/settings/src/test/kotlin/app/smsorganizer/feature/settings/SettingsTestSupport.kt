@@ -1,10 +1,6 @@
 package app.smsorganizer.feature.settings
 
-import app.smsorganizer.core.domain.DeviceLockCapability
 import app.smsorganizer.core.domain.SystemNotificationState
-
-/** A phone that can ask for a credential: what every Settings test other than the lock's own assumes. */
-internal fun available() = DeviceLockCapability.AVAILABLE
 
 /**
  * A phone where Android allows every notification (FR-S12): what every Settings test but the
