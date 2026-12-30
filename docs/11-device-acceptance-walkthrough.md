@@ -316,7 +316,7 @@ screen is exactly the mismatch that was found before.
 | # | Do | Observe |
 |---|---|---|
 | M1 | Remove the SMS role while the app is open | It switches to read-only and shows the banner (step 2.8-era: the role is re-read on resume) |
-| M2 | Try to mark something read in read-only mode | The provider refuses the write and **the count does not change** -- FR-M10 says so explicitly |
+| M2 | Try to mark something read in read-only mode | The provider refuses the write and **the count does not change** -- FR-M10 says so explicitly **NOT RUNNABLE AS WRITTEN, observed 2026-12-31 on the owner's phone:** in read-only mode the app shows only its banner and **no messages at all**, because Android revokes the SMS permissions along with the role (`docs/02` §4.5 agrees), so there is nothing on screen to try to mark read. Assumed unreachable before that sitting; now observed. Record it as "path unreachable", never as a failure |
 | M3 | Make it default again from the banner | **FR-M13** |
 | M4 | Run `device-report.ps1` a second time | Compare with stage 0 |
 | M5 | **Hand the role back to the real SMS app** | §7.1's command. Confirm with `dumpsys role`. Do not end the sitting without this |
