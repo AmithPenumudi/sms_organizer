@@ -52,6 +52,16 @@ tasks.register<Test>("accuracyTest") {
     systemProperty("corpus", providers.gradleProperty("corpus").getOrElse(""))
     // The corpus is outside the build, so Gradle cannot tell when it changed.
     outputs.upToDateWhen { false }
+    // Deliberate (docs/07 section 6): the corpus is real SMS and is never in git or CI, so without it the one test is skipped.
+    // But "BUILD SUCCESSFUL" with a skipped test is a green that measured nothing (step 2.30, ADR-0056), so say so loudly.
+    doFirst {
+        if (providers.gradleProperty("corpus").getOrElse("").isBlank()) {
+            logger.lifecycle(
+                "NOT A FULL RUN: accuracyTest was given no -Pcorpus=<path>, so its one test is SKIPPED and " +
+                    "BUILD SUCCESSFUL below MEASURED NOTHING.",
+            )
+        }
+    }
     testLogging {
         showStandardStreams = true
         events("passed", "skipped", "failed")

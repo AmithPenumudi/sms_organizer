@@ -56,6 +56,7 @@ One file per decision. Never edit an accepted ADR's decision; write a new one th
 | [0050](0050-an-import-is-an-arrival-and-brings-an-archived-thread-back.md) | An import is an arrival: a received, newly written message un-archives its thread (once per thread, silently, unless the sender is blocked), through the one shared rule. Extends 0043 | Accepted |
 | [0053](0053-blocking-says-what-auto-clean-will-then-delete.md) | Blocking warns, with a count, when auto-clean will go on to delete the sender's messages. Follows 0045 | Accepted |
 | [0055](0055-a-refused-provider-read-in-the-device-report-is-unanswerable-not-zero.md) | The device report reads a refused provider query as UNANSWERABLE, never as an empty list or zero, and asks the phone for the placeholder's code points (privacy-filtered). Extends 0038 | Accepted |
+| [0056](0056-the-gate-is-defined-once-and-a-run-that-skips-what-ci-requires-fails.md) | The gate is `tools/gate.sh`, run by CI and by hand; a run that skips what CI requires fails, or says NOT A FULL RUN and exits 3 | Accepted |
 | [0057](0057-an-instrumented-failure-keeps-the-lines-that-name-our-code.md) | An instrumented failure's excerpt keeps the message, the throwing frame and our own frames, not the first four lines | Accepted |
 
 Template:

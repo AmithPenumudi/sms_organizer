@@ -113,7 +113,11 @@ def sections(output: str) -> dict[str, list[str]]:
     return result
 
 
-PWSH = shutil.which("pwsh")
+# `PWSH` names the executable (as in tools/check-powershell-parse.sh). A run without it FAILS, because CI has it and a run that
+# skipped what CI runs is not the same green (step 2.30, ADR-0056). Only ALLOW_NO_PWSH=1 turns the absence into skips, and the
+# run then ends with a `NOT A FULL RUN` line that tools/gate.sh counts.
+PWSH = shutil.which(os.environ.get("PWSH") or "pwsh")
+ALLOW_NO_PWSH = os.environ.get("ALLOW_NO_PWSH") == "1"
 
 # $1 is the adb verb; for `pull`, $3 is the destination on the computer.
 ADB_FAKE = """#!/bin/sh
@@ -127,7 +131,23 @@ esac
 """
 
 
-@unittest.skipIf(PWSH is None and not os.environ.get("REQUIRE_PWSH"), "no pwsh: Shot is NOT executed here")
+class PwshPresentTest(unittest.TestCase):
+    def test_pwsh_is_present_unless_the_run_says_it_is_partial(self):
+        if PWSH is None and not ALLOW_NO_PWSH:
+            self.fail("no pwsh on this machine: the Shot tests would not run, and CI runs them. Install PowerShell, or set "
+                      "ALLOW_NO_PWSH=1 to run the rest and be told NOT A FULL RUN")
+
+
+    def test_every_host_tool_the_device_scripts_use_is_present(self):
+        # Enumerated from the scripts themselves, not from memory of which ones matter: a missing `rm` made three tests fail on
+        # a file-still-exists assertion that said nothing about why (step 2.30). A missing tool FAILS here, by name.
+        candidates = ("sh", "rm", "grep", "sed", "sort", "uniq", "od", "tr", "head", "wc", "cat", "printf", "mktemp")
+        used = {tool for body in probes().values() for tool in candidates if re.search(rf"(^|[\s|;(`$]){tool}(\s|$)", body, re.M)}
+        missing = sorted(tool for tool in used | {"sh"} if shutil.which(tool) is None)
+        self.assertEqual(missing, [], f"the device-script tests need {missing} on PATH, and it is not there")
+
+
+@unittest.skipIf(PWSH is None, "no pwsh: Shot is NOT executed here (ALLOW_NO_PWSH=1)")
 class ShotRunsTest(unittest.TestCase):
     """Runs the script's own `Shot` function under real PowerShell against a fake adb."""
 
@@ -184,6 +204,17 @@ class DeviceScriptsTest(unittest.TestCase):
         self.bindir = bindir
         self.log = self.tmp / "invocations.log"
         self.log.write_text("")
+
+    def assert_scratch_gone(self, name: str) -> None:
+        """A scratch file still on disk after a probe that exited 0 is a silent zero in this harness: say what the machine did."""
+        path = self.tmp / name
+        if not path.exists():
+            return
+        def where(tool):
+            found = shutil.which(tool)
+            return f"{tool} -> {found} -> {os.path.realpath(found) if found else None}"
+        self.fail(f"{name} is still there after the probe finished. Directory: {sorted(os.listdir(self.tmp))}. "
+                  f"{where('rm')}; {where('sh')}; PATH={os.environ['PATH']}. Its content: {path.read_text()[:200]!r}")
 
     def run_probe(self, name: str, scenario: str = "normal", **tokens: str) -> tuple[dict[str, list[str]], str]:
         body = probes()[name]
@@ -302,7 +333,7 @@ class DeviceScriptsTest(unittest.TestCase):
 
     def test_the_scratch_file_is_removed(self):
         self.run_probe("ProbeCounts")
-        self.assertFalse((self.tmp / "dr-query.out").exists())
+        self.assert_scratch_gone("dr-query.out")
 
     # ---- the one zero-message thread (row 2.8l-a) -------------------------------------------------------------------
 
@@ -311,7 +342,7 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertEqual(sec["zt_sms"], ["0"])
         self.assertEqual(sec["zt_pdu"], ["0"])
         self.assertIn("end3", sec)
-        self.assertFalse((self.tmp / "dr-thread.out").exists())
+        self.assert_scratch_gone("dr-thread.out")
         self.assertNotIn("Row:", out)
 
     def test_zero_thread_reports_rows_that_exist_as_a_count_only(self):
@@ -334,8 +365,8 @@ class DeviceScriptsTest(unittest.TestCase):
         self.assertEqual([ln.split() for ln in sec["unread_mms"]], [["2", "thread_id=9"]])
         self.assertNotIn("Row:", out)
         self.assertIn("end_unread", sec)
-        self.assertFalse((self.tmp / "dr-unread.out").exists())
-        self.assertFalse((self.tmp / "dr-notif.out").exists())
+        self.assert_scratch_gone("dr-unread.out")
+        self.assert_scratch_gone("dr-notif.out")
 
     def test_no_unread_is_an_empty_list_and_a_refusal_is_an_error_line(self):
         sec, _ = self.run_probe("ProbeUnreadByThread", PKG="app.smsorganizer.debug")
@@ -530,4 +561,8 @@ class DeviceScriptsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    program = unittest.main(exit=False)
+    skipped = len(program.result.skipped)
+    if skipped and ALLOW_NO_PWSH:
+        print(f"NOT A FULL RUN: SKIPPED {skipped} of {program.result.testsRun} tests (no pwsh, ALLOW_NO_PWSH=1)")
+    sys.exit(0 if program.result.wasSuccessful() else 1)

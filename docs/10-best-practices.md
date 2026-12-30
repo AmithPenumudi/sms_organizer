@@ -189,6 +189,12 @@ Status: draft v1 (2026-12-02). Each rule says why. If a rule gets in the way, ch
     session returning to a three-week-old container rebuilt the list and discovered three checks it had never run --
     `tools/ml/test_train_text_classifier.py` and the two ADR-index checks. The same reasoning as rule 13: a check that
     was never run is *not measured*, never "passing".
+    **Since step 2.30 the list of what CI actually runs lives in one place,** `tools/gate.sh`, so run it rather than a private copy,
+    and `tools/test_gate.py` fails if a workflow or a test script under `tools/` drifts from it. **But `gate.sh` is not the
+    authority on what the gate *should* be: `docs/07` section 5 is, and nothing checks `gate.sh` against it.** That direction is
+    **unenforced**: a check added to section 5 and never to `gate.sh` leaves `gate.sh --list` looking complete with that check
+    missing. Where section 5 asks for a check that `gate.sh --list` does not show, section 5 is right and `gate.sh` is
+    incomplete: read section 5 too, and add it.
 15. **A behavioural claim in an ADR or a PR body needs a test that would fail if the claim were false, or must say it is unverified.** A claim read off code is
     a hypothesis. Instance: ADR-0046 asserted that *Send now* bypasses the undo window; `SendScheduledNow` fires through the same `FireScheduledMessage`,
     so it is held, and the claim was wrong, and the instruction built on it was wrong too. It was caught at review, by reading, not by a test (rule 14, a
