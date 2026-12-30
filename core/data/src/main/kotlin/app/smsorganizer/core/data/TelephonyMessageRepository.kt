@@ -174,9 +174,9 @@ class TelephonyMessageRepository(
      * words, so the text marked "Draft" is read from the draft itself.
      *
      * Two queries when there is no draft at all, which is the ordinary inbox: one per table for the draft rows. Only
-     * the threads that hold one are asked for their newest message, with the plain read of [plainNewestByDate] and not
-     * the one previews use. **Fails open** like [derivePreviews]: the rows stay as the provider had them, unmarked, and
-     * only a count and the exception's type are logged.
+     * the threads that hold one are asked for their newest message, with the plain read of [plainNewestByDate] from the
+     * start and not the sub-select previews try first. **Fails open** like [derivePreviews]: the rows stay as the
+     * provider had them, unmarked, and only a count and the exception's type are logged.
      */
     private fun List<Conversation>.withDrafts(): List<Conversation> =
         try {
@@ -275,14 +275,14 @@ class TelephonyMessageRepository(
         timestamp == conversation.timestamp && messageCount == conversation.messageCount
 
     /**
-     * The newest text of every one of [missing], **in four queries however many there are** (two per table, per chunk
-     * of [PREVIEW_CHUNK] ids): the newest row of each thread in each table without any text, then the text of exactly
-     * the winning rows. **That bounds the number of queries, not the work**: the first two have no `LIMIT`, so each
-     * returns every message row of every blank thread and keeps one per thread in memory; the rows they return grow
-     * with messages per thread, and no query count can see that (docs/07 §3.23, TC-PERF-03). Remembered per thread; a
-     * thread with no message, or a newest with no text, is remembered as blank. **Fails open and is not remembered**
-     * when the provider refuses or answers no cursor: every row stays blank and the next emission tries again; the
-     * number of threads and the exception's type are all that is logged.
+     * The newest text of every one of [missing], **in a number of queries that does not grow with the threads** (per
+     * table and chunk of [PREVIEW_CHUNK] ids): the newest row of each thread in each table without any text, then the
+     * text of exactly the winning rows. **That bounds the number of queries, not the work**: on a provider that will
+     * not run the one-row-per-thread selection, the first read returns every message row of every blank thread
+     * ([NewestPerThread]; docs/07 §3.23, TC-PERF-03). Remembered per thread; a thread with no message, or a newest with
+     * no text, is remembered as blank. **Fails open and is not remembered** when the provider refuses the reads or
+     * answers no cursor: every row stays blank and the next emission tries again; the number of threads and the
+     * exception's type are all that is logged.
      */
     private fun derivePreviews(missing: List<Conversation>): Map<Long, String> =
         try {
@@ -299,8 +299,9 @@ class TelephonyMessageRepository(
         } catch (noCursor: IllegalStateException) {
             failedPreviews(missing.size, noCursor)
         } catch (rejected: IllegalArgumentException) {
-            // What a provider raises for a selection it will not run (ADR-0037): the preview fails open like any other
-            // refusal, rather than the exception taking the whole conversation list down with it.
+            // What a provider raises for a selection it will not run. A refused sub-select is already retried plain
+            // (ADR-0037); if that or the text read is refused too, the preview fails open like any other refusal,
+            // rather than the exception taking the whole conversation list down with it.
             failedPreviews(missing.size, rejected)
         } catch (rejected: SQLiteException) {
             failedPreviews(missing.size, rejected)

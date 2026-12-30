@@ -1,5 +1,5 @@
-# 0037. Finding each blank thread's newest message with one sub-select per chunk, by newest date, with no fallback yet
-Date: 2026-12-16 · Status: Proposed
+# 0037. Finding each blank thread's newest message with one sub-select per chunk, by newest date, and a plain read where it is not answered
+Date: 2026-12-16 · Amended: 2026-12-30 (the fallback) · Status: Proposed
 
 ## Context
 The inbox derives a preview for every thread whose provider snippet is blank (TC-READ-07). It first finds each such thread's newest message in each table
@@ -23,15 +23,44 @@ from the row that held the maximum, so the inner select is the `_id` of the newe
 newest insert, and after an import or a restore the order of ids and the order of dates differ. A `MAX(_id)` read returns one row per thread and shows an older message's text; it
 **passes any test that counts rows** (it was run against the text tests and failed them, `docs/07` §3.23).
 
-**There is no fallback read for a provider that refuses it, on purpose.** `docs/10` §4 rule 11 rejects a guard for a fault nobody has observed. Observed: the API 34 emulator's provider
-accepted the selection on both tables. **That is one provider: one software-emulated image in one container, read as "works on a real provider" it would overclaim.** Not observed: any other provider, the
-owner's phone included (device row 2.8j-a). **What a refusal does, and the choice made:** it is an `IllegalArgumentException` or a `SQLiteException`, and `withPreviews()` runs inside
-`observeConversations()`, so left uncaught it would take the **whole conversation list** down, not blank a preview, contradicting the preview's own documented "fails open and is not remembered". So the
-**existing catch is widened to those two types** (`TelephonyMessageRepository.derivePreviews`): a refusal blanks the preview like any other, is not remembered, and is retried on the next emission. That
-is the documented contract being kept, not a guard that second-guesses the provider or a retry with the old read. **If row 2.8j-a, or any phone, shows a refusal, the fallback (retry once with the old
-unbounded read, remembered per instance, the exception's class logged) comes back with that refusal quoted as its observation.**
+**Where the sub-select is not answered, the same chunk is read plain** (`thread_id IN (...)`, the newest by date kept in memory: `NewestPerThread`, over the
+`plainNewestByDate` the drafts mark already uses), for that table and that read. Three answers fall back: an `IllegalArgumentException` or `SQLiteException`, **no cursor**, and
+**no rows**. Zero rows is also the truth for threads that have nothing in that table; the plain read then finds nothing either. **Nothing is remembered.** If the plain read or the
+text read is refused too, the preview fails open as before (`TelephonyMessageRepository.derivePreviews`): blank, not remembered, retried on the next emission.
+
+As first written (2026-12-16) there was no fallback, on purpose: `docs/10` §4 rule 11 rejects a guard for a fault nobody has observed. A refusal has since been observed, and what it
+is evidence of is set out next.
+
+## What the fallback rests on (2026-12-30)
+
+- **The owner's phone, through `adb shell`, not from inside this app** (`docs/07` row 2.8j-a; Pixel 9 Pro, Android 17): `content://sms` printed no rows and no error,
+  `content://mms` threw `IllegalArgumentException: SELECT token not allowed in query`.
+- **AOSP's provider asks who is calling.** It checks a selection for sub-queries only when the caller has restricted access, meaning neither system, phone nor the default SMS app
+  (`ProviderUtil.isAccessRestricted`): `SmsProvider.query` then returns null and `MmsProvider.query` lets the exception out. A shell is such a caller. Read in the GitHub mirror
+  `aosp-mirror/platform_packages_providers_telephonyprovider`, archived in 2023, so **it is not Android 17's code**.
+- **Observed on the API 34 emulator** (2026-12-30): `adb shell content query` gave the phone's two answers. **From inside this app** (a temporary instrumented probe, not committed):
+  without the role, `content://sms` returned no cursor, `content://mms` threw the same exception and the repository still filled the preview; holding the role, both were answered.
+
+**So the likeliest reading of the phone's result is that it was the shell's answer, and that this app, holding the role, is answered there too. That is inference.** The fallback is kept
+because what that phone answers the app has not been seen, and being wrong there puts "Attachment" over every blank thread. The refusal this app does meet, without the role, reaches no
+screen today: `MainActivity` shows onboarding then, not the inbox. **To answer it on the phone:** open the app holding the role and read `adb logcat -d -s SmsOrg/Db`. A
+`sub-select refused` line is an exception or no cursor; no such line means neither happened (an answer of no rows is not logged). If the phone proves to answer, removing the fallback
+again is a fair choice.
+
+## What it costs
+
+- **Answered:** nothing new, except that a table holding no message of a chunk's blank threads is asked a second time, plain, and returns nothing.
+- **Not answered:** every message row of the blank threads, and one wasted query per table and chunk each time they are derived. On the owner's inbox (`docs/07`, the run of
+  2026-12-17) the 175 blank threads held **665 message rows** between both tables, the largest 60: 3.8 rows read for each one needed. A preview is remembered against the thread's date and
+  count, so all of them are read on the first emission of a process and only changed threads after that. **Not timed.** The rows grow with the messages in blank threads, with no bound, and
+  TC-PERF-03's P1 would be red on such a provider.
+- **Not caught:** an answer that has rows but too few or the wrong ones. Never observed.
 
 ## Alternatives weighed
+- **Remember a refusal for the life of the data source** (what this ADR first said a fallback would do, and what the code did before the fallback was taken out). Saves one query per table
+  and chunk. Rejected: the answer follows the SMS role, which can be taken up while the process lives, and the memory would hold the unbounded read until a restart. An answer of no rows
+  also cannot be told from a table that has none, so it could not be remembered safely on its own.
+- **Always read plain and drop the sub-select.** Simplest, and no private table names. Not chosen: holding the role, the bounded read is answered wherever the app has been observed asking.
 - **Keep it (every row, first per thread in memory).** Costs work proportional to the owner's total messages. Not shown to cost time; rejected because a bounded read exists, not on a timing.
 - **One query per thread, `date DESC` with `LIMIT 1` in the sort order.** Exactly one row each, no sub-select, no table names. N round trips instead of one. Two observations weigh against it,
   and neither is a timing of this alternative: (1) the owner's phone already measured **525 provider queries on the first emission** (three one-row reads per blank thread, 175 threads) as not
@@ -47,7 +76,7 @@ day a phone gives a number (device row 2.8e-a is where it would come from).
 ## Consequences
 - **`core:data` now knows two of the provider's private table names** (`sms`, `pdu`) and relies on it executing a sub-select in a selection. `docs/10` §3 says only the data source knows provider
   *columns*; table names and sub-select execution are one step further, onto surface AOSP does not document and an OEM may not share. The names live in one file (`NewestPerThread.kt`).
-- **No fallback read on purpose** (above); a refusal is a blank preview that retries each emission, logged by class, not an inbox failure.
+- **Two read paths for one question.** `NewestPerThread` is the only place that chooses, and the fake provider models all three refusals (`TelephonyConversationPreviewTest`).
 - **Ties on date inside one thread** return either row, as the unbounded read did.
 - **What a test must keep doing:** seed ids and dates in different orders and assert the TEXT shown (TC-READ-13), through a real SQLite engine, because the fake provider can only apply a Kotlin
   re-implementation of the selection. A green row count (P1) is not evidence the read is right.
