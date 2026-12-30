@@ -68,6 +68,9 @@ class FakeTelephonyProvider : ContentProvider() {
      */
     var failThreadMessageReads: Throwable? = null
 
+    /** Refuses any selection holding a sub-select, as a real phone's provider did (docs/07 row 2.8j-a). */
+    var refuseSubSelects = false
+
     data class Query(
         val uri: Uri,
         val selection: String?,
@@ -170,6 +173,7 @@ class FakeTelephonyProvider : ContentProvider() {
                 throw failure
             }
         }
+        require(!refuseSubSelects || selection?.contains("SELECT") != true) { "SELECT token not allowed in query" }
         // A provider that cannot serve a query answers null; reconcile must not read it as "no rows" (ADR-0019).
         if (returnsNoCursor) return null
         return when {

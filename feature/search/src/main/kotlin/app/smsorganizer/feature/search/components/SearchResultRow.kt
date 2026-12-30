@@ -6,10 +6,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import app.smsorganizer.core.designsystem.LocalMaskOtp
 import app.smsorganizer.core.domain.maskOneTimeCode
 import app.smsorganizer.core.model.SearchResult
+import app.smsorganizer.feature.search.R
 
 /**
  * One match: who it is from, what it says, and when (FR-M11).
@@ -34,8 +36,10 @@ internal fun SearchResultRow(
     ListItem(
         modifier = modifier.clickable(onClick = onClick),
         supportingContent = {
+            val body = if (LocalMaskOtp.current) maskOneTimeCode(result.body) else result.body
             Text(
-                text = if (LocalMaskOtp.current) maskOneTimeCode(result.body) else result.body,
+                // A draft's words alone read as something that was sent.
+                text = if (result.isDraft) stringResource(R.string.search_draft_preview, body) else body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

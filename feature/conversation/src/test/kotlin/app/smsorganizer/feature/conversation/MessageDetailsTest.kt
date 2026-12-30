@@ -90,6 +90,15 @@ class MessageDetailsTest {
     }
 
     @Test
+    fun `a draft was never sent, whenever its row was written`() {
+        val details = messageDetails(sent().copy(box = MessageBox.DRAFT), sims = emptyList())
+
+        assertThat(details.isDraft).isTrue()
+        assertThat(details.sentAt).isNull()
+        assertThat(details.receivedAt).isNull()
+    }
+
+    @Test
     fun `a message this phone sent carries what came back about its arrival`() {
         val details = messageDetails(sent().copy(delivery = DeliveryStatus.DELIVERED), sims = emptyList())
 

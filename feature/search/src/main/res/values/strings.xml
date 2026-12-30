@@ -13,4 +13,6 @@
     <string name="search_empty">No messages found</string>
     <!-- The query is quoted back, so a typo is visible as a typo. -->
     <string name="search_empty_explanation">Nothing matches “%1$s”.</string>
+    <!-- An unsent draft: its words alone read as something that was sent. %1$s is the message. -->
+    <string name="search_draft_preview">Draft: %1$s</string>
 </resources>

@@ -161,8 +161,53 @@ class TelephonyMessageRepository(
             for (counts in listOf(source.unreadByThread(), mmsSource.unreadByThread())) {
                 counts.forEach { (thread, count) -> unread.merge(thread, count, Int::plus) }
             }
-            source.readConversations().map { it.copy(unreadCount = unread[it.threadId] ?: 0) }.withPreviews()
+            source
+                .readConversations()
+                .map { it.copy(unreadCount = unread[it.threadId] ?: 0) }
+                .withPreviews()
+                .withDrafts()
         }
+
+    /**
+     * Marks every thread whose newest message is an **unsent draft** and makes its preview that draft's own text
+     * (docs/04 §2). The provider's snippet cannot say which it is, and another app's `threads` table may hold other
+     * words, so the text marked "Draft" is read from the draft itself.
+     *
+     * Two queries when there is no draft at all, which is the ordinary inbox: one per table for the draft rows. Only
+     * the threads that hold one are asked for their newest message, with the plain read of [plainNewestByDate] and not
+     * the one previews use. **Fails open** like [derivePreviews]: the rows stay as the provider had them, unmarked, and
+     * only a count and the exception's type are logged.
+     */
+    private fun List<Conversation>.withDrafts(): List<Conversation> =
+        try {
+            val drafts =
+                source.drafts().mapKeys { MessageRef(it.key, MessageKind.SMS) } +
+                    mmsSource.drafts().mapKeys { MessageRef(it.key, MessageKind.MMS) }
+            if (drafts.isEmpty()) {
+                this
+            } else {
+                val threads = drafts.values.distinct()
+                val newest = newestOf(threads, source.datesIn(threads), mmsSource.datesIn(threads))
+                val texts = textsOf(newest.filterValues { it in drafts })
+                map { conversation ->
+                    texts[conversation.threadId]?.let { conversation.copy(snippet = it, isDraft = true) }
+                        ?: conversation
+                }
+            }
+        } catch (denied: SecurityException) {
+            unmarkedDrafts(denied)
+        } catch (noCursor: IllegalStateException) {
+            unmarkedDrafts(noCursor)
+        } catch (rejected: IllegalArgumentException) {
+            unmarkedDrafts(rejected)
+        } catch (rejected: SQLiteException) {
+            unmarkedDrafts(rejected)
+        }
+
+    private fun List<Conversation>.unmarkedDrafts(failure: Exception): List<Conversation> {
+        Log.w(TAG, "drafts not marked in $size threads: ${failure.javaClass.simpleName}")
+        return this
+    }
 
     /**
      * What a thread's last message said, remembered against the thread's own date and message count: a new message
@@ -183,7 +228,8 @@ class TelephonyMessageRepository(
      *
      * Another app that holds the default SMS role owns the `threads` table and may leave `snippet` empty over a thread
      * whose messages are
-     * perfectly readable; the row then said "Attachment". A snippet the provider did fill is never touched. The text
+     * perfectly readable; the row then said "Attachment". A snippet the provider did fill is never touched here
+     * ([withDrafts] is the one exception). The text
      * goes into the same
      * `snippet` field the screens already read, so the OTP masking of a call (FR-S11) and every list that shows a
      * snippet apply to it
@@ -240,53 +286,11 @@ class TelephonyMessageRepository(
      */
     private fun derivePreviews(missing: List<Conversation>): Map<Long, String> =
         try {
-            val threadIds = missing.map { it.threadId }
-            val newestSms = source.newestByThread(threadIds)
-            val newestMms = mmsSource.newestByThread(threadIds)
-            // Per thread, the newer of the two tables; on one date the SMS wins, as in [latestOf].
-            val winners =
-                threadIds.associateWith { thread ->
-                    val sms = newestSms[thread]
-                    val mms = newestMms[thread]
-                    when {
-                        mms != null && (sms == null || mms.second > sms.second) -> {
-                            MessageRef(
-                                mms.first,
-                                MessageKind.MMS,
-                            )
-                        }
-
-                        sms != null -> {
-                            MessageRef(sms.first, MessageKind.SMS)
-                        }
-
-                        else -> {
-                            null
-                        }
-                    }
-                }
-            val bodies =
-                source.bodiesOf(
-                    winners.values
-                        .filterNotNull()
-                        .filter { it.kind == MessageKind.SMS }
-                        .map { it.id },
-                )
-            val texts =
-                mmsSource.textsOf(
-                    winners.values
-                        .filterNotNull()
-                        .filter { it.kind == MessageKind.MMS }
-                        .map { it.id },
-                )
+            val threads = missing.map { it.threadId }
+            val newest = newestOf(threads, source.newestByThread(threads), mmsSource.newestByThread(threads))
+            val texts = textsOf(newest)
             missing.associate { conversation ->
-                val winner = winners[conversation.threadId]
-                val text =
-                    when (winner?.kind) {
-                        MessageKind.SMS -> bodies[winner.id].orEmpty().trim()
-                        MessageKind.MMS -> texts[winner.id].orEmpty().trim()
-                        null -> ""
-                    }
+                val text = texts[conversation.threadId].orEmpty()
                 previews[conversation.threadId] = Preview(conversation.timestamp, conversation.messageCount, text)
                 conversation.threadId to text
             }
@@ -301,6 +305,46 @@ class TelephonyMessageRepository(
         } catch (rejected: SQLiteException) {
             failedPreviews(missing.size, rejected)
         }
+
+    /**
+     * Per thread, the newer of the two tables' newest (thread to `_id` and date); on one date the SMS wins, as in
+     * [latestOf].
+     */
+    private fun newestOf(
+        threadIds: List<Long>,
+        newestSms: Map<Long, Pair<Long, Long>>,
+        newestMms: Map<Long, Pair<Long, Long>>,
+    ): Map<Long, MessageRef> =
+        threadIds
+            .mapNotNull { thread ->
+                val sms = newestSms[thread]
+                val mms = newestMms[thread]
+                when {
+                    mms != null && (sms == null || mms.second > sms.second) -> {
+                        thread to MessageRef(mms.first, MessageKind.MMS)
+                    }
+
+                    sms != null -> {
+                        thread to MessageRef(sms.first, MessageKind.SMS)
+                    }
+
+                    else -> {
+                        null
+                    }
+                }
+            }.toMap()
+
+    /** The text of each thread's message in [messages], trimmed and empty where it has none. No older one stands in. */
+    private fun textsOf(messages: Map<Long, MessageRef>): Map<Long, String> {
+        val bodies = source.bodiesOf(messages.values.filter { it.kind == MessageKind.SMS }.map { it.id })
+        val parts = mmsSource.textsOf(messages.values.filter { it.kind == MessageKind.MMS }.map { it.id })
+        return messages.mapValues { (_, message) ->
+            when (message.kind) {
+                MessageKind.SMS -> bodies[message.id].orEmpty().trim()
+                MessageKind.MMS -> parts[message.id].orEmpty().trim()
+            }
+        }
+    }
 
     /** Not remembered, so the next emission tries again; a count and the exception's type are all that is logged. */
     private fun failedPreviews(

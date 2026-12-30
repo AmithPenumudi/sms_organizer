@@ -79,6 +79,17 @@ class ObserveInboxTest {
      * tell that apart from a sender that cannot be a contact.
      */
     @Test
+    fun `a row says when the thread's newest message is a draft`() =
+        runTest {
+            val inbox = observeInbox(conversations = listOf(conversation().copy(isDraft = true)))
+
+            inbox().test {
+                assertThat(awaitItem().single().isDraft).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
     fun `a row carries what the contacts app can be asked about its sender`() =
         runTest {
             val inbox = observeInbox(conversations = listOf(conversation(addresses = listOf("+919876500000"))))

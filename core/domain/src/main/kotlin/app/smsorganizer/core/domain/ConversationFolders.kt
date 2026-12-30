@@ -67,6 +67,7 @@ internal suspend fun Conversation.summarise(contacts: ContactRepository) =
         contactTarget = contacts.contactTargetFor(addresses),
         // From the provider's own read, so every row of every folder has the count (FR-M19).
         unreadCount = unreadCount,
+        isDraft = isDraft,
     )
 
 /**

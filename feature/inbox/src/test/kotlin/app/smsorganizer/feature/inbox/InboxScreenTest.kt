@@ -790,6 +790,22 @@ class InboxScreenTest {
     // overflow, `ConversationContactsTest` (TC-CONT-01, TC-CONT-02). What is
     // gone is the inbox's shortcut to it, which docs/06 §1.7d records.
 
+    /** The preview of a draft reads like something sent, so it says what it is (and so does a screen reader). */
+    @Test
+    fun `a row whose newest message is a draft says so`() {
+        showInbox(InboxUiState(conversations = listOf(conversation().copy(isDraft = true)), isLoading = false))
+
+        compose.onNodeWithText("Draft: See you at 7").assertExists()
+    }
+
+    @Test
+    fun `a draft with no words is still a draft`() {
+        val row = conversation(snippet = "").copy(isDraft = true)
+        showInbox(InboxUiState(conversations = listOf(row), isLoading = false))
+
+        compose.onNodeWithText("Draft: Attachment").assertExists()
+    }
+
     private fun showInbox(
         state: InboxUiState,
         onEvent: (InboxEvent) -> Unit = {},

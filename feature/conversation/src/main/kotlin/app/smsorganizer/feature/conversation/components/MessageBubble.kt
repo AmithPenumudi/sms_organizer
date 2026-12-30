@@ -449,7 +449,8 @@ private fun BubbleFooter(
  * What became of this message, in a word, or null when there is nothing to say.
  *
  * Only ever on our own messages: a received message has no send state, and the
- * provider's `status` column on an incoming row means nothing. `PENDING` is
+ * provider's `status` column on an incoming row means nothing. A draft was never
+ * sent at all, and without its word it is drawn exactly like one that was. `PENDING` is
  * also silence -- the service centre is still trying, which is not news and
  * would flicker through on its way to one of the other two.
  */
@@ -461,6 +462,10 @@ private fun statusLabel(
     when {
         !isOutgoing -> {
             null
+        }
+
+        message.box == MessageBox.DRAFT -> {
+            stringResource(R.string.conversation_draft)
         }
 
         message.box == MessageBox.FAILED -> {

@@ -92,6 +92,24 @@ internal class TelephonyMmsDataSource(
                 }
             }.orEmpty()
 
+    /** The other half of [TelephonySmsDataSource.drafts], the same shape on the MMS table. */
+    fun drafts(): Map<Long, Long> =
+        contentResolver
+            .query(
+                Telephony.Mms.CONTENT_URI,
+                arrayOf(Telephony.Mms._ID, Telephony.Mms.THREAD_ID),
+                "${Telephony.Mms.MESSAGE_BOX} = ?",
+                arrayOf(Telephony.Mms.MESSAGE_BOX_DRAFTS.toString()),
+                null,
+            )?.use { it.readIdToThread() }
+            .orEmpty()
+
+    /** The other half of [TelephonySmsDataSource.datesIn]; `date` is seconds here and milliseconds in the answer. */
+    fun datesIn(threadIds: List<Long>): Map<Long, Pair<Long, Long>> =
+        contentResolver
+            .plainNewestByDate(Telephony.Mms.CONTENT_URI, threadIds)
+            .mapValues { (_, newest) -> newest.first to newest.second * MILLIS_PER_SECOND }
+
     /**
      * One thread's MMS, in no particular order -- the repository merges them with
      * the SMS and sorts the result, because neither half can order the other.

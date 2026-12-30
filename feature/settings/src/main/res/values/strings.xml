@@ -19,6 +19,8 @@
          the reason the inbox has one: an image MMS leaves the provider's
          `snippet` empty (docs/04 §2). -->
     <string name="blocked_attachment">Attachment</string>
+    <!-- An unsent draft: its words alone read as something that was sent. %1$s is the preview. -->
+    <string name="blocked_draft_preview">Draft: %1$s</string>
     <!-- Settings (step 1.8, FR-U1). -->
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>

@@ -75,7 +75,12 @@ internal fun MessageDetailsDialog(
                 )
                 DetailRow(
                     label = stringResource(R.string.conversation_details_sent),
-                    value = details.sentAt.asTime(zone),
+                    value =
+                        if (details.isDraft) {
+                            stringResource(R.string.conversation_not_sent)
+                        } else {
+                            details.sentAt.asTime(zone)
+                        },
                 )
                 // Drawn even for a message this phone sent, where it reads
                 // "unknown": FR-M20 names both times, and a row that comes and

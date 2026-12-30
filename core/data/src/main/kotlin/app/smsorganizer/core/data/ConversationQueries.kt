@@ -1,6 +1,7 @@
 package app.smsorganizer.core.data
 
 import android.content.ContentResolver
+import android.database.Cursor
 import android.net.Uri
 import android.provider.BaseColumns
 import android.provider.Telephony
@@ -75,6 +76,12 @@ internal fun ContentResolver.canonicalAddresses(ids: Set<Long>): Map<Long, Strin
             }
         }.orEmpty()
 }
+
+/** A cursor of (`_id`, `thread_id`) rows, in that order of columns. */
+internal fun Cursor.readIdToThread(): Map<Long, Long> =
+    buildMap {
+        while (moveToNext()) put(getLong(0), getLong(1))
+    }
 
 /**
  * What the platform writes into a recipient's address when it has none (seen on a real phone, step 2.8l, ADR-0038):

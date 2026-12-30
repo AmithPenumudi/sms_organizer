@@ -175,11 +175,14 @@ private fun BlockedRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // An MMS with a picture and no caption leaves the provider's
+            // snippet empty (docs/04 §2); the row still has to say that
+            // something arrived.
+            val preview =
+                snippetShown(conversation.snippet).ifBlank { stringResource(R.string.blocked_attachment) }
             Text(
-                // An MMS with a picture and no caption leaves the provider's
-                // snippet empty (docs/04 §2); the row still has to say that
-                // something arrived.
-                text = snippetShown(conversation.snippet).ifBlank { stringResource(R.string.blocked_attachment) },
+                // A draft's words alone read as something that was sent.
+                text = if (conversation.isDraft) stringResource(R.string.blocked_draft_preview, preview) else preview,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

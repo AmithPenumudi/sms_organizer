@@ -130,6 +130,15 @@ class SearchScreenTest {
         assertThat(backs).isEqualTo(1)
     }
 
+    @Test
+    fun `a matching draft is marked as one`() {
+        val draft = result(body = "the keys are with me").copy(isDraft = true)
+        showSearch(SearchUiState(query = "keys", searched = "keys", results = listOf(draft)))
+
+        // The row is one merged node, so the words on it are the words a screen reader says.
+        compose.onNodeWithText("Draft: the keys are with me").assertExists()
+    }
+
     private fun showSearch(
         state: SearchUiState,
         onQueryChange: (String) -> Unit = {},
