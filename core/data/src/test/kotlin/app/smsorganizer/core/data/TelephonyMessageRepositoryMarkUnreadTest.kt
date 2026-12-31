@@ -88,13 +88,14 @@ class TelephonyMessageRepositoryMarkUnreadTest {
     @Test
     fun `only rows that are read are rewritten`() =
         runTest {
-            provider.messages = listOf(sms(id = 1, read = 0))
+            provider.messages = listOf(sms(id = 5, read = 0))
 
-            repository().markMessagesUnread(listOf(MessageRef(id = 1, kind = MessageKind.SMS)))
+            repository().markMessagesUnread(listOf(MessageRef(id = 5, kind = MessageKind.SMS)))
 
-            // A no-op update still notifies the ContentObserver, so the filter is `read = 1`.
+            // A no-op update still notifies the ContentObserver, so the filter is `read = 1`. The id is 5 so the
+            // filter's argument "1" cannot be mistaken for the id's.
             val update = provider.updates.single()
-            assertThat(update.args.last()).isEqualTo("1")
+            assertThat(update.args).containsExactly("5", "1").inOrder()
         }
 
     // ---- the message a conversation is marked unread by ----

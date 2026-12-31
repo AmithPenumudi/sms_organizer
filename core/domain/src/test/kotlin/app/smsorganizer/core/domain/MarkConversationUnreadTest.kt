@@ -35,6 +35,8 @@ class MarkConversationUnreadTest {
             assertThat(messages.markedMessagesUnread)
                 .containsExactly(listOf(MessageRef(11, MessageKind.SMS)))
             assertThat(messages.markedMessagesRead).isEmpty()
+            // The whole-thread write is a different call and a different list; unread must never reach it.
+            assertThat(messages.markedRead).isEmpty()
         }
 
     @Test
