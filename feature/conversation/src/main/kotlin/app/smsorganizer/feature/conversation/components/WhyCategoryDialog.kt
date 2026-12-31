@@ -71,4 +71,5 @@ internal fun Basis.reasonRes(): Int =
         Basis.DEFAULT -> R.string.conversation_why_default
         Basis.GROUP -> R.string.conversation_why_group
         Basis.NOT_SORTED_YET -> R.string.conversation_why_not_sorted
+        Basis.NOTHING_RECEIVED -> R.string.conversation_why_nothing_received
     }

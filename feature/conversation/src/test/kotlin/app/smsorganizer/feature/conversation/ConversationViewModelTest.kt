@@ -26,6 +26,7 @@ import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
+import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.MmsDownloadRequest
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.ScheduleNotice
@@ -765,6 +766,67 @@ class ConversationViewModelTest {
 
                 assertThat(expectMostRecentItem().explanation)
                     .isEqualTo(CategoryExplanation(Category.TRANSACTIONAL, Basis.DLT_SUFFIX))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * TC-SCAN-19 (step 2.34), the case as observed: a thread the user has only ever sent to. Nothing arrives in it to be
+     * classified, so "not sorted yet" would wait for ever.
+     */
+    @Test
+    fun `a thread with only sent messages is not told it is waiting to be sorted`() =
+        runTest {
+            messages.messages.value = listOf(message(id = 1, box = MessageBox.SENT), message(id = 2, box = MessageBox.SENT))
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onWhyThisCategory()
+
+                assertThat(expectMostRecentItem().explanation)
+                    .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.NOTHING_RECEIVED))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * The same defect from the other side, and the commoner one: the user's own reply is the newest message, and it can
+     * never have a label. The thread **is** sorted -- by the message it replied to -- and must say so.
+     */
+    @Test
+    fun `a reply sent last does not hide the label of the message it answered`() =
+        runTest {
+            messages.messages.value = listOf(message(id = 1), message(id = 2, box = MessageBox.SENT))
+            labels.save(label(1, Category.TRANSACTIONAL, Reason.DLT_SUFFIX), messageDate = 1)
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onWhyThisCategory()
+
+                assertThat(expectMostRecentItem().explanation)
+                    .isEqualTo(CategoryExplanation(Category.TRANSACTIONAL, Basis.DLT_SUFFIX))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /**
+     * A message waiting at the carrier **will** be sorted -- when it is downloaded and classified -- so it keeps the
+     * waiting explanation. Only a thread where nothing can arrive is told otherwise.
+     */
+    @Test
+    fun `a thread whose only received message is still waiting to download is still waiting to be sorted`() =
+        runTest {
+            messages.messages.value = listOf(message(id = 1).copy(waiting = MmsWaiting()))
+            val viewModel = viewModel()
+
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onWhyThisCategory()
+
+                assertThat(expectMostRecentItem().explanation)
+                    .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.NOT_SORTED_YET))
                 cancelAndIgnoreRemainingEvents()
             }
         }
