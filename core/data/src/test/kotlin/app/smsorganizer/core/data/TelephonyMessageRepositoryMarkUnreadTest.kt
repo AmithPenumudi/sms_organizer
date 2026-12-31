@@ -93,7 +93,8 @@ class TelephonyMessageRepositoryMarkUnreadTest {
             repository().markMessagesUnread(listOf(MessageRef(id = 1, kind = MessageKind.SMS)))
 
             // A no-op update still notifies the ContentObserver, so the filter is `read = 1`.
-            assertThat(provider.updates.single().args.last()).isEqualTo("1")
+            val update = provider.updates.single()
+            assertThat(update.args.last()).isEqualTo("1")
         }
 
     // ---- the message a conversation is marked unread by ----

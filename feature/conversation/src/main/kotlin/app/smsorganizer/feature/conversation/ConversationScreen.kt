@@ -164,13 +164,9 @@ fun ConversationScreen(
         },
     ) { insets ->
         when {
-            state.isLoading -> {
-                Loading(modifier = Modifier.padding(insets))
-            }
+            state.isLoading -> Loading(modifier = Modifier.padding(insets))
 
-            state.isEmpty -> {
-                Empty(modifier = Modifier.padding(insets))
-            }
+            state.isEmpty -> Empty(modifier = Modifier.padding(insets))
 
             else -> {
                 Messages(
