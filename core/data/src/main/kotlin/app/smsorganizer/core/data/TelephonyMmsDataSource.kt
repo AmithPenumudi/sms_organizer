@@ -71,6 +71,7 @@ internal class TelephonyMmsDataSource(
     private val context: Context,
 ) {
     private val contentResolver: ContentResolver = context.contentResolver
+    private val newestPerThread = NewestPerThread(contentResolver, Telephony.Mms.CONTENT_URI, MMS_TABLE)
 
     /**
      * How many received, unread MMS each thread holds: the other half of
@@ -106,9 +107,7 @@ internal class TelephonyMmsDataSource(
 
     /** The other half of [TelephonySmsDataSource.datesIn]; `date` is seconds here and milliseconds in the answer. */
     fun datesIn(threadIds: List<Long>): Map<Long, Pair<Long, Long>> =
-        contentResolver
-            .plainNewestByDate(Telephony.Mms.CONTENT_URI, threadIds)
-            .mapValues { (_, newest) -> newest.first to newest.second * MILLIS_PER_SECOND }
+        contentResolver.plainNewestByDate(Telephony.Mms.CONTENT_URI, threadIds).datesInMillis()
 
     /**
      * One thread's MMS, in no particular order -- the repository merges them with
@@ -1244,21 +1243,15 @@ internal class TelephonyMmsDataSource(
 
     /**
      * For each of [threadIds], the newest message as (`_id`, date in milliseconds), one query per chunk of
-     * [PREVIEW_CHUNK] -- never one per thread -- **and one row per thread, chosen by newest date**
-     * ([queryNewestPerThread]). Only the thread, the row and the date are selected: no part and no text is read here.
-     * A thread with no row is absent. A null cursor throws.
+     * [PREVIEW_CHUNK] -- never one per thread -- **chosen by newest date**, one row per thread where the provider
+     * allows it ([NewestPerThread]). Only the thread, the row and the date are selected: no part and no text is read
+     * here. A thread with no row is absent. A null cursor throws.
      */
-    fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> {
-        val newest = mutableMapOf<Long, Pair<Long, Long>>()
-        for (chunk in threadIds.chunked(PREVIEW_CHUNK)) {
-            contentResolver.queryNewestPerThread(Telephony.Mms.CONTENT_URI, MMS_TABLE, chunk).use {
-                while (it.moveToNext()) {
-                    newest.putIfAbsent(it.getLong(0), it.getLong(1) to it.getLong(2) * MILLIS_PER_SECOND)
-                }
-            }
-        }
-        return newest
-    }
+    fun newestByThread(threadIds: List<Long>): Map<Long, Pair<Long, Long>> =
+        newestPerThread.of(threadIds).datesInMillis()
+
+    private fun Map<Long, Pair<Long, Long>>.datesInMillis() =
+        mapValues { (_, newest) -> newest.first to newest.second * MILLIS_PER_SECOND }
 
     /**
      * The text parts of exactly these messages joined, the way a thread reads them (empty for a message with no text,

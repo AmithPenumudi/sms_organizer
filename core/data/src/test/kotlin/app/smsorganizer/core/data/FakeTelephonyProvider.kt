@@ -71,6 +71,16 @@ class FakeTelephonyProvider : ContentProvider() {
     /** Refuses any selection holding a sub-select, as a real phone's provider did (docs/07 row 2.8j-a). */
     var refuseSubSelects = false
 
+    /**
+     * Authorities whose sub-select comes back with **no rows and no error**, the other thing the same phone did
+     * (`content://sms`, docs/07 row 2.8j-a). Checked before [refuseSubSelects], so both together are that phone's
+     * shape.
+     */
+    var emptySubSelectsFor: Set<String> = emptySet()
+
+    /** Authorities whose sub-select gets no cursor at all, what AOSP's `SmsProvider` does to a restricted caller. */
+    var noCursorSubSelectsFor: Set<String> = emptySet()
+
     data class Query(
         val uri: Uri,
         val selection: String?,
@@ -173,10 +183,17 @@ class FakeTelephonyProvider : ContentProvider() {
                 throw failure
             }
         }
-        require(!refuseSubSelects || selection?.contains("SELECT") != true) { "SELECT token not allowed in query" }
+        val subSelect = selection?.contains("SELECT") == true
+        val emptied = subSelect && uri.authority in emptySubSelectsFor
+        val noCursor = subSelect && uri.authority in noCursorSubSelectsFor
+        require(emptied || noCursor || !subSelect || !refuseSubSelects) { "SELECT token not allowed in query" }
         // A provider that cannot serve a query answers null; reconcile must not read it as "no rows" (ADR-0019).
-        if (returnsNoCursor) return null
+        if (returnsNoCursor || noCursor) return null
         return when {
+            emptied -> {
+                MatrixCursor(projection.orEmpty())
+            }
+
             uri.pathSegments.firstOrNull() == THREAD_ID_PATH -> {
                 threadIdCursor(uri)
             }

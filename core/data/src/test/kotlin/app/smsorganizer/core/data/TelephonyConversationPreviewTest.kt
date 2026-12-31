@@ -214,6 +214,95 @@ class TelephonyConversationPreviewTest {
             }
         }
 
+    // ---- a provider that will not run the sub-select (ADR-0037, docs/07 row 2.8j-a) ----
+
+    @Test
+    fun `a provider that refuses the sub-select still gets previews`() =
+        runTest {
+            seedBothTables()
+            provider.refuseSubSelects = true
+
+            assertThat(previewsOf(7, 8)).containsExactly("newest sms", "newest mms").inOrder()
+        }
+
+    @Test
+    fun `a provider that silently empties the sub-select still gets previews`() =
+        runTest {
+            seedBothTables()
+            provider.emptySubSelectsFor = setOf("sms", "mms")
+
+            assertThat(previewsOf(7, 8)).containsExactly("newest sms", "newest mms").inOrder()
+        }
+
+    @Test
+    fun `what adb shell saw, sms emptied and mms refused, still gets previews`() =
+        runTest {
+            seedBothTables()
+            provider.emptySubSelectsFor = setOf("sms")
+            provider.refuseSubSelects = true
+
+            assertThat(previewsOf(7, 8)).containsExactly("newest sms", "newest mms").inOrder()
+        }
+
+    /** AOSP's provider to a caller without the role: no cursor from `sms`, an exception from `mms`. */
+    @Test
+    fun `no cursor from sms and a refusal from mms still gets previews`() =
+        runTest {
+            seedBothTables()
+            provider.noCursorSubSelectsFor = setOf("sms")
+            provider.refuseSubSelects = true
+
+            assertThat(previewsOf(7, 8)).containsExactly("newest sms", "newest mms").inOrder()
+        }
+
+    /** The role can be taken up while the process lives: a refusal is not held against the next read. */
+    @Test
+    fun `a refusal is not remembered, so the sub-select is asked again`() =
+        runTest {
+            provider.conversations = listOf(conversation(7, 5_000L, ""))
+            provider.messages = listOf(sms(7, 5_000L, "first"))
+            provider.refuseSubSelects = true
+
+            repository().observeConversations().test {
+                assertThat(awaitItem().single().snippet).isEqualTo("first")
+
+                provider.refuseSubSelects = false
+                provider.queries.clear()
+                provider.conversations = listOf(conversation(7, 6_000L, "", count = 2))
+                provider.messages = listOf(sms(7, 6_000L, "second")) + provider.messages
+                contentResolver().notifyChange(Telephony.MmsSms.CONTENT_URI, null)
+
+                assertThat(awaitItem().single().snippet).isEqualTo("second")
+                val smsReads =
+                    provider.queries.filter {
+                        it.uri.authority == "sms" && it.selection.orEmpty().contains("${Telephony.Sms.THREAD_ID} IN")
+                    }
+                assertThat(smsReads.map { it.selection.orEmpty().contains("SELECT") }).containsExactly(true)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** The last, short chunk goes through the plain read too. */
+    @Test
+    fun `a refused sub-select gets every preview past the chunk size`() =
+        runTest {
+            val count = PREVIEW_CHUNK + 1
+            seedBlankThreads(count)
+            provider.emptySubSelectsFor = setOf("sms", "mms")
+
+            assertThat(previewsOf(1L, count.toLong())).containsExactly("text of 1", "text of $count").inOrder()
+        }
+
+    /** Thread 7's newest is an SMS, thread 8's an MMS; the older row of each is listed first, as no order is asked. */
+    private fun seedBothTables() {
+        val oldMms = mms(8, dateSeconds = 2)
+        val newMms = mms(8, dateSeconds = 9)
+        provider.conversations = listOf(conversation(7, 9_000L, ""), conversation(8, 9_000L, ""))
+        provider.messages = listOf(sms(7, 1_000L, "old sms"), sms(7, 9_000L, "newest sms"), sms(8, 1_000L, "older"))
+        provider.mmsMessages = listOf(oldMms, newMms)
+        provider.mmsParts = listOf(textPart(oldMms, "old mms"), textPart(newMms, "newest mms"))
+    }
+
     // ---- the cost: derived once per change, never stale ----
 
     /** The other exception the provider raises: a refusal. Both are fail-open and neither is remembered. */
@@ -321,13 +410,14 @@ class TelephonyConversationPreviewTest {
     }
 
     @Test
-    fun `a hundred and seventy-five blank threads cost three queries, not five hundred and twenty-five`() =
+    fun `a hundred and seventy-five blank threads cost four queries, not five hundred and twenty-five`() =
         runTest {
             seedBlankThreads(175)
             val previews = previewsOf(1, 88, 175)
 
             assertThat(previews).containsExactly("text of 1", "text of 88", "text of 175").inOrder()
-            assertThat(previewQueries().map { it.uri.authority }).containsExactly("sms", "mms", "sms").inOrder()
+            // These threads hold no MMS, so the empty sub-select answer is checked once by a plain read (ADR-0037).
+            assertThat(previewQueries().map { it.uri.authority }).containsExactly("sms", "mms", "mms", "sms").inOrder()
             // Nothing asks about one thread by itself any more.
             assertThat(provider.queries.filter { it.selection.orEmpty().contains("${Telephony.Sms.THREAD_ID} = ?") })
                 .isEmpty()
