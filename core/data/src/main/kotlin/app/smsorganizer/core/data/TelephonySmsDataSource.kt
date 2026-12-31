@@ -725,9 +725,12 @@ internal class TelephonySmsDataSource(
         if (ids.isEmpty()) return 0
         return contentResolver.update(
             Telephony.Sms.CONTENT_URI,
-            ContentValues().apply { put(Telephony.Sms.READ, 0) },
-            "${Telephony.Sms._ID} IN (${ids.placeholders()}) AND ${Telephony.Sms.READ} = ?",
-            ids.asArguments() + ALREADY_READ,
+            ContentValues().apply {
+                put(Telephony.Sms.READ, 0)
+                put(Telephony.Sms.SEEN, 0)
+            },
+            "${Telephony.Sms._ID} IN (${ids.placeholders()})",
+            ids.asArguments(),
         )
     }
 
@@ -741,8 +744,8 @@ internal class TelephonySmsDataSource(
                 contentResolver.query(
                     Telephony.Sms.CONTENT_URI,
                     arrayOf(Telephony.Sms._ID, Telephony.Sms.DATE),
-                    "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.TYPE} = ?",
-                    arrayOf(threadId.toString(), Telephony.Sms.MESSAGE_TYPE_INBOX.toString()),
+                    "${Telephony.Sms.THREAD_ID} = ?",
+                    arrayOf(threadId.toString()),
                     "${Telephony.Sms.DATE} DESC",
                 ),
             ) { "the provider returned no cursor" }
