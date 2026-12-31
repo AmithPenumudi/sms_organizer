@@ -143,4 +143,7 @@
     <string name="scheduled_empty">No scheduled messages</string>
     <string name="scheduled_footer">Scheduled messages are kept in this app\u2019s own database while they wait, and stay here if one could not be sent.</string>
     <string name="scheduled_unreadable">Scheduled messages could not be read just now.</string>
+    <!-- The contacts entry in the selection bar's menu, offered when exactly one conversation is selected. -->
+    <string name="inbox_add_to_contacts">Add to contacts</string>
+    <string name="inbox_open_contact">Open contact</string>
 </resources>

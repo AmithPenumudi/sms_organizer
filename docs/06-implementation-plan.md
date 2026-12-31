@@ -3363,6 +3363,11 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Recorded retroactively**, for the reason given in 2.41. Verified on the phone at normal font; **not tried at the largest font**, which is where 2.39 lives.
 - **Done when:** PR #158's tests pass; the step exists so the fix has a place in the plan.
 
+### 2.43 The inbox row's contact action is back (step id allocated by the coordinator; `TC-CONT-03`)
+- **Why:** FR-M17 says "from a conversation **and from the inbox row**", and 1.7d gave the second half up when the long press became selection. The owner kept the requirement (2026-12-31), so the code is built up to it; no ADR.
+- **Where:** the selection bar's menu, offered when **exactly one** row is selected (the place 1.7d named). Same `contactTargetFor` answer and same intents as the thread; choosing it ends the selection.
+- **Done when:** TC-CONT-03 passes. **Not run:** the round trip through a real contacts app from the row (`11` F9).
+
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.
 - Note: Play's updated *SMS or Call Log permission* policy (preview published July 2026) takes effect **27 Jan 2027**; re-read it before submitting.

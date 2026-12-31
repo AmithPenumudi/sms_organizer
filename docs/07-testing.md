@@ -2355,6 +2355,12 @@ cases are deleted rather than left passing against a menu nobody can open; the
 conversation-screen half is untouched and is what covers both IDs. docs/06
 §1.7d says what was given up and where it could come back.
 
+**It came back in step 2.43** (`TC-CONT-03`), in the selection bar's menu: `InboxScreenTest` holds the two
+offerings and the intents, `InboxSelectionTest` the exactly-one rule and the header sender. Nine mutations,
+applied one at a time over `:feature:inbox`'s unit tests, were all killed: offered for the first of several;
+only the shown rows counted; never put in the state; not passed to the bar; contacts app not opened; selection
+not ended; the two labels swapped; the tap ignored; a header sender treated as a number.
+
 **The gesture changed in step 1.7d**, and TC-DEL-01 is now reached through
 selection mode: a long press on a row selects it and the bar's bin deletes
 what is selected. The one-item menu 1.6c put on a row is gone, because a long
@@ -2828,6 +2834,7 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+| TC-CONT-03 | With one inbox row selected, its menu offers "Add to contacts" for an unsaved number or "Open contact" for a saved one; neither for a sender with no digits, nor with two rows selected (step 2.43) | ✓ |
 
 **TC-SEL-01, TC-SEL-02 and TC-SEL-04 run from step 1.7d**, and the one thing
 worth saying before the table is that **TC-SEL-02 cannot be asserted as
@@ -5213,7 +5220,7 @@ cannot.
 - **FR-M17 names the inbox row explicitly** -- "from a conversation **and from
   the inbox row**" -- and §3.16 above records that the inbox half was given up
   in step 1.7d. Both are current, and they contradict. Either the requirement is
-  amended or the feature comes back.
+  amended or the feature comes back. **Answered 2026-12-31: it comes back (step 2.43).**
 - **FR-M7 says "a number or a contact"**, and New message offers no contact
   picker and no suggestions; `docs/06` says one was never built. The same shape
   as the above.
