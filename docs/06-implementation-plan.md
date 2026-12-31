@@ -3346,7 +3346,23 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 ### 2.39 The largest font reaches everything (step id allocated by the coordinator; `TC-UI-18`, `TC-UI-19`, `TC-UI-20`)
 - **Why:** at the largest font the Promotions tab sits off screen until the tab strip is swiped, "a.m./p.m." is clipped in the time picker, and "Allow exact times" is clipped until the dialog is scrolled. The first is the serious one: a whole category is unreachable unless the user discovers the strip scrolls. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour.
 - **Scope:** the three clippings. **No `TC-A11Y` family is opened here** -- it has zero instances and opening one is a convention change; if font-scale coverage keeps growing, propose the family as its own step with the convention written down.
-- **Done when:** `TC-UI-18`, `TC-UI-19` and `TC-UI-20` pass, each seen to fail against the pre-fix code.
+- **Built so far: `TC-UI-19` and `TC-UI-20`.** Above Android's "Larger" step the picker takes the
+  time by keyboard instead of by dial — the remedy Material names for constrained space — which
+  un-clips a.m./p.m. and brings "Allow exact times" inside the dialog. Each was seen to fail
+  against the pre-fix code, and the two mutants fail disjoint sets (`docs/07` §3.12).
+- **The viewport they are tested at is measured, not chosen:** the defect reproduces at 560 dp of
+  height at font scale 2 and not at 640 dp. The largest font *and* a larger display size together
+  are what get a Pixel there. The two new baselines are the first in this repository of any
+  dialog above font scale 1.0.
+- **`TC-UI-18` is not built, and it is not a clipping.** At font scale 2 on a 320 dp screen the
+  three tabs need **630 dp** — measured, Personal 166, Transactions 228, Promotions 228 — so
+  Promotions starts 82 dp beyond the edge. **No layout makes three full labels fit**, which is
+  what the scrollable row in step 2.2b was already the owner's answer to ("a scroll away is a
+  better failure than a broken word"). Fixing it means choosing between shortening the labels,
+  crushing them, or changing the navigation at large scales — a product decision that reverses or
+  reinterprets a rule the owner set, so it is referred back rather than taken.
+- **Done when:** `TC-UI-18`, `TC-UI-19` and `TC-UI-20` pass, each seen to fail against the pre-fix
+  code. Two of the three are done; the step stays open on `TC-UI-18`.
 
 ### 2.40 The device report cannot see drafts, and says so (step id allocated by the coordinator; no new `TC-` id)
 - **Why:** `tools/device/device-report.ps1` reports a thread holding only a draft as empty, because the shell it queries through cannot see drafts. **Row 2.8l-a instructs future runs to read `threads_zero_messages` from that script**, so the row's own method can manufacture the finding it is looking for (`docs/07` §7.4).
