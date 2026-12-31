@@ -4728,6 +4728,8 @@ taken with `wc -l`, which read the single line `No result found.` as one row: **
 
 **Row 2.8l-a also reads the placeholder's stored code points (step 2.28, open; ADR-0055).** The report prints how many rows of `canonical-addresses` it read, then, for rows holding `UNKNOWN_SENDER` and no digit only, the code points (`U+0027 U+0055 ...`), never the string. Record that output in the row. **No row has been read on a phone, so what the provider stores is unobserved**, and `TelephonyPlaceholderAddressTest` is green by construction (its fixture is the code's own constant); a fix waits for the observation. **Step 2.24:** a refused thread-id read is `UNANSWERABLE`, not zero rows; `test_device_scripts.py` has 7 new tests, `mutants_device_scripts.py` 11 new mutants (all killed), against **fake** `content` only. Run with PowerShell 7.4.22 (then with `REQUIRE_PWSH=1`, which step 2.30 removed: requiring `pwsh` is now the default) (not by the author, whose container has none): 42 tests OK, 0 skipped; 45 mutants, 45 killed. No run against a phone.
 
+**Step 2.40: the report tells a draft-only thread from an empty one, as far as the shell can see.** `ProbeCounts` lists the thread ids that hold a draft in each table; the report prints `of them, draft-only` and `with no draft seen` under `threads zero messages`, and the zero-thread detail picks a thread with no draft and prints rows and drafts for both tables. A row set that is all drafts reads `ONLY DRAFTS ... not empty, and the app's reader is missing nothing`; a refused draft read is `UNANSWERABLE`. **Tests:** `test_device_scripts.py` (6 new, against fake `content` including a draft-only scenario) and 8 new mutants, all killed (49 in all). **Not run on a phone, and the PowerShell was not executed here.**
+
 **Row 2.8l-a's second half is scripted.** From the threads the provider lists with no messages, the script picks one and reports **the number of rows in `sms` and in `pdu` for that thread id, and nothing else**: no body,
 no address, no date, no id but the thread id. Both 0 means the thread really holds no message; either non-zero means this app's reader is missing messages, which is the row's actual question.
 
@@ -5160,7 +5162,11 @@ row (§7.2).
   another way -- `sms` and `pdu` row counts per thread id -- and not from that
   field at all. **Before trusting a zero, ask what the instrument can see**, not
   only what it returned: this is the `snippet` trap above with the blindness
-  moved from the provider to the shell.
+  moved from the provider to the shell. **Step 2.40 changed the instrument, not the claim:** the report now lists the threads that
+  hold a draft (`type=3` in `sms`, `msg_box=3` in `pdu`), says how many zero-message threads are draft-only, and picks an
+  empty-looking thread with no draft; a draft read the provider refuses is `UNANSWERABLE`, not zero. **Not established, on a phone
+  or anywhere:** whether this shell can read drafts at all (if it cannot, "draft-only: 0" is as blind as before, which is why the
+  report words every zero as "none this shell can see").
 - **An outlier in a sample is not yet a defect: read what the code says it
   does.** Of 20 sampled conversations whose newest message looked like a
   one-time code, 19 offered a working Copy chip; the twentieth, an 8-character
@@ -5204,7 +5210,7 @@ name.
 | Two threads have shown "Sending..." for months, with no Retry | **Folded into step 2.33 as `TC-TX-08`**, not given a step of its own: it is a fourth instance of `docs/10` rule 16 -- refused, silent, and the user can neither tell nor recover |
 | An 8-character letters-and-digits "Verification Code" got no Copy chip, where 19 of 20 numeric codes did | **No id, and not a defect.** `OtpExtractor.kt`:39 matches digit runs not glued to a letter, and its KDoc names "the digits inside an alphanumeric token" as a deliberate exclusion. **`TC-OTP-10` already holds this case**, already expects `A1B2C3`, and is already scheduled for v1.1 behind a `@Disabled` test giving that reason. Recorded there as the first sighting on a real message. **This sitting filed it as a defect and a step and an ADR were allocated for it; both were declined after the code was read** (§7.4) |
 | At largest font: the Promotions tab is off screen until the tab strip is swiped; "a.m./p.m." is clipped in the time picker; "Allow exact times" is clipped until the dialog is scrolled | **Step 2.39, `TC-UI-18`, `TC-UI-19`, `TC-UI-20`.** Three instances of one shape, and the first is the serious one: a whole category is unreachable unless the user discovers that the strip scrolls. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour. **No `TC-A11Y` family was opened** -- it has zero instances, and opening one is a convention change that needs its own step |
-| `tools/device/device-report.ps1` reports a **draft-only** thread as empty | **Step 2.40.** The shell cannot see drafts, so the script counts a thread that holds a message as holding none. **Row 2.8l-a tells future runs to read `threads_zero_messages` from this script**, which makes that row's own method unsound. See §7.4 |
+| `tools/device/device-report.ps1` reports a **draft-only** thread as empty | **Step 2.40, instrument changed (not run on a phone).** `message_count` leaves drafts out (docs/04 section 2), so a draft-only thread is counted as holding none; whether the shell can read drafts is unobserved. **Row 2.8l-a tells future runs to read `threads_zero_messages` from this script**, which makes that row's own method unsound. See §7.4 |
 
 **Three of this sitting's findings are not defects at all.** They are the
 documents disagreeing with the code, and only the owner settles them; a test
