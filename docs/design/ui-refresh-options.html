@@ -247,6 +247,26 @@
     drawn shorter, and nothing relies on colour alone to carry meaning. Where an option leans on
     colour it also names the thing in text — flagged under that option.</p>
   </div>
+  <div class="callout">
+    <h3>A fifth constraint, added since these were drawn: the tab strip has to scroll</h3>
+    <p>At the largest font the three tab labels and their counts need about <b>630&nbsp;dp</b>
+    — Personal 166, Transactions 228, Promotions 228, measured on a 320&nbsp;dp screen. They
+    cannot all be on screen at once and no layout makes them, which is why the shipping tab row
+    is a <i>scrollable</i> one: the rule set in step 2.2b is that a tab a scroll away is a better
+    failure than a word broken in half.</p>
+    <p><b>Step 2.39 turned that into three tests (<code>TC-UI-18</code>) that assert every tab is
+    reachable by scrolling.</b> So this is no longer a matter of taste: <b>any option whose tab
+    row cannot scroll now fails three tests</b>, and would crush "Transactions" mid-word at the
+    largest font.</p>
+    <p><b>It bites two of the five as drawn.</b> <b>Compact</b>'s segmented control and
+    <b>Typographic</b>'s plain text tabs both divide the width three ways, which cannot scroll —
+    each would have to become a scrolling strip of natural-width tabs to be buildable.
+    <b>Search-first</b>'s chips are already natural-width and scroll, and <b>Cards</b> and
+    <b>Edge-coded</b> keep the current row. <b>One honest note about these mockups:</b> they draw
+    every tab strip as a fixed three-way split, because at the default font that is what the real
+    one looks like. The shipping row is scrollable, and that difference only shows at a large
+    font — which is exactly where it matters.</p>
+  </div>
 </div>
 
 <main id="out"></main>
@@ -358,7 +378,8 @@ const OPTIONS = [
    cons:['Unread stays a number, as plain bold text rather than a pill',
          'Mute and pin stay on the row, beside the time',
          'Three tabs as a segmented control, badges kept',
-         '!Rows are 56dp but the tap target still spans the full row height — the visual density does not shrink the target'],
+         '!Rows are 56dp but the tap target still spans the full row height — the visual density does not shrink the target',
+         '!The segmented control as drawn divides the width three ways and cannot scroll, so it fails TC-UI-18 and crushes "Transactions" at the largest font. Buildable only as a scrolling strip of natural-width tabs'],
    cost:52, costWhy:'Row height, tab style and bar height all change, so every inbox-family baseline moves (34), and the thread\'s tighter spacing moves all 18 conversation ones.'},
 
   {id:'b', v:'b', tag:'Option B', name:'Cards',
@@ -378,7 +399,8 @@ const OPTIONS = [
    cons:['Unread is a number, set in a heavier weight instead of a pill',
          'Mute and pin stay on the row as icons — not replaced by text',
          'Three tabs, selected by weight rather than colour, badges kept',
-         '!Deliberately not colour-dependent, which helps colour-blind users — but the outline bubble must be verified for 3:1 non-text contrast in both themes before this ships'],
+         '!Deliberately not colour-dependent, which helps colour-blind users — but the outline bubble must be verified for 3:1 non-text contrast in both themes before this ships',
+         '!The plain text tabs as drawn divide the width three ways and cannot scroll, so they fail TC-UI-18 at the largest font. Buildable only as a scrolling strip'],
    cost:83, costWhy:'It changes the type scale, and no screen escapes a type-scale change — Settings, Compose and Search included. This is the whole baseline set.'},
 
   {id:'d', v:'d', tag:'Option D', name:'Edge-coded',
