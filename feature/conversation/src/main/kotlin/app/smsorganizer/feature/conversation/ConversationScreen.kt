@@ -95,9 +95,10 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *   screenshot as it did when the baseline was recorded (docs/03 §4).
  * @param zone the time zone the day headings are worked out in. Which calendar
  *   day a message falls in is the one thing on this screen that depends on it.
+ *
+ * `LongMethod` is suppressed: the screen is one call per thing it shows and one callback per thing the user can do,
+ * and the sixty-first line is `onMarkSelectedUnread` (step 2.35); a holder around the callbacks would only move them.
  */
-// `LongMethod`: the screen is one call per thing it shows and one callback per thing the user can do, and
-// the sixty-first line is `onMarkSelectedUnread` (step 2.35); a holder around the callbacks would only move them.
 @Suppress("LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
