@@ -98,6 +98,8 @@ A `✓` case can also have a device row in §7.2. CI then covers only its off-de
 | TC-OTP-08 | `Meet at 1930 tomorrow` (no trigger) | null | ✓ |
 | TC-OTP-09 | `PIN reset successful for card XX9876` | null | ✓ |
 | TC-OTP-10 | `Your OTP is A1B2C3` | A1B2C3 | v1.1 **First seen on a real message 2026-12-31** (owner's phone): an 8-character letters-and-digits "Verification Code" got no Copy chip, where 19 of 20 numeric codes did. The limitation is user-visible, not theoretical. No new id: this row is it |
+| TC-OTP-11 | `OtpExtractorTest`: bodies with nothing to find (`""`, blanks, `Your OTP is coming shortly`, `Hungry? 60% off, use code TRYNEW`, `otp`, `code ` repeated 400 times) yield nothing, and do not crash | null | ✓ **Row added in step 2.38**: the test existed with no row |
+| TC-OTP-12 | `OtpExtractorTest`: `OTP 482913 for txn of Rs 1,500.00 at AMAZON` and `Your login code 998877 for INR 25,000 transfer` | 482913, 998877 (an amount written with separators is not the code) | ✓ **Row added in step 2.38**: the test existed with no row |
 
 ### 3.3 Classifier (TC-CL) — unit
 
@@ -294,6 +296,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-09 | Opening a conversation marks the whole thread read and cancels its notification; a thread already read is not written again; a provider that refuses the write costs the badge and not the screen | ✓ |
 | TC-READ-10 | A change that lands **after the observer is registered and before the first read finishes** is read again: the inbox and a thread do not sit stale until an unrelated notification (step 2.8i) | ✓ |
 | TC-READ-11 | `ObserveInbox` emits nothing until **each** of its five sources (provider conversations, block list, cached categories, sender overrides, organised flags) has emitted once; releasing the held source brings the row (ADR-0036) | ✓ |
+| TC-READ-12 | **Reserved, not written.** No blocked or archived thread is visible in ANY emission during a cold open. Reserved for the step that would change the first-paint gate (ADR-0036); `ObserveInboxFirstPaintGateTest` names it in a comment, and **step 2.38 gives it this row so the id is not free** | not built |
 | TC-READ-13 | The newest message of each blank-snippet thread is chosen **by date**, not by id, and read as **one row per thread**: with ids and dates in different orders the preview is the newest message's TEXT (SMS, MMS, and across the two tables, seconds against milliseconds), and a thread of many messages contributes one row; where the provider throws, returns no cursor or returns no rows for that selection, a plain read gives the same previews (step 2.8j, ADR-0037) | ✓ |
 | TC-READ-14 | A recipient whose provider address is the placeholder `'UNKNOWN_SENDER!'` has no address, in a group only the placeholder is dropped, and an address that merely resembles it is kept (ADR-0038) | ✓ |
 | TC-READ-16 | **Mark unread** is offered on a message and on a conversation, and the row returns to unread (FR-M10's other half; step 2.35) | ✓ |
@@ -5002,7 +5005,7 @@ places that could disagree about which step owns a row is one too many.
 
 ### 7.4 Reading a run, not trusting it
 
-**A family's id ceiling is the highest id in the test code *and* in this document, never in this document alone.** `docs/07` stops at `TC-OTP-10`, so `TC-OTP-11` reads as free; it is a live test in `OtpExtractorTest.kt`, and so is `TC-OTP-12`. An id issued from the document alone can collide with a test that already answers to it, and two tests sharing one id is a worse record than no id at all. Step 2.38 puts a check under `tools/` behind this, because until then the only thing stopping the collision is somebody remembering to grep both.
+**A family's id ceiling is the highest id in the test code *and* in this document, never in this document alone.** `docs/07` stops at `TC-OTP-10`, so `TC-OTP-11` reads as free; it is a live test in `OtpExtractorTest.kt`, and so is `TC-OTP-12`. An id issued from the document alone can collide with a test that already answers to it, and two tests sharing one id is a worse record than no id at all. **Step 2.38 puts a check behind this: `tools/check-test-ids.py`, run by the gate (`tools` group), fails when a `TC-` id named in Kotlin test code (`src/test`, `src/androidTest`) has no table row in this document.** A mention in prose is not a row. **One direction only**: ids that live here alone (device rows, later-release tests) are legitimate. It does **not** check that a row's test still exists, or that the row says what the test does. Seen failing on `main` as it stood (204 ids in test code, 3 without a row: `TC-OTP-11`, `TC-OTP-12`, and `TC-READ-12`, which a test comment names and this document only reserved in prose), and passing once those rows were added. `tools/test_check_test_ids.py` pins its behaviour with 9 tests and 8 mutants, all killed.
 
 Every trap below has been observed in this repository, and the list is not
 numbered on purpose: it was labelled "two" while it held three and "three"
