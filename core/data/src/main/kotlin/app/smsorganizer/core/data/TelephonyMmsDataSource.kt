@@ -1182,6 +1182,18 @@ internal class TelephonyMmsDataSource(
             contentResolver.query(Telephony.Mms.CONTENT_URI, arrayOf(Telephony.Mms._ID), null, null, null),
         ) { "the provider returned no cursor" }.use { it.count }
 
+    /** The rows with `_id` above [afterId], for the scan's progress; only `_id` is read. A null cursor throws. */
+    fun countAbove(afterId: Long): Int =
+        checkNotNull(
+            contentResolver.query(
+                Telephony.Mms.CONTENT_URI,
+                arrayOf(Telephony.Mms._ID),
+                "${Telephony.Mms._ID} > ?",
+                arrayOf(afterId.toString()),
+                null,
+            ),
+        ) { "the provider returned no cursor" }.use { it.count }
+
     /**
      * Which of [ids] are in the table (reconcile, ADR-0019). **A null cursor is a
      * failure and not an empty answer**: the provider returns null when it cannot

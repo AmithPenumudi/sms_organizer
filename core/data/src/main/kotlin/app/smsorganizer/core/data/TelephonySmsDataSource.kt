@@ -128,6 +128,18 @@ internal class TelephonySmsDataSource(
             contentResolver.query(Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID), null, null, null),
         ) { "the provider returned no cursor" }.use { it.count }
 
+    /** The rows with `_id` above [afterId], for the scan's progress; only `_id` is read. A null cursor throws. */
+    fun countAbove(afterId: Long): Int =
+        checkNotNull(
+            contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID),
+                "${Telephony.Sms._ID} > ?",
+                arrayOf(afterId.toString()),
+                null,
+            ),
+        ) { "the provider returned no cursor" }.use { it.count }
+
     /**
      * Up to [limit] messages with `_id` above [afterId], lowest id first, for
      * `ScanInbox`. The cap is applied while reading the cursor, not as a `LIMIT`

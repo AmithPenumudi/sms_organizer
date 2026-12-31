@@ -361,6 +361,72 @@ class ScanInboxTest {
             assertThat(seen).containsExactly(ScanProgress(2, 5), ScanProgress(4, 5), ScanProgress(5, 5)).inOrder()
         }
 
+    /**
+     * TC-SCAN-18 (step 2.32). A scan killed half way and started again used to report from 0 against the **whole**
+     * inbox, so it ended at "4 of 8" having done everything it had left: a bar that stops at half. The conversations'
+     * count below still says 8 on purpose -- the total must come from what this run has left, not from there.
+     */
+    @Test
+    fun `a resumed scan reports progress against the work it still has`() =
+        runTest {
+            messages.pageable += (1L..8L).map { received(it) }
+            messages.conversations.value = listOf(Conversation(1, 0, "", messageCount = 8, isRead = true))
+            messages.onPage = { call -> if (call == 3) error("process died") }
+            runCatching { scan(batch = 2)() }
+            assertThat(state.current!!.lastSmsId).isEqualTo(4)
+            messages.onPage = {}
+            val seen = mutableListOf<ScanProgress>()
+
+            scan(batch = 2)(seen::add)
+
+            assertThat(seen).containsExactly(ScanProgress(2, 4), ScanProgress(4, 4)).inOrder()
+        }
+
+    /**
+     * Both tables, each against **its own** checkpoint. The numbers are not symmetric on purpose: SMS has 2 left and MMS
+     * has 2 left (total 4), while the same checkpoints swapped would leave 5 and 0.
+     */
+    @Test
+    fun `the total is every table's rows above that table's own checkpoint`() =
+        runTest {
+            state.current =
+                ScanState(lastSmsId = 4, lastMmsId = 1, classifierVersion = CLASSIFIER_VERSION, completedAt = null)
+            messages.pageable += (1L..6L).map { received(it) } + (1L..3L).map { received(it, MessageKind.MMS) }
+            val seen = mutableListOf<ScanProgress>()
+
+            scan(batch = 10)(seen::add)
+
+            assertThat(seen).containsExactly(ScanProgress(2, 4), ScanProgress(4, 4)).inOrder()
+        }
+
+    @Test
+    fun `a fresh scan counts the whole inbox, from zero`() =
+        runTest {
+            messages.pageable += (1L..3L).map { received(it) } + (1L..2L).map { received(it, MessageKind.MMS) }
+            val seen = mutableListOf<ScanProgress>()
+
+            scan(batch = 10)(seen::add)
+
+            assertThat(seen.last()).isEqualTo(ScanProgress(5, 5))
+            assertThat(messages.countAboveQueries).containsExactly(MessageKind.SMS to 0L, MessageKind.MMS to 0L)
+        }
+
+    /** No total is no bar (`total > 0` is what draws one), and the scan must still do its work. */
+    @Test
+    fun `a total that cannot be counted draws no bar and does not stop the scan`() =
+        runTest {
+            messages.pageable += (1L..3L).map { received(it) }
+            messages.countFailure = IllegalStateException("provider refused the count")
+            val seen = mutableListOf<ScanProgress>()
+
+            scan(batch = 2)(seen::add)
+
+            assertThat(seen.map { it.total }.toSet()).containsExactly(0)
+            assertThat(failures.map { it.first }).containsExactly("scanTotal")
+            assertThat(labels.saved).hasSize(3)
+            assertThat(state.current!!.completedAt).isEqualTo(NOW)
+        }
+
     // Every field of a received message, each defaulted, so a test names only the ones it is about.
     @Suppress("LongParameterList")
     private fun received(

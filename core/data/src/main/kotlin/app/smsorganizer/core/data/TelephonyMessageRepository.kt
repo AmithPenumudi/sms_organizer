@@ -114,6 +114,17 @@ class TelephonyMessageRepository(
             }
         }
 
+    override suspend fun countAbove(
+        kind: MessageKind,
+        afterId: Long,
+    ): Int =
+        withContext(io) {
+            when (kind) {
+                MessageKind.SMS -> source.countAbove(afterId)
+                MessageKind.MMS -> mmsSource.countAbove(afterId)
+            }
+        }
+
     override suspend fun existingIds(
         kind: MessageKind,
         ids: List<Long>,
