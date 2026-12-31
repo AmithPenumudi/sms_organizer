@@ -2549,6 +2549,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-14 | App-lock section screenshot: on, off, and the state where the phone has no screen lock to gate on (3). Step **2.8**. `LockScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-15 | Auto-clean screenshot: the Settings section and its confirmation dialog (2). Step **2.3c**. `SettingsScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-16 | "Why this category?" screenshot: light and font scale 2.0 (2). Step **2.2d**. `ConversationScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-17 | The conversation overflow's *sender* header is drawn when, and only when, the sender group has an item in it — both directions. Step **2.37**, `ScopeHeaderTest` | ✓ |
 | TC-UI-17 | The sender-scope menu shows an item under every header it draws, in the inbox and in a conversation (step 2.37) | ✓ |
 | TC-UI-18 | At the largest font every category tab is reachable without discovering that the tab strip scrolls (step 2.39) | ✓ |
 | TC-UI-19 | At the largest font the time picker's a.m./p.m. is not clipped (step 2.39) | ✓ |
@@ -2823,11 +2824,40 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-SEL-02 | Select several messages in a thread, mark read: unread count drops by that many | ✓ |
 | TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
 | TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
+| TC-SEL-05 | The selection menu's scope headers say how many conversations they act on: the singular at one, "These 3 conversations" at three, and a sender line that pluralises **without** a count. Step **2.37**, `SelectionScopeTest` | ✓ |
 | TC-SEL-05 | With more than one conversation selected the menu heading is not singular (step 2.37) | ✓ |
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+
+**TC-SEL-05 and TC-UI-17 look like one finding and are two** (step 2.37). The brief asked
+whether the root cause was shared before the tests were written, and it is not:
+
+- The **conversation** overflow drew its sender header on `organise != null` — the predicate for
+  the group *above* it. That got the header wrong in both directions: present over nothing when a
+  thread had pin and archive but nothing to do to its sender, and absent over Block when a thread
+  had the reverse. The second direction was recorded as correct by an existing assertion in
+  `ConversationOrganiseTest`, which step 2.37 corrected.
+- The **inbox** selection menu never passed its `count` down to the menu, so both of its scope
+  headers were fixed singulars while the selection is N conversations. The bar's own title
+  already pluralised, three lines above, which is why nobody saw it: you have to open the menu
+  with more than one row selected.
+
+Neither fix touches the other's code, and the mutants confirm it rather than the reading alone:
+restoring the old predicate fails two tests in `ScopeHeaderTest` and none in `SelectionScopeTest`;
+restoring the fixed singulars fails three in `SelectionScopeTest` and none in `ScopeHeaderTest`.
+What *was* shared is pure duplication — `conversation_scope_*` and `inbox_scope_*` were verbatim
+copies, and `ScopeHeader` itself was a private composable written out twice, character for
+character. All three now live once in `core:designsystem`.
+
+**The sender plural deliberately carries no number.** The selection counts conversations, and two
+selected threads can share a sender, so "All messages from these 2 senders" would be a number the
+app cannot back up. The plural changes the wording and leaves the count out.
+
+**No baseline moved**, and that was checked rather than assumed: `verifyRoborazziDebug` passes
+untouched on both modules, because every committed baseline has these menus closed — the same
+property 1.7c recorded about `DropdownMenu` being its own window.
 
 **TC-SEL-01, TC-SEL-02 and TC-SEL-04 run from step 1.7d**, and the one thing
 worth saying before the table is that **TC-SEL-02 cannot be asserted as

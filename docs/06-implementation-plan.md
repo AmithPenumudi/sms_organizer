@@ -3336,7 +3336,19 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 ### 2.37 One scope-picker pair, not two (step id allocated by the coordinator; `TC-SEL-05`, `TC-UI-17`)
 - **Why:** two findings that are one. `conversation_scope_sender` / `conversation_scope_conversation` (`feature/conversation/src/main/res/values/strings.xml`:169-170) are duplicated verbatim as `inbox_scope_*` (`feature/inbox/src/main/res/values/strings.xml`:94-95). The conversation copy draws a header with no item under it; the inbox copy says "This conversation" with two conversations selected.
 - **Scope:** the duplication and both misuses. **Check whether the root cause is shared before writing the tests:** if one fix kills both, the second test must be written to fail for its own reason and not as a copy of the first.
+- **The root cause is not shared, which the step checked before writing either test.** The
+  conversation header tested `organise != null` — the predicate for the group above it — and was
+  wrong in *both* directions (drawn over nothing; and absent over Block when a thread had no
+  organise block, which an existing assertion had recorded as correct). The inbox menu never
+  received the `count` its parent already had, so both its headers were fixed singulars. Neither
+  fix touches the other's code: restoring the old predicate fails two tests in `ScopeHeaderTest`
+  and none in `SelectionScopeTest`, and restoring the singulars fails three in
+  `SelectionScopeTest` and none in `ScopeHeaderTest`.
+- **The duplication was the only shared part**, and all of it is gone: `ScopeHeader` and the two
+  strings now live once in `core:designsystem`. The sender plural carries no number on purpose —
+  the selection counts conversations, and two can share a sender.
 - **Done when:** `TC-SEL-05` and `TC-UI-17` pass, each seen to fail against the pre-fix code.
+  **No baseline moved** (checked, not assumed: every committed baseline has these menus closed).
 
 ### 2.38 A test id in the code has a row in docs/07 (step id allocated by the coordinator; no new `TC-` id)
 - **Why:** `TC-OTP-11` and `TC-OTP-12` are test names in `core/classifier/src/test/kotlin/app/smsorganizer/core/classifier/OtpExtractorTest.kt` with no row in `docs/07`. On `main` there are 204 `TC-` ids in test code and 260 in `docs/`, and those two are the only ones that live in code alone. **Nothing under `tools/` checks that direction** -- the same one-way enforcement rule 14 names for `gate.sh` against `docs/07` section 5. Observed when the coordinator issued `TC-OTP-11` for a new finding, having read the ceiling from `docs/` alone; the collision was caught before it was applied, by reading the test code.
