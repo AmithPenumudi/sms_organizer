@@ -18,6 +18,9 @@ class DownloadWaitingMms(
     private val fetcher: MmsFetcher,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** Whether asking could do anything on this device; a screen says so instead of offering (step 2.33). */
+    fun canDownload(): Boolean = fetcher.canFetch()
+
     /**
      * Nothing happens where there is no waiting row, and nothing happens where
      * the carrier has already dropped the message.
@@ -37,7 +40,8 @@ class DownloadWaitingMms(
      * fetches the same message twice.
      */
     suspend operator fun invoke(messageId: Long) {
-        val request = messages.waitingMms(messageId) ?: return
+        // Asked before the failure flag is cleared: a device that cannot fetch must not look as if it had.
+        val request = messages.waitingMms(messageId)?.takeIf { canDownload() } ?: return
         val expiresAt = request.expiresAt
         if (expiresAt != null && expiresAt < now()) return
 

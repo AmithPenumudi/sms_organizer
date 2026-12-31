@@ -10,9 +10,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -57,6 +59,7 @@ fun ComposeScreen(
     exactAllowed: () -> Boolean = { true },
     onOpenExactSettings: () -> Unit = {},
     onDismissScheduleNotice: () -> Unit = {},
+    onOpenFailed: () -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
 ) {
     Scaffold(
@@ -120,6 +123,32 @@ fun ComposeScreen(
                 // be replied to at all.
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
+            state.sendFailure?.let { SendFailureNotice(it, onOpenFailed) }
+        }
+    }
+}
+
+/** A send that failed (step 2.33): in words, where it was asked for, until the next try. */
+@Composable
+private fun SendFailureNotice(
+    failure: SendFailure,
+    onOpenFailed: () -> Unit,
+) {
+    val stored = failure is SendFailure.Stored
+    Text(
+        text =
+            stringResource(
+                if (stored) R.string.compose_send_failed_stored else R.string.compose_send_failed_unsaved,
+            ),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = 16.dp).testTag(ComposeTestTags.SEND_FAILURE),
+    )
+    if (stored) {
+        TextButton(
+            onClick = onOpenFailed,
+            modifier = Modifier.padding(horizontal = 8.dp).testTag(ComposeTestTags.OPEN_FAILED),
+        ) {
+            Text(stringResource(R.string.compose_open_failed))
         }
     }
 }

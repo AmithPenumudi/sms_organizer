@@ -49,6 +49,8 @@ class SettingsViewModel(
     private val notificationCapability: NotificationCapability,
     /** Step 2.16: whether contacts access is granted, without which auto-clean does not run. */
     private val contactsAccess: () -> Boolean,
+    /** Runs the cleaner once, now: the daily work already queued would not (step 2.33). */
+    private val cleanNow: () -> Unit,
 ) : ViewModel() {
     private val contacts = MutableStateFlow(contactsAccess())
     private val notifications = MutableStateFlow(notificationCapability.check())
@@ -132,7 +134,11 @@ class SettingsViewModel(
         val asked = confirming.value ?: return
         confirming.value = null
         // The dialog carried the Blocked count, so it has now been seen.
-        viewModelScope.launch { settings.setAutoClean(asked.settings.copy(blockedCountSeen = true)) }
+        viewModelScope.launch {
+            settings.setAutoClean(asked.settings.copy(blockedCountSeen = true))
+            // After the store: the run reads the settings when it starts.
+            cleanNow()
+        }
     }
 
     /** The user has seen the count and declined: nothing was changed. */

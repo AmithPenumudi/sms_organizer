@@ -118,6 +118,26 @@ class DownloadWaitingMmsTest {
             assertThat(asked).hasSize(1)
         }
 
+    /** TC-MMS-07: where the device cannot ask, the row is not made to look as if it had. */
+    @Test
+    fun `a device that cannot fetch asks nothing and forgets no failure`() =
+        runTest {
+            messages.waitingRequests[ROW] = request()
+            val cannot =
+                object : MmsFetcher {
+                    override fun fetch(request: MmsDownloadRequest) {
+                        asked += request
+                    }
+
+                    override fun canFetch() = false
+                }
+
+            DownloadWaitingMms(messages, cannot) { NOW }(ROW)
+
+            assertThat(asked).isEmpty()
+            assertThat(messages.clearedDownloadFailures).isEmpty()
+        }
+
     private fun download() = DownloadWaitingMms(messages, MmsFetcher { asked += it }) { NOW }
 
     private fun request(expiresAt: Long? = NOW + 86_400_000L) =

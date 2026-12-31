@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -43,6 +45,7 @@ class AutoCleanWorker(
 
     companion object {
         const val DAILY = "auto-clean"
+        const val NOW = "auto-clean-now"
 
         /** Every 24 hours, kept if already queued so a second call does not reset the clock. */
         fun enqueue(context: Context) {
@@ -52,6 +55,20 @@ class AutoCleanWorker(
                     DAILY,
                     ExistingPeriodicWorkPolicy.KEEP,
                     PeriodicWorkRequestBuilder<AutoCleanWorker>(1, TimeUnit.DAYS).build(),
+                )
+        }
+
+        /**
+         * One run now, for a confirmed count: [enqueue] keeps the daily work already queued, so it cannot do it
+         * (step 2.33). Appended, so a second confirmation does not cancel a run half way through its deletes.
+         */
+        fun enqueueNow(context: Context) {
+            WorkManager
+                .getInstance(context)
+                .enqueueUniqueWork(
+                    NOW,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
+                    OneTimeWorkRequestBuilder<AutoCleanWorker>().build(),
                 )
         }
 

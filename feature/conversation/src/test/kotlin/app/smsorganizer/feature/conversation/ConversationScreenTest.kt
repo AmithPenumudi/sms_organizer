@@ -874,7 +874,7 @@ class ConversationScreenTest {
         message(id = 4, body = "Are you there?", timestamp = TODAY_1232, box = MessageBox.SENT)
             .copy(delivery = DeliveryStatus.NOT_DELIVERED)
 
-    private fun sending() = message(id = 5, body = "On my way", timestamp = TODAY_1215, box = MessageBox.OUTBOX)
+    private fun sending() = message(id = 5, body = "On my way", timestamp = NOW - 60_000, box = MessageBox.OUTBOX)
 
     /**
      * TC-SRCH-01, the half after the tap: the thread opens at what was tapped.

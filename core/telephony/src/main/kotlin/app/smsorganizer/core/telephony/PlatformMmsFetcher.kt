@@ -21,6 +21,8 @@ import app.smsorganizer.core.model.MmsDownloadRequest
 class PlatformMmsFetcher(
     private val context: Context,
 ) : MmsFetcher {
+    override fun canFetch(): Boolean = MmsDownload(context).isSupported()
+
     override fun fetch(request: MmsDownloadRequest) {
         fetch(
             contentLocation = request.contentLocation,

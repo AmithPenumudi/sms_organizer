@@ -44,6 +44,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.Sim
+import app.smsorganizer.core.model.isStalledSend
 import app.smsorganizer.core.model.ref
 import app.smsorganizer.feature.conversation.components.DaySeparator
 import app.smsorganizer.feature.conversation.components.MessageBubble
@@ -97,6 +98,7 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  *   day a message falls in is the one thing on this screen that depends on it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongMethod") // Its length is one line per event and per state field handed down.
 @Composable
 fun ConversationScreen(
     state: ConversationUiState,
@@ -130,9 +132,7 @@ fun ConversationScreen(
     // same decision the inbox made in 1.7d: a user who has just selected six
     // messages by accident should not have to find the X.
     BackHandler(enabled = state.isSelecting) { onClearSelection() }
-
     ThreadDialogs(state, onDismissWhy, onDismissBlockRefused)
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -176,6 +176,7 @@ fun ConversationScreen(
                     sims = state.sims,
                     senderNames = state.senderNames,
                     otps = state.otps,
+                    canFetchMms = state.canFetchMms,
                     openAt = openAt,
                     now = now,
                     zone = zone,
@@ -197,6 +198,7 @@ private fun Messages(
     messages: List<Message>,
     sims: List<Sim>,
     senderNames: Map<String, String>,
+    canFetchMms: Boolean,
     openAt: MessageRef?,
     now: Long,
     zone: ZoneId,
@@ -276,6 +278,7 @@ private fun Messages(
                         onForward = onForward,
                         isSelected = item.message.ref in selected,
                         isSelecting = isSelecting,
+                        canFetchMms = canFetchMms,
                         onToggleSelection = onToggleSelection,
                     )
                 }
@@ -312,6 +315,7 @@ private fun MessageRow(
     isSelected: Boolean,
     isSelecting: Boolean,
     onToggleSelection: (MessageRef) -> Unit,
+    canFetchMms: Boolean,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
@@ -361,7 +365,8 @@ private fun MessageRow(
                 // reason: a message that expires has to look the same in a
                 // screenshot as it did when the baseline was recorded (step
                 // 1.5d-ii).
-                waitingState = message.waitingState(now),
+                waitingState = message.waitingState(now, canFetchMms),
+                isStalled = message.isStalledSend(now),
                 onDownload = { onDownload(message.id) },
                 // Long press starts or extends a selection; a tap toggles one
                 // only once a selection is live, and otherwise opens the menu

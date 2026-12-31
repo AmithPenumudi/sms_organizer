@@ -2,6 +2,7 @@ package app.smsorganizer.core.domain
 
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.SendOutcome
+import app.smsorganizer.core.model.isStalledSend
 
 /**
  * Sends a message that failed, again (`02-architecture.md` §4.2) -- the second
@@ -18,6 +19,7 @@ class RetrySend(
     private val gateway: SmsGateway,
     private val notifier: Notifier,
     private val recipients: RecipientGuard,
+    private val now: () -> Long,
 ) {
     /**
      * Only a message that actually failed is sent again. Retry can be tapped
@@ -33,7 +35,8 @@ class RetrySend(
      */
     suspend operator fun invoke(messageId: Long) {
         val message = messages.message(messageId) ?: return
-        if (message.box != MessageBox.FAILED) return
+        // Or one whose answer is lost (step 2.33): the user has been told it may have gone, and asks anyway.
+        if (message.box != MessageBox.FAILED && !message.isStalledSend(now())) return
 
         // The other door to the radio (step 2.19, ADR-0047): a failed bubble's Retry and the notification's Retry go
         // straight to the gateway, so a contact blocked since the message failed must be refused here too. The row
@@ -41,7 +44,7 @@ class RetrySend(
         // failed, untouched.
         if (!recipients.allows(message.address)) throw RecipientBlockedException()
 
-        messages.recordSendOutcome(messageId, SendOutcome.Sending)
+        messages.recordSendOutcome(messageId, SendOutcome.Sending(now()))
         notifier.cancelSendFailed(messageId)
 
         runCatching { gateway.send(message) }
