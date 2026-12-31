@@ -13,7 +13,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
@@ -31,16 +30,16 @@ import java.time.ZonedDateTime
  * font scale above 1.0**, so a suite of 80-odd images had nothing to say about the screen the
  * owner reported.
  *
- * The font scale is set on the Robolectric runtime rather than with a `CompositionLocalProvider`,
- * because the picker is an `AlertDialog` — its own window, which re-provides `LocalDensity` from
- * the display and ignores an override wrapped around `setContent`.
+ * The font scale is Robolectric's `@Config`, not a `CompositionLocalProvider`: the picker is an
+ * `AlertDialog` — its own window, which re-provides `LocalDensity` from the display and ignores
+ * an override wrapped around `setContent`.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 // The viewport the defect reproduces in, measured in `SchedulePickerFontScaleTest`: at font
 // scale 2 the pre-fix dialog hides "Allow exact times" at 560 dp of height and not at 640 dp.
 // The largest font together with a larger display size is what gets a Pixel there.
-@Config(qualifiers = "w360dp-h560dp")
+@Config(qualifiers = "w360dp-h560dp", fontScale = 2f)
 class PickerFontScaleScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
@@ -57,7 +56,6 @@ class PickerFontScaleScreenshotTest {
         name: String,
         exactAllowed: Boolean,
     ) {
-        RuntimeEnvironment.setFontScale(2f)
         compose.setContent { Picker(exactAllowed) }
         compose.onNodeWithTag(ComposerTestTags.PICKER_DATE_NEXT).performClick()
         compose.waitForIdle()

@@ -18,7 +18,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -57,22 +56,25 @@ class SchedulePickerFontScaleTest {
      * `SchedulePickerDialogTest` has one, which is how this defect sat in a passing test suite.
      */
     @Test
+    @Config(fontScale = 2f)
     fun `allow exact times is on screen without scrolling -- TC-UI-20`() {
-        show(fontScale = 2f, exactAllowed = false)
+        show(exactAllowed = false)
 
         assertWhollyOnScreen(ComposerTestTags.PICKER_EXACT_SETTINGS)
     }
 
     @Test
+    @Config(fontScale = 2f)
     fun `the notice itself is on screen without scrolling -- TC-UI-20`() {
-        show(fontScale = 2f, exactAllowed = false)
+        show(exactAllowed = false)
 
         assertWhollyOnScreen(ComposerTestTags.PICKER_EXACT_NOTICE)
     }
 
     @Test
+    @Config(fontScale = 1.3f)
     fun `it is still on screen at the step below the largest -- TC-UI-20`() {
-        show(fontScale = 1.3f, exactAllowed = false)
+        show(exactAllowed = false)
 
         assertWhollyOnScreen(ComposerTestTags.PICKER_EXACT_SETTINGS)
     }
@@ -83,15 +85,17 @@ class SchedulePickerFontScaleTest {
      * control grows with the text instead of cropping it.
      */
     @Test
+    @Config(fontScale = 2f)
     fun `a large font gets keyboard entry, whose am pm does not crop -- TC-UI-19`() {
-        show(fontScale = 2f)
+        show()
 
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(2)
     }
 
     @Test
+    @Config(fontScale = 1f)
     fun `the default font still gets the dial -- TC-UI-19`() {
-        show(fontScale = 1f)
+        show()
 
         // The dial has no text fields: a mutation that switched everyone to keyboard entry
         // would pass the test above and fail this one.
@@ -99,15 +103,17 @@ class SchedulePickerFontScaleTest {
     }
 
     @Test
+    @Config(fontScale = 1.3f)
     fun `the switch happens at Larger, not only at the largest -- TC-UI-19`() {
-        show(fontScale = 1.3f)
+        show()
 
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(2)
     }
 
     @Test
+    @Config(fontScale = 1.15f)
     fun `Large keeps the dial, because it still fits -- TC-UI-19`() {
-        show(fontScale = 1.15f)
+        show()
 
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
     }
@@ -128,15 +134,11 @@ class SchedulePickerFontScaleTest {
         assertThat(bounds.top.value).isAtLeast(dialog.top.value)
     }
 
-    private fun show(
-        fontScale: Float,
-        exactAllowed: Boolean = true,
-    ) {
+    private fun show(exactAllowed: Boolean = true) {
         // Set on the runtime, not with a `CompositionLocalProvider`: the picker lives in an
         // `AlertDialog`, which is its own window and re-provides `LocalDensity` from the real
         // display -- an override wrapped around `setContent` never reaches inside it. That cost
         // an hour the first time, so it is written down here.
-        RuntimeEnvironment.setFontScale(fontScale)
         compose.setContent {
             run {
                 SmsOrganizerTheme(dynamicColor = false) {

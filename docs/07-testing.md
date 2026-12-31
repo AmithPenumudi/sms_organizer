@@ -2549,6 +2549,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-14 | App-lock section screenshot: on, off, and the state where the phone has no screen lock to gate on (3). Step **2.8**. `LockScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-15 | Auto-clean screenshot: the Settings section and its confirmation dialog (2). Step **2.3c**. `SettingsScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-16 | "Why this category?" screenshot: light and font scale 2.0 (2). Step **2.2d**. `ConversationScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-18 | At font scale 2 every tab is still reachable: the strip scrolls, the last tab can be scrolled to, clicked and chosen. **Reachability, never a width** — three labels need ~630 dp of a 320 dp screen and no layout fits them, which is why step 2.2b made the strip scroll. Step **2.39**, `TabReachabilityTest` | ✓ |
 | TC-UI-19 | At font scale 1.3 and above the schedule picker takes the time by keyboard, not by dial, so its a.m./p.m. control is not clipped; below that the dial stays. Step **2.39**, `SchedulePickerFontScaleTest` and two baselines | ✓ |
 | TC-UI-20 | "Allow exact times", and the notice above it, are wholly inside the dialog without scrolling at the largest font. Step **2.39**, `SchedulePickerFontScaleTest` | ✓ |
 | TC-UI-17 | The sender-scope menu shows an item under every header it draws, in the inbox and in a conversation (step 2.37) | ✓ |
@@ -2558,6 +2559,14 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **The Settings screen's baselines also carry FR-S12's notification section** since step 2.10, and the three states that must look different from each other are pinned by **TC-NOTIF-15** (§3.24), not by a TC-UI id. Adding the section changed 13 existing Settings baselines, which were re-recorded deliberately: each was predicted by `verifyRoborazziDebug` first, and the set that changed was exactly the set predicted. **Two of them were the auto-clean confirmation *dialogs*, which looks wrong until it is measured** -- a dialog should not care what is behind it. The differing pixels are rows 394-469 of a 470-row image, the strip below the dialog card: `captureDialog` captures the dialog *window*, which spans the screen, so the scrimmed content behind it is in the image. Worth writing down because it is the **opposite** of 1.7c's finding that a `DropdownMenu` is its own window and closed in every baseline (§7.4) -- "it is a separate window" does not by itself say whether the screen behind it is in the picture.
+
+**TC-UI-18 guards a decision, not a fit.** The three tabs need about 630 dp at font scale 2
+(Personal 166, Transactions 228, Promotions 228, measured at 320 dp) and cannot all be shown.
+Step 2.2b already answered that with a scrolling strip, on the owner's rule that a tab a scroll
+away beats a word broken in half — so the measurement's use is to show the scroll is load-bearing
+at a large font, and the test asserts only that every tab can be reached by it. The mutant is the
+swap to a fixed `TabRow`: it fails all three of TC-UI-18's tests, and nothing else in the suite
+noticed it.
 
 **TC-UI-19 and TC-UI-20 (step 2.39), and three things the measurements changed.**
 
