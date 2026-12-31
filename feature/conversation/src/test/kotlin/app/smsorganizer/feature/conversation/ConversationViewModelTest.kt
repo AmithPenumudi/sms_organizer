@@ -57,6 +57,8 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
+// `LargeClass`: one line over the limit after step 2.35 added `markUnread` to the constructor call below.
+@Suppress("LargeClass")
 class ConversationViewModelTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()

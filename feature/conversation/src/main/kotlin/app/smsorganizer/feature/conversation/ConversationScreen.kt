@@ -96,6 +96,9 @@ import app.smsorganizer.core.designsystem.components.simLabel as simName
  * @param zone the time zone the day headings are worked out in. Which calendar
  *   day a message falls in is the one thing on this screen that depends on it.
  */
+// `LongMethod`: the screen is one call per thing it shows and one callback per thing the user can do, and
+// the sixty-first line is `onMarkSelectedUnread` (step 2.35); a holder around the callbacks would only move them.
+@Suppress("LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationScreen(
@@ -164,9 +167,13 @@ fun ConversationScreen(
         },
     ) { insets ->
         when {
-            state.isLoading -> Loading(modifier = Modifier.padding(insets))
+            state.isLoading -> {
+                Loading(modifier = Modifier.padding(insets))
+            }
 
-            state.isEmpty -> Empty(modifier = Modifier.padding(insets))
+            state.isEmpty -> {
+                Empty(modifier = Modifier.padding(insets))
+            }
 
             else -> {
                 Messages(
