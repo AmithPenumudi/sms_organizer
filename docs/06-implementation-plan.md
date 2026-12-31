@@ -3352,6 +3352,7 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Why:** `tools/device/device-report.ps1` reports a thread holding only a draft as empty, because the shell it queries through cannot see drafts. **Row 2.8l-a instructs future runs to read `threads_zero_messages` from that script**, so the row's own method can manufacture the finding it is looking for (`docs/07` §7.4).
 - **Scope:** the script either counts drafts or states that it cannot, and row 2.8l-a's instruction is corrected either way. **A number it cannot take must print as `UNANSWERABLE`, not as a zero** -- step 2.24's rule, which this is a missed instance of.
 - **Done when:** `tools/device/test_device_scripts.py` covers the draft-only case and its mutants are killed.
+- **What was built:** the draft thread ids are read per table; the report says how many zero-message threads are draft-only, picks a candidate with no draft for the row's detail, and counts drafts beside rows for it. **Whether the shell can read drafts is NOT established** (no phone run), so every zero is worded "none this shell can see"; the `message_count` mechanism is docs/04's, not observed here.
 
 ### 2.41 Label an unsent draft as a draft (step id allocated retroactively by the coordinator; PR #157)
 - **Why:** a draft-only thread was drawn as an ordinary sent bubble, so an unsent message read as sent. Observed on the owner's phone and fixed in PR #157, which was opened **before any id was allocated**.
