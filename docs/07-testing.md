@@ -97,7 +97,7 @@ A `✓` case can also have a device row in §7.2. CI then covers only its off-de
 | TC-OTP-07 | `aapka OTP 4821 hai` | 4821 | ✓ |
 | TC-OTP-08 | `Meet at 1930 tomorrow` (no trigger) | null | ✓ |
 | TC-OTP-09 | `PIN reset successful for card XX9876` | null | ✓ |
-| TC-OTP-10 | `Your OTP is A1B2C3` | A1B2C3 | v1.1 |
+| TC-OTP-10 | `Your OTP is A1B2C3` | A1B2C3 | v1.1 **First seen on a real message 2026-12-31** (owner's phone): an 8-character letters-and-digits "Verification Code" got no Copy chip, where 19 of 20 numeric codes did. The limitation is user-visible, not theoretical. No new id: this row is it |
 
 ### 3.3 Classifier (TC-CL) — unit
 
@@ -296,6 +296,7 @@ Notes on where these run, so the gaps are visible rather than assumed:
 | TC-READ-11 | `ObserveInbox` emits nothing until **each** of its five sources (provider conversations, block list, cached categories, sender overrides, organised flags) has emitted once; releasing the held source brings the row (ADR-0036) | ✓ |
 | TC-READ-13 | The newest message of each blank-snippet thread is chosen **by date**, not by id, and read as **one row per thread**: with ids and dates in different orders the preview is the newest message's TEXT (SMS, MMS, and across the two tables, seconds against milliseconds), and a thread of many messages contributes one row; where the provider throws, returns no cursor or returns no rows for that selection, a plain read gives the same previews (step 2.8j, ADR-0037) | ✓ |
 | TC-READ-14 | A recipient whose provider address is the placeholder `'UNKNOWN_SENDER!'` has no address, in a group only the placeholder is dropped, and an address that merely resembles it is kept (ADR-0038) | ✓ |
+| TC-READ-16 | **Mark unread** is offered on a message and on a conversation, and the row returns to unread (FR-M10's other half; step 2.35) | ✓ |
 
 **Covered at repository level in step 1.2a (Robolectric).** The catalog puts
 these on an emulator with a seeded provider, which is where TC-READ-01..04 end
@@ -648,6 +649,7 @@ instrumented.
 | TC-TX-05 | `SENDTO smsto:123?body=hi` opens composer pre-filled (unit: the intent parser, which intents the activity opens a composer for, and the screen that draws the result; on a handset, tapping a `tel:`/`sms:` link in another app) | ✓ |
 | TC-TX-06 | Respond-via-message intent sends without UI (unit: the service against a real `Service` lifecycle; on a handset, an actual incoming call -- §7 row 1.4e-b) | ✓ |
 | TC-TX-07 | A send that threw is reported in the composer, not only logged: the user is told rather than left with a cleared box (step 2.33, ADR-0059) | ✓ |
+| TC-TX-08 | A send that never completed does not sit as "Sending..." with no way out: the user can tell and can retry (step 2.33's fourth instance) | ✓ |
 
 #### Step 1.4a: the provider write path for sending (Robolectric)
 
@@ -1814,6 +1816,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-SCAN-16 | The worker queues the scan again only when labels were discarded, and a failed check never stops reconcile; the log line is counts only | ✓ |
 | TC-SCAN-17 | A message arriving on a **reused** `content://sms` id, below a completed scan's checkpoint, is still labelled: the catch-up does not rest on ids only ever going up (step 2.31, ADR-0058) | ✓ |
 | TC-SCAN-18 | A resumed first scan reports progress against work it still has to do, and does not restart at 0 against the whole inbox (FR-S6's "with progress"; step 2.32) | ✓ |
+| TC-SCAN-19 | A thread with only sent messages is not told it is waiting to be sorted: nothing will ever arrive in it to classify (step 2.34) | ✓ |
 | TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ (the `walk` job covers *leaves Transactions / appears in Promotions* on a list longer than a screen, step 2.14; **not** *survives restart*) |
 | TC-MOVE-02 | Next message from same brand with different prefix lands in Promotional | ✓ |
 | TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
@@ -2546,6 +2549,10 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-14 | App-lock section screenshot: on, off, and the state where the phone has no screen lock to gate on (3). Step **2.8**. `LockScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-15 | Auto-clean screenshot: the Settings section and its confirmation dialog (2). Step **2.3c**. `SettingsScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-16 | "Why this category?" screenshot: light and font scale 2.0 (2). Step **2.2d**. `ConversationScreenshotTest`; the dark half is TC-UI-10 | ✓ |
+| TC-UI-17 | The sender-scope menu shows an item under every header it draws, in the inbox and in a conversation (step 2.37) | ✓ |
+| TC-UI-18 | At the largest font every category tab is reachable without discovering that the tab strip scrolls (step 2.39) | ✓ |
+| TC-UI-19 | At the largest font the time picker's a.m./p.m. is not clipped (step 2.39) | ✓ |
+| TC-UI-20 | At the largest font the exact-alarm dialog's action is readable without scrolling (step 2.39) | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **The Settings screen's baselines also carry FR-S12's notification section** since step 2.10, and the three states that must look different from each other are pinned by **TC-NOTIF-15** (§3.24), not by a TC-UI id. Adding the section changed 13 existing Settings baselines, which were re-recorded deliberately: each was predicted by `verifyRoborazziDebug` first, and the set that changed was exactly the set predicted. **Two of them were the auto-clean confirmation *dialogs*, which looks wrong until it is measured** -- a dialog should not care what is behind it. The differing pixels are rows 394-469 of a 470-row image, the strip below the dialog card: `captureDialog` captures the dialog *window*, which spans the screen, so the scrimmed content behind it is in the image. Worth writing down because it is the **opposite** of 1.7c's finding that a `DropdownMenu` is its own window and closed in every baseline (§7.4) -- "it is a separate window" does not by itself say whether the screen behind it is in the picture.
@@ -2816,7 +2823,9 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-SEL-02 | Select several messages in a thread, mark read: unread count drops by that many | ✓ |
 | TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
 | TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
+| TC-SEL-05 | With more than one conversation selected the menu heading is not singular (step 2.37) | ✓ |
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
+| TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
 
@@ -4974,7 +4983,7 @@ places that could disagree about which step owns a row is one too many.
 | 2.8e-a | **How long the inbox takes to appear, on the owner's phone, in a number** (TC-PERF-03/04's missing half; docs/06 2.8e) | Install a debug build that has `reportFullyDrawn`. `adb logcat -c`, `adb shell am force-stop app.smsorganizer.debug`, `adb shell am start -W -n app.smsorganizer.debug/app.smsorganizer.MainActivity`, then `adb logcat -d \| grep "Fully drawn"`: the line names the time until the inbox stopped loading. Do it three times and keep all three. Record the date, the phone, and whether a first scan was still running (`adb shell dumpsys jobscheduler \| grep -i scan`). **Write the property of the inbox in the row (about how many threads, whether some have blank snippets), not what is in it** | `am start -W` stops at the first frame, which is the spinner. Only a phone with a real inbox can say what the wait is, and nothing in CI can **ANSWERED 2026-12-17 (§5.3).** On an inbox of 2,521 threads and 14,337 SMS rows, a cold open was displayed at +663 ms and +618 ms and fully drawn at +6 s 736 ms and +5 s 928 ms; warm, +108/+115 ms and +407/+407 ms. Two runs, not three, and a pre-2.8j build. A warm figure does not locate the cost (§5.3). |
 | 2.8h-a | **How long the encrypted database takes to open on the owner's phone, and whether it is still running when the inbox first collects** (ADR-0036) | With #102's harness or a debug build that logs elapsed time (counts and durations only, never bodies or numbers): time `openEncryptedDatabase` alone from process start, and note whether it has completed before `InboxViewModel`'s first collection. Cold-start the app on the real inbox several times | A fake has no SQLCipher and no key derivation; the emulator's CPU is the host's. The ADR's recommendation (keep the wait, measure) stands or falls on this number **Blocked on the build, not on the script:** the script cannot time the database open itself. The number comes from the stage lines of a build that has step 2.8k's trace (`db.open`), so this row waits for the same build as 2.8k-a; the identity section will show whether that build is installed.  **Answered 2026-12-28**, same runs (§3.23, step 2.8k): `db.open` 77-130 ms, the first Room query including key derivation done by t=1849-2328 ms, and `first.inbox` at t=5141-6008 ms -- so the database is **not** still opening when the inbox first collects. |
 | 2.8k-a | **Which stage of a cold open is the slow one, on the owner's phone** (TC-PERF-06; docs/06 2.8k) | Install the debug build. `adb logcat -c`; `adb shell am force-stop app.smsorganizer.debug`; `adb shell am start -W -n app.smsorganizer.debug/app.smsorganizer.MainActivity`; wait for the inbox to be drawn; `adb logcat -d -s SmsOrg/Perf`. Do it three times cold. Send the lines (they hold only stage names and numbers, nothing to redact) | Whether `db.open` or the first Room `first.*` line or `derive.previews` or `first.provider` carries most of the 6-9 s, and whether the Room sources answer before or after the provider. The JVM tests use a fake clock and cannot say **STILL OPEN after the 2026-12-17 run:** the build on the phone predates step 2.8k, so no `SmsOrg/Perf` line was emitted. It needs a build from `main`, which that phone cannot take in place (its installed build is signed by a third keystore). **Blocked on the build, not on the script** (updated with the identity section): the phone's installed build predates step 2.8k and is signed by a third keystore, so it cannot take a build from `main` in place. The script's `== build and script identity ==` now says which build is installed and when, and its `== launch ==` prints `no SmsOrg/Perf lines - installed build predates step 2.8k` rather than an empty list, so the next run says why it did not answer.  **Answered 2026-12-28** on the owner's phone, five cold opens; the figures and the reading are in §3.23, step 2.8k. The slow stage is **none of the candidates**: it is the interval after every source has answered and before `first.inbox`, 2.8-4.0 s of a 4.5-5.4 s emission. |
-| 2.8l-a | **The `'UNKNOWN_SENDER!'` row reads "Unknown sender", and how many threads list with no readable message** (TC-READ-14, ADR-0038) | After updating, open the inbox: the row that was headed `'UNKNOWN_SENDER!'` must be headed "Unknown sender" and open to the same words. Run `tools/device/device-report.ps1` and record `threads_zero_messages` and the `== zero-message thread, rows by thread id (row 2.8l-a) ==` section: **the second half is now scripted** and reports, for one such thread, the row counts of `sms` and of `pdu` by thread id, counts only. Both 0: the thread really holds no message. Either non-zero: the app's reader is missing messages | A fake provider cannot say what this phone writes into `canonical-addresses`, and only a device can say whether those threads are empty or our reader is missing messages **Answered 2026-12-28, the owner's Pixel 9 Pro, Android 17 / API 37, security patch 2026-10-05; debug build `0.1.0` (versionCode 1) from `main` at `e590ca3`, signing `d01cf40c`, installed 21:43:43 -- and the row SPLITS: the inbox half FAILS, the conversation half PASSES.** The thread exists: **exactly 1** of 2549 canonical addresses. **The inbox row is still headed with the raw sentinel**, which is this row's own requirement and is not met. **Opening it shows the title "Unknown sender"**, so "open to the same words" is satisfied. One screen names it and the other does not. **A correction, recorded because it nearly went in as a result:** this row was first written up the same day as "the sentinel does not occur on this phone, 0 of 2549". That was wrong. The query behind it, `address='UNKNOWN_SENDER!'`, cannot match: the stored value is **17 characters** -- one character, then `UNKNOWN_SENDER!`, then one character (`length(address)=17` returned 1, and `address LIKE '_UNKNOWN\_SENDER!_' ESCAPE '\'` returned 1). Those two characters are **not ASCII apostrophes** (`address LIKE '''%'` returned 0); the UI reports them as U+02BC. The filter-control that caught the `snippet` trap did **not** catch this one, because the predicate was honoured perfectly -- the *value* was wrong. See §7.4. **Not established:** why the two screens disagree. `ConversationQueries.kt` drops the placeholder with `it != UNKNOWN_SENDER_PLACEHOLDER`, and that constant is ASCII `'UNKNOWN_SENDER!'`, which cannot equal the stored value -- yet the conversation screen resolves the name correctly anyway, so a **second path must feed the inbox row**, and this sitting did not find it. A re-scan ran when the role was re-granted and the inbox heading did not change. **The count this row asks for -- threads listing with no readable sender -- is 1, not 0.** The zero-message-thread half was **not run**. **SECOND HALF ANSWERED 2026-12-30, `main` df635a38, stock debug 0.1.0 (1), **on an EMULATOR** (Pixel_3a API 34 google_apis x86_64, one SIM, synthetic data).** "How many threads list with no readable message": **2 of 267**. One was made by this sitting's own download test. The other is a `WAP_PUSH_SI!` placeholder wrapped in U+02BC, and it is **made by the platform for Google Messages at boot, not by this app** -- established by A/B, not inferred: with that thread deleted and Google Messages disabled, 0 such rows 90 s after boot; enabled, logcat shows `insertThread: created new thread_id` 78 ms before Google Messages' own `ExpireWapPushSiMessageAction`. **What is this app's:** the inbox LISTS such a thread, headed with the raw placeholder and previewed "Attachment", and it survives a restart and a catch-up. **Inference only, NOT observed:** the owner's `UNKNOWN_SENDER!` thread may be Google Messages' sentinel by the same route, which would explain why the first half keeps failing -- `ConversationQueries.kt`:72,84 filters an ASCII-apostrophe `'UNKNOWN_SENDER!'`, which cannot match a U+02BC-wrapped value. **The first half still FAILS** and is unchanged. |
+| 2.8l-a | **The `'UNKNOWN_SENDER!'` row reads "Unknown sender", and how many threads list with no readable message** (TC-READ-14, ADR-0038) | After updating, open the inbox: the row that was headed `'UNKNOWN_SENDER!'` must be headed "Unknown sender" and open to the same words. Run `tools/device/device-report.ps1` and record `threads_zero_messages` and the `== zero-message thread, rows by thread id (row 2.8l-a) ==` section: **the second half is now scripted** and reports, for one such thread, the row counts of `sms` and of `pdu` by thread id, counts only. Both 0: the thread really holds no message. Either non-zero: the app's reader is missing messages | A fake provider cannot say what this phone writes into `canonical-addresses`, and only a device can say whether those threads are empty or our reader is missing messages **Answered 2026-12-28, the owner's Pixel 9 Pro, Android 17 / API 37, security patch 2026-10-05; debug build `0.1.0` (versionCode 1) from `main` at `e590ca3`, signing `d01cf40c`, installed 21:43:43 -- and the row SPLITS: the inbox half FAILS, the conversation half PASSES.** The thread exists: **exactly 1** of 2549 canonical addresses. **The inbox row is still headed with the raw sentinel**, which is this row's own requirement and is not met. **Opening it shows the title "Unknown sender"**, so "open to the same words" is satisfied. One screen names it and the other does not. **A correction, recorded because it nearly went in as a result:** this row was first written up the same day as "the sentinel does not occur on this phone, 0 of 2549". That was wrong. The query behind it, `address='UNKNOWN_SENDER!'`, cannot match: the stored value is **17 characters** -- one character, then `UNKNOWN_SENDER!`, then one character (`length(address)=17` returned 1, and `address LIKE '_UNKNOWN\_SENDER!_' ESCAPE '\'` returned 1). Those two characters are **not ASCII apostrophes** (`address LIKE '''%'` returned 0); the UI reports them as U+02BC. The filter-control that caught the `snippet` trap did **not** catch this one, because the predicate was honoured perfectly -- the *value* was wrong. See §7.4. **Not established:** why the two screens disagree. `ConversationQueries.kt` drops the placeholder with `it != UNKNOWN_SENDER_PLACEHOLDER`, and that constant is ASCII `'UNKNOWN_SENDER!'`, which cannot equal the stored value -- yet the conversation screen resolves the name correctly anyway, so a **second path must feed the inbox row**, and this sitting did not find it. A re-scan ran when the role was re-granted and the inbox heading did not change. **The count this row asks for -- threads listing with no readable sender -- is 1, not 0.** The zero-message-thread half was **not run**. **SECOND HALF ANSWERED 2026-12-30, `main` df635a38, stock debug 0.1.0 (1), **on an EMULATOR** (Pixel_3a API 34 google_apis x86_64, one SIM, synthetic data).** "How many threads list with no readable message": **2 of 267**. One was made by this sitting's own download test. The other is a `WAP_PUSH_SI!` placeholder wrapped in U+02BC, and it is **made by the platform for Google Messages at boot, not by this app** -- established by A/B, not inferred: with that thread deleted and Google Messages disabled, 0 such rows 90 s after boot; enabled, logcat shows `insertThread: created new thread_id` 78 ms before Google Messages' own `ExpireWapPushSiMessageAction`. **What is this app's:** the inbox LISTS such a thread, headed with the raw placeholder and previewed "Attachment", and it survives a restart and a catch-up. **Inference only, NOT observed:** the owner's `UNKNOWN_SENDER!` thread may be Google Messages' sentinel by the same route, which would explain why the first half keeps failing -- `ConversationQueries.kt`:72,84 filters an ASCII-apostrophe `'UNKNOWN_SENDER!'`, which cannot match a U+02BC-wrapped value. **The first half still FAILS** and is unchanged. **The inbox half FAILED AGAIN 2026-12-31**, the owner's Pixel 9 Pro, debug build `0.1.0` (1) from `main` at `f5176c48` installed over `e590ca3` with data kept: the row was still headed with the raw sentinel. **And the thread was gone later the same day**, by nothing this sitting did -- so the next run may find nothing to look at, and an absence then is not a fix. **Also seen in that thread:** the overflow menu carries the header "All messages from this sender" with no item under it. **The method of the second half is now in doubt, which matters more than either half:** `device-report.ps1` reports a **draft-only** thread as empty, because the shell cannot see drafts, so `threads_zero_messages` -- the number this row tells future runs to read -- can manufacture the finding it is looking for (§7.4). The emulator sitting's "2 of 267" is unaffected: it was taken from `sms` and `pdu` row counts per thread id, not from that field. **Not reproduced and not refuted on a phone:** no thread on this phone is truly empty, and the group-MMS download that would have tested it was cancelled by the owner, so the second half still rests on the emulator alone. |
 
 ### 7.3 Already cleared, for the record
 
@@ -5139,3 +5148,91 @@ row (§7.2).
   download worked on the same image, and another app lost the same permission.
   **A defect recorded without that check is a guess**, and on an emulator it is
   usually the wrong one.
+
+- **A count is worthless if the tool taking it cannot see the thing being
+  counted.** `tools/device/device-report.ps1` reports a thread holding only a
+  draft as empty, because the shell it queries through cannot see drafts. Row
+  2.8l-a tells future runs to read `threads_zero_messages` from that script, so
+  the row's own method can manufacture the very finding it is looking for. The
+  emulator sitting's "2 of 267" escaped it only because that figure was taken
+  another way -- `sms` and `pdu` row counts per thread id -- and not from that
+  field at all. **Before trusting a zero, ask what the instrument can see**, not
+  only what it returned: this is the `snippet` trap above with the blindness
+  moved from the provider to the shell.
+- **An outlier in a sample is not yet a defect: read what the code says it
+  does.** Of 20 sampled conversations whose newest message looked like a
+  one-time code, 19 offered a working Copy chip; the twentieth, an 8-character
+  letters-and-digits code, did not. This sitting filed the twentieth as a
+  defect, and **it is not one**: `OtpExtractor.kt:39` matches digit runs not
+  glued to a letter, and the KDoc two lines above names "the digits inside an
+  alphanumeric token" as a deliberate exclusion. `TC-OTP-10` already carries the
+  case, already expects `A1B2C3`, and is already scheduled for v1.1 behind a
+  `@Disabled` test that gives that reason. **A sample's disagreements do carry
+  the information** -- the twentieth is what made the limitation visible on a
+  real message rather than only in a catalog -- but the step between "the sample
+  disagreed" and "the app is wrong" is reading the code, and it was skipped
+  here. Two reviews caught it; neither was a test.
+- **A state change during a run is not necessarily the run's.** On the owner's
+  phone the default-SMS-app role was granted by a person tapping the prompt, and
+  the button that restored working mode was tapped by a person too -- both
+  during the sitting, neither by the session driving it. Written up as the
+  session's own, each would have credited the app with behaviour nobody observed
+  it perform. **Record who acted, not only what changed**, and on a phone the
+  owner is holding, assume they may have.
+
+### 7.5 The phone sitting of 29-31 December 2026
+
+The owner's Pixel 9 Pro (Android 17 / API 37), debug build `0.1.0` (1) from
+`main` at `f5176c48`, installed over `e590ca3` with data kept, on an inbox of
+about 2,550 conversations, 14,500 SMS and 600 MMS. **No message was sent,
+deleted or marked unread by any of it**, and the deletion budget closed at **0
+of the 10 permitted**. Stated by property throughout: no content, no number, no
+name.
+
+**The ids below were allocated centrally after the sitting, not taken by it**
+(§7.2 says what a locally-invented id cost before). The work lives in
+`docs/06` as steps; this section is the record of what a phone showed.
+
+| What was seen | Where it went, and why |
+|---|---|
+| A thread with only sent messages shows "not been sorted yet ... shown in Personal until it is" | **Step 2.34, `TC-SCAN-19`.** A promise the app cannot keep: sorting happens when a message is classified on arrival, and a thread the owner has only ever sent to has no arrival to classify, so "until it is" never comes. Not a wrong label but a wrong *explanation*, which is worse, because it tells the user to wait |
+| No **Mark unread**, on a message or a conversation, anywhere | **Step 2.35, `TC-READ-16`.** FR-M10 says "Mark read/unread"; the read direction works and changed exactly one row when tested. **"Mark unread" occurred zero times in all of this document before this entry**, so nothing ever claimed to cover it: absent rather than broken, and no test would have caught it (`docs/10` rule 13) |
+| A **sent** message's details label the recipient's number "From" | **Step 2.36, `TC-DET-02`, ADR-0060.** FR-M20 is silent on sent messages, so nothing is breached -- there is nothing there to breach. A decision before it is a fix: what "From" and "To" mean on a message the phone sent |
+| The unknown-sender thread's overflow menu has the header "All messages from this sender" with no item under it; and with **two** conversations selected the menu heading still says "This conversation" | **Step 2.37, `TC-SEL-05` and `TC-UI-17`** -- **filed as two findings and they are one**: `conversation_scope_sender` / `conversation_scope_conversation` (`feature/conversation/.../strings.xml`:169-170) are duplicated verbatim as `inbox_scope_*` (`feature/inbox/.../strings.xml`:94-95). One scope-picker pair, misused in two places. Two tests, because one fix may kill both and the second must then fail for its own reason rather than as a copy |
+| Two threads have shown "Sending..." for months, with no Retry | **Folded into step 2.33 as `TC-TX-08`**, not given a step of its own: it is a fourth instance of `docs/10` rule 16 -- refused, silent, and the user can neither tell nor recover |
+| An 8-character letters-and-digits "Verification Code" got no Copy chip, where 19 of 20 numeric codes did | **No id, and not a defect.** `OtpExtractor.kt`:39 matches digit runs not glued to a letter, and its KDoc names "the digits inside an alphanumeric token" as a deliberate exclusion. **`TC-OTP-10` already holds this case**, already expects `A1B2C3`, and is already scheduled for v1.1 behind a `@Disabled` test giving that reason. Recorded there as the first sighting on a real message. **This sitting filed it as a defect and a step and an ADR were allocated for it; both were declined after the code was read** (§7.4) |
+| At largest font: the Promotions tab is off screen until the tab strip is swiped; "a.m./p.m." is clipped in the time picker; "Allow exact times" is clipped until the dialog is scrolled | **Step 2.39, `TC-UI-18`, `TC-UI-19`, `TC-UI-20`.** Three instances of one shape, and the first is the serious one: a whole category is unreachable unless the user discovers that the strip scrolls. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour. **No `TC-A11Y` family was opened** -- it has zero instances, and opening one is a convention change that needs its own step |
+| `tools/device/device-report.ps1` reports a **draft-only** thread as empty | **Step 2.40.** The shell cannot see drafts, so the script counts a thread that holds a message as holding none. **Row 2.8l-a tells future runs to read `threads_zero_messages` from this script**, which makes that row's own method unsound. See §7.4 |
+
+**Three of this sitting's findings are not defects at all.** They are the
+documents disagreeing with the code, and only the owner settles them; a test
+cannot.
+
+- **FR-M17 names the inbox row explicitly** -- "from a conversation **and from
+  the inbox row**" -- and §3.16 above records that the inbox half was given up
+  in step 1.7d. Both are current, and they contradict. Either the requirement is
+  amended or the feature comes back.
+- **FR-M7 says "a number or a contact"**, and New message offers no contact
+  picker and no suggestions; `docs/06` says one was never built. The same shape
+  as the above.
+- **Read-only mode shows only its banner and no messages at all.** Android
+  revokes the SMS permissions along with the role, which `docs/02` §4.5 already
+  says, so there is nothing on screen to try to mark read -- and `docs/11` **M2
+  cannot be run as written**. Assumed unreachable before this sitting; now
+  observed, and M2 is amended there to say so.
+
+**Two results need no id, because rows already hold them.** Cold start on this
+build was displayed at 0.8 s with the inbox first appearing at 9.1-9.6 s,
+against NFR-4's 1 s: rows 2.8e-a and 2.8k-a already carry cold-open figures from
+this phone, and 2.8k-a located the cost as the interval after every source has
+answered and before the inbox emits. **This is a debug build and no release
+build was measured**, so it is not the number NFR-4 is judged on. The second is
+row 2.8l-a's phantom zero-message thread, recorded in that row: neither
+reproduced nor refuted here.
+
+**What this sitting did not run** is as much of its result as what it did: stage
+A (not authorised), the whole of C, most of D, export and import, and everything
+needing a restart, a call, TalkBack or a fingerprint. Import was advised against
+on the real inbox outright -- a fault there could duplicate thousands of
+messages. **A stage absent from the findings above was not passed; it was not
+reached.**
