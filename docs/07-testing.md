@@ -5002,6 +5002,8 @@ places that could disagree about which step owns a row is one too many.
 
 ### 7.4 Reading a run, not trusting it
 
+**A family's id ceiling is the highest id in the test code *and* in this document, never in this document alone.** `docs/07` stops at `TC-OTP-10`, so `TC-OTP-11` reads as free; it is a live test in `OtpExtractorTest.kt`, and so is `TC-OTP-12`. An id issued from the document alone can collide with a test that already answers to it, and two tests sharing one id is a worse record than no id at all. Step 2.38 puts a check under `tools/` behind this, because until then the only thing stopping the collision is somebody remembering to grep both.
+
 Every trap below has been observed in this repository, and the list is not
 numbered on purpose: it was labelled "two" while it held three and "three"
 while it held four, which is the same defect as a cross-reference to a numbered
