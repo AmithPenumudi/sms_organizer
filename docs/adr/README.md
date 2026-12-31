@@ -70,4 +70,8 @@ Date: YYYY-MM-DD · Status: Proposed | Accepted | Superseded by NNNN
 ## Alternatives considered
 ```
 
-**Gaps in the numbering are permanent: ADR-0049 and ADR-0051 are retired and must not be reallocated.** Steps 2.15 and 2.21 were cancelled with the app lock, so their decisions will never be written; there is no missing decision record. Take the next number above the highest, never a gap.
+**Gaps in the numbering are permanent: ADR-0049, ADR-0051 and ADR-0054 are retired and must not be reallocated.** Steps 2.15 and 2.21 were cancelled with the app lock, so their decisions will never be written; there is no missing decision record. Take the next number above the highest, never a gap.
+
+**ADR-0054 is a gap with no recorded reason.** It appears in no file, no index row and no commit message in this repository's history; it was allocated and never written, and why was not written down either. It is listed as retired rather than reused because this table cannot show that it was never spoken for, and a number that may have been referred to outside the repository is not worth the saving. **Recording an unexplained gap as unexplained is the point:** the next session should not have to repeat this search.
+
+**Reserved, and not gaps: ADR-0058 and ADR-0059.** Both are named by step 2.31 and step 2.33 and are deliberately unwritten -- 0059 records a decision nobody has taken yet, and 0058 would assert what the platform does with message ids, which nothing in this repository can falsify, so that observation lives in the step and its row with its date and build (rule 15). **ADR-0060** is named by step 2.36 and will be written when that step is built. **ADR-0061 was issued and withdrawn before it reached any document, so it is not a gap and is the next number free.**
