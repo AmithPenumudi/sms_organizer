@@ -3295,6 +3295,28 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - `tools/smoke/instrumented.sh` printed the first four lines of a trace. It now prints an excerpt that keeps our own frames (ADR-0057).
 - **Done when:** `test-instrumented.sh` shows a frame of ours from below line 4, and every mutant in `mutants-instrumented.py` fails it.
 
+### 2.31 The catch-up does not rest on message ids only going up (step id allocated by the coordinator; `TC-SCAN-17`; ADR-0058)
+- **Why:** `content://sms` **reuses** ids after a delete, and `content://mms` does not -- observed 2026-12-30 (docs/07 row 2.8d-a). `catchUp` looks forward from a checkpoint only (`ScanInbox.kt`:110), so a message arriving on a reused id below the checkpoint is never looked at. Observed two-way, with a fresh id as the control: the fresh one was picked up and moved to its tab, the reused one stayed in Personal.
+- **Scope:** the catch-up stops resting on ids being monotonic. State the precondition in the ADR rather than talking it up: only ids at the **top** are reused (the next is max+1), so it needs the newest message deleted and then a message arriving while another app holds the role. Deleting older messages frees nothing.
+- **Not an amendment to ADR-0016:** that decision, and the comment at `ScanInbox.kt`:34, govern *when* a scan runs. The forward-only read is a separate claim and the code already names it open at :107. ADR-0058 answers an open question; it does not overturn a decision.
+- **Step 2.8f does not cover this, although a comment in the code hands it the case:** `RebuildAfterRestore` samples the lowest 200 labels per table and triggers on a simple majority being wrong; this defect produces one wrong label at the top of the table. Wrong end, and three orders of magnitude below the trigger. That comment is wrong and goes with this step.
+- **Done when:** `TC-SCAN-17` passes and has been seen to fail against the pre-fix code.
+- **Not established:** whether a Pixel's provider recycles ids the same way. The observation is an API 34 emulator's, which is why docs/07 row 2.8d-a stays open.
+
+### 2.32 A resumed first scan reports progress honestly (step id allocated by the coordinator; `TC-SCAN-18`)
+- **Why:** FR-S6 requires the first scan to show progress. A resumed scan restarts its count at 0 while the total stays the whole inbox, so the bar reports less done than is done; on a large inbox it reads as a scan that has made no progress at all. Observed 2026-12-30 in the same sitting.
+- **Scope:** progress is reported against the work this run still has, or the checkpoint is counted into what is already finished. Either satisfies FR-S6; choosing between them is this step's job and needs no ADR.
+- **Done when:** `TC-SCAN-18` passes and has been seen to fail against the pre-fix code.
+- **Not cosmetic, and recorded as such because it was first called so:** FR-S6 names progress as a requirement, and a resumed scan is exactly what the walkthrough's B5 exercises, so this is that row's own result rather than an aside to it.
+
+### 2.33 A refusal the user cannot see is a defect (step id allocated by the coordinator; `TC-CLEAN-05`, `TC-MMS-07`, `TC-TX-07`; ADR-0059; `docs/10` rule 16)
+- **Why:** three places decline to act and tell nobody. Auto-clean's confirmed delete is discarded when the daily work already exists, so "Delete N messages now?" does not delete *now* (`AutoCleanWorker.kt`:51-53 enqueues with `ExistingPeriodicWorkPolicy.KEEP`, against `strings.xml`:56-57). An MMS download on a device with no MMS stack returns after a log line (`MmsDownload.kt`:49). A send that threw is caught and logged while the composer has already cleared the box (`ComposeViewModel.kt`:86-120), and the inbox row then previews the failed text as an ordinary unread message.
+- **Each guard is correct, and that is why this is one step.** The MMS guard stops an `UnsupportedOperationException` taking the receive path down with it, and ADR-0045 requires a confirmed count before anything is deleted. What is wrong in all three is that the user cannot tell and cannot recover.
+- **Scope:** one step, three tests, each red before green. `ComposeUiState` has no error field at all, so the send case needs one before it can report anything.
+- **ADR-0059 records the decision that has not been made:** how a refusal surfaces. Decide it once, so the three fixes do not each invent an answer.
+- **Done when:** `TC-CLEAN-05`, `TC-MMS-07` and `TC-TX-07` pass, and each has been seen to fail against the pre-fix code.
+- **Not built:** no change to what any of the three guards refuses, and no notification-action confirmation anywhere -- FR-S11's absent Copy OTP action is silence chosen on purpose (ADR-0020) and is not this defect.
+
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.
 - Note: Play's updated *SMS or Call Log permission* policy (preview published July 2026) takes effect **27 Jan 2027**; re-read it before submitting.
