@@ -96,7 +96,7 @@ class ConversationRouteOrganiseTest {
                 blockImpact = { null },
                 deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
                 markRead = MarkRead(messages),
-            markUnread = MarkUnread(messages),
+                markUnread = MarkUnread(messages),
                 markConversationRead = MarkConversationRead(messages, FakeNotifier()),
                 simRepository = FakeSimRepository(),
                 explainCategory = ExplainCategory(labels),
