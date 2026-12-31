@@ -136,6 +136,12 @@ echo "## sms_thread_ids"
 ids content://sms thread_id
 echo "## mms_thread_ids"
 ids content://mms thread_id
+# Step 2.40: the threads that hold a DRAFT. A draft is not counted in a thread's `message_count` (docs/04 section 2), so a
+# thread holding only a draft is listed with zero messages above. `type=3` is a draft in `sms`, `msg_box=3` in `pdu`.
+echo "## draft_sms_thread_ids"
+ids content://sms thread_id "type=3"
+echo "## draft_mms_thread_ids"
+ids content://mms thread_id "msg_box=3"
 rm -f $Q
 echo "## end"
 '@
@@ -151,13 +157,14 @@ echo "## end2"
 '@
 
 # Row 2.8l-a: how many rows do `sms` and `pdu` hold for ONE thread the provider lists with no messages?
-# Only the two counts leave the phone; the projection is _id and no row is printed.
+# Only counts leave the phone (rows, and how many of them are drafts); the projection is _id and no row is printed.
 $ProbeZeroThread = @'
 #!/system/bin/sh
 T=%THREAD%
 Q=/data/local/tmp/dr-thread.out
 ask() {
-  content query --uri "$1" --projection _id --where "thread_id=$T" > $Q 2>&1
+  if [ -n "$2" ]; then W="thread_id=$T AND $2"; else W="thread_id=$T"; fi
+  content query --uri "$1" --projection _id --where "$W" > $Q 2>&1
   n=$(grep -c '^Row:' $Q 2>/dev/null)
   if [ -z "$n" ]; then echo "ERROR: could not read the query output"; return; fi
   bad=$(grep -v '^Row:' $Q | grep -v '^No result found' | head -1)
@@ -167,6 +174,10 @@ echo "## zt_sms"
 ask content://sms
 echo "## zt_pdu"
 ask content://mms
+echo "## zt_sms_draft"
+ask content://sms "type=3"
+echo "## zt_pdu_draft"
+ask content://mms "msg_box=3"
 rm -f $Q
 echo "## end3"
 '@
@@ -341,6 +352,25 @@ Say "probe ran to its end    : $(if ($section.ContainsKey('end')) { 'yes' } else
 Say "threads total          : $(CountText 'threads_total')"
 Say "threads blank snippet  : $(CountText 'threads_blank_snippet')"
 Say "threads zero messages  : $(CountText 'threads_zero_messages')"
+# Step 2.40: "zero messages" is the thread's own `message_count`, which leaves DRAFTS out (docs/04 section 2), so a thread holding
+# only a draft is in this number. Whether THIS SHELL can read drafts has not been observed on a phone, so a 0 below is "none that
+# the shell can see", never "none".
+$draftSets = New-Object System.Collections.Generic.HashSet[int]
+$draftRefusal = $null
+foreach ($name in @('draft_sms_thread_ids', 'draft_mms_thread_ids')) {
+  $r = Refusal $name
+  if ($r) { $draftRefusal = "$name -- $r" } else { foreach ($t in (Ids $name 'thread_id')) { [void] $draftSets.Add($t) } }
+}
+$zeroListIds = Ids 'zero_message_thread_ids' '_id'
+if ($threadsEmpty -lt 0) {
+  Say "  of them, draft-only   : UNANSWERABLE (the zero-message count itself is)"
+} elseif ($draftRefusal -or (Refusal 'zero_message_thread_ids')) {
+  Say "  of them, draft-only   : UNANSWERABLE ($(if ($draftRefusal) { $draftRefusal } else { 'the zero-message thread ids were refused' })): do not read the number above as empty threads"
+} else {
+  $draftOnly = @($zeroListIds | Where-Object { $draftSets.Contains($_) }).Count
+  Say "  of them, draft-only   : $draftOnly  (listed with zero messages AND holding a draft this shell can see)"
+  Say "  with no draft seen    : $($threadsEmpty - $draftOnly)  (candidates for really empty; a draft the shell cannot see would still be counted here)"
+}
 Say "sms rows               : $(CountText 'sms_total')"
 Say "sms unread (inbox)     : $(CountText 'sms_unread')"
 Say "mms rows               : $(CountText 'mms_total')"
@@ -391,26 +421,38 @@ if ($idRefusals) {
 Say ""
 Say "== zero-message thread, rows by thread id (row 2.8l-a) =="
 $zeroIds = Ids 'zero_message_thread_ids' '_id'
+# Prefer a thread with no draft: a thread holding a draft is not what this probe is looking for (step 2.40).
+$zeroCandidates = @($zeroIds | Where-Object { -not $draftSets.Contains($_) })
 if ($threadsEmpty -lt 0) {
   Say "NOT ASKED: the zero-message count above is UNANSWERABLE"
 } elseif (Refusal 'zero_message_thread_ids') {
   Say "UNANSWERABLE: the read of the zero-message thread ids was refused -- $(Refusal 'zero_message_thread_ids')"
+} elseif ($draftRefusal) {
+  Say "UNANSWERABLE: which zero-message threads hold only a draft could not be read ($draftRefusal), so no thread can be chosen as empty"
 } elseif ($zeroIds.Count -lt 1) {
   Say "NOT ASKED: this provider lists no thread with zero messages"
+} elseif ($zeroCandidates.Count -lt 1) {
+  Say "NOT ASKED: every thread listed with zero messages holds a draft, so none is a candidate for empty ($($zeroIds.Count) of them)"
 } else {
-  $zt = $zeroIds[0]
+  $zt = $zeroCandidates[0]
   $zsec = Split-Sections (Invoke-DeviceScript 'dr-zero' $ProbeZeroThread.Replace('%THREAD%', "$zt"))
-  Say "asked about thread id $zt (one of $threadsEmpty listed with zero messages)"
+  Say "asked about thread id $zt (one of $($zeroCandidates.Count) listed with zero messages and no draft seen)"
   $zsms = ($zsec['zt_sms'] | Select-Object -First 1)
   $zpdu = ($zsec['zt_pdu'] | Select-Object -First 1)
+  $zsmsD = ($zsec['zt_sms_draft'] | Select-Object -First 1)
+  $zpduD = ($zsec['zt_pdu_draft'] | Select-Object -First 1)
   Say "sms rows for it        : $(if ($zsms) { "$zsms".Trim() } else { 'UNANSWERABLE (the probe printed nothing)' })"
   Say "pdu rows for it        : $(if ($zpdu) { "$zpdu".Trim() } else { 'UNANSWERABLE (the probe printed nothing)' })"
-  if ($zsms -match '^\s*0\s*$' -and $zpdu -match '^\s*0\s*$') {
-    Say "reading                : both 0 - the thread really holds no messages"
-  } elseif ($zsms -match '^\s*\d+\s*$' -and $zpdu -match '^\s*\d+\s*$') {
-    Say "reading                : NON-ZERO - the provider lists no messages for this thread but its tables hold some; the app's reader is missing them"
+  Say "  of them, drafts      : sms $(if ($zsmsD) { "$zsmsD".Trim() } else { 'UNANSWERABLE' }), pdu $(if ($zpduD) { "$zpduD".Trim() } else { 'UNANSWERABLE' })"
+  $allRead = ($zsms -match '^\s*\d+\s*$') -and ($zpdu -match '^\s*\d+\s*$') -and ($zsmsD -match '^\s*\d+\s*$') -and ($zpduD -match '^\s*\d+\s*$')
+  if (-not $allRead) {
+    Say "reading                : UNANSWERABLE - at least one of the four reads failed"
+  } elseif ([int] $zsms -eq 0 -and [int] $zpdu -eq 0) {
+    Say "reading                : both 0 - no row this shell can see (drafts included only if the shell can read them: not established)"
+  } elseif ([int] $zsms -eq [int] $zsmsD -and [int] $zpdu -eq [int] $zpduD) {
+    Say "reading                : ONLY DRAFTS - every row the shell sees for this thread is a draft: it is not empty, and the app's reader is missing nothing"
   } else {
-    Say "reading                : UNANSWERABLE - at least one of the two reads failed"
+    Say "reading                : NON-ZERO - the provider lists no messages for this thread but its tables hold some that are not drafts; the app's reader is missing them"
   }
 }
 
