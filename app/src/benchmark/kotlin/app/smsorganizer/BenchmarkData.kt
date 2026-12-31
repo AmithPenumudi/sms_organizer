@@ -154,6 +154,9 @@ private class BenchmarkLabelRepository : LabelRepository {
     override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> =
         error("The benchmark does not clean up")
 
+    override suspend fun classifiedAtOf(refs: List<MessageRef>): Map<MessageRef, Long> =
+        error("The benchmark does not scan")
+
     override suspend fun classificationOf(message: MessageRef): Classification? =
         error("The benchmark does not explain categories")
 }

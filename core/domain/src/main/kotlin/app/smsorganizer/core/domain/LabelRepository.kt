@@ -22,7 +22,12 @@ import kotlinx.coroutines.flow.Flow
  * labels, setting an override, the scan's "stale rows" query -- arrives with
  * the step that calls it (2.2), because a method declared before its caller is
  * a method nobody tests.
+ *
+ * `TooManyFunctions` is suppressed with step 2.31's twelfth method, `classifiedAtOf`. The split the rule asks for
+ * already exists once, as `LabelMaintenance`, and it is the port that can **delete**: the scan reads label ages and
+ * must not be handed that, so the read stays here with the other reads.
  */
+@Suppress("TooManyFunctions")
 interface LabelRepository {
     /**
      * Writes the label, replacing any earlier one for the same message.
@@ -75,6 +80,16 @@ interface LabelRepository {
      * failure is reported.
      */
     fun observeOtps(threadId: Long): Flow<Map<MessageRef, String>>
+
+    /**
+     * When each of these messages was **last labelled**, epoch milliseconds; a message with no label is absent from the
+     * answer (step 2.31).
+     *
+     * It exists so the scan's catch-up can tell a label that belongs to the message now holding an id from one that
+     * belonged to its predecessor: a label written *before* the message arrived cannot be about it
+     * (`ScanInbox.catchUp`). Not folded into [classificationsOf], whose callers want a verdict and not a clock.
+     */
+    suspend fun classifiedAtOf(refs: List<MessageRef>): Map<MessageRef, Long>
 
     /**
      * What the classifier recorded for each of [refs], for those that have a label

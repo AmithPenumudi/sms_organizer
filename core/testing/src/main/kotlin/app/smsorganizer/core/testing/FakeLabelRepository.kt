@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.map
  * for one message leaves one label -- a fake that appended would let a test
  * agree with an implementation that duplicated rows.
  */
+@Suppress("TooManyFunctions") // it implements LabelRepository, which is suppressed for the same reason
 class FakeLabelRepository : LabelRepository {
     private val byMessage = linkedMapOf<MessageRef, MessageLabel>()
 
@@ -84,6 +85,16 @@ class FakeLabelRepository : LabelRepository {
     override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> {
         readFailure?.let { throw it }
         return refs.mapNotNull { ref -> byMessage[ref]?.classification?.let { ref to it } }.toMap()
+    }
+
+    /** How many times [classifiedAtOf] was asked, so a test can say a read that needed no answer did not ask. */
+    var classifiedAtCalls = 0
+        private set
+
+    override suspend fun classifiedAtOf(refs: List<MessageRef>): Map<MessageRef, Long> {
+        classifiedAtCalls++
+        readFailure?.let { throw it }
+        return refs.mapNotNull { ref -> byMessage[ref]?.classifiedAt?.let { ref to it } }.toMap()
     }
 
     /** Set to make [classificationOf] throw, as a database that cannot be read does. */
