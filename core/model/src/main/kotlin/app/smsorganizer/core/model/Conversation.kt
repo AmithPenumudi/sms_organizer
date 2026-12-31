@@ -23,4 +23,6 @@ data class Conversation(
      * falls back to the flag, so an unreadable count never hides an unread thread.
      */
     val unreadCount: Int = 0,
+    /** The thread's newest message is an unsent draft, and [snippet] is its text (docs/04 §2). */
+    val isDraft: Boolean = false,
 )

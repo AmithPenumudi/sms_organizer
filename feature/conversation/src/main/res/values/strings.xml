@@ -66,6 +66,8 @@
     <string name="conversation_not_sent">Not sent</string>
     <!-- On its way: written, handed to the radio, no answer back yet. -->
     <string name="conversation_sending">Sending</string>
+    <!-- Saved and never sent, usually by another messaging app. Without this a draft reads as sent. -->
+    <string name="conversation_draft">Draft</string>
     <!-- A delivery report came back (FR-M3). The two are different facts: a
          message can leave this phone and never arrive. -->
     <string name="conversation_delivered">Delivered</string>

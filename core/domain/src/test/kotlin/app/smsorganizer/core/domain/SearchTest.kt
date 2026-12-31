@@ -211,6 +211,14 @@ class SearchTest {
             assertThat(contacts.nameSearches).isEmpty()
         }
 
+    @Test
+    fun `a result says when its message is a draft, and only then`() =
+        runTest {
+            val found = search(listOf(message(id = 1).copy(box = MessageBox.DRAFT), message(id = 2)))("keys")
+
+            assertThat(found.map { it.isDraft }).containsExactly(true, false).inOrder()
+        }
+
     private fun search(
         matches: List<Message>,
         saved: Map<String, Contact> = emptyMap(),

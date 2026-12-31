@@ -2,6 +2,7 @@ package app.smsorganizer.feature.conversation
 
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.Sim
 import java.time.Instant
 import java.time.ZoneId
@@ -44,6 +45,8 @@ internal data class MessageDetails(
     val receivedAt: Long?,
     val sim: DetailsSim,
     val delivery: DeliveryStatus,
+    /** Never sent: the screen says so where the time it was sent would be. */
+    val isDraft: Boolean = false,
 )
 
 /**
@@ -96,7 +99,15 @@ internal fun messageDetails(
     val outgoing = message.isOutgoing
     return MessageDetails(
         address = message.address,
-        sentAt = if (outgoing) message.timestamp else message.sentAt,
+        sentAt =
+            when {
+                // A draft's `date` is when it was saved, and saying "Sent" beside it would be untrue.
+                message.box == MessageBox.DRAFT -> null
+
+                outgoing -> message.timestamp
+
+                else -> message.sentAt
+            },
         receivedAt = if (outgoing) null else message.timestamp,
         sim = detailsSim(message.subscriptionId, sims),
         // The guard the bubble's own status line makes (`statusLabel`), made
@@ -105,6 +116,7 @@ internal fun messageDetails(
         // in it, and reading it would put "Delivered" under a message nobody on
         // this phone sent.
         delivery = if (outgoing) message.delivery else DeliveryStatus.NONE,
+        isDraft = message.box == MessageBox.DRAFT,
     )
 }
 

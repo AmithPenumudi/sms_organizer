@@ -2233,6 +2233,8 @@ and the dialog on a phone: row 2.3-c. (4) A pinned conversation (step 2.5) is no
 guard because pins do not exist; ADR-0021 says to add it. (5) The settings route's
 wiring of the three events has no test of its own (the recurring one-line gap).
 
+**A draft never reads as sent (FR-M6, docs/04 §2; found on a phone on 2026-12-30: two threads holding only a draft drew it as an ordinary sent bubble with a time).** No new TC ids. `ConversationScreenTest` (the bubble and its spoken description say "Draft", and it offers no Retry), `MessageDetailsTest` (no sent time for a draft), `InboxScreenTest` and `BlockedScreenTest` (the row says "Draft: …", a wordless draft included; the Archived screen draws the inbox's row), `SearchScreenTest` and `SearchTest` (a matching draft is marked), `ObserveInboxTest` (the mark reaches the row) and `TelephonyDraftPreviewTest` (which thread is marked: newest across both tables, an older draft marks nothing, the draft's own text replaces the provider's snippet, a provider that refuses sub-selects still gets drafts marked, a refused read marks nothing). **Not shown:** any of it on a device or emulator, so what a real provider puts in `snippet` and `date` for a draft is unobserved.
+
 **TC-SRCH-01..03 run from step 1.6a**, across four modules, because searching
 is four things in a line:
 

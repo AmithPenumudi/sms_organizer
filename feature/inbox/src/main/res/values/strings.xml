@@ -28,6 +28,8 @@
          not "Photo": the inbox reads the conversation list, not the part table,
          so it does not know what kind of attachment it is. -->
     <string name="inbox_attachment">Attachment</string>
+    <!-- An unsent draft: its words alone read as something that was sent. %1$s is the preview. -->
+    <string name="inbox_draft_preview">Draft: %1$s</string>
     <!-- Delete, on the selection bar (FR-M10, FR-M18). Since step 1.7d a long
          press starts a selection rather than opening a one-item menu, so this
          is the bin icon's description rather than a menu item's text. -->

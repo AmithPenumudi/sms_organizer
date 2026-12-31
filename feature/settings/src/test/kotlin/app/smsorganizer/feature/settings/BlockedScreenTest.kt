@@ -130,6 +130,15 @@ class BlockedScreenTest {
         assertThat(events).containsExactly(BlockedEvent.Back)
     }
 
+    @Test
+    fun `a blocked thread whose newest message is a draft says so`() {
+        val row = blocked(snippet = "Please stop these")
+        val draft = row.copy(conversation = row.conversation.copy(isDraft = true))
+        show(BlockedUiState(conversations = listOf(draft), isLoading = false))
+
+        compose.onNodeWithText("Draft: Please stop these").assertExists()
+    }
+
     private fun show(
         state: BlockedUiState,
         onEvent: (BlockedEvent) -> Unit = {},

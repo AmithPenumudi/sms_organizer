@@ -53,7 +53,7 @@ IDs are referenced by the implementation plan (`06`) and the test catalog (`07`)
 | FR-M3 | Send SMS (single and multipart), with sent and delivered status. Failed sends are visible and can be retried. |
 | FR-M4 | Dual SIM: show which SIM received a message; choose SIM when sending; remember the last SIM per conversation. |
 | FR-M5 | Receive and display MMS (text + images). Sending MMS is v1.1. |
-| FR-M6 | Conversation list sorted by latest message; conversation screen with bubbles, timestamps, SIM badge, status. A conversation's preview is the provider's snippet, or **the newest message's text when that snippet is blank** (another app may own the threads table and leave it empty); "Attachment" is only for a newest message that really has no text. |
+| FR-M6 | Conversation list sorted by latest message; conversation screen with bubbles, timestamps, SIM badge, status. A conversation's preview is the provider's snippet, or **the newest message's text when that snippet is blank** (another app may own the threads table and leave it empty); "Attachment" is only for a newest message that really has no text. **An unsent draft** (usually saved by another messaging app) **is labelled "Draft" and never reads as sent**: on its bubble and in what a screen reader says of it, in the inbox, Archived and Blocked previews when it is the thread's newest message, and in search results; its details say "Not sent" where the sent time would be. |
 | FR-M7 | Start a new conversation to a number or a contact. |
 | FR-M8 | Handle `SENDTO`/`SEND` intents from other apps (`sms:`, `smsto:`, `mms:`, `mmsto:`, shared text). |
 | FR-M9 | Quick reply from the incoming-call screen (`RESPOND_VIA_MESSAGE`). |

@@ -93,6 +93,22 @@ internal class TelephonySmsDataSource(
                 }
             }.orEmpty()
 
+    /** Every unsent draft as `_id` to `thread_id`: one query, no body. A provider that answers nothing has none. */
+    fun drafts(): Map<Long, Long> =
+        contentResolver
+            .query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID, Telephony.Sms.THREAD_ID),
+                "${Telephony.Sms.TYPE} = ?",
+                arrayOf(Telephony.Sms.MESSAGE_TYPE_DRAFT.toString()),
+                null,
+            )?.use { it.readIdToThread() }
+            .orEmpty()
+
+    /** For each of [threadIds] its newest message as (`_id`, date), by [plainNewestByDate]. */
+    fun datesIn(threadIds: List<Long>): Map<Long, Pair<Long, Long>> =
+        contentResolver.plainNewestByDate(Telephony.Sms.CONTENT_URI, threadIds)
+
     fun readMessages(threadId: Long): List<Message> =
         contentResolver
             .query(

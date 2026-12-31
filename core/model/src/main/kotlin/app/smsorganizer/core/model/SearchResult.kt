@@ -26,4 +26,6 @@ data class SearchResult(
     val displayName: String,
     val body: String,
     val timestamp: Long,
+    /** The message is an unsent draft, and the row has to say so: its words alone read as something sent. */
+    val isDraft: Boolean = false,
 )

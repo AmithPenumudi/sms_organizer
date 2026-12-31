@@ -52,4 +52,6 @@ data class ConversationSummary(
     val isMuted: Boolean = false,
     /** Unread received messages in the thread, SMS and MMS (FR-M19, step 2.5b); see `Conversation.unreadCount`. */
     val unreadCount: Int = 0,
+    /** [snippet] is an unsent draft, and the row has to say so: see `Conversation.isDraft`. */
+    val isDraft: Boolean = false,
 )

@@ -1,5 +1,6 @@
 package app.smsorganizer.core.domain
 
+import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.SearchResult
 import app.smsorganizer.core.model.ref
 
@@ -68,6 +69,7 @@ class Search(
                 displayName = names.getValue(message.address),
                 body = message.body,
                 timestamp = message.timestamp,
+                isDraft = message.box == MessageBox.DRAFT,
             )
         }
     }

@@ -63,3 +63,39 @@ internal fun narrowSelection(
     return "$id IN (SELECT $id FROM (SELECT $id, MAX(${Telephony.Sms.DATE}) FROM $table " +
         "WHERE ${Telephony.Sms.THREAD_ID} IN ($placeholders) GROUP BY ${Telephony.Sms.THREAD_ID}))"
 }
+
+/**
+ * Thread id to (`_id`, date) of its newest message by date, read with a **plain** selection and reduced here. Not
+ * [queryNewestPerThread]: a real phone's provider refuses that sub-select (docs/07 row 2.8j-a), and a draft left
+ * unmarked reads as sent. **Every row of every thread asked about comes back**, so this is for the few threads that
+ * hold a draft and not for a whole inbox. A null cursor throws.
+ */
+internal fun ContentResolver.plainNewestByDate(
+    uri: Uri,
+    threadIds: List<Long>,
+): Map<Long, Pair<Long, Long>> {
+    val newest = mutableMapOf<Long, Pair<Long, Long>>()
+    for (chunk in threadIds.chunked(PREVIEW_CHUNK)) {
+        val cursor =
+            checkNotNull(
+                query(
+                    uri,
+                    arrayOf(Telephony.Sms.THREAD_ID, Telephony.Sms._ID, Telephony.Sms.DATE),
+                    "${Telephony.Sms.THREAD_ID} IN (${List(chunk.size) { "?" }.joinToString(",")})",
+                    chunk.map { it.toString() }.toTypedArray(),
+                    null,
+                ),
+            ) { "the provider returned no cursor" }
+        cursor.use { while (it.moveToNext()) newest.keepNewer(it.getLong(0), it.getLong(1), it.getLong(2)) }
+    }
+    return newest
+}
+
+private fun MutableMap<Long, Pair<Long, Long>>.keepNewer(
+    thread: Long,
+    id: Long,
+    date: Long,
+) {
+    val known = this[thread]
+    if (known == null || date > known.second) this[thread] = id to date
+}
