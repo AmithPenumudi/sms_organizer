@@ -11,6 +11,7 @@ import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MarkUnread
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
@@ -61,6 +62,7 @@ class ConversationViewModel(
     blockImpact: suspend (String) -> AutoClean.BlockImpact?,
     deleteMessages: DeleteMessages,
     markRead: MarkRead,
+    markUnread: MarkUnread,
     markConversationRead: MarkConversationRead,
     simRepository: SimRepository,
     private val explainCategory: ExplainCategory,
@@ -111,7 +113,7 @@ class ConversationViewModel(
     internal val scheduling = ScheduleFromDraft(viewModelScope, scheduleMessage)
 
     /** Selection mode inside the thread (step 1.7d). */
-    internal val selection = MessageSelection(deleteMessages, markRead, viewModelScope)
+    internal val selection = MessageSelection(deleteMessages, markRead, markUnread, viewModelScope)
 
     val uiState: StateFlow<ConversationUiState> =
         combine(

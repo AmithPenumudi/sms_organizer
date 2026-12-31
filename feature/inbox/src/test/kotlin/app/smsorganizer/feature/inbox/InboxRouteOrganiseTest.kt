@@ -13,11 +13,16 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MarkConversationUnread
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeConversationMetaRepository
@@ -86,6 +91,7 @@ class InboxRouteOrganiseTest {
                     ) { _, _ -> },
                 deleteWindow = DeleteWindow(),
                 markConversationRead = MarkConversationRead(messages, notifier),
+                markConversationUnread = MarkConversationUnread(messages),
                 markAllRead = MarkAllRead(messages, notifier),
                 moveConversation = MoveConversation(labels) { 0L },
                 pinConversation = PinConversation(meta) { 5L },
@@ -190,6 +196,29 @@ class InboxRouteOrganiseTest {
         compose.waitForIdle()
 
         assertThat(messages.markedRead).containsExactly(7L)
+    }
+
+    @Test
+    fun `Mark unread in the selection menu marks the conversation unread`() {
+        messages.pageable +=
+            Message(
+                id = 70,
+                threadId = 7,
+                address = "+919876500007",
+                body = "x",
+                timestamp = 1_000L,
+                box = MessageBox.INBOX,
+                isRead = true,
+            )
+        show()
+        select()
+
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.MARK_SELECTED_UNREAD).performClick()
+        compose.waitForIdle()
+
+        assertThat(messages.markedMessagesUnread).containsExactly(listOf(MessageRef(70, MessageKind.SMS)))
+        assertThat(messages.markedRead).isEmpty()
     }
 
     @Test

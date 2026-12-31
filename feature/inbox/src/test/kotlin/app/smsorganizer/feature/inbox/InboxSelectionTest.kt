@@ -5,11 +5,16 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MarkConversationUnread
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
 import app.smsorganizer.core.model.Conversation
+import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
 import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeConversationMetaRepository
@@ -252,6 +257,42 @@ class InboxSelectionTest {
             assertThat(model.uiState.value.isSelecting).isFalse()
         }
 
+    /**
+     * TC-READ-16 (step 2.35): the other direction. Each selected thread goes back to unread **by its newest
+     * received message**, and by nothing else: the sent message that is newer, and the thread nobody selected,
+     * are both there to be wrongly chosen. Nothing is marked read and no notification is touched.
+     */
+    @Test
+    fun `marking a selection unread marks each thread's newest received message`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1), conversation(threadId = 2), conversation(threadId = 3))
+            messages.pageable +=
+                listOf(
+                    received(id = 10, thread = 1, at = 1_000),
+                    received(id = 11, thread = 1, at = 2_000),
+                    received(id = 12, thread = 1, at = 3_000, box = MessageBox.SENT),
+                    received(id = 20, thread = 2, at = 1_500),
+                    received(id = 30, thread = 3, at = 9_000),
+                )
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            model.onToggleSelection(threadId = 2)
+            runCurrent()
+
+            model.onMarkSelectedUnread()
+            runCurrent()
+
+            assertThat(messages.markedMessagesUnread)
+                .containsExactly(listOf(MessageRef(11, MessageKind.SMS)), listOf(MessageRef(20, MessageKind.SMS)))
+                .inOrder()
+            assertThat(messages.markedRead).isEmpty()
+            assertThat(notifier.cancelled).isEmpty()
+            assertThat(model.uiState.value.isSelecting).isFalse()
+        }
+
     /** TC-SEL-03, the half phase 1 can satisfy. */
     @Test
     fun `mark everything read asks once and names no thread`() =
@@ -377,6 +418,7 @@ class InboxSelectionTest {
                 DeleteConversation(messages, notifier, forgetNothing(messages), meta, {}) { _, _ -> },
             deleteWindow = DeleteWindow(),
             markConversationRead = MarkConversationRead(messages, notifier),
+            markConversationUnread = MarkConversationUnread(messages),
             markAllRead = MarkAllRead(messages, notifier),
             moveConversation = MoveConversation(labels) { 0L },
             pinConversation = PinConversation(meta) { 0L },
@@ -384,6 +426,21 @@ class InboxSelectionTest {
             archiveConversation = ArchiveConversation(meta) { 0L },
             scanProgress = scanProgress,
         )
+
+    private fun received(
+        id: Long,
+        thread: Long,
+        at: Long,
+        box: MessageBox = MessageBox.INBOX,
+    ) = Message(
+        id = id,
+        threadId = thread,
+        address = "+91987650000$thread",
+        body = "x",
+        timestamp = at,
+        box = box,
+        isRead = true,
+    )
 
     private fun conversation(
         threadId: Long,

@@ -114,6 +114,7 @@ fun ConversationScreen(
     onMarkSelectedRead: () -> Unit,
     onUndoDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onMarkSelectedUnread: () -> Unit = {},
     onWhyThisCategory: (() -> Unit)? = null,
     onDismissWhy: () -> Unit = {},
     onDismissBlockRefused: () -> Unit = {},
@@ -143,6 +144,7 @@ fun ConversationScreen(
                 onClearSelection = onClearSelection,
                 onDeleteSelected = onDeleteSelected,
                 onMarkSelectedRead = onMarkSelectedRead,
+                onMarkSelectedUnread = onMarkSelectedUnread,
                 onWhyThisCategory = onWhyThisCategory,
                 organise = organise,
             )

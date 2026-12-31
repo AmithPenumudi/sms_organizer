@@ -8,6 +8,7 @@ import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MarkUnread
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
@@ -223,6 +224,7 @@ class ConversationBlockedRecipientTest {
             blockImpact = { null },
             deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
             markRead = MarkRead(messages),
+            markUnread = MarkUnread(messages),
             markConversationRead = MarkConversationRead(messages, notifier),
             simRepository = FakeSimRepository(),
             explainCategory = ExplainCategory(labels),

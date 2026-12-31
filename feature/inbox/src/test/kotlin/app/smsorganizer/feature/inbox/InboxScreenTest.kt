@@ -614,6 +614,20 @@ class InboxScreenTest {
     }
 
     @Test
+    fun `the menu offers Mark unread beside Mark read`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(
+            state = InboxUiState(conversations = listOf(conversation()), isLoading = false, selected = setOf(7L)),
+            onEvent = { events += it },
+        )
+
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.MARK_SELECTED_UNREAD).performClick()
+
+        assertThat(events).containsExactly(InboxEvent.MarkSelectedUnread)
+    }
+
+    @Test
     fun `the bar offers delete and mark read, and leaving`() {
         val events = mutableListOf<InboxEvent>()
         showInbox(

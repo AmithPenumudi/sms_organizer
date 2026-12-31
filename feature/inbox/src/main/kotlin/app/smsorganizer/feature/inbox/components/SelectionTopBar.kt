@@ -65,6 +65,7 @@ internal fun SelectionTopBar(
     onMuteSelected: () -> Unit,
     moveTargets: List<Category>,
     onMoveSelected: (Category) -> Unit,
+    onMarkSelectedUnread: () -> Unit = {},
 ) {
     TopAppBar(
         modifier = Modifier.testTag(InboxTestTags.SELECTION_BAR),
@@ -113,13 +114,22 @@ internal fun SelectionTopBar(
                     contentDescription = stringResource(R.string.inbox_delete),
                 )
             }
-            SelectionMenu(pinned, onPinSelected, muted, onMuteSelected, onMarkSelectedRead, moveTargets, onMoveSelected)
+            SelectionMenu(
+                pinned,
+                onPinSelected,
+                muted,
+                onMuteSelected,
+                onMarkSelectedRead,
+                onMarkSelectedUnread,
+                moveTargets,
+                onMoveSelected,
+            )
         },
     )
 }
 
 /**
- * Pin / Unpin, Mute / Unmute and Mark read, then -- when some selected row has a sender that can be
+ * Pin / Unpin, Mute / Unmute, Mark read and Mark unread (FR-M10, step 2.35), then -- when some selected row has a sender that can be
  * moved -- the sender's group: a header that says whose messages it moves, and one entry per tab the selection is not
  * already in (FR-S5). The group is absent, not disabled, for a selection of groups: for a group
  * it is "never", not "not yet".
@@ -131,6 +141,7 @@ private fun SelectionMenu(
     muted: Boolean,
     onMute: () -> Unit,
     onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
     moveTargets: List<Category>,
     onMove: (Category) -> Unit,
 ) {
@@ -169,6 +180,14 @@ private fun SelectionMenu(
                 onMarkRead()
             },
             modifier = Modifier.testTag(InboxTestTags.MARK_SELECTED_READ),
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_mark_unread)) },
+            onClick = {
+                open = false
+                onMarkUnread()
+            },
+            modifier = Modifier.testTag(InboxTestTags.MARK_SELECTED_UNREAD),
         )
         if (moveTargets.isNotEmpty()) {
             HorizontalDivider()

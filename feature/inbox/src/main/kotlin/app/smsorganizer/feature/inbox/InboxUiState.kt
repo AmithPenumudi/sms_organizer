@@ -160,6 +160,8 @@ sealed interface InboxEvent {
 
     data object MarkSelectedRead : InboxEvent
 
+    data object MarkSelectedUnread : InboxEvent
+
     data object MarkEverythingRead : InboxEvent
 
     /** "Move to..." on the selection (FR-S5). The move is made at once; undo takes it back. */

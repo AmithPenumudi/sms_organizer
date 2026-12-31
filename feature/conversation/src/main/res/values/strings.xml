@@ -155,6 +155,7 @@
     <string name="conversation_select">Select</string>
     <!-- The selection bar inside a thread (FR-M18, TC-SEL-02). -->
     <string name="conversation_mark_read">Mark read</string>
+    <string name="conversation_mark_unread">Mark unread</string>
     <string name="conversation_delete">Delete</string>
     <string name="conversation_leave_selection">Leave selection</string>
     <plurals name="conversation_selected_count">

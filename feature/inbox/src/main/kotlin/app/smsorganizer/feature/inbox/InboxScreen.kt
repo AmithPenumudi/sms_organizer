@@ -166,6 +166,7 @@ private fun InboxHeader(
                 onClearSelection = { onEvent(InboxEvent.ClearSelection) },
                 onDeleteSelected = { onEvent(InboxEvent.DeleteSelected) },
                 onMarkSelectedRead = { onEvent(InboxEvent.MarkSelectedRead) },
+                onMarkSelectedUnread = { onEvent(InboxEvent.MarkSelectedUnread) },
                 onArchiveSelected = { onEvent(InboxEvent.ArchiveSelected) },
                 pinned = state.selectionPinned,
                 onPinSelected = { onEvent(InboxEvent.PinSelected) },

@@ -26,6 +26,7 @@ object InboxTestTags {
     const val CLEAR_SELECTION = "inbox:clearSelection"
     const val DELETE_SELECTED = "inbox:deleteSelected"
     const val MARK_SELECTED_READ = "inbox:markSelectedRead"
+    const val MARK_SELECTED_UNREAD = "inbox:markSelectedUnread"
 
     /** Tabs and the scan's progress bar (step 2.2b). */
     const val TAB_ROW = "inbox:tabs"
