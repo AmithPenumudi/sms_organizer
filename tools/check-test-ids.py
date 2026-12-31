@@ -36,7 +36,20 @@ import sys
 from pathlib import Path
 
 ID = re.compile(r"TC-[A-Z]+-\d+")
-ROW = re.compile(r"^\|\s*(TC-[A-Z]+-\d+)\b", re.M)
+# The first cell of a row: an id, and optionally further numbers of the same family after slashes (`TC-ROLE-02/03`, as the status
+# table writes two tests that share a result). A combined cell NAMES EVERY id in it: reading only the first would lose a row
+# without a word, which is the quiet loss this checker exists to stop. One such cell exists on `main` (a status row); a combined cell
+# in a catalogue table would declare several tests in one row, which is a different fault from two rows sharing an id and has not
+# been observed here, so it is read faithfully and not forbidden (rule 11). A first cell wrapped in bold (`| **TC-UC-08** ...`, five
+# today, in tables whose first cell is a sentence) is not an id cell and is not read as a row.
+ROW = re.compile(r"^\|\s*(TC-[A-Z]+-\d+(?:/\d+)*)(?!\w)", re.M)
+
+
+def ids_of_cell(cell: str) -> list[str]:
+    """`TC-ROLE-02/03` -> [`TC-ROLE-02`, `TC-ROLE-03`]; a bare id -> itself."""
+    first, *rest = cell.split("/")
+    family = first.rsplit("-", 1)[0]
+    return [first] + [f"{family}-{number}" for number in rest]
 # The first two header cells (lower case) of the tables that only REFER to a test declared elsewhere. See the docstring.
 REFERENCE_TABLES = {("id", "where it runs now"), ("id", "test"), ("id", "what it asserts"), ("test", "step")}
 TEST_DIRS = ("/src/test/", "/src/androidTest/")
@@ -57,7 +70,7 @@ def ids_in_test_code(root: Path) -> dict[str, set[str]]:
 
 
 def rows_in_docs(root: Path) -> set[str]:
-    return set(ROW.findall((root / "docs" / "07-testing.md").read_text()))
+    return {test_id for cell in ROW.findall((root / "docs" / "07-testing.md").read_text()) for test_id in ids_of_cell(cell)}
 
 
 def catalogue_rows(root: Path) -> dict[str, list[int]]:
@@ -74,7 +87,8 @@ def catalogue_rows(root: Path) -> dict[str, list[int]]:
         cells = [cell.strip().lower() for cell in lines[top].strip().strip("|").split("|")]
         if tuple(cells[:2]) in REFERENCE_TABLES:
             continue
-        found.setdefault(match.group(1), []).append(index + 1)
+        for test_id in ids_of_cell(match.group(1)):
+            found.setdefault(test_id, []).append(index + 1)
     return found
 
 

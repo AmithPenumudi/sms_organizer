@@ -126,6 +126,32 @@ class CheckTestIds(unittest.TestCase):
         self.assertEqual(self.run_check(root).returncode, 0)
 
 
+    def test_a_combined_cell_names_every_id_in_it(self):
+        # `TC-ROLE-02/03` in the status table: reading only the first id would lose the second without a word.
+        doc = DOC + "\n| Test | Step | Result |\n|---|---|---|\n| TC-AAA-07/08 | 1.1 | passed |\n"
+        root = self.tree(doc, m__src__test__A_kt="fun `TC-AAA-08 - only a combined cell names me`() {}")
+        run = self.run_check(root)
+        self.assertEqual(run.returncode, 0, run.stdout)
+
+    def test_a_combined_catalogue_cell_counts_for_each_id_in_a_duplicate(self):
+        doc = DOC + "| TC-AAA-01/02 | one row, two ids | ✓ |\n"
+        root = self.tree(doc, m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
+        run = self.run_check(root)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("TC-AAA-01 has 2 catalogue rows", run.stdout)
+        self.assertIn("TC-AAA-02 has 2 catalogue rows", run.stdout)
+
+    def test_a_combined_catalogue_cell_on_its_own_is_read_faithfully_not_forbidden(self):
+        # Not observed in this repository (rule 11): one row declaring two tests is a different fault from two rows sharing an id.
+        doc = DOC + "| TC-BBB-01/02 | one row, two ids | ✓ |\n"
+        root = self.tree(doc, m__src__test__A_kt="fun `TC-BBB-01 - a`() {}\nfun `TC-BBB-02 - b`() {}")
+        self.assertEqual(self.run_check(root).returncode, 0)
+
+    def test_a_row_whose_first_cell_is_bold_is_not_read_as_a_row(self):
+        doc = DOC + "| **TC-AAA-09** a sentence-shaped first cell | `test` |\n"
+        root = self.tree(doc, m__src__test__A_kt="fun `TC-AAA-09 - no catalogue row`() {}")
+        self.assertEqual(self.run_check(root).returncode, 1)
+
     def test_the_repository_as_it_stands_passes(self):
         run = subprocess.run([sys.executable, "-I", str(CHECK)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
