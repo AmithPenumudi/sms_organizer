@@ -2828,6 +2828,8 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+| TC-CONT-03 | "Add to contacts" on the **inbox row** saves an unsaved number without opening the thread -- FR-M17's inbox half, restored in step 2.43; a sender with no digits is still not offered it | ✓ |
+| TC-CONT-04 | New message addresses a message to a **chosen contact** as well as to a typed number, and degrades rather than breaks when contacts access is refused -- FR-M7, step 2.44 | ✓ |
 
 **TC-SEL-01, TC-SEL-02 and TC-SEL-04 run from step 1.7d**, and the one thing
 worth saying before the table is that **TC-SEL-02 cannot be asserted as
@@ -5210,11 +5212,11 @@ name.
 documents disagreeing with the code, and only the owner settles them; a test
 cannot.
 
-- **FR-M17 names the inbox row explicitly** -- "from a conversation **and from
+- **SETTLED 2026-12-31: build it back; see step 2.43 and `TC-CONT-03`.** **FR-M17 names the inbox row explicitly** -- "from a conversation **and from
   the inbox row**" -- and §3.16 above records that the inbox half was given up
   in step 1.7d. Both are current, and they contradict. Either the requirement is
   amended or the feature comes back.
-- **FR-M7 says "a number or a contact"**, and New message offers no contact
+- **SETTLED 2026-12-31: build the picker; see step 2.44 and `TC-CONT-04`.** **FR-M7 says "a number or a contact"**, and New message offers no contact
   picker and no suggestions; `docs/06` says one was never built. The same shape
   as the above.
 - **Read-only mode shows only its banner and no messages at all.** Android
