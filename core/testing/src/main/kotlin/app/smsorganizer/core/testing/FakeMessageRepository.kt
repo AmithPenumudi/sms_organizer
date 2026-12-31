@@ -369,6 +369,19 @@ class FakeMessageRepository : MessageRepository {
         markedMessagesRead += refs
     }
 
+    val markedMessagesUnread = mutableListOf<List<MessageRef>>()
+
+    override suspend fun markMessagesUnread(refs: List<MessageRef>) {
+        messageWriteFailure?.let { throw it }
+        markedMessagesUnread += refs
+    }
+
+    override suspend fun latestReceivedOf(threadId: Long): MessageStamp? =
+        pageable
+            .filter { it.threadId == threadId && it.box == MessageBox.INBOX }
+            .maxByOrNull { it.timestamp }
+            ?.let { MessageStamp(MessageRef(it.id, it.kind), it.timestamp) }
+
     var markAllReadCalls = 0
         private set
 

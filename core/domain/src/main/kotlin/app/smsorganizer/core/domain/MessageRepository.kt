@@ -304,6 +304,24 @@ interface MessageRepository {
     suspend fun markMessagesRead(refs: List<MessageRef>)
 
     /**
+     * Marks the messages named **unread** -- the other half of [markMessagesRead] (FR-M10, step 2.35).
+     *
+     * **`read` only; `seen` is left as it is.** `seen` is what suppresses the platform's own unread badge and
+     * notification for a message the user has already been told about; setting it back to 0 would make the
+     * system announce the message a second time. What the user asked for is the bold row and the count, which
+     * are `read`.
+     */
+    suspend fun markMessagesUnread(refs: List<MessageRef>)
+
+    /**
+     * The newest **received** message of [threadId] -- a message in the inbox box, never a sent one, a draft or
+     * a failed send -- or null when there is none. What *Mark conversation unread* marks: the unread count the
+     * inbox shows counts received rows only (FR-M19), so marking a sent message unread would change nothing
+     * the user can see. Throws when the provider cannot answer, for the reason [latestOf] does.
+     */
+    suspend fun latestReceivedOf(threadId: Long): MessageStamp?
+
+    /**
      * Marks every unread message read and seen -- *Mark everything read*.
      *
      * One call and not a thread-by-thread loop: the provider can answer "every
