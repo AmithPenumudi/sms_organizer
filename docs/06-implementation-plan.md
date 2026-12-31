@@ -3339,7 +3339,7 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Done when:** `TC-SEL-05` and `TC-UI-17` pass, each seen to fail against the pre-fix code.
 
 ### 2.38 A test id in the code has a row in docs/07 (step id allocated by the coordinator; no new `TC-` id)
-- **Why:** `TC-OTP-11` and `TC-OTP-12` are test names in `core/classifier/src/test/kotlin/app/smsorganizer/core/classifier/OtpExtractorTest.kt` with no row in `docs/07`. On `main` there are 204 `TC-` ids in test code and 260 in `docs/`, and those two are the only ones that live in code alone. **Nothing under `tools/` checks that direction** -- the same one-way enforcement rule 14 names for `gate.sh` against `docs/07` section 5. Observed when the coordinator issued `TC-OTP-11` for a new finding, having read the ceiling from `docs/` alone; the collision was caught before it was applied, by reading the test code.
+- **Why:** `TC-OTP-11` and `TC-OTP-12` are test names in `core/classifier/src/test/kotlin/app/smsorganizer/core/classifier/OtpExtractorTest.kt` with no row in `docs/07`. On `main` there are 204 `TC-` ids in test code and 260 in `docs/`, and those two were thought to be the only ones that live in code alone. **The check found a third: `TC-READ-12`**, named in a comment in `ObserveInboxFirstPaintGateTest` and only reserved in prose in `docs/07`; it now has a row marked reserved, so the id is not free. **Nothing under `tools/` checks that direction** -- the same one-way enforcement rule 14 names for `gate.sh` against `docs/07` section 5. Observed when the coordinator issued `TC-OTP-11` for a new finding, having read the ceiling from `docs/` alone; the collision was caught before it was applied, by reading the test code.
 - **Scope:** a check under `tools/`, run by the gate, that fails when a `TC-` id in test code has no row in `docs/07`. **One direction only:** the ids that live in `docs/` alone are device rows and tests scheduled for a later release, which are legitimate, so a two-way check would be wrong. Give `TC-OTP-11` and `TC-OTP-12` their rows in the same step.
 - **Done when:** the check is seen to fail against those two ids as they stand today, and to pass once their rows exist.
 
@@ -3352,6 +3352,7 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Why:** `tools/device/device-report.ps1` reports a thread holding only a draft as empty, because the shell it queries through cannot see drafts. **Row 2.8l-a instructs future runs to read `threads_zero_messages` from that script**, so the row's own method can manufacture the finding it is looking for (`docs/07` §7.4).
 - **Scope:** the script either counts drafts or states that it cannot, and row 2.8l-a's instruction is corrected either way. **A number it cannot take must print as `UNANSWERABLE`, not as a zero** -- step 2.24's rule, which this is a missed instance of.
 - **Done when:** `tools/device/test_device_scripts.py` covers the draft-only case and its mutants are killed.
+- **What was built:** the draft thread ids are read per table; the report says how many zero-message threads are draft-only, picks a candidate with no draft for the row's detail, and counts drafts beside rows for it. **Whether the shell can read drafts is NOT established** (no phone run), so every zero is worded "none this shell can see"; the `message_count` mechanism is docs/04's, not observed here.
 
 ### 2.41 Label an unsent draft as a draft (step id allocated retroactively by the coordinator; PR #157)
 - **Why:** a draft-only thread was drawn as an ordinary sent bubble, so an unsent message read as sent. Observed on the owner's phone and fixed in PR #157, which was opened **before any id was allocated**.
@@ -3379,3 +3380,15 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 2. CI green (build, unit tests, lint, detekt).
 3. No new lint warnings; no message bodies in logs.
 4. Docs in `docs/` updated if the design changed (and an ADR if a decision changed).
+
+### 2.43 FR-M17's inbox half, restored (owner's decision 2026-12-31; `TC-CONT-03`)
+- **Why:** FR-M17 reads "Add an unsaved number to contacts, or open the existing contact, from a conversation **and from the inbox row**". Step 1.7c built the in-conversation half; step 1.7d gave up the inbox half, and section 3 of `docs/07` records that `TC-CONT-01` and `TC-CONT-02` lost it there. The requirement and the app have contradicted each other since. **The owner settled it on 2026-12-31: build it back, the requirement stands.**
+- **Scope:** the action on the inbox row itself, so an unknown number can be saved without opening the thread. `TC-CONT-02`'s rule still holds -- a sender with no digits is not offered it.
+- **No ADR:** no decision changed. The requirement was always this; the code is coming to meet it.
+- **Done when:** `TC-CONT-03` passes with its mutant applied and seen to kill it.
+
+### 2.44 Addressing a new message to a contact (owner's decision 2026-12-31; `TC-CONT-04`)
+- **Why:** FR-M7 reads "Start a new conversation to a number **or a contact**". New message offers neither a picker nor suggestions, and `docs/06` says one was never built. **The owner settled it on 2026-12-31: build the picker, the requirement stands.**
+- **Scope:** choosing a contact in New message as well as typing a number. **Name the contacts-permission path in the step before writing it:** the app already degrades when contacts access is refused (step 2.17), and this screen must do the same rather than appear broken.
+- **No ADR:** no decision changed.
+- **Done when:** `TC-CONT-04` passes with its mutant applied and seen to kill it, and the refused-permission path is covered.
