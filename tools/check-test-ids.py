@@ -41,7 +41,8 @@ ID = re.compile(r"TC-[A-Z]+-\d+")
 # without a word, which is the quiet loss this checker exists to stop. One such cell exists on `main` (a status row); a combined cell
 # in a catalogue table would declare several tests in one row, which is a different fault from two rows sharing an id and has not
 # been observed here, so it is read faithfully and not forbidden (rule 11). A first cell wrapped in bold (`| **TC-UC-08** ...`, five
-# today, in tables whose first cell is a sentence) is not an id cell and is not read as a row.
+# today, in tables whose first cell is a sentence) is not an id cell and is not read as a row. That is safe only because no id is declared ONLY in a bold cell today (the three
+# ids that have one, TC-UC-08, TC-UC-09 and TC-DB-02, also have a plain catalogue row); if that stops being true, this note is how to notice.
 ROW = re.compile(r"^\|\s*(TC-[A-Z]+-\d+(?:/\d+)*)(?!\w)", re.M)
 
 
