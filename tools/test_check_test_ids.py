@@ -79,6 +79,53 @@ class CheckTestIds(unittest.TestCase):
         root = self.tree("# nothing here\n", m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
         self.assertEqual(self.run_check(root).returncode, 2)  # no rows at all
 
+    # ---- two catalogue rows, one id (step 2.45) ----
+
+    DUP = DOC + "| TC-AAA-01 | the same id again, worded differently | ✓ |\n"
+
+    def test_two_catalogue_rows_with_one_id_fail_and_name_the_id_and_the_lines(self):
+        root = self.tree(self.DUP, m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
+        run = self.run_check(root)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("TC-AAA-01 has 2 catalogue rows", run.stdout)
+        self.assertIn("lines 5, 8", run.stdout)
+        self.assertNotIn("TC-AAA-02 has", run.stdout)
+
+    def test_a_duplicate_is_found_even_when_no_test_names_the_id(self):
+        # The id is in docs only (a device row): still one id, one declared test.
+        root = self.tree(DOC + "| TC-DEV-01 | again | device |\n", m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
+        self.assertEqual(self.run_check(root).returncode, 1)
+
+    def test_the_same_id_in_a_table_that_only_refers_to_it_is_not_a_duplicate(self):
+        # 13 ids on main have a second row like these; counting them would fire at once and be switched off.
+        for header in ("| ID | Where it runs now | Test |", "| ID | Test | Module |", "| ID | What it asserts | How a wrong version fails it |",
+                       "| Test | Step | Result |"):
+            doc = DOC + f"\n{header}\n|---|---|---|\n| TC-AAA-01 | somewhere | something |\n"
+            root = self.tree(doc, m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
+            run = self.run_check(root)
+            self.assertEqual(run.returncode, 0, header + run.stdout)
+
+    def test_a_table_of_a_shape_nobody_named_counts_as_a_catalogue_so_its_duplicate_is_not_silent(self):
+        doc = DOC + "\n| ID | A new column | Another |\n|---|---|---|\n| TC-AAA-01 | x | y |\n"
+        root = self.tree(doc, m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
+        self.assertEqual(self.run_check(root).returncode, 1)
+
+    def test_an_id_repeated_in_prose_headings_and_lists_is_not_a_row(self):
+        doc = DOC + "\n### TC-AAA-01 in a heading\nTC-AAA-01 in a sentence, and `TC-AAA-01` again.\n- TC-AAA-01 in a list\n"
+        root = self.tree(doc, m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
+        self.assertEqual(self.run_check(root).returncode, 0)
+
+    def test_two_rows_in_two_different_catalogues_are_still_a_duplicate(self):
+        doc = DOC + "\n| ID | Req | Input | Expectation | Auto |\n|---|---|---|---|---|\n| TC-AAA-01 | r | i | e | ✓ |\n"
+        root = self.tree(doc, m__src__test__A_kt="fun `TC-AAA-01 - ok`() {}")
+        self.assertEqual(self.run_check(root).returncode, 1)
+
+    def test_two_kotlin_tests_sharing_one_id_are_deliberately_not_checked(self):
+        # A decision (rule 11: not observed in this repository), pinned so that nobody adds the guard as a "fix".
+        root = self.tree(m__src__test__A_kt="fun `TC-AAA-01 - one`() {}", m__src__test__B_kt="fun `TC-AAA-01 - two`() {}")
+        self.assertEqual(self.run_check(root).returncode, 0)
+
+
     def test_the_repository_as_it_stands_passes(self):
         run = subprocess.run([sys.executable, "-I", str(CHECK)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

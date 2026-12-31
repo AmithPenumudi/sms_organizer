@@ -12,8 +12,22 @@ test code.
 cell is the id: a mention in prose is not a row, because prose is where a reservation or a warning about an id is written, and
 the id still has nothing to say about what the test checks.
 
-Exit 0: every id has a row. 1: some do not (they are listed with the files that name them). 2: the search read nothing, which
-is never a pass (a check that found no ids or no rows looked at the wrong place).
+A second check on the same document (step 2.45): **two catalogue rows must not carry one id.** Two rows, one id happened twice in
+one afternoon, and the check above passed both (it asks only whether a row exists). A *catalogue* row is a row of a table that
+DECLARES tests (`| ID | Case | ... |` and the other catalogue shapes). The same id legitimately appears again in tables that only
+REFER to a declared test (`| ID | Where it runs now | Test |`, `| ID | Test | Module |`, `| ID | What it asserts | ... |`, and the
+`| Test | Step | Result |` status table): 13 ids on `main` do, so counting every row would fire at once and be switched off. Those
+four shapes are named in REFERENCE_TABLES; **any other table shape counts as a catalogue**, so a new shape that holds a duplicate is
+reported (and then named here, if it really only refers) instead of being silently skipped. Ids in prose, headings and mutant lists are
+not rows at all.
+
+**Not checked, on purpose (rule 11):** two Kotlin tests sharing one id. It is the same class of fault, but it has not been observed
+in this repository, and a guard for a fault nobody has seen is rejected. This is a decision, not an oversight: do not add it here
+without naming the instance.
+
+Exit 0: every id has a row and none has two catalogue rows. 1: some do not (they are listed with the files that name them), or some
+id has two catalogue rows (listed with the lines). 2: the search read nothing, which is never a pass (a check that found no ids or
+no rows looked at the wrong place).
 """
 
 import argparse
@@ -23,6 +37,8 @@ from pathlib import Path
 
 ID = re.compile(r"TC-[A-Z]+-\d+")
 ROW = re.compile(r"^\|\s*(TC-[A-Z]+-\d+)\b", re.M)
+# The first two header cells (lower case) of the tables that only REFER to a test declared elsewhere. See the docstring.
+REFERENCE_TABLES = {("id", "where it runs now"), ("id", "test"), ("id", "what it asserts"), ("test", "step")}
 TEST_DIRS = ("/src/test/", "/src/androidTest/")
 SKIP_PARTS = {"build", ".git", ".gradle"}
 
@@ -44,6 +60,24 @@ def rows_in_docs(root: Path) -> set[str]:
     return set(ROW.findall((root / "docs" / "07-testing.md").read_text()))
 
 
+def catalogue_rows(root: Path) -> dict[str, list[int]]:
+    """Each id to the 1-based lines of its catalogue rows: rows of tables that are not REFERENCE_TABLES."""
+    lines = (root / "docs" / "07-testing.md").read_text().split("\n")
+    found: dict[str, list[int]] = {}
+    for index, line in enumerate(lines):
+        match = ROW.match(line)
+        if not match:
+            continue
+        top = index
+        while top > 0 and lines[top - 1].startswith("|"):
+            top -= 1
+        cells = [cell.strip().lower() for cell in lines[top].strip().strip("|").split("|")]
+        if tuple(cells[:2]) in REFERENCE_TABLES:
+            continue
+        found.setdefault(match.group(1), []).append(index + 1)
+    return found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
@@ -54,10 +88,14 @@ def main() -> int:
         print(f"check-test-ids: NOT A PASS: read {len(in_code)} ids from test code and {len(rows)} rows from docs/07", file=sys.stderr)
         return 2
     missing = sorted(set(in_code) - rows)
-    print(f"check-test-ids: {len(in_code)} ids in test code, {len(rows)} rows in docs/07, {len(missing)} without a row")
+    duplicated = {test_id: at for test_id, at in sorted(catalogue_rows(root).items()) if len(at) > 1}
+    print(f"check-test-ids: {len(in_code)} ids in test code, {len(rows)} rows in docs/07, {len(missing)} without a row, "
+          f"{len(duplicated)} with two catalogue rows")
     for test_id in missing:
         print(f"  {test_id} has no row in docs/07 (named in: {', '.join(sorted(in_code[test_id]))})")
-    return 1 if missing else 0
+    for test_id, at in duplicated.items():
+        print(f"  {test_id} has {len(at)} catalogue rows in docs/07 (lines {', '.join(map(str, at))}): one id, one test")
+    return 1 if missing or duplicated else 0
 
 
 if __name__ == "__main__":
