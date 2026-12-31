@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,10 +39,10 @@ import app.smsorganizer.core.model.Sim
  * the button behave identically whether the user is replying or starting
  * something new.
  *
- * Nothing fills the space between the recipient and the composer. There is no
- * thread to show yet, and a contact picker to put there is step 1.6: the user
- * types or pastes a number until then, which is also what a `SENDTO` arrives
- * with already filled in.
+ * Nothing fills the space between the recipient and the composer: there is no
+ * thread to show yet. The recipient is typed, pasted, filled in by a `SENDTO`,
+ * or chosen with the icon in the box, which opens the system's contact picker
+ * (FR-M7, step 2.44).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +58,7 @@ fun ComposeScreen(
     exactAllowed: () -> Boolean = { true },
     onOpenExactSettings: () -> Unit = {},
     onDismissScheduleNotice: () -> Unit = {},
+    onPickContact: () -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
 ) {
     Scaffold(
@@ -102,26 +104,50 @@ fun ComposeScreen(
             // FR-S10: a forwarded message can be a one-time code, and forwarding one
             // is exactly what a caller on the phone asks for.
             CallWarningBanner()
-            OutlinedTextField(
-                value = state.recipient,
-                onValueChange = onRecipientChange,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .testTag(ComposeTestTags.RECIPIENT),
-                label = { Text(stringResource(R.string.compose_recipient_hint)) },
-                // One line, because a phone number is one line, and a pasted
-                // number with a newline in it would otherwise grow the box.
-                singleLine = true,
-                // The phone keypad, which is what a number is typed on. An SMS
-                // cannot be addressed to a name or a short code the user types:
-                // the alphanumeric senders in their inbox (DLT headers) cannot
-                // be replied to at all.
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            )
+            RecipientField(state, onRecipientChange, onPickContact)
         }
     }
+}
+
+/** The "To" box, with the way into the contact picker at its end. */
+@Composable
+private fun RecipientField(
+    state: ComposeUiState,
+    onRecipientChange: (String) -> Unit,
+    onPickContact: () -> Unit,
+) {
+    OutlinedTextField(
+        value = state.recipient,
+        onValueChange = onRecipientChange,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag(ComposeTestTags.RECIPIENT),
+        label = { Text(stringResource(R.string.compose_recipient_hint)) },
+        // One line, because a phone number is one line, and a pasted
+        // number with a newline in it would otherwise grow the box.
+        singleLine = true,
+        trailingIcon = {
+            IconButton(onClick = onPickContact, modifier = Modifier.testTag(ComposeTestTags.PICK_CONTACT)) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = stringResource(R.string.compose_pick_contact),
+                )
+            }
+        },
+        supportingText =
+            if (state.contactPickFailed) {
+                { Text(stringResource(R.string.compose_pick_contact_failed)) }
+            } else {
+                null
+            },
+        // The phone keypad, which is what a number is typed on. An SMS
+        // cannot be addressed to a name or a short code the user types:
+        // the alphanumeric senders in their inbox (DLT headers) cannot
+        // be replied to at all.
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+    )
 }
 
 @Preview(name = "New message", showBackground = true)

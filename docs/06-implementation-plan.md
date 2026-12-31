@@ -3363,6 +3363,13 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Recorded retroactively**, for the reason given in 2.41. Verified on the phone at normal font; **not tried at the largest font**, which is where 2.39 lives.
 - **Done when:** PR #158's tests pass; the step exists so the fix has a place in the plan.
 
+### 2.44 A new message can be addressed to a contact (step id allocated by the coordinator; `TC-CONT-04`)
+- **Why:** FR-M7 says "to a number **or a contact**", and New message only took a typed number. The owner kept the requirement (2026-12-31); no ADR.
+- **Where:** an icon at the end of the "To" box opens the **system's** contact picker for one phone number; the number goes in the box. No list or suggestions of the app's own.
+- **Contacts permission refused:** nothing changes. The picker is the system's and grants a read of the one chosen row, so `READ_CONTACTS` is not asked for or needed.
+- **When there is no number** (no app can show the picker, or the row cannot be read): a line under the box says so, and what was typed stays.
+- **Done when:** TC-CONT-04 passes. **Not run:** a real picker on a phone, with contacts access both granted and refused.
+
 ## Phase 3: Play readiness (only if/when Naruto decides to publish)
 - Privacy policy, Data safety form ("no data collected/shared"), Permissions Declaration Form (default SMS handler), store listing that states the core SMS function, closed testing track (Play needs testers for new personal accounts), target SDK bump.
 - Note: Play's updated *SMS or Call Log permission* policy (preview published July 2026) takes effect **27 Jan 2027**; re-read it before submitting.

@@ -9,4 +9,7 @@
          pasting a number and a user who has just tapped a link from another app
          are both answering the same question. -->
     <string name="compose_recipient_hint">To</string>
+    <!-- The icon in the "To" box. It opens the phone's own contact picker. -->
+    <string name="compose_pick_contact">Choose a contact</string>
+    <string name="compose_pick_contact_failed">Couldn\'t get a number from contacts. Type it instead.</string>
 </resources>

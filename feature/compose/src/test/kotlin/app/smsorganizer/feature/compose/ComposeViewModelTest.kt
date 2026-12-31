@@ -7,6 +7,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.testing.FakeAlarmScheduler
+import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
@@ -37,6 +38,7 @@ class ComposeViewModelTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
     private val sims = FakeSimRepository()
+    private val contacts = FakeContactRepository()
     private val scheduled = FakeScheduledMessageRepository()
     private val alarms = FakeAlarmScheduler()
 
@@ -49,6 +51,40 @@ class ComposeViewModelTest {
     fun releaseTheMainDispatcher() {
         Dispatchers.resetMain()
     }
+
+    /** TC-CONT-04. */
+    @Test
+    fun `a picked contact's number goes in the recipient box, with contacts access refused too`() =
+        runTest(dispatcher) {
+            contacts.permitted = false
+            contacts.answers = false
+            contacts.picked = mapOf(PICKED to "+919876500000")
+            val viewModel = viewModel(body = "hi")
+
+            viewModel.onContactPicked(PICKED)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.recipient).isEqualTo("+919876500000")
+            assertThat(viewModel.uiState.value.canSend).isTrue()
+            assertThat(viewModel.uiState.value.contactPickFailed).isFalse()
+        }
+
+    /** TC-CONT-04. */
+    @Test
+    fun `a pick with no readable number says so, keeps what was typed, and typing clears it`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            viewModel.onRecipientChange("98765")
+
+            viewModel.onContactPicked(PICKED)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.recipient).isEqualTo("98765")
+            assertThat(viewModel.uiState.value.contactPickFailed).isTrue()
+
+            viewModel.onRecipientChange("987650")
+            assertThat(viewModel.uiState.value.contactPickFailed).isFalse()
+        }
 
     @Test
     fun `a new message starts empty and cannot be sent`() =
@@ -407,11 +443,14 @@ class ComposeViewModelTest {
         sendMessage = SendMessage(messages, gateway, guard) { NOW },
         simRepository = sims,
         scheduleMessage = ScheduleMessage(scheduled, alarms, guard, { NOW }) { _, _ -> },
+        contacts = contacts,
         address = address,
         body = body,
     )
 
     private companion object {
+        const val PICKED = "content://com.android.contacts/data/phones/7"
+
         /** 5 December 2026, 17:00 UTC. */
         const val NOW = 1_796_490_000_000L
         const val LATER = NOW + 3_600_000L

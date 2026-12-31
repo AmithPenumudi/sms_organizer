@@ -2828,6 +2828,15 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
+| TC-CONT-04 | New message: the icon in "To" opens the system picker for a phone number and the chosen number goes in the box, with contacts access granted or refused; backing out changes nothing; no picker or no readable number is said under the box (step 2.44) | ✓ |
+
+**TC-CONT-04 runs from step 2.44**: `PhoneLookupContactRepositoryTest` (the picked row, separators, refusal),
+`ComposeViewModelTest`, `ComposeScreenTest` and `ComposeRouteTest` (what is launched and what comes back, on a
+stand-in activity registry). Twelve mutations, one at a time over both modules' unit tests, were all killed:
+separators kept; a blank number accepted; a refused read thrown; failure not said; number not put in the box;
+typing not clearing the message; the icon dead; the message never drawn; a contact picked instead of a number;
+the result dropped; a missing picker not said; a missing picker crashing. **No real picker was run**: that the
+system grants the read with `READ_CONTACTS` refused is the platform's documented behaviour, not something CI shows.
 
 **TC-SEL-01, TC-SEL-02 and TC-SEL-04 run from step 1.7d**, and the one thing
 worth saying before the table is that **TC-SEL-02 cannot be asserted as
@@ -5216,7 +5225,7 @@ cannot.
   amended or the feature comes back.
 - **FR-M7 says "a number or a contact"**, and New message offers no contact
   picker and no suggestions; `docs/06` says one was never built. The same shape
-  as the above.
+  as the above. **Answered 2026-12-31: the picker is built (step 2.44).**
 - **Read-only mode shows only its banner and no messages at all.** Android
   revokes the SMS permissions along with the role, which `docs/02` §4.5 already
   says, so there is nothing on screen to try to mark read -- and `docs/11` **M2

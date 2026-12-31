@@ -1,5 +1,12 @@
 package app.smsorganizer.feature.compose
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.ContactsContract
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +48,15 @@ fun ComposeRoute(
         }
     }
 
+    // The system's picker, for one phone number (step 2.44). It grants a read of the chosen row, so no permission
+    // of this app's is involved and a refused `READ_CONTACTS` changes nothing here.
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK }?.let {
+                viewModel.onContactPicked(it.toString())
+            }
+        }
+
     ComposeScreen(
         state = state,
         onBack = onBack,
@@ -52,6 +68,14 @@ fun ComposeRoute(
         exactAllowed = viewModel::canScheduleExact,
         onOpenExactSettings = { openExactAlarmSettings(context) },
         onDismissScheduleNotice = viewModel::onScheduleNoticeDismissed,
+        onPickContact = {
+            try {
+                picker.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE))
+            } catch (noPicker: ActivityNotFoundException) {
+                Log.w("SmsOrg/Ui", "no contact picker", noPicker)
+                viewModel.onContactPicked(null)
+            }
+        },
         modifier = modifier,
     )
 }
