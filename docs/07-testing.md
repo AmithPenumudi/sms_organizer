@@ -660,6 +660,7 @@ instrumented.
 | TC-TX-08 | A send that never completed does not sit as "Sending..." with no way out: the user can tell and can retry (step 2.33's fourth instance) | ✓ |
 | TC-TX-09 | A reply the provider would not store keeps its words in the reply box and says it was not sent (step 2.46). JVM with a fake provider that throws; not seen on a phone | ✓ |
 | TC-TX-10 | A send whose row was stored is never reported as "nothing was saved", even when recording the radio's refusal fails (step 2.47). JVM with fakes; found by reading, not seen on a phone | ✓ |
+| TC-TX-11 | Where a stored message cannot be retried yet, neither the new-message screen nor the notification offers a retry now (step 2.48). JVM with fakes; found by reading, not seen on a phone | ✓ |
 
 #### Step 1.4a: the provider write path for sending (Robolectric)
 

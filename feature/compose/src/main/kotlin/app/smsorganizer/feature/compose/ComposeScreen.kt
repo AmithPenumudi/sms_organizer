@@ -120,11 +120,14 @@ private fun SendFailureNotice(
     onOpenFailed: () -> Unit,
 ) {
     val stored = failure is SendFailure.Stored
+    val words =
+        when {
+            failure !is SendFailure.Stored -> R.string.compose_send_failed_unsaved
+            failure.retryNow -> R.string.compose_send_failed_stored
+            else -> R.string.compose_send_failed_stored_later
+        }
     Text(
-        text =
-            stringResource(
-                if (stored) R.string.compose_send_failed_stored else R.string.compose_send_failed_unsaved,
-            ),
+        text = stringResource(words),
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(horizontal = 16.dp).testTag(ComposeTestTags.SEND_FAILURE),
     )

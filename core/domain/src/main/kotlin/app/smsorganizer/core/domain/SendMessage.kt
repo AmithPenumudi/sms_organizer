@@ -121,9 +121,12 @@ class SendMessage(
             // The row is already in the outbox. Left as it is, the bubble would sit on "sending" for ever with no
             // way to try again -- the conversation screen draws Retry from a failed row, so a refused send has to
             // leave one behind.
-            recordRefusal(stored.id, refusal)
         }
-        return if (refusal == null) SendAttempt.Handed(stored) else SendAttempt.Refused(stored, refusal)
+        return if (refusal == null) {
+            SendAttempt.Handed(stored)
+        } else {
+            SendAttempt.Refused(stored, refusal, recorded = recordRefusal(stored.id, refusal))
+        }
     }
 
     /**
@@ -134,17 +137,18 @@ class SendMessage(
     private suspend fun recordRefusal(
         messageId: Long,
         refusal: Throwable,
-    ) {
+    ): Boolean =
         try {
             messages.recordSendOutcome(messageId, SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+            true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (
             @Suppress("TooGenericExceptionCaught") unrecorded: Exception,
         ) {
             refusal.addSuppressed(unrecorded)
+            false
         }
-    }
 }
 
 /** The insert threw: nothing was stored and nothing sent, so the caller still holds the only copy of the words. */
@@ -165,9 +169,13 @@ sealed interface SendAttempt {
         val stored: Message,
     ) : SendAttempt
 
-    /** Stored, and the radio refused: the row is marked failed, so the bubble offers Retry. */
+    /**
+     * Stored, and the radio refused. Where [recorded], the row is marked failed and the bubble offers Retry; where
+     * not, it stays in the outbox and Retry comes only after an hour (ADR-0059).
+     */
     data class Refused(
         val stored: Message,
         val cause: Throwable,
+        val recorded: Boolean = true,
     ) : SendAttempt
 }

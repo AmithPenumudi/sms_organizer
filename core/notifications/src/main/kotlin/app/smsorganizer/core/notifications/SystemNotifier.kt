@@ -193,7 +193,8 @@ class SystemNotifier(
                 .setContentText(message.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
                 .setContentIntent(openConversation(message.threadId))
-                .addAction(retryAction(message.id))
+                // Not drawn where it would do nothing (step 2.48).
+                .apply { if (retryNow) addAction(retryAction(message.id)) }
                 .build()
 
         manager.notify(SEND_FAILED_TAG, notificationId(message.id), notification)
