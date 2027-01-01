@@ -66,6 +66,7 @@ private fun InboxViewModel.handle(event: InboxEvent) {
         InboxEvent.ClearSelection -> onClearSelection()
         InboxEvent.DeleteSelected -> onDeleteSelected()
         InboxEvent.MarkSelectedRead -> onMarkSelectedRead()
+        InboxEvent.MarkSelectedUnread -> onMarkSelectedUnread()
         InboxEvent.MarkEverythingRead -> onMarkEverythingRead()
         is InboxEvent.SelectTab -> onSelectTab(event.category)
         is InboxEvent.MoveSelected -> onMoveSelected(event.to)

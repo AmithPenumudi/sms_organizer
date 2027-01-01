@@ -11,4 +11,5 @@ object ComposeTestTags {
     const val OPEN_FAILED = "compose:openFailed"
     const val RECIPIENT = "compose:recipient"
     const val BACK = "compose:back"
+    const val PICK_CONTACT = "compose:pickContact"
 }

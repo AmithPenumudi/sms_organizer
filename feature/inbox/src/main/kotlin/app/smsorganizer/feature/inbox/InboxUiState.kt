@@ -2,6 +2,7 @@ package app.smsorganizer.feature.inbox
 
 import app.smsorganizer.core.domain.ScanProgress
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.ConversationSummary
 
 /** What the screen is showing rather than what it holds: the tab, the scan, the offers to undo a move or an archive. */
@@ -53,6 +54,11 @@ data class InboxUiState(
     val selectionPinned: Boolean = false,
     /** Every selected conversation is muted, so the selection's mute action is *Unmute*. */
     val selectionMuted: Boolean = false,
+    /**
+     * What the contacts app can be asked about the one selected conversation's sender (FR-M17, step 2.43). Null
+     * unless exactly one is selected, and for a sender who cannot be a contact.
+     */
+    val selectionContact: ContactTarget? = null,
 ) {
     /** The phone has no conversations at all. */
     val isEmpty: Boolean get() = !isLoading && !hasAnyConversation
@@ -114,6 +120,7 @@ internal fun stateFrom(
         archived = view.archived,
         selectionMuted = selection.isNotEmpty() && selection.all { it.isMuted },
         selectionPinned = selection.isNotEmpty() && selection.all { it.isPinned },
+        selectionContact = selection.singleOrNull()?.takeIf { chosen.size == 1 }?.contactTarget,
     )
 }
 
@@ -159,6 +166,8 @@ sealed interface InboxEvent {
     data object DeleteSelected : InboxEvent
 
     data object MarkSelectedRead : InboxEvent
+
+    data object MarkSelectedUnread : InboxEvent
 
     data object MarkEverythingRead : InboxEvent
 

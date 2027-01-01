@@ -269,6 +269,7 @@ private fun NavGraphBuilder.inboxDestination(
                             container.deleteConversation,
                             container.deleteWindow,
                             container.markConversationRead,
+                            container.markConversationUnread,
                             container.markAllRead,
                             container.moveConversation,
                             container.pinConversation,
@@ -321,6 +322,7 @@ private fun NavGraphBuilder.conversationDestination(
                             },
                             deleteMessages = container.deleteMessages,
                             markRead = container.markRead,
+                            markUnread = container.markUnread,
                             markConversationRead = container.markConversationRead,
                             simRepository = container.simRepository,
                             explainCategory = container.explainCategory,
@@ -370,6 +372,7 @@ private fun NavGraphBuilder.composeDestination(
                             sendMessage = container.sendMessage,
                             simRepository = container.simRepository,
                             scheduleMessage = container.scheduleMessage,
+                            contacts = container.contactRepository,
                             address = route.address,
                             body = route.body,
                         )

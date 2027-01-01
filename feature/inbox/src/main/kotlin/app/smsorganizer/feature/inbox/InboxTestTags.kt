@@ -26,6 +26,7 @@ object InboxTestTags {
     const val CLEAR_SELECTION = "inbox:clearSelection"
     const val DELETE_SELECTED = "inbox:deleteSelected"
     const val MARK_SELECTED_READ = "inbox:markSelectedRead"
+    const val MARK_SELECTED_UNREAD = "inbox:markSelectedUnread"
 
     /** Tabs and the scan's progress bar (step 2.2b). */
     const val TAB_ROW = "inbox:tabs"
@@ -39,6 +40,10 @@ object InboxTestTags {
 
     /** Organising (step 2.5a). */
     const val SELECTION_MENU = "inbox:selectionMenu"
+
+    /** The selection menu's contacts entry (FR-M17): two tags, because which of the two is offered is the point. */
+    const val ADD_TO_CONTACTS = "inbox:addToContacts"
+    const val OPEN_CONTACT = "inbox:openContact"
     const val PIN_SELECTED = "inbox:pinSelected"
     const val ARCHIVE_SELECTED = "inbox:archiveSelected"
     const val ARCHIVED_BAR = "inbox:archivedBar"

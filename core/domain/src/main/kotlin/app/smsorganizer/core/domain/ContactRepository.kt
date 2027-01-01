@@ -68,4 +68,10 @@ interface ContactRepository {
      * search matching bodies and addresses and nothing else.
      */
     suspend fun numbersNamed(name: String): List<String>
+
+    /**
+     * The phone number on the row the system contact picker returned (FR-M7, step 2.44), or null when it cannot be
+     * read. [uri] carries its own temporary read grant, so this **works without `READ_CONTACTS`**.
+     */
+    suspend fun numberAt(uri: String): String?
 }

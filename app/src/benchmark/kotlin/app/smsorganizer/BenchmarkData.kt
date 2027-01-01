@@ -154,6 +154,9 @@ private class BenchmarkLabelRepository : LabelRepository {
     override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> =
         error("The benchmark does not clean up")
 
+    override suspend fun classifiedAtOf(refs: List<MessageRef>): Map<MessageRef, Long> =
+        error("The benchmark does not scan")
+
     override suspend fun classificationOf(message: MessageRef): Classification? =
         error("The benchmark does not explain categories")
 }
@@ -262,6 +265,10 @@ private class BenchmarkMessageRepository : MessageRepository {
 
     override suspend fun markMessagesRead(refs: List<MessageRef>) = error("The benchmark does not mark messages read")
 
+    override suspend fun markMessagesUnread(refs: List<MessageRef>) = error("The benchmark does not mark unread")
+
+    override suspend fun latestReceivedOf(threadId: Long): MessageStamp? = error("The benchmark does not mark unread")
+
     override suspend fun markAllRead() = error("The benchmark does not mark messages read")
 
     override suspend fun insertOutgoing(sms: OutgoingSms): Message = error("The benchmark does not send")
@@ -298,6 +305,8 @@ private class BenchmarkContactRepository : ContactRepository {
     // the message repository: this one is a read with an honest empty answer,
     // which is the same answer a phone with no contacts gives.
     override suspend fun numbersNamed(name: String): List<String> = emptyList()
+
+    override suspend fun numberAt(uri: String): String? = null
 }
 
 private fun generateConversations(): List<Conversation> {

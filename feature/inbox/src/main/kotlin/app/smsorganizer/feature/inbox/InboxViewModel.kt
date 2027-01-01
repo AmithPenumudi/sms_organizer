@@ -8,6 +8,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MarkConversationUnread
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
@@ -36,6 +37,7 @@ class InboxViewModel(
     private val deleteConversation: DeleteConversation,
     private val deleteWindow: DeleteWindow,
     private val markConversationRead: MarkConversationRead,
+    private val markConversationUnread: MarkConversationUnread,
     private val markAllRead: MarkAllRead,
     moveConversation: MoveConversation,
     private val pinConversation: PinConversation,
@@ -173,6 +175,18 @@ class InboxViewModel(
             // and MarkConversationRead is what takes one down. The provider
             // write it makes is already "every unread row of this thread".
             selection.forEach { threadId -> guarded { markConversationRead(threadId) } }
+        }
+    }
+
+    /**
+     * TC-READ-16 (step 2.35): the selected conversations go back to unread, each by its newest received message.
+     * No notification is touched -- a thread the user marked unread themselves is not one to announce again.
+     */
+    fun onMarkSelectedUnread() {
+        val selection = selected.value
+        selected.value = emptySet()
+        viewModelScope.launch {
+            selection.forEach { threadId -> guarded { markConversationUnread(threadId) } }
         }
     }
 

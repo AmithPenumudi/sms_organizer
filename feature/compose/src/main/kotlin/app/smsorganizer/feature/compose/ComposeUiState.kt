@@ -9,9 +9,10 @@ sealed interface SendFailure {
     /** Nothing was stored or sent: the words are back in the box. */
     data object NothingSaved : SendFailure
 
-    /** The message is in [threadId], marked failed, with Retry there. */
+    /** The message is in [threadId]: marked failed with Retry there, or, where not [retryNow], in an hour. */
     data class Stored(
         val threadId: Long,
+        val retryNow: Boolean = true,
     ) : SendFailure
 }
 
@@ -38,6 +39,8 @@ data class ComposeUiState(
     val sendingSubscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
     /** What Schedule just did, for a few seconds (FR-M21, step 2.6b), or null. */
     val scheduleNotice: ScheduleNotice? = null,
+    /** Choosing from contacts gave no number (step 2.44); said under the box until the recipient changes. */
+    val contactPickFailed: Boolean = false,
     /** A send that threw, until the next one or the next edit (step 2.33). */
     val sendFailure: SendFailure? = null,
 ) {

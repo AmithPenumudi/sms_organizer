@@ -66,6 +66,7 @@
     <string name="conversation_not_sent">Not sent</string>
     <!-- On its way: written, handed to the radio, no answer back yet. -->
     <string name="conversation_sending">Sending</string>
+    <string name="conversation_reply_not_stored">Not sent, and nothing was saved. Your message is still here.</string>
     <!-- Step 2.33: no answer from the radio for so long that none is coming. -->
     <string name="conversation_send_unconfirmed">May not have been sent. Retrying could send it twice.</string>
     <string name="conversation_mms_unsupported">This phone cannot download picture messages.</string>
@@ -158,6 +159,7 @@
     <string name="conversation_select">Select</string>
     <!-- The selection bar inside a thread (FR-M18, TC-SEL-02). -->
     <string name="conversation_mark_read">Mark read</string>
+    <string name="conversation_mark_unread">Mark unread</string>
     <string name="conversation_delete">Delete</string>
     <string name="conversation_leave_selection">Leave selection</string>
     <plurals name="conversation_selected_count">

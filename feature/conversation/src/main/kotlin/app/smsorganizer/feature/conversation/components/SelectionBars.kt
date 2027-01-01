@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,7 @@ internal fun MessageSelectionBar(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onMarkSelectedRead: () -> Unit,
+    onMarkSelectedUnread: () -> Unit = {},
 ) {
     TopAppBar(
         modifier = Modifier.testTag(ConversationTestTags.SELECTION_BAR),
@@ -75,6 +77,15 @@ internal fun MessageSelectionBar(
                 Icon(
                     imageVector = Icons.Filled.Done,
                     contentDescription = stringResource(R.string.conversation_mark_read),
+                )
+            }
+            IconButton(
+                onClick = onMarkSelectedUnread,
+                modifier = Modifier.testTag(ConversationTestTags.MARK_SELECTED_UNREAD),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Email,
+                    contentDescription = stringResource(R.string.conversation_mark_unread),
                 )
             }
             IconButton(
@@ -136,6 +147,7 @@ internal fun ThreadBar(
     onMarkSelectedRead: () -> Unit,
     onWhyThisCategory: (() -> Unit)? = null,
     organise: ThreadOrganise? = null,
+    onMarkSelectedUnread: () -> Unit = {},
 ) {
     Column {
         if (state.isSelecting) {
@@ -144,6 +156,7 @@ internal fun ThreadBar(
                 onClearSelection = onClearSelection,
                 onDeleteSelected = onDeleteSelected,
                 onMarkSelectedRead = onMarkSelectedRead,
+                onMarkSelectedUnread = onMarkSelectedUnread,
             )
         } else {
             ConversationTopBar(

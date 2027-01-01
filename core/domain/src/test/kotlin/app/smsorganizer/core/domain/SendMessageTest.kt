@@ -88,6 +88,19 @@ class SendMessageTest {
             assertThat(outcome).isEqualTo(SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
         }
 
+    /** After the row exists the words are in the thread: giving them back would send them twice (step 2.46). */
+    @Test
+    fun `a failure after the row is stored is not called not stored`() =
+        runTest {
+            gateway.failure = IllegalStateException("no SIM")
+            messages.recordSendOutcomeFailure = IllegalStateException("provider refused the update")
+
+            val thrown = runCatching { sendMessage()("+919876543210", "on my way") }.exceptionOrNull()
+
+            assertThat(thrown).isNotNull()
+            assertThat(thrown).isNotInstanceOf(MessageNotStoredException::class.java)
+        }
+
     @Test
     fun `a refused insert never reaches the radio`() =
         runTest {
@@ -97,7 +110,8 @@ class SendMessageTest {
                 runCatching { sendMessage()("+919876543210", "on my way") }
                     .exceptionOrNull()
 
-            assertThat(thrown).isInstanceOf(IllegalStateException::class.java)
+            assertThat(thrown).isInstanceOf(MessageNotStoredException::class.java)
+            assertThat(thrown?.cause).isInstanceOf(IllegalStateException::class.java)
             // Nothing was sent and nothing was marked failed: there is no row to
             // mark, which is the whole reason the insert goes first.
             assertThat(gateway.sent).isEmpty()

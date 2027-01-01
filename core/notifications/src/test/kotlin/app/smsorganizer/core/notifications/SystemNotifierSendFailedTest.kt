@@ -88,6 +88,14 @@ class SystemNotifierSendFailedTest {
         assertThat(shown.extras.getString(Notification.EXTRA_TEXT)).isEqualTo("On my way")
     }
 
+    /** TC-TX-11: a button that would do nothing is not drawn. */
+    @Test
+    fun `a failure with no retry yet has no Retry action`() {
+        notifier.notifySendFailed(failed(), "Asha", retryNow = false)
+
+        assertThat(posted().actions.orEmpty()).isEmpty()
+    }
+
     @Test
     fun `the failure offers Retry, aimed at the message that failed`() {
         notifier.notifySendFailed(failed(id = 42L), "Asha")

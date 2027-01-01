@@ -50,6 +50,7 @@ class ConversationSelectionTest {
 
     private val deleted = mutableListOf<Set<MessageRef>>()
     private val markedRead = mutableListOf<Set<MessageRef>>()
+    private val markedUnread = mutableListOf<Set<MessageRef>>()
     private var undone = 0
 
     @Test
@@ -167,6 +168,17 @@ class ConversationSelectionTest {
         compose.onNodeWithTag(ConversationTestTags.MARK_SELECTED_READ).performClick()
 
         assertThat(markedRead.single()).containsExactly(SMS_1.ref())
+    }
+
+    @Test
+    fun `mark unread takes exactly what was selected, and is not mark read`() {
+        show()
+        longPress(SMS_1)
+
+        compose.onNodeWithTag(ConversationTestTags.MARK_SELECTED_UNREAD).performClick()
+
+        assertThat(markedUnread.single()).containsExactly(SMS_1.ref())
+        assertThat(markedRead).isEmpty()
     }
 
     /**
@@ -294,6 +306,10 @@ class ConversationSelectionTest {
                     },
                     onMarkSelectedRead = {
                         markedRead += selected
+                        selected = emptySet()
+                    },
+                    onMarkSelectedUnread = {
+                        markedUnread += selected
                         selected = emptySet()
                     },
                     onUndoDelete = { undone++ },

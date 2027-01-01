@@ -123,6 +123,7 @@ object ConversationTestTags {
     const val CLEAR_SELECTION = "conversation:clearSelection"
     const val DELETE_SELECTED = "conversation:deleteSelected"
     const val MARK_SELECTED_READ = "conversation:markSelectedRead"
+    const val MARK_SELECTED_UNREAD = "conversation:markSelectedUnread"
     const val UNDO_BAR = "conversation:undoBar"
     const val UNDO = "conversation:undo"
 

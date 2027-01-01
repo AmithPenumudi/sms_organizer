@@ -3,6 +3,7 @@ package app.smsorganizer.feature.compose
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.domain.RecipientBlockedException
 import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendAttempt
@@ -36,6 +37,7 @@ class ComposeViewModel(
     private val sendMessage: SendMessage,
     private val simRepository: SimRepository,
     private val scheduleMessage: ScheduleMessage,
+    private val contacts: ContactRepository,
     address: String?,
     body: String?,
 ) : ViewModel() {
@@ -76,7 +78,18 @@ class ComposeViewModel(
     }
 
     fun onRecipientChange(text: String) {
-        state.update { it.copy(recipient = text, sendFailure = null) }
+        state.update { it.copy(recipient = text, contactPickFailed = false, sendFailure = null) }
+    }
+
+    /**
+     * The system contact picker answered with [uri] (FR-M7, step 2.44), or null when no app could show it. When
+     * there is no number to be had, what was typed stays and the screen says so.
+     */
+    fun onContactPicked(uri: String?) {
+        viewModelScope.launch {
+            val number = uri?.let { contacts.numberAt(it) }
+            if (number == null) state.update { it.copy(contactPickFailed = true) } else onRecipientChange(number)
+        }
     }
 
     fun onDraftChange(text: String) {
@@ -180,7 +193,8 @@ class ComposeViewModel(
             is SendAttempt.Refused -> {
                 // Stage and exception only (CLAUDE.md).
                 Log.w(TAG, "send failed", attempt.cause)
-                state.update { it.copy(sendFailure = SendFailure.Stored(attempt.stored.threadId)) }
+                val failure = SendFailure.Stored(attempt.stored.threadId, retryNow = attempt.recorded)
+                state.update { it.copy(sendFailure = failure) }
             }
 
             // Refused before anything was stored (step 2.19): the words come back and the screen says why.
