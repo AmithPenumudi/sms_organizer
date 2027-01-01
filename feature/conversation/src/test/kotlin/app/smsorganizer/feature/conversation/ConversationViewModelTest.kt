@@ -1,20 +1,9 @@
 package app.smsorganizer.feature.conversation
 
 import app.cash.turbine.test
-import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.BlockSender
-import app.smsorganizer.core.domain.DeleteMessages
-import app.smsorganizer.core.domain.DownloadWaitingMms
-import app.smsorganizer.core.domain.ExplainCategory
-import app.smsorganizer.core.domain.MarkConversationRead
-import app.smsorganizer.core.domain.MarkRead
-import app.smsorganizer.core.domain.MarkUnread
-import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
-import app.smsorganizer.core.domain.PinConversation
-import app.smsorganizer.core.domain.RecipientGuard
 import app.smsorganizer.core.domain.RetrySend
-import app.smsorganizer.core.domain.ScheduleMessage
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.CategoryExplanation
@@ -36,7 +25,6 @@ import app.smsorganizer.core.model.SenderBlockKind
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.testing.FakeAlarmScheduler
 import app.smsorganizer.core.testing.FakeBlockedSenderRepository
-import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeConversationMetaRepository
 import app.smsorganizer.core.testing.FakeLabelRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
@@ -44,7 +32,6 @@ import app.smsorganizer.core.testing.FakeNotifier
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
-import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,8 +44,6 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-// `LargeClass`: one line over the limit after step 2.35 added `markUnread` to the constructor call below.
-@Suppress("LargeClass")
 class ConversationViewModelTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
@@ -839,31 +824,20 @@ class ConversationViewModelTest {
     private fun viewModel(
         threadId: Long = 7,
         saved: Map<String, Contact> = emptyMap(),
-    ) = ConversationViewModel(
-        observeConversation =
-            ObserveConversation(
-                messages,
-                FakeContactRepository(saved),
-                labels,
-                meta,
-                UnconfinedTestDispatcher(),
-            ),
-        sendMessage = SendMessage(messages, gateway, RecipientGuard { true }) { NOW },
-        retrySend = RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }) { NOW },
-        downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
-        blockSender = BlockSender(blocked, scheduled) { _, _ -> },
-        blockImpact = { null },
-        deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
-        markRead = MarkRead(messages),
-        markUnread = MarkUnread(messages),
-        markConversationRead = MarkConversationRead(messages, FakeNotifier()),
-        simRepository = sims,
-        explainCategory = ExplainCategory(labels),
-        pinConversation = PinConversation(meta) { NOW },
-        scheduleMessage = ScheduleMessage(scheduled, alarms, RecipientGuard { true }, { NOW }) { _, _ -> },
-        muteConversation = MuteConversation(meta),
-        archiveConversation = ArchiveConversation(meta) { NOW },
+    ) = conversationViewModel(
         threadId = threadId,
+        messages = messages,
+        meta = meta,
+        labels = labels,
+        gateway = gateway,
+        notifier = FakeNotifier(),
+        blocked = blocked,
+        scheduled = scheduled,
+        sims = sims,
+        alarms = alarms,
+        fetcher = { asked += it },
+        saved = saved,
+        now = NOW,
     )
 
     private fun message(
