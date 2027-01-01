@@ -2552,7 +2552,7 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-14 | App-lock section screenshot: on, off, and the state where the phone has no screen lock to gate on (3). Step **2.8**. `LockScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-15 | Auto-clean screenshot: the Settings section and its confirmation dialog (2). Step **2.3c**. `SettingsScreenshotTest`; the dark half is TC-UI-10 | ✓ |
 | TC-UI-16 | "Why this category?" screenshot: light and font scale 2.0 (2). Step **2.2d**. `ConversationScreenshotTest`; the dark half is TC-UI-10 | ✓ |
-| TC-UI-17 | The sender-scope menu shows an item under every header it draws, in the inbox and in a conversation (step 2.37) | ✓ |
+| TC-UI-17 | The conversation overflow's *sender* header is drawn when, and only when, the sender group has an item in it — both directions. Step **2.37**, `ScopeHeaderTest` | ✓ |
 | TC-UI-18 | At the largest font every category tab is reachable without discovering that the tab strip scrolls (step 2.39) | ✓ |
 | TC-UI-19 | At the largest font the time picker's a.m./p.m. is not clipped (step 2.39) | ✓ |
 | TC-UI-20 | At the largest font the exact-alarm dialog's action is readable without scrolling (step 2.39) | ✓ |
@@ -2826,7 +2826,7 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-SEL-02 | Select several messages in a thread, mark read: unread count drops by that many | ✓ |
 | TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
 | TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
-| TC-SEL-05 | With more than one conversation selected the menu heading is not singular (step 2.37) | ✓ |
+| TC-SEL-05 | The selection menu's scope headers say how many conversations they act on: the singular at one, "These 3 conversations" at three, and a sender line that pluralises **without** a count. Step **2.37**, `SelectionScopeTest` | ✓ |
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
@@ -2841,6 +2841,34 @@ separators kept; a blank number accepted; a refused read thrown; failure not sai
 typing not clearing the message; the icon dead; the message never drawn; a contact picked instead of a number;
 the result dropped; a missing picker not said; a missing picker crashing. **No real picker was run**: that the
 system grants the read with `READ_CONTACTS` refused is the platform's documented behaviour, not something CI shows.
+
+**TC-SEL-05 and TC-UI-17 look like one finding and are two** (step 2.37). The brief asked
+whether the root cause was shared before the tests were written, and it is not:
+
+- The **conversation** overflow drew its sender header on `organise != null` — the predicate for
+  the group *above* it. That got the header wrong in both directions: present over nothing when a
+  thread had pin and archive but nothing to do to its sender, and absent over Block when a thread
+  had the reverse. The second direction was recorded as correct by an existing assertion in
+  `ConversationOrganiseTest`, which step 2.37 corrected.
+- The **inbox** selection menu never passed its `count` down to the menu, so both of its scope
+  headers were fixed singulars while the selection is N conversations. The bar's own title
+  already pluralised, three lines above, which is why nobody saw it: you have to open the menu
+  with more than one row selected.
+
+Neither fix touches the other's code, and the mutants confirm it rather than the reading alone:
+restoring the old predicate fails two tests in `ScopeHeaderTest` and none in `SelectionScopeTest`;
+restoring the fixed singulars fails three in `SelectionScopeTest` and none in `ScopeHeaderTest`.
+What *was* shared is pure duplication — `conversation_scope_*` and `inbox_scope_*` were verbatim
+copies, and `ScopeHeader` itself was a private composable written out twice, character for
+character. All three now live once in `core:designsystem`.
+
+**The sender plural deliberately carries no number.** The selection counts conversations, and two
+selected threads can share a sender, so "All messages from these 2 senders" would be a number the
+app cannot back up. The plural changes the wording and leaves the count out.
+
+**No baseline moved**, and that was checked rather than assumed: `verifyRoborazziDebug` passes
+untouched on both modules, because every committed baseline has these menus closed — the same
+property 1.7c recorded about `DropdownMenu` being its own window.
 
 **TC-SEL-01, TC-SEL-02 and TC-SEL-04 run from step 1.7d**, and the one thing
 worth saying before the table is that **TC-SEL-02 cannot be asserted as
@@ -5017,7 +5045,7 @@ places that could disagree about which step owns a row is one too many.
 
 ### 7.4 Reading a run, not trusting it
 
-**A family's id ceiling is the highest id in the test code *and* in this document, never in this document alone.** `docs/07` stops at `TC-OTP-10`, so `TC-OTP-11` reads as free; it is a live test in `OtpExtractorTest.kt`, and so is `TC-OTP-12`. An id issued from the document alone can collide with a test that already answers to it, and two tests sharing one id is a worse record than no id at all. **Step 2.38 puts a check behind this: `tools/check-test-ids.py`, run by the gate (`tools` group), fails when a `TC-` id named in Kotlin test code (`src/test`, `src/androidTest`) has no table row in this document.** A mention in prose is not a row. **One direction only**: ids that live here alone (device rows, later-release tests) are legitimate. It does **not** check that a row's test still exists, or that the row says what the test does. Seen failing on `main` as it stood (204 ids in test code, 3 without a row: `TC-OTP-11`, `TC-OTP-12`, and `TC-READ-12`, which a test comment names and this document only reserved in prose), and passing once those rows were added. `tools/test_check_test_ids.py` pins its behaviour with 9 tests and 8 mutants, all killed.
+**A family's id ceiling is the highest id in the test code *and* in this document, never in this document alone.** `docs/07` stops at `TC-OTP-10`, so `TC-OTP-11` reads as free; it is a live test in `OtpExtractorTest.kt`, and so is `TC-OTP-12`. An id issued from the document alone can collide with a test that already answers to it, and two tests sharing one id is a worse record than no id at all. **Step 2.38 puts a check behind this: `tools/check-test-ids.py`, run by the gate (`tools` group), fails when a `TC-` id named in Kotlin test code (`src/test`, `src/androidTest`) has no table row in this document.** A mention in prose is not a row. **One direction only**: ids that live here alone (device rows, later-release tests) are legitimate. It does **not** check that a row's test still exists, or that the row says what the test does. Seen failing on `main` as it stood (204 ids in test code, 3 without a row: `TC-OTP-11`, `TC-OTP-12`, and `TC-READ-12`, which a test comment names and this document only reserved in prose), and passing once those rows were added. `tools/test_check_test_ids.py` pins its behaviour with 9 tests and 8 mutants, all killed. **Step 2.45 adds the second direction inside this document: two catalogue rows must not carry one id** (it happened twice in one afternoon, and the check above passed both). A catalogue row is a row of a table that declares tests (`| ID | Case | ... |` and the other catalogue shapes); 13 ids legitimately have a second row in a table that only refers to a test (`| ID | Where it runs now | Test |`, `| ID | Test | Module |`, `| ID | What it asserts | ... |`, and the `| Test | Step | Result |` status table), named in `REFERENCE_TABLES`; an unnamed table shape counts as a catalogue, so a new shape fails loudly instead of being skipped. **Two Kotlin tests sharing an id is deliberately not checked** (rule 11: not observed here); a test pins that as a decision. **A combined first cell (`TC-ROLE-02/03`, one on `main`, in the status table) names every id in it**, so a row is never lost by reading only the first; a combined cell in a catalogue table is read faithfully and not forbidden (a different fault, not observed). A first cell wrapped in bold (`| **TC-UC-08** ...`, five on `main`) is not read as a row; that is safe only because no id is declared only in a bold cell today (`TC-UC-08`, `TC-UC-09` and `TC-DB-02` also have a plain catalogue row). Seen failing against the real document with a second `TC-OTP-12` row added (`TC-OTP-12 has 2 catalogue rows in docs/07 (lines 102, 103)`), and passing once removed; 16 tests and 9 more mutants, all killed.
 
 Every trap below has been observed in this repository, and the list is not
 numbered on purpose: it was labelled "two" while it held three and "three"

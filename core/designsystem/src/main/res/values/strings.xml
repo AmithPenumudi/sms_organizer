@@ -34,4 +34,24 @@
     <!-- FR-S10: shown above anything that can show a one-time code while a call is in progress.
          Advice, never an accusation: the app knows a call is in progress, not who is on it. -->
     <string name="call_warning">You are on a call. Never read out or share a one-time code: no genuine bank, delivery service or company asks for one on a call.</string>
+    <!--
+      Step 2.37: the two scope headers a menu puts above its groups, so nobody blocks a sender
+      thinking they archived a thread (docs/02 §4.4). Here rather than in each feature because
+      both the conversation's overflow menu and the inbox's selection menu need the same words,
+      and they previously held verbatim copies of them.
+    -->
+    <plurals name="scope_conversations">
+        <item quantity="one">This conversation</item>
+        <item quantity="other">These %d conversations</item>
+    </plurals>
+    <!--
+      Deliberately counts nothing. The inbox knows how many *conversations* are selected, not how
+      many senders they belong to — two selected threads can share one sender — so saying "these
+      2 senders" would be a guess the app cannot back up. The plural changes the wording and
+      leaves the number out.
+    -->
+    <plurals name="scope_senders">
+        <item quantity="one">All messages from this sender</item>
+        <item quantity="other">All messages from these senders</item>
+    </plurals>
 </resources>

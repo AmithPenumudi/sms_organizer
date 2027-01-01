@@ -3336,7 +3336,19 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 ### 2.37 One scope-picker pair, not two (step id allocated by the coordinator; `TC-SEL-05`, `TC-UI-17`)
 - **Why:** two findings that are one. `conversation_scope_sender` / `conversation_scope_conversation` (`feature/conversation/src/main/res/values/strings.xml`:169-170) are duplicated verbatim as `inbox_scope_*` (`feature/inbox/src/main/res/values/strings.xml`:94-95). The conversation copy draws a header with no item under it; the inbox copy says "This conversation" with two conversations selected.
 - **Scope:** the duplication and both misuses. **Check whether the root cause is shared before writing the tests:** if one fix kills both, the second test must be written to fail for its own reason and not as a copy of the first.
+- **The root cause is not shared, which the step checked before writing either test.** The
+  conversation header tested `organise != null` — the predicate for the group above it — and was
+  wrong in *both* directions (drawn over nothing; and absent over Block when a thread had no
+  organise block, which an existing assertion had recorded as correct). The inbox menu never
+  received the `count` its parent already had, so both its headers were fixed singulars. Neither
+  fix touches the other's code: restoring the old predicate fails two tests in `ScopeHeaderTest`
+  and none in `SelectionScopeTest`, and restoring the singulars fails three in
+  `SelectionScopeTest` and none in `ScopeHeaderTest`.
+- **The duplication was the only shared part**, and all of it is gone: `ScopeHeader` and the two
+  strings now live once in `core:designsystem`. The sender plural carries no number on purpose —
+  the selection counts conversations, and two can share a sender.
 - **Done when:** `TC-SEL-05` and `TC-UI-17` pass, each seen to fail against the pre-fix code.
+  **No baseline moved** (checked, not assumed: every committed baseline has these menus closed).
 
 ### 2.38 A test id in the code has a row in docs/07 (step id allocated by the coordinator; no new `TC-` id)
 - **Why:** `TC-OTP-11` and `TC-OTP-12` are test names in `core/classifier/src/test/kotlin/app/smsorganizer/core/classifier/OtpExtractorTest.kt` with no row in `docs/07`. On `main` there are 204 `TC-` ids in test code and 260 in `docs/`, and those two were thought to be the only ones that live in code alone. **The check found a third: `TC-READ-12`**, named in a comment in `ObserveInboxFirstPaintGateTest` and only reserved in prose in `docs/07`; it now has a row marked reserved, so the id is not free. **Nothing under `tools/` checks that direction** -- the same one-way enforcement rule 14 names for `gate.sh` against `docs/07` section 5. Observed when the coordinator issued `TC-OTP-11` for a new finding, having read the ceiling from `docs/` alone; the collision was caught before it was applied, by reading the test code.
@@ -3393,3 +3405,10 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **As built:** an icon at the end of the "To" box opens the **system's** contact picker for one phone number; no list or suggestions of the app's own. **Contacts permission refused:** nothing changes, because the picker grants a read of the one chosen row. **When there is no number** (no app can show the picker, or the row cannot be read) a line under the box says so and what was typed stays. **Not run:** a real picker on a phone, with contacts access granted and refused.
 - **No ADR:** no decision changed.
 - **Done when:** `TC-CONT-04` passes with its mutant applied and seen to kill it, and the refused-permission path is covered.
+
+### 2.45 Two rows must not share a test id (step id allocated by the coordinator; no new `TC-` id)
+- **Why:** observed on 2026-12-31. `main` carries a `TC-CONT-03` row allocated in PR #162 when the owner settled FR-M17; PR #166, built against an older `main`, adds a **second** `TC-CONT-03` row with different wording. Two rows, one id. Step 2.38's check is **deliberately one-directional** -- it asks whether an id named in test code has a row -- so it reads both rows as satisfying the same id and passes. Nothing anywhere looks at `docs/07` for a repeated id. This is the shape rule 14 names for `gate.sh` against section 5: a direction nobody enforces. The near-miss was caught by a coordinator's trial merge, not by a check, and a trial merge is not run on every branch.
+- **Scope:** extend the step 2.38 checker so the gate fails when two table rows in `docs/07` carry the same `TC-` id. **Rows only.** Two *tests* in Kotlin sharing one id is the same class of fault, but it has not been observed, and rule 11 rejects a guard for a fault nobody has seen -- leave that direction unchecked and say so in the code, so the next reader knows it was a decision rather than an oversight.
+- **Watch for the legitimate repeat:** an id may appear many times in prose, in a heading, or in section 7.2 beside a mutant. Only a **table row** declares a test. A check that counts prose mentions will fire constantly and be switched off, which is worse than no check.
+- **No ADR:** no decision changed.
+- **Done when:** a duplicated row is added locally and the gate step is **seen to fail naming the id**, then removed and seen to pass -- red before green, against the real file, not a fixture.
