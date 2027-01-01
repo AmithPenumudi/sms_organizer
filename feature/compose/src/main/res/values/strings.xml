@@ -9,4 +9,8 @@
          pasting a number and a user who has just tapped a link from another app
          are both answering the same question. -->
     <string name="compose_recipient_hint">To</string>
+    <!-- Step 2.33: why the message did not go, and where it is now. -->
+    <string name="compose_send_failed_unsaved">Not sent, and nothing was saved. Your message is still here.</string>
+    <string name="compose_send_failed_stored">Not sent. The message is saved in its conversation, where you can try again.</string>
+    <string name="compose_open_failed">Open conversation</string>
 </resources>

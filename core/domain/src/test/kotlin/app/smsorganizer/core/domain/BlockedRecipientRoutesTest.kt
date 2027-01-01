@@ -205,7 +205,7 @@ class BlockedRecipientRoutesTest {
         runTest {
             messages.rows[FAILED_ID] = failedMessage()
             blockAsha()
-            val retry = RetrySend(messages, gateway, FakeNotifier(), guard)
+            val retry = RetrySend(messages, gateway, FakeNotifier(), guard) { NOW }
 
             val outcome = runCatching { retry(FAILED_ID) }
 
@@ -219,7 +219,7 @@ class BlockedRecipientRoutesTest {
         runTest {
             messages.rows[FAILED_ID] = failedMessage()
 
-            RetrySend(messages, gateway, FakeNotifier(), guard)(FAILED_ID)
+            RetrySend(messages, gateway, FakeNotifier(), guard) { NOW }(FAILED_ID)
 
             assertThat(gateway.sent).hasSize(1)
         }

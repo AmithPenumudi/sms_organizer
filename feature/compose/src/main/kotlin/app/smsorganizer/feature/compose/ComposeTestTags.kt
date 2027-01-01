@@ -7,6 +7,8 @@ package app.smsorganizer.feature.compose
  * (`ComposerTestTags`).
  */
 object ComposeTestTags {
+    const val SEND_FAILURE = "compose:sendFailure"
+    const val OPEN_FAILED = "compose:openFailed"
     const val RECIPIENT = "compose:recipient"
     const val BACK = "compose:back"
 }

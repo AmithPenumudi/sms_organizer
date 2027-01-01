@@ -3313,7 +3313,11 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Why:** three places decline to act and tell nobody. Auto-clean's confirmed delete is discarded when the daily work already exists, so "Delete N messages now?" does not delete *now* (`AutoCleanWorker.kt`:51-53 enqueues with `ExistingPeriodicWorkPolicy.KEEP`, against `strings.xml`:56-57). An MMS download on a device with no MMS stack returns after a log line (`MmsDownload.kt`:49). A send that threw is caught and logged while the composer has already cleared the box (`ComposeViewModel.kt`:86-120), and the inbox row then previews the failed text as an ordinary unread message.
 - **Each guard is correct, and that is why this is one step.** The MMS guard stops an `UnsupportedOperationException` taking the receive path down with it, and ADR-0045 requires a confirmed count before anything is deleted. What is wrong in all three is that the user cannot tell and cannot recover.
 - **Scope:** one step, three tests, each red before green. `ComposeUiState` has no error field at all, so the send case needs one before it can report anything.
-- **ADR-0059 records the decision that has not been made:** how a refusal surfaces. Decide it once, so the three fixes do not each invent an answer.
+- **Built (2.33); ADR-0059 decides how a refusal surfaces:** words, as screen state, where the thing was asked for, with
+  what can still be done beside them; never a retry the user did not ask for. `TC-CLEAN-05` needed no message: a
+  confirmed count now queues one run (`AutoCleanWorker.enqueueNow`).
+- **A stalled send offers Retry after 1 hour, a chosen number and not a measured one.** At that point Retry can produce
+  a duplicate, because the stalled send may have gone or may still land; the warning says so.
 - **A fourth instance, added 2026-12-31 from the phone sitting (`TC-TX-08`):** two threads have shown "Sending..." for months with no Retry. Same shape, same step -- refused, silent, unrecoverable.
 - **Done when:** `TC-CLEAN-05`, `TC-MMS-07`, `TC-TX-07` and `TC-TX-08` pass, and each has been seen to fail against the pre-fix code.
 - **Not built:** no change to what any of the three guards refuses, and no notification-action confirmation anywhere -- FR-S11's absent Copy OTP action is silence chosen on purpose (ADR-0020) and is not this defect.
