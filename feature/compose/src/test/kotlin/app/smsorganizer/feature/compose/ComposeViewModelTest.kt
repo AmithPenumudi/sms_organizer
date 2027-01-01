@@ -435,6 +435,19 @@ class ComposeViewModelTest {
             assertThat(viewModel.sentThreadId.value).isEqualTo((failure as SendFailure.Stored).threadId)
         }
 
+    @Test
+    fun `editing the message takes the failure away`() =
+        runTest(dispatcher) {
+            messages.insertOutgoingFailure = SecurityException("refused")
+            val viewModel = viewModel(address = "+919876500000", body = "dinner at 8?")
+            viewModel.onSend()
+            advanceUntilIdle()
+
+            viewModel.onDraftChange("dinner at 9?")
+
+            assertThat(viewModel.uiState.value.sendFailure).isNull()
+        }
+
     private fun viewModel(
         address: String? = null,
         body: String? = null,

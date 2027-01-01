@@ -6,11 +6,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MmsWaiting
+import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +25,8 @@ class ConversationRefusalTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val retried = mutableListOf<Long>()
+
     /** TC-TX-08. */
     @Test
     fun `a send with no answer after an hour says so and offers Retry`() {
@@ -30,6 +34,13 @@ class ConversationRefusalTest {
 
         compose.onNodeWithText("May not have been sent", substring = true, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag(ConversationTestTags.retry(1)).assertIsDisplayed()
+        // The risk of the Retry is said beside it, not left to be found out.
+        compose.onNodeWithText("could send it twice", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        assertThat(retried).isEmpty()
+
+        compose.onNodeWithTag(ConversationTestTags.retry(1)).performClick()
+
+        assertThat(retried).containsExactly(1L)
     }
 
     @Test
@@ -95,7 +106,7 @@ class ConversationRefusalTest {
                 onDraftChange = {},
                 onSelectSim = {},
                 onSend = {},
-                onRetry = {},
+                onRetry = { retried += it },
                 onDownload = {},
                 onBlockSender = {},
                 onForward = {},

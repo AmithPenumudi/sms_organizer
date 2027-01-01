@@ -67,7 +67,7 @@
     <!-- On its way: written, handed to the radio, no answer back yet. -->
     <string name="conversation_sending">Sending</string>
     <!-- Step 2.33: no answer from the radio for so long that none is coming. -->
-    <string name="conversation_send_unconfirmed">May not have been sent</string>
+    <string name="conversation_send_unconfirmed">May not have been sent. Retrying could send it twice.</string>
     <string name="conversation_mms_unsupported">This phone cannot download picture messages.</string>
     <!-- Saved and never sent, usually by another messaging app. Without this a draft reads as sent. -->
     <string name="conversation_draft">Draft</string>
