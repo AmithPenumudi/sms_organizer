@@ -50,6 +50,8 @@ data class ConversationUiState(
     val contactTarget: ContactTarget? = null,
     val explanation: CategoryExplanation? = null,
     val blockRefused: Boolean = false,
+    /** The provider would not store the reply: its words are back in the box (step 2.46). */
+    val replyNotStored: Boolean = false,
     val otps: Map<MessageRef, String> = emptyMap(),
     /** Pinned (FR-M16): the overflow says Unpin. */
     val isPinned: Boolean = false,

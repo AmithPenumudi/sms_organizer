@@ -7,8 +7,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.designsystem.ComposerTestTags
+import app.smsorganizer.core.designsystem.SmsOrganizerTheme
 import app.smsorganizer.core.domain.ArchiveConversation
 import app.smsorganizer.core.domain.BlockSender
 import app.smsorganizer.core.domain.DeleteMessages
@@ -37,6 +37,7 @@ import app.smsorganizer.core.testing.FakeSimRepository
 import app.smsorganizer.core.testing.FakeSmsGateway
 import app.smsorganizer.core.testing.forgetNothing
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -118,6 +119,38 @@ class ConversationReplyNotStoredTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `words typed while the send was failing are kept after the ones that failed`() {
+        messages.insertOutgoingFailure = SecurityException("refused")
+        val gate = CompletableDeferred<Unit>()
+        messages.insertOutgoingGate = gate
+        show()
+        compose.onNodeWithTag(ComposerTestTags.DRAFT).performTextInput("on my way")
+        compose.onNodeWithTag(ComposerTestTags.SEND).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ComposerTestTags.DRAFT).performTextInput("ten minutes")
+
+        gate.complete(Unit)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(ComposerTestTags.DRAFT).assertTextContains("on my way\nten minutes")
+    }
+
+    /** The notice is about that send, so writing on takes it away. */
+    @Test
+    fun `editing the reply takes the notice away`() {
+        messages.insertOutgoingFailure = SecurityException("refused")
+        show()
+        compose.onNodeWithTag(ComposerTestTags.DRAFT).performTextInput("on my way")
+        compose.onNodeWithTag(ComposerTestTags.SEND).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(ComposerTestTags.DRAFT).performTextInput("!")
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Not sent", substring = true).assertDoesNotExist()
     }
 
     /**
