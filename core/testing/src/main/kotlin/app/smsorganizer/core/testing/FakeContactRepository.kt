@@ -29,6 +29,11 @@ class FakeContactRepository(
     /** False: the provider refuses. [lookup] then answers null, as the real one does, and [isSaved] throws. */
     var answers = true
 
+    /** The number on each picked row, by the uri the picker returned. No permission applies to these. */
+    var picked: Map<String, String> = emptyMap()
+
+    override suspend fun numberAt(uri: String): String? = picked[uri]
+
     override fun canReadContacts() = permitted
 
     override suspend fun isSaved(address: String): Boolean {

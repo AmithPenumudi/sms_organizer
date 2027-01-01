@@ -45,6 +45,7 @@ internal fun waitingLabel(
                 WaitingState.ASK -> R.string.conversation_mms_waiting
                 WaitingState.FAILED -> R.string.conversation_mms_failed
                 WaitingState.EXPIRED -> R.string.conversation_mms_expired
+                WaitingState.UNSUPPORTED -> R.string.conversation_mms_unsupported
             },
         )
     val context = LocalContext.current
@@ -73,7 +74,7 @@ internal fun ColumnScope.DownloadButton(
     messageId: Long,
     onDownload: () -> Unit,
 ) {
-    if (state == WaitingState.EXPIRED) return
+    if (state == WaitingState.EXPIRED || state == WaitingState.UNSUPPORTED) return
 
     TextButton(
         onClick = onDownload,

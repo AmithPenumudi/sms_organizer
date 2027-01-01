@@ -155,6 +155,15 @@ class PlatformMmsFetcherTest {
             expiresAt = null,
         )
 
+    /** TC-MMS-07: the answer a screen needs before offering a download. */
+    @Test
+    fun `with no telephony it says it cannot fetch`() {
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_TELEPHONY, false)
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING, false)
+
+        assertThat(PlatformMmsFetcher(context).canFetch()).isFalse()
+    }
+
     /** What was asked of the `SmsManager` for one subscription, or null. */
     private fun download(subscriptionId: Int): Download? {
         val params =

@@ -168,7 +168,8 @@ class AppContainer(
         ContextCompat.checkSelfPermission(application, Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
 
-    private val contactRepository: ContactRepository by lazy {
+    /** Public for the composer, which reads the row the contact picker returned (step 2.44). */
+    val contactRepository: ContactRepository by lazy {
         overrides?.contacts
             ?: PhoneLookupContactRepository(
                 application.contentResolver,
@@ -334,6 +335,10 @@ class AppContainer(
      * the database. Nothing in the `benchmark` build: its messages are fabricated
      * and must not be labelled into a real database.
      */
+    fun cleanNow() {
+        AutoCleanWorker.enqueueNow(application)
+    }
+
     fun scheduleAutoClean() {
         if (overrides != null) return
         applicationScope.launch(Dispatchers.IO) {
@@ -683,7 +688,9 @@ class AppContainer(
         RecordSendStatus(messageRepository, contactRepository, notifier)
     }
 
-    val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier, recipientGuard) }
+    val retrySend: RetrySend by lazy {
+        RetrySend(messageRepository, smsGateway, notifier, recipientGuard, System::currentTimeMillis)
+    }
 
     /**
      * The Reply action on a conversation notification (step 1.4f). Built out of

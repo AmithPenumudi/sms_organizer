@@ -11,6 +11,7 @@ import app.smsorganizer.core.domain.DownloadWaitingMms
 import app.smsorganizer.core.domain.ExplainCategory
 import app.smsorganizer.core.domain.MarkConversationRead
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MessageNotStoredException
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveConversation
 import app.smsorganizer.core.domain.PinConversation
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -72,6 +74,9 @@ class ConversationViewModel(
     threadId: Long,
 ) : ViewModel() {
     private val draft = MutableStateFlow("")
+
+    /** A reply the provider would not store, until the next edit or send (step 2.46). */
+    private val replyNotStored = MutableStateFlow(false)
 
     private val sims = MutableStateFlow<List<Sim>>(emptyList())
 
@@ -123,7 +128,12 @@ class ConversationViewModel(
             // The selection and the explanation are the two that change what the
             // screen *shows* rather than what the thread holds; `combine` has
             // typed overloads up to five flows.
-            combine(selection.state, why.state, combine(scheduling.notice, blocking.refused, ::Pair), ::Triple),
+            combine(
+                selection.state,
+                why.state,
+                combine(scheduling.notice, blocking.refused, replyNotStored, ::Triple),
+                ::Triple,
+            ),
             ::stateFrom,
         ).stateIn(
             scope = viewModelScope,
@@ -147,6 +157,7 @@ class ConversationViewModel(
     }
 
     fun onDraftChange(text: String) {
+        replyNotStored.value = false
         draft.value = text
     }
 
@@ -172,6 +183,7 @@ class ConversationViewModel(
         val recipient = state.recipient
         val subscriptionId = state.sendingSubscriptionId
         draft.value = ""
+        replyNotStored.value = false
 
         launchReporting("send") {
             try {
@@ -180,6 +192,11 @@ class ConversationViewModel(
                 // Refused before anything was stored (step 2.19): the words come back, and the screen says why.
                 draft.value = body
                 scheduling.recipientBlocked()
+            } catch (failure: MessageNotStoredException) {
+                // Stage and exception only (CLAUDE.md). The words come back, ahead of anything typed since.
+                Log.w(TAG, "send not stored", failure)
+                draft.update { typed -> if (typed.isEmpty()) body else "$body\n$typed" }
+                replyNotStored.value = true
             }
         }
     }
@@ -276,8 +293,9 @@ class ConversationViewModel(
         draft: String,
         sims: List<Sim>,
         chosen: Int?,
-        shown: Triple<MessageSelection.State, CategoryExplanation?, Pair<ScheduleNotice?, Boolean>>,
+        shown: Triple<MessageSelection.State, CategoryExplanation?, Triple<ScheduleNotice?, Boolean, Boolean>>,
     ) = ConversationUiState(
+        canFetchMms = downloadWaitingMms.canDownload(),
         title = detail.displayName,
         // A message waiting out its undo window is off the screen, exactly as a
         // conversation pending deletion is off the inbox.
@@ -292,6 +310,7 @@ class ConversationViewModel(
         explanation = shown.second,
         scheduleNotice = shown.third.first,
         blockRefused = shown.third.second,
+        replyNotStored = shown.third.third,
         // Straight through: what the contacts app can be asked about this
         // sender is `ObserveConversation`'s answer (FR-M17, step 1.7c), and
         // nothing here adds to it.

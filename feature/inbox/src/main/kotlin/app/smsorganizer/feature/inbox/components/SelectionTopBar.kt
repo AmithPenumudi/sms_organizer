@@ -26,9 +26,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.OrganiseIcons
+import app.smsorganizer.core.designsystem.components.ScopeHeader
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.inbox.R
+import app.smsorganizer.core.designsystem.R as DesignR
 
 /**
  * The bar that replaces the inbox's own while a selection is live
@@ -38,7 +41,7 @@ import app.smsorganizer.feature.inbox.R
  * into one: `InboxScreen.kt` is at detekt's eleven-function limit, and a bar is
  * the part of a screen that is least about the screen.
  *
- * It offers Archive and Delete as icons, and Pin, Mute, Mark read and *Move to...* in an overflow
+ * It offers Archive and Delete as icons, and Pin, Mute, Mark read, the contacts entry and *Move to...* in an overflow
  * (step 2.5a): four icons left "1 selected" three lines tall at 320 dp (the baseline showed it). Forwarding is
  * deliberately absent, because FR-M18 asks to forward *a* message and a selection of five has no
  * single body (ADR-0011).
@@ -65,6 +68,8 @@ internal fun SelectionTopBar(
     onMuteSelected: () -> Unit,
     moveTargets: List<Category>,
     onMoveSelected: (Category) -> Unit,
+    contact: ContactTarget? = null,
+    onContact: (ContactTarget) -> Unit = {},
 ) {
     TopAppBar(
         modifier = Modifier.testTag(InboxTestTags.SELECTION_BAR),
@@ -113,7 +118,18 @@ internal fun SelectionTopBar(
                     contentDescription = stringResource(R.string.inbox_delete),
                 )
             }
-            SelectionMenu(pinned, onPinSelected, muted, onMuteSelected, onMarkSelectedRead, moveTargets, onMoveSelected)
+            SelectionMenu(
+                count,
+                pinned,
+                onPinSelected,
+                muted,
+                onMuteSelected,
+                onMarkSelectedRead,
+                moveTargets,
+                onMoveSelected,
+                contact,
+                onContact,
+            )
         },
     )
 }
@@ -126,6 +142,12 @@ internal fun SelectionTopBar(
  */
 @Composable
 private fun SelectionMenu(
+    /**
+     * How many conversations the menu acts on. It is here so the scope headers can be plurals:
+     * both of them used to be fixed singulars, so a user with three rows selected read
+     * "This conversation" over a Pin that would pin all three (TC-SEL-05).
+     */
+    count: Int,
     pinned: Boolean,
     onPin: () -> Unit,
     muted: Boolean,
@@ -133,6 +155,8 @@ private fun SelectionMenu(
     onMarkRead: () -> Unit,
     moveTargets: List<Category>,
     onMove: (Category) -> Unit,
+    contact: ContactTarget?,
+    onContact: (ContactTarget) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(
@@ -145,7 +169,7 @@ private fun SelectionMenu(
         )
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        ScopeHeader(R.string.inbox_scope_conversation)
+        ScopeHeader(pluralStringResource(DesignR.plurals.scope_conversations, count, count))
         DropdownMenuItem(
             text = { Text(stringResource(if (pinned) R.string.inbox_unpin else R.string.inbox_pin)) },
             onClick = {
@@ -170,36 +194,52 @@ private fun SelectionMenu(
             },
             modifier = Modifier.testTag(InboxTestTags.MARK_SELECTED_READ),
         )
-        if (moveTargets.isNotEmpty()) {
-            HorizontalDivider()
-            ScopeHeader(R.string.inbox_scope_sender)
-            moveTargets.forEach { category ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(R.string.inbox_move_to_target, stringResource(category.tabNameRes())),
-                        )
-                    },
-                    onClick = {
-                        open = false
-                        onMove(category)
-                    },
-                    modifier = Modifier.testTag(InboxTestTags.moveTarget(category)),
-                )
+        contact?.let { target ->
+            ContactItem(target) {
+                open = false
+                onContact(target)
             }
+        }
+        MoveGroup(count, moveTargets) { category ->
+            open = false
+            onMove(category)
         }
     }
 }
 
-/** The label above a group of entries: which thing they act on. */
+/** The sender's group: its header and one entry per tab. Nothing at all when nobody can be moved. */
 @Composable
-private fun ScopeHeader(
-    @androidx.annotation.StringRes text: Int,
+private fun MoveGroup(
+    count: Int,
+    targets: List<Category>,
+    onMove: (Category) -> Unit,
 ) {
-    Text(
-        text = stringResource(text),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+    if (targets.isEmpty()) return
+    HorizontalDivider()
+    ScopeHeader(pluralStringResource(DesignR.plurals.scope_senders, count))
+    targets.forEach { category ->
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_move_to_target, stringResource(category.tabNameRes()))) },
+            onClick = { onMove(category) },
+            modifier = Modifier.testTag(InboxTestTags.moveTarget(category)),
+        )
+    }
+}
+
+/** "Add to contacts" for a number nobody is saved under, "Open contact" for one somebody is (FR-M17). */
+@Composable
+private fun ContactItem(
+    target: ContactTarget,
+    onClick: () -> Unit,
+) {
+    val (label, tag) =
+        when (target) {
+            is ContactTarget.Unsaved -> R.string.inbox_add_to_contacts to InboxTestTags.ADD_TO_CONTACTS
+            is ContactTarget.Saved -> R.string.inbox_open_contact to InboxTestTags.OPEN_CONTACT
+        }
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
     )
 }

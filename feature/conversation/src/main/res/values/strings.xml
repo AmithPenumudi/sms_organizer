@@ -67,6 +67,10 @@
     <string name="conversation_not_sent">Not sent</string>
     <!-- On its way: written, handed to the radio, no answer back yet. -->
     <string name="conversation_sending">Sending</string>
+    <string name="conversation_reply_not_stored">Not sent, and nothing was saved. Your message is still here.</string>
+    <!-- Step 2.33: no answer from the radio for so long that none is coming. -->
+    <string name="conversation_send_unconfirmed">May not have been sent. Retrying could send it twice.</string>
+    <string name="conversation_mms_unsupported">This phone cannot download picture messages.</string>
     <!-- Saved and never sent, usually by another messaging app. Without this a draft reads as sent. -->
     <string name="conversation_draft">Draft</string>
     <!-- A delivery report came back (FR-M3). The two are different facts: a
@@ -169,8 +173,6 @@
     </plurals>
     <!-- Organising (step 2.5a). The two group headers say whose messages an entry acts on:
          the conversation's (pin, archive) or the sender's (block, contact, category). -->
-    <string name="conversation_scope_conversation">This conversation</string>
-    <string name="conversation_scope_sender">All messages from this sender</string>
     <string name="conversation_pin">Pin</string>
     <string name="conversation_unpin">Unpin</string>
     <string name="conversation_archive">Archive</string>

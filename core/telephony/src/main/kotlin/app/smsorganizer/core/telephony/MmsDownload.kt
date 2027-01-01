@@ -25,6 +25,9 @@ import app.smsorganizer.core.model.Message
 class MmsDownload(
     private val context: Context,
 ) {
+    /** Whether this device has an MMS stack at all. */
+    fun isSupported(): Boolean = context.packageManager.hasSystemFeature(messagingFeature())
+
     /**
      * @param contentLocation the MMSC url out of the notification. It comes
      *   from the carrier and is handed straight back to the platform; nothing
@@ -46,7 +49,7 @@ class MmsDownload(
         subscriptionId: Int,
         result: PendingIntent,
     ) {
-        if (!context.packageManager.hasSystemFeature(messagingFeature())) {
+        if (!isSupported()) {
             // `downloadMultimediaMessage` throws `UnsupportedOperationException`
             // here rather than failing quietly, and a receiver that throws takes
             // the receive path down with it.

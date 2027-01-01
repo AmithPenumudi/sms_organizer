@@ -214,6 +214,47 @@ class InboxScreenTest {
         isLoading = false,
     )
 
+    /** TC-CONT-03: the inbox row's half of FR-M17 (step 2.43). */
+    @Test
+    fun `the selection menu adds an unsaved number to contacts and ends the selection`() {
+        val events = mutableListOf<InboxEvent>()
+        showInbox(selectingState().copy(selectionContact = ContactTarget.Unsaved(NUMBER)), events::add)
+
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.OPEN_CONTACT).assertDoesNotExist()
+        compose.onNodeWithTag(InboxTestTags.ADD_TO_CONTACTS).performClick()
+
+        val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertThat(started.action).isEqualTo(ContactsContract.Intents.Insert.ACTION)
+        assertThat(started.getStringExtra(ContactsContract.Intents.Insert.PHONE)).isEqualTo(NUMBER)
+        assertThat(events).containsExactly(InboxEvent.ClearSelection)
+    }
+
+    /** TC-CONT-03. */
+    @Test
+    fun `the selection menu opens a contact that already exists`() {
+        showInbox(selectingState().copy(selectionContact = ContactTarget.Saved(LOOKUP_URI)))
+
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+        compose.onNodeWithTag(InboxTestTags.ADD_TO_CONTACTS).assertDoesNotExist()
+        compose.onNodeWithTag(InboxTestTags.OPEN_CONTACT).performClick()
+
+        val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertThat(started.action).isEqualTo(Intent.ACTION_VIEW)
+        assertThat(started.dataString).isEqualTo(LOOKUP_URI)
+    }
+
+    @Test
+    fun `a selection with no contact to be about offers neither`() {
+        showInbox(selectingState())
+
+        compose.onNodeWithTag(InboxTestTags.SELECTION_MENU).performClick()
+
+        compose.onNodeWithTag(InboxTestTags.PIN_SELECTED).assertExists()
+        compose.onNodeWithTag(InboxTestTags.ADD_TO_CONTACTS).assertDoesNotExist()
+        compose.onNodeWithTag(InboxTestTags.OPEN_CONTACT).assertDoesNotExist()
+    }
+
     @Test
     fun `a selection that can move offers Move to, with one entry per other tab`() {
         showInbox(selectingState(tab = Category.TRANSACTIONAL))
@@ -849,6 +890,8 @@ class InboxScreenTest {
         /** 4 December 2026, 17:00 UTC, and a message sent at 09:41 the same day. */
         const val NOW = 1_796_490_000_000L
         const val SENT = 1_796_463_660_000L
+
+        const val NUMBER = "+919876500000"
 
         /**
          * A contact lookup uri in the shape the provider hands over. Synthetic

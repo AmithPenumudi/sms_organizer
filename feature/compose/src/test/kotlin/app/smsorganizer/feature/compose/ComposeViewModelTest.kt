@@ -7,6 +7,7 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 import app.smsorganizer.core.testing.FakeAlarmScheduler
+import app.smsorganizer.core.testing.FakeContactRepository
 import app.smsorganizer.core.testing.FakeMessageRepository
 import app.smsorganizer.core.testing.FakeScheduledMessageRepository
 import app.smsorganizer.core.testing.FakeSimRepository
@@ -15,6 +16,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -37,6 +39,7 @@ class ComposeViewModelTest {
     private val messages = FakeMessageRepository()
     private val gateway = FakeSmsGateway()
     private val sims = FakeSimRepository()
+    private val contacts = FakeContactRepository()
     private val scheduled = FakeScheduledMessageRepository()
     private val alarms = FakeAlarmScheduler()
 
@@ -49,6 +52,40 @@ class ComposeViewModelTest {
     fun releaseTheMainDispatcher() {
         Dispatchers.resetMain()
     }
+
+    /** TC-CONT-04. */
+    @Test
+    fun `a picked contact's number goes in the recipient box, with contacts access refused too`() =
+        runTest(dispatcher) {
+            contacts.permitted = false
+            contacts.answers = false
+            contacts.picked = mapOf(PICKED to "+919876500000")
+            val viewModel = viewModel(body = "hi")
+
+            viewModel.onContactPicked(PICKED)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.recipient).isEqualTo("+919876500000")
+            assertThat(viewModel.uiState.value.canSend).isTrue()
+            assertThat(viewModel.uiState.value.contactPickFailed).isFalse()
+        }
+
+    /** TC-CONT-04. */
+    @Test
+    fun `a pick with no readable number says so, keeps what was typed, and typing clears it`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel()
+            viewModel.onRecipientChange("98765")
+
+            viewModel.onContactPicked(PICKED)
+            testScheduler.advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.recipient).isEqualTo("98765")
+            assertThat(viewModel.uiState.value.contactPickFailed).isTrue()
+
+            viewModel.onRecipientChange("987650")
+            assertThat(viewModel.uiState.value.contactPickFailed).isFalse()
+        }
 
     @Test
     fun `a new message starts empty and cannot be sent`() =
@@ -400,6 +437,53 @@ class ComposeViewModelTest {
     private var allowed = true
     private val guard = RecipientGuard { allowed }
 
+    /** TC-TX-07: nothing was stored, so the words come back and the screen says so. */
+    @Test
+    fun `a send that stored nothing keeps the words and says it failed`() =
+        runTest(dispatcher) {
+            messages.insertOutgoingFailure = SecurityException("refused")
+            val viewModel = viewModel(address = "+919876500000", body = "dinner at 8?")
+
+            viewModel.onSend()
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.draft).isEqualTo("dinner at 8?")
+            assertThat(viewModel.uiState.value.sendFailure).isEqualTo(SendFailure.NothingSaved)
+        }
+
+    /** Stored and marked failed: the words are in the thread, so they do not come back to be sent twice. */
+    @Test
+    fun `a send the radio refused says so and opens the message when asked`() =
+        runTest(dispatcher) {
+            gateway.failure = IllegalStateException("no SIM")
+            val viewModel = viewModel(address = "+919876500000", body = "dinner at 8?")
+
+            viewModel.onSend()
+            advanceUntilIdle()
+
+            val failure = viewModel.uiState.value.sendFailure
+            assertThat(failure).isInstanceOf(SendFailure.Stored::class.java)
+            assertThat(viewModel.uiState.value.draft).isEmpty()
+            assertThat(viewModel.sentThreadId.value).isNull()
+
+            viewModel.onOpenFailed()
+
+            assertThat(viewModel.sentThreadId.value).isEqualTo((failure as SendFailure.Stored).threadId)
+        }
+
+    @Test
+    fun `editing the message takes the failure away`() =
+        runTest(dispatcher) {
+            messages.insertOutgoingFailure = SecurityException("refused")
+            val viewModel = viewModel(address = "+919876500000", body = "dinner at 8?")
+            viewModel.onSend()
+            advanceUntilIdle()
+
+            viewModel.onDraftChange("dinner at 9?")
+
+            assertThat(viewModel.uiState.value.sendFailure).isNull()
+        }
+
     private fun viewModel(
         address: String? = null,
         body: String? = null,
@@ -407,11 +491,14 @@ class ComposeViewModelTest {
         sendMessage = SendMessage(messages, gateway, guard) { NOW },
         simRepository = sims,
         scheduleMessage = ScheduleMessage(scheduled, alarms, guard, { NOW }) { _, _ -> },
+        contacts = contacts,
         address = address,
         body = body,
     )
 
     private companion object {
+        const val PICKED = "content://com.android.contacts/data/phones/7"
+
         /** 5 December 2026, 17:00 UTC. */
         const val NOW = 1_796_490_000_000L
         const val LATER = NOW + 3_600_000L

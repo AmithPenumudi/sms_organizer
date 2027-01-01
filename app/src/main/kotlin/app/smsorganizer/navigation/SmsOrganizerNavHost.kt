@@ -370,6 +370,7 @@ private fun NavGraphBuilder.composeDestination(
                             sendMessage = container.sendMessage,
                             simRepository = container.simRepository,
                             scheduleMessage = container.scheduleMessage,
+                            contacts = container.contactRepository,
                             address = route.address,
                             body = route.body,
                         )
@@ -498,6 +499,7 @@ private fun NavGraphBuilder.settingsDestination(
                             container.autoClean::preview,
                             container.notificationCapability,
                             container::canReadContacts,
+                            container::cleanNow,
                         )
                     }
                 },
