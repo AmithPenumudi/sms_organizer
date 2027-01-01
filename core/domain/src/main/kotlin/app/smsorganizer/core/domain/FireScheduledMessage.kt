@@ -141,7 +141,7 @@ class FireScheduledMessage(
                 // quiet (`SENT` means the provider owns it), so there is one Retry, not two (ADR-0024 decision 7).
                 reportFailure("scheduledSendRefused", attempt.cause)
                 messages.transition(row.id, ScheduledState.SENDING, ScheduledState.SENT)
-                problems.handedOffButRefused(attempt.stored)
+                problems.handedOffButRefused(attempt.stored, retryNow = attempt.recorded)
                 FireOutcome.SENT
             }
 

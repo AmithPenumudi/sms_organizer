@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MarkConversationUnread
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
@@ -173,6 +174,7 @@ class InboxUpstreamLifetimeTest {
                 ) { _, _ -> },
             deleteWindow = DeleteWindow(),
             markConversationRead = MarkConversationRead(messages, FakeNotifier()),
+            markConversationUnread = MarkConversationUnread(messages),
             markAllRead = MarkAllRead(messages, FakeNotifier()),
             moveConversation = MoveConversation(labels) { 0L },
             pinConversation = PinConversation(meta) { 0L },

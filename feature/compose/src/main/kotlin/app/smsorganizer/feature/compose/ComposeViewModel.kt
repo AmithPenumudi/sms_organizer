@@ -193,7 +193,8 @@ class ComposeViewModel(
             is SendAttempt.Refused -> {
                 // Stage and exception only (CLAUDE.md).
                 Log.w(TAG, "send failed", attempt.cause)
-                state.update { it.copy(sendFailure = SendFailure.Stored(attempt.stored.threadId)) }
+                val failure = SendFailure.Stored(attempt.stored.threadId, retryNow = attempt.recorded)
+                state.update { it.copy(sendFailure = failure) }
             }
 
             // Refused before anything was stored (step 2.19): the words come back and the screen says why.

@@ -139,6 +139,35 @@ class ComposeRouteTest {
         assertThat(opened).isEmpty()
     }
 
+    /**
+     * TC-TX-11: the row could not be marked failed, so the thread offers no Retry for an hour and the screen must
+     * not say it does. Fakes; found by reading.
+     */
+    @Test
+    fun `a stored message with no Retry yet is not offered one`() {
+        gateway.failure = IllegalStateException("no SIM")
+        messages.recordSendOutcomeFailure = IllegalStateException("provider refused the update")
+        show()
+
+        compose.onNodeWithTag(ComposerTestTags.SEND).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("in about an hour", substring = true).assertExists()
+        compose.onNodeWithText("where you can try again", substring = true).assertDoesNotExist()
+    }
+
+    /** Where the row is marked failed, Retry is there now and the screen still says so. */
+    @Test
+    fun `a stored message marked failed can be tried again at once`() {
+        gateway.failure = IllegalStateException("no SIM")
+        show()
+
+        compose.onNodeWithTag(ComposerTestTags.SEND).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("where you can try again", substring = true).assertExists()
+    }
+
     private fun show(
         address: String? = "+919876500000",
         onSent: (Long) -> Unit = {},

@@ -1,5 +1,6 @@
 package app.smsorganizer.feature.inbox.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -68,6 +69,7 @@ internal fun SelectionTopBar(
     onMuteSelected: () -> Unit,
     moveTargets: List<Category>,
     onMoveSelected: (Category) -> Unit,
+    onMarkSelectedUnread: () -> Unit = {},
     contact: ContactTarget? = null,
     onContact: (ContactTarget) -> Unit = {},
 ) {
@@ -125,6 +127,7 @@ internal fun SelectionTopBar(
                 muted,
                 onMuteSelected,
                 onMarkSelectedRead,
+                onMarkSelectedUnread,
                 moveTargets,
                 onMoveSelected,
                 contact,
@@ -134,11 +137,25 @@ internal fun SelectionTopBar(
     )
 }
 
+/** One entry of the selection menu: its words, its test tag, and what it does. */
+@Composable
+private fun MenuAction(
+    @StringRes label: Int,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
+    )
+}
+
 /**
- * Pin / Unpin, Mute / Unmute and Mark read, then -- when some selected row has a sender that can be
- * moved -- the sender's group: a header that says whose messages it moves, and one entry per tab the selection is not
- * already in (FR-S5). The group is absent, not disabled, for a selection of groups: for a group
- * it is "never", not "not yet".
+ * Pin / Unpin, Mute / Unmute, Mark read and Mark unread (FR-M10, step 2.35), then -- when some selected row
+ * has a sender that can be moved -- the sender's group: a header that says whose messages it moves, and one
+ * entry per tab the selection is not already in (FR-S5). The group is absent, not disabled, for a selection
+ * of groups: for a group it is "never", not "not yet".
  */
 @Composable
 private fun SelectionMenu(
@@ -153,6 +170,7 @@ private fun SelectionMenu(
     muted: Boolean,
     onMute: () -> Unit,
     onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
     moveTargets: List<Category>,
     onMove: (Category) -> Unit,
     contact: ContactTarget?,
@@ -170,30 +188,22 @@ private fun SelectionMenu(
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         ScopeHeader(pluralStringResource(DesignR.plurals.scope_conversations, count, count))
-        DropdownMenuItem(
-            text = { Text(stringResource(if (pinned) R.string.inbox_unpin else R.string.inbox_pin)) },
-            onClick = {
-                open = false
-                onPin()
-            },
-            modifier = Modifier.testTag(InboxTestTags.PIN_SELECTED),
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(if (muted) R.string.inbox_unmute else R.string.inbox_mute)) },
-            onClick = {
-                open = false
-                onMute()
-            },
-            modifier = Modifier.testTag(InboxTestTags.MUTE_SELECTED),
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.inbox_mark_read)) },
-            onClick = {
-                open = false
-                onMarkRead()
-            },
-            modifier = Modifier.testTag(InboxTestTags.MARK_SELECTED_READ),
-        )
+        MenuAction(if (pinned) R.string.inbox_unpin else R.string.inbox_pin, InboxTestTags.PIN_SELECTED) {
+            open = false
+            onPin()
+        }
+        MenuAction(if (muted) R.string.inbox_unmute else R.string.inbox_mute, InboxTestTags.MUTE_SELECTED) {
+            open = false
+            onMute()
+        }
+        MenuAction(R.string.inbox_mark_read, InboxTestTags.MARK_SELECTED_READ) {
+            open = false
+            onMarkRead()
+        }
+        MenuAction(R.string.inbox_mark_unread, InboxTestTags.MARK_SELECTED_UNREAD) {
+            open = false
+            onMarkUnread()
+        }
         contact?.let { target ->
             ContactItem(target) {
                 open = false

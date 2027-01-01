@@ -262,6 +262,10 @@ private class BenchmarkMessageRepository : MessageRepository {
 
     override suspend fun markMessagesRead(refs: List<MessageRef>) = error("The benchmark does not mark messages read")
 
+    override suspend fun markMessagesUnread(refs: List<MessageRef>) = error("The benchmark does not mark unread")
+
+    override suspend fun latestReceivedOf(threadId: Long): MessageStamp? = error("The benchmark does not mark unread")
+
     override suspend fun markAllRead() = error("The benchmark does not mark messages read")
 
     override suspend fun insertOutgoing(sms: OutgoingSms): Message = error("The benchmark does not send")
