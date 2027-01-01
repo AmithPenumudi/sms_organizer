@@ -66,6 +66,7 @@ class ConversationViewModel(
     deleteMessages: DeleteMessages,
     markRead: MarkRead,
     markUnread: MarkUnread,
+    probe: Int,
     markConversationRead: MarkConversationRead,
     simRepository: SimRepository,
     private val explainCategory: ExplainCategory,
