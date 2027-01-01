@@ -13,9 +13,12 @@ import app.smsorganizer.core.model.ScanState
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SmsInput
 import app.smsorganizer.core.model.ref
-import kotlinx.coroutines.flow.first
 
-/** How far a scan has got. [total] is an estimate (every message in every thread). */
+/**
+ * How far a scan has got: [processed] messages passed of the [total] **this run** has to pass (step 2.32). A scan
+ * resumed from a checkpoint counts from 0 against what is left, not against the whole inbox. [total] is 0 when the
+ * provider could not say, which draws no bar rather than a wrong one.
+ */
 data class ScanProgress(
     val processed: Int,
     val total: Int,
@@ -70,7 +73,7 @@ class ScanInbox(
         var state = scanState.state()?.takeIf { it.classifierVersion == CLASSIFIER_VERSION } ?: freshState()
         if (state.completedAt != null) return
 
-        val total = estimateTotal()
+        val total = estimateTotal(state)
         var processed = 0
         val labeller = MessageLabeller(contacts, classify, labels, now, reportFailure)
 
@@ -188,8 +191,9 @@ class ScanInbox(
         return page.filter { it.id > checkpoint || it in stale }
     }
 
-    private suspend fun estimateTotal(): Int =
-        runCatching { messages.observeConversations().first().sumOf { it.messageCount } }
+    /** What this run has to pass: every row above each table's checkpoint; the whole inbox for a fresh scan. */
+    private suspend fun estimateTotal(from: ScanState): Int =
+        runCatching { MessageKind.entries.sumOf { messages.countAbove(it, from.lastIdOf(it)) } }
             .onFailure { reportFailure("scanTotal", it) }
             .getOrDefault(0)
 
