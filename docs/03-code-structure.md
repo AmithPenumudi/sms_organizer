@@ -129,6 +129,15 @@ kinds of notification would otherwise read the gap as an oversight, and the
 place to tell them is the screen, not this file -- they never open this file.
 What this file records is why the row is built the way it is.
 
+**`ScopeHeader` moved into `core:designsystem` in step 2.37**, with the two strings it draws.
+Both the conversation's overflow menu and the inbox's selection menu label their groups with it,
+and both had written it out themselves — the same composable character for character, over
+verbatim copies of the same two strings. The header exists so that nobody blocks a sender
+thinking they archived a thread (docs/02 §4.4), which is a promise about *wording*, and a promise
+about wording kept in two places is one that drifts. It takes a resolved `String` rather than a
+`@StringRes Int`, because the inbox's copy has to be a plural over the number of selected
+conversations while the conversation's is always one.
+
 `isDarkTheme(ThemePreference)` was added to `core:designsystem` in step 1.8, for
 the reason `formatConversationTimestamp` is there: it is the mapping from a
 value in `core:model` to something this module draws with, and it is the one
