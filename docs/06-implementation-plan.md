@@ -3438,3 +3438,27 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Watch for the legitimate repeat:** an id may appear many times in prose, in a heading, or in section 7.2 beside a mutant. Only a **table row** declares a test. A check that counts prose mentions will fire constantly and be switched off, which is worse than no check.
 - **No ADR:** no decision changed.
 - **Done when:** a duplicated row is added locally and the gate step is **seen to fail naming the id**, then removed and seen to pass -- red before green, against the real file, not a fixture.
+
+### 2.48 Do not invite a retry that is not there yet (TC-TX-11)
+- **Why:** the composer says **"Not sent. The message is saved in its conversation, where
+  you can try again."** `SendMessage`'s own comment says what actually happens: *"The row
+  stays in the outbox, where **an hour makes it retryable** (ADR-0059)."* So for up to an
+  hour the person follows that sentence into the thread and **finds nothing to press**, in
+  the thread or on the scheduled notification. The message is wrong precisely in the window
+  it is shown.
+- **Not a regression from step 2.47.** The string and the hour both predate it;
+  `compose_send_failed_stored` is on `main` before #180. What 2.47 changed is how often the
+  stored branch is reached, so it **widened an existing hole rather than cutting one**. Say
+  that in the PR: a step that claims to fix a regression it did not cause misleads the next
+  reader about when the fault began.
+- **Found by reading, not by running.** Rule 11 is met by the test this step requires, not
+  by the report. **Watch it fail first**, and if it passes, stop and say the reading was
+  wrong.
+- **Scope is the words or the wait, not both.** Either the composer stops promising a retry
+  that is not available yet, or the row becomes retryable at once on this path. **Do not do
+  both, and do not change ADR-0059's hour without an ADR** -- the hour exists to stop a
+  failing send being hammered, and that reason has not gone away.
+- **Look at the scheduled notification too**, which the same sentence misleads, before
+  deciding which side to change.
+- **Done when:** the test is seen red then green, and the PR names which of the two it
+  changed and why the other was left.
