@@ -13,7 +13,7 @@ import app.smsorganizer.core.model.ContactTarget
  * already has (FR-M17, TC-CONT-01).
  *
  * Here rather than in either screen for the reason [copyToClipboard] is here:
- * two screens offer this -- an inbox row's long press and the open thread's app
+ * two screens offer this -- the inbox's selection menu and the open thread's app
  * bar -- a feature may not import another feature (docs/03 §1), and an intent
  * built in one copy of the code and corrected in the other is exactly the drift
  * this module exists to prevent. It takes a `ContactTarget` and a `Context`, so
