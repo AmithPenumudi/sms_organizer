@@ -383,8 +383,8 @@ class ScanInboxTest {
         }
 
     /**
-     * Both tables, each against **its own** checkpoint. The numbers are not symmetric on purpose: SMS has 2 left and MMS
-     * has 2 left (total 4), while the same checkpoints swapped would leave 5 and 0.
+     * Both tables, each against **its own** checkpoint. The numbers are not symmetric on purpose: SMS has 2 left and
+     * MMS has 2 left (total 4), while the same checkpoints swapped would leave 5 and 0.
      */
     @Test
     fun `the total is every table's rows above that table's own checkpoint`() =

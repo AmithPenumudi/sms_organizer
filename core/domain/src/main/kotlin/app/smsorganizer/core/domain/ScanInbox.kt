@@ -15,9 +15,9 @@ import app.smsorganizer.core.model.SmsInput
 import app.smsorganizer.core.model.ref
 
 /**
- * How far a scan has got: [processed] messages passed of the [total] **this run** has to pass (step 2.32). A scan resumed
- * from a checkpoint counts from 0 against what is left, not against the whole inbox. [total] is 0 when the provider
- * could not say, which draws no bar rather than a wrong one.
+ * How far a scan has got: [processed] messages passed of the [total] **this run** has to pass (step 2.32). A scan
+ * resumed from a checkpoint counts from 0 against what is left, not against the whole inbox. [total] is 0 when the
+ * provider could not say, which draws no bar rather than a wrong one.
  */
 data class ScanProgress(
     val processed: Int,
@@ -150,7 +150,7 @@ class ScanInbox(
         return state
     }
 
-    /** What this run has to pass: every row above each table's checkpoint, which is the whole inbox for a fresh scan. */
+    /** What this run has to pass: every row above each table's checkpoint; the whole inbox for a fresh scan. */
     private suspend fun estimateTotal(from: ScanState): Int =
         runCatching { MessageKind.entries.sumOf { messages.countAbove(it, from.lastIdOf(it)) } }
             .onFailure { reportFailure("scanTotal", it) }

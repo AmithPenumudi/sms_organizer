@@ -380,8 +380,9 @@ interface MessageRepository {
     suspend fun count(kind: MessageKind): Int
 
     /**
-     * How many rows of [kind] have an `_id` above [afterId] -- what a scan resumed from that checkpoint still has to read
-     * (step 2.32). [count] asks for the whole table, which is the wrong total for a scan that has already done part of it.
+     * How many rows of [kind] have an `_id` above [afterId] -- what a scan resumed from that checkpoint still has to
+     * read (step 2.32). [count] asks for the whole table, which is the wrong total for a scan that has already done
+     * part of it.
      * Counts **every** row, as [page] returns every row, so the number is the one the scan will pass over.
      *
      * **Throws** when the provider cannot answer, like [count]: an unreadable table is never an empty one.
