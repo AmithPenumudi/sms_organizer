@@ -12,6 +12,7 @@ import app.smsorganizer.core.model.Category
 import app.smsorganizer.core.model.Classification
 import app.smsorganizer.core.model.LabelWrite
 import app.smsorganizer.core.model.MessageKind
+import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.SenderBlockKey
 import app.smsorganizer.core.model.SenderBlockKind
@@ -42,7 +43,11 @@ import kotlinx.coroutines.withContext
  *
  * Failures are not caught here. The caller decides what a database that cannot
  * be opened costs (`ClassifyAndNotify`: the label, never the notification).
+ *
+ * `TooManyFunctions` is suppressed for the reason `LabelRepository` is: it implements that port, and the split the rule
+ * asks for (`LabelMaintenance`) is the one that can delete.
  */
+@Suppress("TooManyFunctions")
 class RoomLabelRepository(
     private val database: () -> AppDatabase,
     private val io: CoroutineDispatcher,
@@ -69,17 +74,21 @@ class RoomLabelRepository(
         }
 
     override suspend fun classificationsOf(refs: List<MessageRef>): Map<MessageRef, Classification> =
+        storedLabels(refs).associate { it.message to it.classification }
+
+    override suspend fun classifiedAtOf(refs: List<MessageRef>): Map<MessageRef, Long> =
+        storedLabels(refs).associate { it.message to it.classifiedAt }
+
+    /** The labels these messages have, a batch of ids per query; a message with none is simply absent. */
+    private suspend fun storedLabels(refs: List<MessageRef>): List<MessageLabel> =
         withContext(io) {
             val dao = database().messageLabels()
-            buildMap {
-                for (kind in MessageKind.entries) {
-                    for (ids in refs.filter { it.kind == kind }.map { it.id }.chunked(LABEL_BATCH)) {
-                        for (row in dao.labelsOf(kind.name, ids)) {
-                            val label = row.toModel()
-                            put(label.message, label.classification)
-                        }
-                    }
-                }
+            MessageKind.entries.flatMap { kind ->
+                refs
+                    .filter { it.kind == kind }
+                    .map { it.id }
+                    .chunked(LABEL_BATCH)
+                    .flatMap { ids -> dao.labelsOf(kind.name, ids).map { it.toModel() } }
             }
         }
 

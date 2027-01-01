@@ -306,6 +306,18 @@ class FireScheduledMessageTest {
             assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.SENT)
         }
 
+    /** TC-TX-11: that notification's Retry would do nothing for an hour, so it is not offered (step 2.48). */
+    @Test
+    fun `the notification offers no Retry when the failure could not be recorded`() =
+        runTest {
+            gateway.failure = IllegalStateException("no SIM")
+            messages.recordSendOutcomeFailure = IllegalStateException("provider refused the update")
+            // The fake stores no row to read back, so the notification is asked for with the stored message.
+            fire(scheduled())
+
+            assertThat(appNotifier.sendFailures.single().retryNow).isFalse()
+        }
+
     /**
      * **The double Retry, closed** (ADR-0024 decision 7). The message is stored and handed over; the radio then
      * refuses.

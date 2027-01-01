@@ -159,6 +159,7 @@ class SystemNotifier(
     override fun notifySendFailed(
         message: Message,
         displayName: String,
+        retryNow: Boolean,
     ) {
         // Inline in both posts rather than extracted, although it is the same
         // four lines twice: lint's MissingPermission check reads one function at
@@ -192,7 +193,8 @@ class SystemNotifier(
                 .setContentText(message.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
                 .setContentIntent(openConversation(message.threadId))
-                .addAction(retryAction(message.id))
+                // Not drawn where it would do nothing (step 2.48).
+                .apply { if (retryNow) addAction(retryAction(message.id)) }
                 .build()
 
         manager.notify(SEND_FAILED_TAG, notificationId(message.id), notification)

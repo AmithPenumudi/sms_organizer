@@ -74,8 +74,9 @@ class InboxScanWorker(
  * observes**, so the inbox's "organising your messages" bar (which watches [InboxScanWorker.UNIQUE_NAME]) never shows
  * for it.
  *
- * Queued **once per process** and **after a delay**, so that the two page reads it makes do not compete with the
- * inbox's own first read, which is what a cold open waits for. The delay is a choice to stay out of that path, not a
+ * Queued **once per process** and **after a delay**, so that the page reads it makes (per table, the window under the
+ * checkpoint and the read above it, step 2.31) do not compete with the inbox's own first read, which is what a cold
+ * open waits for. The delay is a choice to stay out of that path, not a
  * measurement.
  */
 class InboxCatchUpWorker(

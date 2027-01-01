@@ -33,6 +33,7 @@ have been done already.
   something is new, one label write per page. Whether that is visible on a large inbox is **not measured**: `docs/07` §5 says CI cannot see provider-bound cost, and this adds some.
 - **Not covered: a message whose id is *at or below* the checkpoint.** A provider that reuses ids after a delete can put a genuinely new message below it, and this does not see it.
   **What the platform does with ids after a delete-all is not established**; that is step 2.8f (the restore rebuild), which also owns the orphan labels. Device row 2.8d-a measures it.
+  **Update, step 2.31:** device row 2.8d-a answered the first half on an emulator -- `content://sms` reuses ids -- and the case is **not** step 2.8f's (its restore check samples the lowest labels and triggers on a majority; this makes one wrong label at the top). `catchUp` now also reads a bounded window under each checkpoint (docs/06 §2.31). This decision, *when* the scan looks again, is unchanged.
 - **Not covered: a conversation that began before the checkpoint and was never labelled.** A forward gap does not look backwards.
 - **Not covered: a label that exists and is wrong.** That is `CLASSIFIER_VERSION`'s job.
 

@@ -37,9 +37,12 @@ class ScheduledProblems(
      * bubble**, so it gets the ordinary failure notification (with its own Retry) and the scheduled row is `SENT`
      * (ADR-0024 decision 7). The user was not looking at the screen, which is why this is said here at all.
      */
-    suspend fun handedOffButRefused(stored: Message) {
+    suspend fun handedOffButRefused(
+        stored: Message,
+        retryNow: Boolean,
+    ) {
         guarded("notifyScheduledRefused") {
-            notifier.notifySendFailed(stored, contacts.lookup(stored.address)?.name ?: stored.address)
+            notifier.notifySendFailed(stored, contacts.lookup(stored.address)?.name ?: stored.address, retryNow)
         }
     }
 

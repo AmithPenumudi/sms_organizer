@@ -3047,7 +3047,7 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - Found by reading the `docs/04` restore row against the code: only the scan, an import and our own receiver write labels, and a completed scan never runs again, so a message that entered the provider by any other path (above all every message another default SMS app receives) was **never labelled**; a conversation that began after the scan has no cache entry and reads as Personal. `ExplainCategory` already names that state (`NOT_SORTED_YET`).
 - `ScanInbox.catchUp()` reads each table from its own checkpoint, labels with the scan's `MessageLabeller`, moves the checkpoint, **leaves `completedAt` alone** and deletes nothing; `InboxCatchUpWorker` runs it silently, once per process, 60 s after queueing, from the same call that queues the scan and only when no scan is needed.
 - **Done when:** TC-SCAN-03..09 pass with their mutants applied and each seen to kill its test, and device row 2.8d-a is run.
-- **Not built, by design:** a message whose id is at or below the checkpoint, and the restore's orphan labels: step **2.8f**, which waits on 2.8d-a (what the platform does with ids after a delete-all is not established). **Cost, named and not measured:** two page reads per process in the background; `07` §5 says CI cannot see provider cost.
+- **Not built, by design, at 2.8d:** a message whose id is at or below the checkpoint, and the restore's orphan labels: step **2.8f**, which waits on 2.8d-a (what the platform does with ids after a delete-all is not established). **Step 2.31 later built the first of the two**, and found that 2.8f could not have: see §2.31. **Cost, named and not measured:** two page reads per process in the background; `07` §5 says CI cannot see provider cost.
 ### 2.8i The first read is not held for the re-query debounce (TC-PERF-05, TC-READ-10)
 - **The defect, read from `main` at `abed531`.** `TelephonyMessageRepository.observe()` registered its observer, sent its own first trigger, and sent the whole flow through `debounce(150)`, so every cold open waited the full window **before it issued its first query**. The debounce exists because one incoming SMS fires the observer several times (docs/03 §3.3); at registration no notification has arrived and there is nothing to collapse. **This is argued from what the mechanism is for, not from a timing number, and none is claimed.**
 - **The fix.** One `callbackFlow` still registers the observer and then sends its first trigger, in that order within one coroutine; the triggers are typed (`INITIAL`, `CHANGE`) and `debounce { if INITIAL 0 else 150 }` gives the first none and every change the whole window. Global to `observe()`: both callers (`observeConversations`, `observeMessages`) are on the same URI and neither has a reason to delay its first read.
@@ -3295,12 +3295,16 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - `tools/smoke/instrumented.sh` printed the first four lines of a trace. It now prints an excerpt that keeps our own frames (ADR-0057).
 - **Done when:** `test-instrumented.sh` shows a frame of ours from below line 4, and every mutant in `mutants-instrumented.py` fails it.
 
-### 2.31 The catch-up does not rest on message ids only going up (step id allocated by the coordinator; `TC-SCAN-17`; ADR-0058)
-- **Why:** `content://sms` **reuses** ids after a delete, and `content://mms` does not -- observed 2026-12-30 (docs/07 row 2.8d-a). `catchUp` looks forward from a checkpoint only (`ScanInbox.kt`:110), so a message arriving on a reused id below the checkpoint is never looked at. Observed two-way, with a fresh id as the control: the fresh one was picked up and moved to its tab, the reused one stayed in Personal.
-- **Scope:** the catch-up stops resting on ids being monotonic. State the precondition in the ADR rather than talking it up: only ids at the **top** are reused (the next is max+1), so it needs the newest message deleted and then a message arriving while another app holds the role. Deleting older messages frees nothing.
-- **Not an amendment to ADR-0016:** that decision, and the comment at `ScanInbox.kt`:34, govern *when* a scan runs. The forward-only read is a separate claim and the code already names it open at :107. ADR-0058 answers an open question; it does not overturn a decision.
-- **Step 2.8f does not cover this, although a comment in the code hands it the case:** `RebuildAfterRestore` samples the lowest 200 labels per table and triggers on a simple majority being wrong; this defect produces one wrong label at the top of the table. Wrong end, and three orders of magnitude below the trigger. That comment is wrong and goes with this step.
-- **Done when:** `TC-SCAN-17` passes and has been seen to fail against the pre-fix code.
+### 2.31 The catch-up does not rest on message ids only going up (step id allocated by the coordinator; `TC-SCAN-17`)
+- **Why:** `content://sms` **reuses** ids after a delete, and `content://mms` does not -- observed 2026-12-30 (docs/07 row 2.8d-a). `catchUp` looked forward from a checkpoint only, so a message arriving on a reused id below the checkpoint was never looked at. Observed two-way, with a fresh id as the control: the fresh one was picked up and moved to its tab, the reused one stayed in Personal.
+- **Built:** `catchUp` reads a bounded window **under** each checkpoint (`ScanInbox.REUSE_WINDOW`, 500 ids) as well as above it, and relabels the messages in it whose label cannot be about them: none stored, or one written **before the message arrived** (`LabelRepository.classifiedAtOf`, a new port method answered from the label table that is already read whole -- no schema change, no migration). A label as new as its message is left alone; the checkpoint is never moved down, and is only written when it moved.
+- **Two cases, and only one was seen.** (a) A reused id with **no label** -- **what was observed**. (b) A reused id whose deleted predecessor's label is **still stored** (another app deleted it): **not observed**; it is covered because a relabel *replaces*, so the stale label is overwritten at no extra cost, and nothing was added whose only reason is (b). `classificationsOf` and `RebuildAfterRestore`'s thread comparison both miss it, and only the label's age gives it away. Both have a test; a test fixture shows the code does it and no phone has shown it happens.
+- **The precondition, stated and not talked up.** Only ids at the **top** are reused (the next is max+1), so a reused id sits within as many ids of the checkpoint as there were newest messages deleted. A reuse deeper than the window is **not seen**: it takes deleting 500 of the newest messages and then receiving one. Deleting older messages frees nothing.
+- **Cost: counted, not timed.** A launch used to make one empty read per table. It now makes, per table, one read of the window and the empty read above it (`TC-SCAN-05` asserts the exact reads), one `classifiedAtOf` query per page that reaches below the checkpoint, and writes nothing when nothing is stale. **No timing was taken**: JVM tests use fakes that cannot time a provider and no phone was available. Cold start on the owner's phone was 9.1-9.6 s against NFR-4's 1 s (rows 2.8e-a, 2.8k-a), so the extra reads may not be assumed free; the pass is silent, once per process and 60 s after start, which is why it is off the cold-open path -- a reason, not a measurement.
+- **ADR-0061** records the choice, because it reverses a pre-commitment (docs/04 said a `label_fingerprint` column would be added if testing showed reuse) and names what the window gives up: a guarantee at any depth. **ADR-0016 is not amended** (it governs *when* a scan runs), and **ADR-0058 stays reserved and unwritten**: an ADR asserting what a platform does with ids is unfalsifiable by anything in this repository, so the observation lives in this step and in docs/07 row 2.8d-a, with its date and build (rule 15).
+- **Step 2.8f does not cover this, although a comment in the code handed it the case, and that comment was wrong:** `RebuildAfterRestore` samples the lowest 200 labels per table and triggers on a simple majority being wrong; this defect produces one wrong label at the top. Wrong end of the table, and three orders of magnitude below its trigger. The sentence is removed from `ScanInbox`.
+- **`label_fingerprint` (docs/04 §3) was never built, and docs/04 said in the present tense that it was.** That sentence is corrected in this step (the worse half of the find). A fingerprint would catch a reuse of any depth, at the cost of a schema change, a migration and an instrumented `TC-DB-02`; ADR-0061 records why the window was chosen.
+- **Done when:** `TC-SCAN-17` passes and has been seen to fail against the pre-fix code (docs/07 §3.11, "Step 2.31").
 - **Not established:** whether a Pixel's provider recycles ids the same way. The observation is an API 34 emulator's, which is why docs/07 row 2.8d-a stays open.
 
 ### 2.32 A resumed first scan reports progress honestly (step id allocated by the coordinator; `TC-SCAN-18`)
@@ -3462,3 +3466,26 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
   deciding which side to change.
 - **Done when:** the test is seen red then green, and the PR names which of the two it
   changed and why the other was left.
+### 2.46 The reply box keeps its words when the send cannot be stored (TC-TX-09)
+- **Why:** observed on 2027-01-01, in a temporary JVM test with a fake provider whose
+  insert throws: the reply box is **cleared**, nothing is stored, and **no notice
+  appears**. The words the person typed are gone and nothing tells them so. This is a
+  real observation, not an inference, and it satisfies rule 11 -- but it was seen in a
+  **throwaway test that no longer exists**, which is the weakest form an observation can
+  take: nobody else can reproduce it from the repository as it stands.
+- **Scope:** when storing an outgoing message throws, the composer **keeps its text** and
+  the person is **told it was not sent**. Nothing else. Do not add a guard to the other
+  throw sites on the send path -- rule 11 rejects a guard for a fault nobody has seen, and
+  this step names exactly one.
+- **The first task is to make the observation permanent.** Commit the test that was thrown
+  away, against the real composer and the real store call, and **watch it fail on today's
+  code** -- the reply box empty and no notice -- before any fix. An observation that lives
+  only in a deleted test is a claim, not evidence. If the committed test passes first time,
+  stop: the fault is not what was reported and the step needs rewriting, not a fix.
+- **Not a device finding.** Say so in the PR. It has not been seen on a phone, and a JVM
+  fake throwing is not proof that the provider throws there in practice; what it proves is
+  that *if* it throws, the words are lost silently. That is enough to fix and not enough to
+  claim as a field fault.
+- **No ADR:** no decision changed.
+- **Done when:** the committed test is seen red then green, and the PR names which throw it
+  covers and which it deliberately does not.
