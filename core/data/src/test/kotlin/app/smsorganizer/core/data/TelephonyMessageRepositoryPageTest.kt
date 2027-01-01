@@ -105,6 +105,45 @@ class TelephonyMessageRepositoryPageTest {
             assertThat(second.map { it.id }).containsExactly(3L, 4L)
         }
 
+    // ---- countAbove (step 2.32): how much a scan resumed from a checkpoint still has to read ----
+
+    @Test
+    fun `countAbove counts the rows above the id, and not the id itself`() =
+        runTest {
+            provider.messages = (1L..5L).map { sms(it) }
+
+            assertThat(repository().countAbove(MessageKind.SMS, afterId = 0)).isEqualTo(5)
+            assertThat(repository().countAbove(MessageKind.SMS, afterId = 2)).isEqualTo(3)
+            assertThat(repository().countAbove(MessageKind.SMS, afterId = 5)).isEqualTo(0)
+        }
+
+    @Test
+    fun `countAbove asks one table and not the other`() =
+        runTest {
+            provider.messages = (1L..3L).map { sms(it) }
+            provider.mmsMessages = listOf(mmsRow(1), mmsRow(2))
+
+            assertThat(repository().countAbove(MessageKind.SMS, afterId = 0)).isEqualTo(3)
+            assertThat(repository().countAbove(MessageKind.MMS, afterId = 0)).isEqualTo(2)
+            assertThat(repository().countAbove(MessageKind.MMS, afterId = 1)).isEqualTo(1)
+        }
+
+    /** A count reads no text: it is asked on every scan, over the whole of a table. */
+    @Test
+    fun `countAbove reads only the id column`() =
+        runTest {
+            provider.messages = listOf(sms(1))
+            provider.mmsMessages = listOf(mmsRow(1))
+
+            repository().countAbove(MessageKind.SMS, afterId = 0)
+            val smsQuery = provider.queries.last()
+            repository().countAbove(MessageKind.MMS, afterId = 0)
+            val mmsQuery = provider.queries.last()
+
+            assertThat(smsQuery.projection).containsExactly(Telephony.Sms._ID)
+            assertThat(mmsQuery.projection).containsExactly(Telephony.Mms._ID)
+        }
+
     private fun TestScope.repository() =
         TelephonyMessageRepository(
             ApplicationProvider.getApplicationContext<Context>(),

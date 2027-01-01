@@ -398,6 +398,19 @@ interface MessageRepository {
     suspend fun count(kind: MessageKind): Int
 
     /**
+     * How many rows of [kind] have an `_id` above [afterId] -- what a scan resumed from that checkpoint still has to
+     * read (step 2.32). [count] asks for the whole table, which is the wrong total for a scan that has already done
+     * part of it.
+     * Counts **every** row, as [page] returns every row, so the number is the one the scan will pass over.
+     *
+     * **Throws** when the provider cannot answer, like [count]: an unreadable table is never an empty one.
+     */
+    suspend fun countAbove(
+        kind: MessageKind,
+        afterId: Long,
+    ): Int
+
+    /**
      * Which of [ids] are still in the provider's [kind] table, for reconcile
      * (ADR-0019). Asked about **named** rows and never "list everything", so a
      * provider that answers nothing cannot be mistaken for one that was emptied.

@@ -561,6 +561,18 @@ class FakeMessageRepository : MessageRepository {
         return pageable.count { it.kind == kind }
     }
 
+    /** Every [countAbove] question as `(kind, afterId)`, in order. */
+    val countAboveQueries = mutableListOf<Pair<MessageKind, Long>>()
+
+    override suspend fun countAbove(
+        kind: MessageKind,
+        afterId: Long,
+    ): Int {
+        countAboveQueries += kind to afterId
+        countFailure?.let { throw it }
+        return pageable.count { it.kind == kind && it.id > afterId }
+    }
+
     /** Set to make [threadIdsOf] throw, as a provider with no role or no permission does. */
     var threadIdsFailure: Throwable? = null
 

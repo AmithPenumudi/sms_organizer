@@ -245,6 +245,11 @@ private class BenchmarkMessageRepository : MessageRepository {
 
     override suspend fun count(kind: MessageKind): Int = error("The benchmark does not export")
 
+    override suspend fun countAbove(
+        kind: MessageKind,
+        afterId: Long,
+    ): Int = error("The benchmark does not scan")
+
     override suspend fun existingIds(
         kind: MessageKind,
         ids: List<Long>,

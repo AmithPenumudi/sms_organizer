@@ -3310,7 +3310,12 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 ### 2.32 A resumed first scan reports progress honestly (step id allocated by the coordinator; `TC-SCAN-18`)
 - **Why:** FR-S6 requires the first scan to show progress. A resumed scan restarts its count at 0 while the total stays the whole inbox, so the bar reports less done than is done; on a large inbox it reads as a scan that has made no progress at all. Observed 2026-12-30 in the same sitting.
 - **Scope:** progress is reported against the work this run still has, or the checkpoint is counted into what is already finished. Either satisfies FR-S6; choosing between them is this step's job and needs no ADR.
-- **Done when:** `TC-SCAN-18` passes and has been seen to fail against the pre-fix code.
+- **Built -- the first option, chosen, and why.** Progress is reported **against the work this run still has**: `processed` counts from 0 and `total` is the sum over both tables of the rows above **that table's own checkpoint** (`MessageRepository.countAbove`). Counting the checkpoint into what is finished would need the same new read *and* a second count of each whole table, for a bar that would then resume at 60% instead of at 0%; the user sees "N of M" and a bar, and both are now true of this run. A fresh scan is the same code with checkpoints of 0, so its total is the whole of both tables.
+- **The total's source changed, and that is a behaviour change to say out loud:** it was the sum of the conversations' message counts (an estimate of every message in every thread); it is now the provider's row count of each table above the checkpoint, which is **the number of rows the scan will walk** (it passes sent messages and waiting MMS too). The two can differ; the new one is the quantity `processed` counts in.
+- **`countAbove` is new:** nothing counted rows above an id (`count(kind)` is the whole table). Two implementations that query only `_id` (`TelephonySmsDataSource`, `TelephonyMmsDataSource`), the fake, and the benchmark override (which cannot scan).
+- **Unchanged on purpose:** a count that fails still reports `scanTotal` and yields a total of 0, which draws no bar (`total > 0` is what the inbox checks) and does not stop the scan.
+- **Cost, counted not timed:** two `COUNT`-by-cursor queries (ids only) once per scan run, not per launch; **not timed on a device**.
+- **Done when:** `TC-SCAN-18` passes and has been seen to fail against the pre-fix code (docs/07 §3.11, "Step 2.32").
 - **Not cosmetic, and recorded as such because it was first called so:** FR-S6 names progress as a requirement, and a resumed scan is exactly what the walkthrough's B5 exercises, so this is that row's own result rather than an aside to it.
 
 ### 2.33 A refusal the user cannot see is a defect (step id allocated by the coordinator; `TC-CLEAN-05`, `TC-MMS-07`, `TC-TX-07`, `TC-TX-08`; ADR-0059; `docs/10` rule 16)
@@ -3445,3 +3450,105 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Watch for the legitimate repeat:** an id may appear many times in prose, in a heading, or in section 7.2 beside a mutant. Only a **table row** declares a test. A check that counts prose mentions will fire constantly and be switched off, which is worse than no check.
 - **No ADR:** no decision changed.
 - **Done when:** a duplicated row is added locally and the gate step is **seen to fail naming the id**, then removed and seen to pass -- red before green, against the real file, not a fixture.
+
+### 2.46 The reply box keeps its words when the send cannot be stored (TC-TX-09)
+- **Why:** observed on 2027-01-01, in a temporary JVM test with a fake provider whose
+  insert throws: the reply box is **cleared**, nothing is stored, and **no notice
+  appears**. The words the person typed are gone and nothing tells them so. This is a
+  real observation, not an inference, and it satisfies rule 11 -- but it was seen in a
+  **throwaway test that no longer exists**, which is the weakest form an observation can
+  take: nobody else can reproduce it from the repository as it stands.
+- **Scope:** when storing an outgoing message throws, the composer **keeps its text** and
+  the person is **told it was not sent**. Nothing else. Do not add a guard to the other
+  throw sites on the send path -- rule 11 rejects a guard for a fault nobody has seen, and
+  this step names exactly one.
+- **The first task is to make the observation permanent.** Commit the test that was thrown
+  away, against the real composer and the real store call, and **watch it fail on today's
+  code** -- the reply box empty and no notice -- before any fix. An observation that lives
+  only in a deleted test is a claim, not evidence. If the committed test passes first time,
+  stop: the fault is not what was reported and the step needs rewriting, not a fix.
+- **Not a device finding.** Say so in the PR. It has not been seen on a phone, and a JVM
+  fake throwing is not proof that the provider throws there in practice; what it proves is
+  that *if* it throws, the words are lost silently. That is enough to fix and not enough to
+  claim as a field fault.
+- **No ADR:** no decision changed.
+- **Done when:** the committed test is seen red then green, and the PR names which throw it
+  covers and which it deliberately does not.
+
+### 2.47 The new-message screen tells the truth about what was stored (TC-TX-10)
+- **Why:** `ComposeViewModel.onSend` catches **every** exception and reports
+  `SendFailure.NothingSaved`, which puts the typed words back in the box and says "Not
+  sent, and nothing was saved." The same file's own doc comment says what was intended:
+  *"Where nothing was stored the words come back; where the row is stored and marked
+  failed they stay in it, and the screen offers to open it, where its Retry is."*
+  **The comment describes two paths and the catch collapses them into one.** If the
+  provider stores the row and a later write throws, the person is told nothing was saved,
+  gets their words back, and sends again -- **two rows, and an SMS can go twice.** An SMS
+  costs money and the recipient sees both.
+- **The conversation screen already distinguishes these.** Step 2.46 introduces
+  `MessageNotStoredException` and pins that a post-store failure is *not* treated as
+  unsaved. The compose screen has the same shape and no such distinction, and that
+  asymmetry is the strongest evidence this is a gap rather than a reading error.
+- **Observed by reading, not by running.** Nobody has seen it happen. Rule 11 is satisfied
+  not by an incident but by the **committed test this step requires**: a fake whose store
+  succeeds and whose next write throws. **Watch it fail first** -- the screen saying
+  nothing was saved and the words returning. If it passes on today's code, stop and say so:
+  the reading was wrong and the step should be withdrawn, not worked around.
+- **Depends on step 2.46 (PR #177)**, which adds the exception this needs. Do not start
+  until it is on `main`, and do not invent a second exception type beside it.
+- **Scope:** the compose screen's send path only. Not the schedule path, which already
+  keeps its words deliberately, and not any other throw site.
+- **No ADR:** this restores the documented intent rather than changing a decision.
+- **Done when:** the committed test is red then green, and the PR states that the fault was
+  found by reading and has not been seen on a phone.
+
+### 2.48 Do not invite a retry that is not there yet (TC-TX-11)
+- **Why:** the composer says **"Not sent. The message is saved in its conversation, where
+  you can try again."** `SendMessage`'s own comment says what actually happens: *"The row
+  stays in the outbox, where **an hour makes it retryable** (ADR-0059)."* So for up to an
+  hour the person follows that sentence into the thread and **finds nothing to press**, in
+  the thread or on the scheduled notification. The message is wrong precisely in the window
+  it is shown.
+- **Not a regression from step 2.47.** The string and the hour both predate it;
+  `compose_send_failed_stored` is on `main` before #180. What 2.47 changed is how often the
+  stored branch is reached, so it **widened an existing hole rather than cutting one**. Say
+  that in the PR: a step that claims to fix a regression it did not cause misleads the next
+  reader about when the fault began.
+- **Found by reading, not by running.** Rule 11 is met by the test this step requires, not
+  by the report. **Watch it fail first**, and if it passes, stop and say the reading was
+  wrong.
+- **Scope is the words or the wait, not both.** Either the composer stops promising a retry
+  that is not available yet, or the row becomes retryable at once on this path. **Do not do
+  both, and do not change ADR-0059's hour without an ADR** -- the hour exists to stop a
+  failing send being hammered, and that reason has not gone away.
+- **Look at the scheduled notification too**, which the same sentence misleads, before
+  deciding which side to change.
+- **Done when:** the test is seen red then green, and the PR names which of the two it
+  changed and why the other was left.
+
+### 2.50 One test builder for ConversationViewModel, not one per class
+- **Why, and it is observed, not predicted.** Six test classes in `feature/conversation`
+  each keep their own private copy of the `ConversationViewModel` constructor call. When the
+  constructor gains a parameter, every copy must be updated -- and a test class written on a
+  branch that predates the change **merges cleanly and then does not compile**. This happened
+  **twice on 1 Jan** on one PR: first `RetrySend`'s trailing clock lambda, then `markUnread`
+  from step 2.35. Both were clean merges with no conflict marker; both were found only by a
+  merged-tree build.
+- **No `TC-` id, and that is deliberate.** This changes no behaviour, so it earns no row in
+  `docs/07` -- the catalogue records what the app does, not how the tests are wired. The
+  existing tests passing unchanged **is** the evidence. Do not invent an id to make it look
+  like a tested change.
+- **Rule 11 is satisfied by the two observations above.** Name them both in the PR, with the
+  two parameters and the fact that each merged clean. A reader in March needs to know this was
+  a measured cost, not a tidiness preference.
+- **The builder must not hide defaults.** Each test currently states the collaborators it
+  cares about. A shared builder that silently substitutes fakes for the rest would make a test
+  pass while saying nothing -- the vacuous pass this project keeps finding. **Required
+  collaborators stay required**; only genuinely inert ones get defaults, and the PR lists
+  which and why.
+- **Scope is `feature/conversation` only.** Other modules may have the same shape; do not
+  touch them in this step. One module proves the pattern.
+- **Done when:** the six classes share one builder, no test's meaning changed, the full module
+  suite passes unchanged, and adding a parameter to the constructor would now break exactly one
+  place. **Demonstrate that last claim** -- add a parameter locally, see one compile error, and
+  revert it.
