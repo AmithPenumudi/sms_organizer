@@ -3467,6 +3467,57 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Done when:** the committed test is seen red then green, and the PR names which throw it
   covers and which it deliberately does not.
 
+### 2.47 The new-message screen tells the truth about what was stored (TC-TX-10)
+- **Why:** `ComposeViewModel.onSend` catches **every** exception and reports
+  `SendFailure.NothingSaved`, which puts the typed words back in the box and says "Not
+  sent, and nothing was saved." The same file's own doc comment says what was intended:
+  *"Where nothing was stored the words come back; where the row is stored and marked
+  failed they stay in it, and the screen offers to open it, where its Retry is."*
+  **The comment describes two paths and the catch collapses them into one.** If the
+  provider stores the row and a later write throws, the person is told nothing was saved,
+  gets their words back, and sends again -- **two rows, and an SMS can go twice.** An SMS
+  costs money and the recipient sees both.
+- **The conversation screen already distinguishes these.** Step 2.46 introduces
+  `MessageNotStoredException` and pins that a post-store failure is *not* treated as
+  unsaved. The compose screen has the same shape and no such distinction, and that
+  asymmetry is the strongest evidence this is a gap rather than a reading error.
+- **Observed by reading, not by running.** Nobody has seen it happen. Rule 11 is satisfied
+  not by an incident but by the **committed test this step requires**: a fake whose store
+  succeeds and whose next write throws. **Watch it fail first** -- the screen saying
+  nothing was saved and the words returning. If it passes on today's code, stop and say so:
+  the reading was wrong and the step should be withdrawn, not worked around.
+- **Depends on step 2.46 (PR #177)**, which adds the exception this needs. Do not start
+  until it is on `main`, and do not invent a second exception type beside it.
+- **Scope:** the compose screen's send path only. Not the schedule path, which already
+  keeps its words deliberately, and not any other throw site.
+- **No ADR:** this restores the documented intent rather than changing a decision.
+- **Done when:** the committed test is red then green, and the PR states that the fault was
+  found by reading and has not been seen on a phone.
+
+### 2.48 Do not invite a retry that is not there yet (TC-TX-11)
+- **Why:** the composer says **"Not sent. The message is saved in its conversation, where
+  you can try again."** `SendMessage`'s own comment says what actually happens: *"The row
+  stays in the outbox, where **an hour makes it retryable** (ADR-0059)."* So for up to an
+  hour the person follows that sentence into the thread and **finds nothing to press**, in
+  the thread or on the scheduled notification. The message is wrong precisely in the window
+  it is shown.
+- **Not a regression from step 2.47.** The string and the hour both predate it;
+  `compose_send_failed_stored` is on `main` before #180. What 2.47 changed is how often the
+  stored branch is reached, so it **widened an existing hole rather than cutting one**. Say
+  that in the PR: a step that claims to fix a regression it did not cause misleads the next
+  reader about when the fault began.
+- **Found by reading, not by running.** Rule 11 is met by the test this step requires, not
+  by the report. **Watch it fail first**, and if it passes, stop and say the reading was
+  wrong.
+- **Scope is the words or the wait, not both.** Either the composer stops promising a retry
+  that is not available yet, or the row becomes retryable at once on this path. **Do not do
+  both, and do not change ADR-0059's hour without an ADR** -- the hour exists to stop a
+  failing send being hammered, and that reason has not gone away.
+- **Look at the scheduled notification too**, which the same sentence misleads, before
+  deciding which side to change.
+- **Done when:** the test is seen red then green, and the PR names which of the two it
+  changed and why the other was left.
+
 ### 2.50 One test builder for ConversationViewModel, not one per class
 - **Why, and it is observed, not predicted.** Six test classes in `feature/conversation`
   each keep their own private copy of the `ConversationViewModel` constructor call. When the
