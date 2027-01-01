@@ -484,6 +484,25 @@ class ComposeViewModelTest {
             assertThat(viewModel.uiState.value.sendFailure).isNull()
         }
 
+    /**
+     * TC-TX-10: the row is stored, the radio refuses, and marking the row failed throws too. The words are in the
+     * thread, so giving them back would put a second row and perhaps a second SMS there. Fakes; never seen on a phone.
+     */
+    @Test
+    fun `a failure after the row is stored is not reported as nothing saved`() =
+        runTest(dispatcher) {
+            gateway.failure = IllegalStateException("no SIM")
+            messages.recordSendOutcomeFailure = IllegalStateException("provider refused the update")
+            val viewModel = viewModel(address = "+919876500000", body = "dinner at 8?")
+
+            viewModel.onSend()
+            advanceUntilIdle()
+
+            assertThat(messages.sent).hasSize(1)
+            assertThat(viewModel.uiState.value.draft).isEmpty()
+            assertThat(viewModel.uiState.value.sendFailure).isInstanceOf(SendFailure.Stored::class.java)
+        }
+
     private fun viewModel(
         address: String? = null,
         body: String? = null,

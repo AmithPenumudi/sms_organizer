@@ -121,9 +121,29 @@ class SendMessage(
             // The row is already in the outbox. Left as it is, the bubble would sit on "sending" for ever with no
             // way to try again -- the conversation screen draws Retry from a failed row, so a refused send has to
             // leave one behind.
-            messages.recordSendOutcome(stored.id, SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+            recordRefusal(stored.id, refusal)
         }
         return if (refusal == null) SendAttempt.Handed(stored) else SendAttempt.Refused(stored, refusal)
+    }
+
+    /**
+     * A failure to record the refusal is kept with it, not thrown (step 2.47): the row exists, and a caller told
+     * otherwise gives the words back to be sent again. The row stays in the outbox, where an hour makes it retryable
+     * (ADR-0059).
+     */
+    private suspend fun recordRefusal(
+        messageId: Long,
+        refusal: Throwable,
+    ) {
+        try {
+            messages.recordSendOutcome(messageId, SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (
+            @Suppress("TooGenericExceptionCaught") unrecorded: Exception,
+        ) {
+            refusal.addSuppressed(unrecorded)
+        }
     }
 }
 

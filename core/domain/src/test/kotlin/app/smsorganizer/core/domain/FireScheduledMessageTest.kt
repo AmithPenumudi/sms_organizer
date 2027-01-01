@@ -293,6 +293,19 @@ class FireScheduledMessageTest {
             assertThat(gateway.sent).isEmpty()
         }
 
+    /** The same failure on a scheduled send (step 2.47): the row exists, so the schedule must not offer it again. */
+    @Test
+    fun `a refusal that cannot be recorded still hands the message over`() =
+        runTest {
+            val id = scheduled()
+            gateway.failure = IllegalStateException("no SIM")
+            messages.recordSendOutcomeFailure = IllegalStateException("provider refused the update")
+
+            assertThat(fire(id)).isEqualTo(FireOutcome.SENT)
+
+            assertThat(repo.rows.getValue(id).state).isEqualTo(ScheduledState.SENT)
+        }
+
     /**
      * **The double Retry, closed** (ADR-0024 decision 7). The message is stored and handed over; the radio then
      * refuses.
