@@ -2882,6 +2882,14 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-CONT-03 | "Add to contacts" on the **inbox row** (selected, from the selection menu) saves an unsaved number without opening the thread; a saved one is offered "Open contact" -- FR-M17's inbox half, restored in step 2.43; a sender with no digits is offered neither, nor is a selection of two or more | ✓ |
 | TC-CONT-04 | New message addresses a message to a **chosen contact** as well as to a typed number, and degrades rather than breaks when contacts access is refused -- FR-M7, step 2.44 | ✓ |
 
+**TC-CONT-04 runs from step 2.44**: `PhoneLookupContactRepositoryTest` (the picked row, separators, refusal),
+`ComposeViewModelTest`, `ComposeScreenTest` and `ComposeRouteTest` (what is launched and what comes back, on a
+stand-in activity registry). Twelve mutations, one at a time over both modules' unit tests, were all killed:
+separators kept; a blank number accepted; a refused read thrown; failure not said; number not put in the box;
+typing not clearing the message; the icon dead; the message never drawn; a contact picked instead of a number;
+the result dropped; a missing picker not said; a missing picker crashing. **No real picker was run**: that the
+system grants the read with `READ_CONTACTS` refused is the platform's documented behaviour, not something CI shows.
+
 **TC-SEL-05 and TC-UI-17 look like one finding and are two** (step 2.37). The brief asked
 whether the root cause was shared before the tests were written, and it is not:
 
