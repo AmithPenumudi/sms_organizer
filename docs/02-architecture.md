@@ -491,6 +491,11 @@ why `SendOutcome.Sending` exists: `RetrySend` puts the row back to `OUTBOX` with
 no error *before* it asks the radio again, or the guard would throw away the
 result of the retry it is guarding.
 
+**A send with no answer** (step 2.33). A row still in the outbox an hour after its date may or may not have gone: the
+report is lost. The bubble says so and offers Retry, which `RetrySend` then allows; nothing is sent again unasked.
+`SendOutcome.Sending` dates the row by the attempt, so a retried message is not shown as stalled while in flight. A
+picture message offers no Retry, since `RetrySend` reads the SMS table by id.
+
 **Where `subId` comes from** (step 1.4d). `ConversationViewModel` reads
 `SimRepository` once when the thread opens. With fewer than two SIMs there is no
 choice to offer and it sends `Message.UNKNOWN_SUBSCRIPTION`, which lets the

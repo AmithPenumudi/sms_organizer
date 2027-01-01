@@ -94,6 +94,9 @@ enum class WaitingState {
 
     /** Past the carrier's own `exp`: there is nothing left to fetch. */
     EXPIRED,
+
+    /** This device has no way to fetch it (step 2.33). */
+    UNSUPPORTED,
 }
 
 /**
@@ -104,11 +107,15 @@ enum class WaitingState {
  * carrier has dropped cannot be fetched whatever the last attempt did, and a
  * button that cannot work is worse than no button.
  */
-internal fun Message.waitingState(now: Long): WaitingState? =
+internal fun Message.waitingState(
+    now: Long,
+    canFetch: Boolean = true,
+): WaitingState? =
     waiting?.let { waiting ->
         val expiresAt = waiting.expiresAt
         when {
             expiresAt != null && expiresAt < now -> WaitingState.EXPIRED
+            !canFetch -> WaitingState.UNSUPPORTED
             waiting.failed -> WaitingState.FAILED
             else -> WaitingState.ASK
         }

@@ -76,6 +76,7 @@ fun ComposeRoute(
                 viewModel.onContactPicked(null)
             }
         },
+        onOpenFailed = viewModel::onOpenFailed,
         modifier = modifier,
     )
 }
