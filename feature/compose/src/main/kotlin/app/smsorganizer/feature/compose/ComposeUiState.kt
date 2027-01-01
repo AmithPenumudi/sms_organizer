@@ -9,9 +9,10 @@ sealed interface SendFailure {
     /** Nothing was stored or sent: the words are back in the box. */
     data object NothingSaved : SendFailure
 
-    /** The message is in [threadId], marked failed, with Retry there. */
+    /** The message is in [threadId]: marked failed with Retry there, or, where not [retryNow], in an hour. */
     data class Stored(
         val threadId: Long,
+        val retryNow: Boolean = true,
     ) : SendFailure
 }
 

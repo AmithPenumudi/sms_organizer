@@ -34,6 +34,7 @@ class FakeNotifier : Notifier {
     data class SendFailure(
         val message: Message,
         val displayName: String,
+        val retryNow: Boolean = true,
     )
 
     /** Send failures this was asked to show, in order. */
@@ -42,8 +43,9 @@ class FakeNotifier : Notifier {
     override fun notifySendFailed(
         message: Message,
         displayName: String,
+        retryNow: Boolean,
     ) {
-        sendFailures += SendFailure(message, displayName)
+        sendFailures += SendFailure(message, displayName, retryNow)
     }
 
     /** Message ids whose send-failure notification was taken down, in order. */
