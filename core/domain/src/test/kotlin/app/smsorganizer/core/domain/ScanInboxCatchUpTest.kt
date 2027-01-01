@@ -37,17 +37,25 @@ class ScanInboxCatchUpTest {
     private val state = FakeScanStateRepository()
     private val failures = mutableListOf<Pair<String, Throwable>>()
 
-    private fun scan(batch: Int = 2) =
-        ScanInbox(
-            messages = messages,
-            contacts = FakeContactRepository(),
-            classify = Classifier()::classify,
-            labels = labels,
-            scanState = state,
-            now = { NOW },
-            reportFailure = { stage, failure -> failures += stage to failure },
-            batchSize = batch,
-        )
+    /**
+     * [window] is how far below a checkpoint the catch-up looks (step 2.31). Tests of the **forward** half pass 0,
+     * which isolates it from the reuse window -- `ScanInboxReusedIdTest` and the steady-state tests below cover the
+     * window itself, at its default.
+     */
+    private fun scan(
+        batch: Int = 2,
+        window: Int = ScanInbox.REUSE_WINDOW,
+    ) = ScanInbox(
+        messages = messages,
+        contacts = FakeContactRepository(),
+        classify = Classifier()::classify,
+        labels = labels,
+        scanState = state,
+        now = { NOW },
+        reportFailure = { stage, failure -> failures += stage to failure },
+        batchSize = batch,
+        reuseWindow = window,
+    )
 
     private fun completed(
         sms: Long,
@@ -65,25 +73,31 @@ class ScanInboxCatchUpTest {
             messages.pageable +=
                 listOf(received(5), received(6, body = "Rs 500 debited"), received(7, body = "Rs 9 debited"))
 
-            val passed = scan().catchUp()
+            val passed = scan(window = 0).catchUp()
 
             assertThat(passed).isEqualTo(2)
             assertThat(labels.saved.map { it.message.id }).containsExactly(6L, 7L)
             assertThat(state.current!!.lastSmsId).isEqualTo(7)
         }
 
-    /** The cursor starts at the checkpoint and not at the start: nothing at or below it is read again. */
+    /**
+     * The cursor starts [WINDOW] ids under the checkpoint and not at the start of the table (step 2.31; before it, at
+     * the checkpoint). Every message below the checkpoint here has the label a scan gave it, so reading them again
+     * writes nothing: the only new label is the one above.
+     */
     @Test
-    fun `it reads from the checkpoint and never from the start`() =
+    fun `it reads from a window under the checkpoint and never from the start`() =
         runTest {
             state.current = completed(sms = 100, mms = 40)
-            messages.pageable += (1L..100L).map { received(it) } + received(101)
+            val below = (1L..100L).map { received(it) }
+            below.forEach { labels.save(label(it.id), messageDate = it.timestamp) }
+            messages.pageable += below + received(101)
 
-            scan().catchUp()
+            scan(window = WINDOW).catchUp()
 
-            assertThat(messages.pageCalls.first { it.first == MessageKind.SMS }.second).isEqualTo(100)
-            assertThat(messages.pageCalls.first { it.first == MessageKind.MMS }.second).isEqualTo(40)
-            assertThat(labels.saved.map { it.message.id }).containsExactly(101L)
+            assertThat(messages.pageCalls.first { it.first == MessageKind.SMS }.second).isEqualTo(100L - WINDOW)
+            assertThat(messages.pageCalls.first { it.first == MessageKind.MMS }.second).isEqualTo(40L - WINDOW)
+            assertThat(labels.saved.map { it.message.id }.toSet()).isEqualTo((1L..101L).toSet())
         }
 
     /** One checkpoint per table: SMS and MMS ids count from 1 separately, so each is compared with its own. */
@@ -98,7 +112,7 @@ class ScanInboxCatchUpTest {
                     received(101),
                 )
 
-            scan().catchUp()
+            scan(window = WINDOW).catchUp()
 
             assertThat(labels.saved.map { it.message }).containsExactly(
                 MessageRef(7, MessageKind.MMS),
@@ -179,15 +193,26 @@ class ScanInboxCatchUpTest {
     fun `with nothing above the checkpoint it writes nothing`() =
         runTest {
             state.current = completed(sms = 5)
+            // A steady state: the message at the checkpoint has the label the scan gave it. One that has none is the
+            // reused-id case, which `ScanInboxReusedIdTest` covers.
+            labels.save(label(5), messageDate = 5)
             messages.pageable += received(5)
+            val writesBefore = labels.saveCalls
 
             val passed = scan().catchUp()
 
             assertThat(passed).isEqualTo(0)
-            assertThat(labels.saved).isEmpty()
+            assertThat(labels.saveCalls).isEqualTo(writesBefore)
             assertThat(state.saved).isEmpty()
-            // One read per table, from the checkpoint, and no more: the whole of what a launch costs the provider.
-            assertThat(messages.pageCalls).hasSize(MessageKind.entries.size)
+            // The whole of what a launch costs the provider: per table, one read of the window under the checkpoint and
+            // the empty read above it that ends the table. Before step 2.31 it was the empty read alone. A table with
+            // nothing in its window (the MMS one here) costs the empty read only.
+            assertThat(messages.pageCalls)
+                .containsExactly(
+                    Triple(MessageKind.SMS, 0L, 2),
+                    Triple(MessageKind.SMS, 5L, 2),
+                    Triple(MessageKind.MMS, 0L, 2),
+                ).inOrder()
         }
 
     @Test
@@ -214,7 +239,7 @@ class ScanInboxCatchUpTest {
                     received(8, MessageKind.MMS).copy(waiting = MmsWaiting()),
                 )
 
-            scan().catchUp()
+            scan(window = 0).catchUp()
 
             assertThat(labels.saved.map { it.message.id }).containsExactly(7L)
             assertThat(state.current!!.lastSmsId).isEqualTo(7)
@@ -246,14 +271,14 @@ class ScanInboxCatchUpTest {
             var pages = 0
             messages.onPage = { if (++pages == 2) labels.saveFailure = IllegalStateException("database is locked") }
 
-            val thrown = runCatching { scan(batch = 2).catchUp() }
+            val thrown = runCatching { scan(batch = 2, window = 0).catchUp() }
 
             assertThat(thrown.exceptionOrNull()).hasMessageThat().isEqualTo("database is locked")
             assertThat(state.current!!.lastSmsId).isEqualTo(2)
             labels.saveFailure = null
             messages.pageCalls.clear()
 
-            assertThat(scan(batch = 2).catchUp()).isEqualTo(2)
+            assertThat(scan(batch = 2, window = 0).catchUp()).isEqualTo(2)
             assertThat(messages.pageCalls.first { it.first == MessageKind.SMS }.second).isEqualTo(2)
             assertThat(state.current!!.lastSmsId).isEqualTo(4)
         }
@@ -321,7 +346,7 @@ class ScanInboxCatchUpTest {
             sender = SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"),
             classification = Classification(Category.PROMOTIONAL, Reason.CONTENT, 0.1f),
             classifierVersion = CLASSIFIER_VERSION,
-            classifiedAt = 1,
+            classifiedAt = LABELLED_AT,
         )
 
     private fun received(
@@ -343,5 +368,10 @@ class ScanInboxCatchUpTest {
     private companion object {
         const val NOW = 1_700_000_005_000L
         const val COMPLETED_AT = 1_699_000_000_000L
+
+        /** After every message date in this file, which is its id: a label no older than the message it is for. */
+        const val LABELLED_AT = 1_000L
+
+        const val WINDOW = 10
     }
 }

@@ -63,6 +63,7 @@ class ScanInbox(
     private val now: () -> Long,
     private val reportFailure: (String, Throwable) -> Unit,
     private val batchSize: Int = BATCH_SIZE,
+    private val reuseWindow: Int = REUSE_WINDOW,
 ) {
     /** True unless a scan with today's rules has completed. */
     suspend fun isNeeded(): Boolean = scanState.state().isCurrentAndComplete().not()
@@ -107,15 +108,31 @@ class ScanInbox(
      * checkpoint**,
      * written after every page. **Deletes nothing** and reads no estimate of the inbox: it is silent.
      *
-     * It looks **forward only**: a message whose id is *at or below* the checkpoint (a provider that reuses ids after a
-     * delete) is not seen here -- that is step 2.8f's case, and what the platform does with ids is not established.
+     * **It also looks a bounded way back** (step 2.31, `TC-SCAN-17`): `content://sms` **reuses** an id after a delete
+     * (observed on an API 34 emulator on 2026-12-30, docs/07 row 2.8d-a; `content://mms` did not), so a message that
+     * arrives on a reused id sits *below* the checkpoint. Only the **top** ids are reused -- the next id is the highest
+     * remaining plus one -- so the catch-up re-reads the [reuseWindow] ids under each checkpoint and relabels the ones
+     * whose label **cannot be about them**: no label, or a label written before the message arrived
+     * ([LabelRepository.classifiedAtOf]). A label as new as its message is left alone, so a launch that finds nothing
+     * still writes nothing.
+     *
+     * **The precondition, stated and not talked up:** a reused id deeper than [reuseWindow] ids below the checkpoint is
+     * not seen -- it takes deleting that many of the *newest* messages and then receiving one. Step 2.8f does not catch
+     * it either: `RebuildAfterRestore` samples the lowest labels and triggers on a majority being wrong, and this
+     * defect makes one wrong label at the top. Whether a phone's provider recycles ids this way is not established.
+     *
+     * **Returns the messages it passed above the checkpoint**, which is not a count of what it relabelled.
      */
     suspend fun catchUp(): Int {
         var state = scanState.state()?.takeIf { it.isCurrentAndComplete() } ?: return 0
         var passed = 0
         val labeller = MessageLabeller(contacts, classify, labels, now, reportFailure)
         for (kind in MessageKind.entries) {
-            state = labelAbove(kind, state, labeller) { page -> passed += page.size }
+            val checkpoint = state.lastIdOf(kind)
+            state =
+                labelAbove(kind, state, labeller, startAfter = (checkpoint - reuseWindow).coerceAtLeast(0)) { page ->
+                    passed += page.count { it.id > checkpoint }
+                }
         }
         return passed
     }
@@ -127,12 +144,14 @@ class ScanInbox(
      */
     private suspend fun labelAbove(
         kind: MessageKind,
-        from: ScanState,
+        scan: ScanState,
         labeller: MessageLabeller,
+        startAfter: Long = scan.lastIdOf(kind),
         afterPage: suspend (List<Message>) -> Unit,
     ): ScanState {
-        var state = from
-        var after = state.lastIdOf(kind)
+        var state = scan
+        val checkpoint = scan.lastIdOf(kind)
+        var after = startAfter
         while (true) {
             val page = messages.page(kind, after, batchSize)
             if (page.isEmpty()) break
@@ -140,14 +159,36 @@ class ScanInbox(
             // does not move past it is a broken contract, and failing is the
             // only answer that ends.
             check(page.last().id > after) { "A page of $kind did not move past id $after" }
-            val writes = page.mapNotNull { message -> labeller.labelOf(message) }
+            val writes = (newOrStale(page, checkpoint)).mapNotNull { message -> labeller.labelOf(message) }
             if (writes.isNotEmpty()) labels.saveAll(writes)
             after = page.last().id
-            state = state.advanced(kind, after)
-            scanState.save(state)
+            // Never backwards: a read that began below the checkpoint (step 2.31) must not pull it down.
+            val moved = state.advanced(kind, maxOf(after, checkpoint))
+            // Only a checkpoint that moved is written: a launch that re-read the window and found nothing new
+            // writes nothing (ADR-0033's silence).
+            if (moved != state) {
+                state = moved
+                scanState.save(state)
+            }
             afterPage(page)
         }
         return state
+    }
+
+    /**
+     * What on this page needs labelling: everything above [checkpoint], and of what is at or below it only the messages
+     * whose label cannot be about them (step 2.31): none stored, or one written before the message arrived. Asked in
+     * one query per page, and only when the page reaches below the checkpoint, so the common read costs nothing extra.
+     */
+    private suspend fun newOrStale(
+        page: List<Message>,
+        checkpoint: Long,
+    ): List<Message> {
+        val below = page.filter { it.id <= checkpoint }
+        if (below.isEmpty()) return page
+        val labelledAt = labels.classifiedAtOf(below.map { it.ref })
+        val stale = below.filter { (labelledAt[it.ref] ?: Long.MIN_VALUE) < it.timestamp }.toSet()
+        return page.filter { it.id > checkpoint || it in stale }
     }
 
     /** What this run has to pass: every row above each table's checkpoint; the whole inbox for a fresh scan. */
@@ -172,5 +213,12 @@ class ScanInbox(
     companion object {
         /** `02-architecture.md` §3.3: batches of 500. */
         const val BATCH_SIZE = 500
+
+        /**
+         * How many ids under each checkpoint the catch-up reads again (step 2.31). One page: a reused id sits within as
+         * many ids of the top as there were newest messages deleted, and 500 is the number of the newest messages it
+         * would take to hide one. A bound for cost, not a measurement of any phone.
+         */
+        const val REUSE_WINDOW = 500
     }
 }
