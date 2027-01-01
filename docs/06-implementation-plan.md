@@ -3517,3 +3517,30 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
   deciding which side to change.
 - **Done when:** the test is seen red then green, and the PR names which of the two it
   changed and why the other was left.
+
+### 2.50 One test builder for ConversationViewModel, not one per class
+- **Why, and it is observed, not predicted.** Six test classes in `feature/conversation`
+  each keep their own private copy of the `ConversationViewModel` constructor call. When the
+  constructor gains a parameter, every copy must be updated -- and a test class written on a
+  branch that predates the change **merges cleanly and then does not compile**. This happened
+  **twice on 1 Jan** on one PR: first `RetrySend`'s trailing clock lambda, then `markUnread`
+  from step 2.35. Both were clean merges with no conflict marker; both were found only by a
+  merged-tree build.
+- **No `TC-` id, and that is deliberate.** This changes no behaviour, so it earns no row in
+  `docs/07` -- the catalogue records what the app does, not how the tests are wired. The
+  existing tests passing unchanged **is** the evidence. Do not invent an id to make it look
+  like a tested change.
+- **Rule 11 is satisfied by the two observations above.** Name them both in the PR, with the
+  two parameters and the fact that each merged clean. A reader in March needs to know this was
+  a measured cost, not a tidiness preference.
+- **The builder must not hide defaults.** Each test currently states the collaborators it
+  cares about. A shared builder that silently substitutes fakes for the rest would make a test
+  pass while saying nothing -- the vacuous pass this project keeps finding. **Required
+  collaborators stay required**; only genuinely inert ones get defaults, and the PR lists
+  which and why.
+- **Scope is `feature/conversation` only.** Other modules may have the same shape; do not
+  touch them in this step. One module proves the pattern.
+- **Done when:** the six classes share one builder, no test's meaning changed, the full module
+  suite passes unchanged, and adding a parameter to the constructor would now break exactly one
+  place. **Demonstrate that last claim** -- add a parameter locally, see one compile error, and
+  revert it.
