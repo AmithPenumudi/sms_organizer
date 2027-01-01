@@ -2556,7 +2556,6 @@ not five; the test waits eleven and does not assert the arithmetic.
 | TC-UI-18 | At font scale 2 every tab is still reachable: the strip scrolls, the last tab can be scrolled to, clicked and chosen. **Reachability, never a width** — three labels need ~630 dp of a 320 dp screen and no layout fits them, which is why step 2.2b made the strip scroll. Step **2.39**, `TabReachabilityTest` | ✓ |
 | TC-UI-19 | At font scale 1.3 and above the schedule picker takes the time by keyboard, not by dial, so its a.m./p.m. control is not clipped; below that the dial stays. Step **2.39**, `SchedulePickerFontScaleTest` and two baselines | ✓ |
 | TC-UI-20 | "Allow exact times", and the notice above it, are wholly inside the dialog without scrolling at the largest font. Step **2.39**, `SchedulePickerFontScaleTest` | ✓ |
-| TC-UI-17 | The sender-scope menu shows an item under every header it draws, in the inbox and in a conversation (step 2.37) | ✓ |
 | TC-UI-03 | All icons have content descriptions (Compose semantics test) | ✓ |
 
 **The Settings screen's baselines also carry FR-S12's notification section** since step 2.10, and the three states that must look different from each other are pinned by **TC-NOTIF-15** (§3.24), not by a TC-UI id. Adding the section changed 13 existing Settings baselines, which were re-recorded deliberately: each was predicted by `verifyRoborazziDebug` first, and the set that changed was exactly the set predicted. **Two of them were the auto-clean confirmation *dialogs*, which looks wrong until it is measured** -- a dialog should not care what is behind it. The differing pixels are rows 394-469 of a 470-row image, the strip below the dialog card: `captureDialog` captures the dialog *window*, which spans the screen, so the scrimmed content behind it is in the image. Worth writing down because it is the **opposite** of 1.7c's finding that a `DropdownMenu` is its own window and closed in every baseline (§7.4) -- "it is a separate window" does not by itself say whether the screen behind it is in the picture.
@@ -2870,7 +2869,6 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-SEL-03 | Mark everything read clears every unread count, including muted and archived threads | ✓ |
 | TC-SEL-04 | Leaving selection mode (back) deselects rather than leaving the screen | ✓ |
 | TC-SEL-05 | The selection menu's scope headers say how many conversations they act on: the singular at one, "These 3 conversations" at three, and a sender line that pluralises **without** a count. Step **2.37**, `SelectionScopeTest` | ✓ |
-| TC-SEL-05 | With more than one conversation selected the menu heading is not singular (step 2.37) | ✓ |
 | TC-DET-01 | Message details show sent time, received time, SIM and delivery status; a message with no delivery report says so rather than showing a blank | ✓ |
 | TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
