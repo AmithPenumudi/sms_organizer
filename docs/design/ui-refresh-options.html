@@ -54,6 +54,9 @@
   .today .tag{background:#6b6676}
   h2{font-size:19px;margin:0}
   .one{color:var(--muted);margin:6px 0 0}
+  .blocker{margin:12px 0 0;padding:11px 14px;border-radius:9px;background:#fdecea;
+      border:1px solid #f0b0a8;border-left:4px solid #c0392b;max-width:92ch}
+  .blocker b{color:#8e2318}
   .cols{display:flex;gap:28px;align-items:flex-start;margin-top:16px;flex-wrap:wrap}
   .screens{display:flex;gap:16px;flex:0 0 auto}
   .fig{display:flex;flex-direction:column;gap:6px}
@@ -373,6 +376,12 @@ const OPTIONS = [
 
   {id:'a', v:'a', tag:'Option A', name:'Compact',
    one:'Fit as many conversations on screen as possible.',
+   blocker:`<b>Not shippable as drawn.</b> The segmented control divides the width three ways,
+            and a fixed division cannot scroll — so it fails all three of <code>TC-UI-18</code>'s
+            tests and breaks "Transactions" mid-word at the largest font, where the three labels
+            need about 630&nbsp;dp of a 320&nbsp;dp screen. Choosing this means redrawing the
+            tabs as a scrolling strip of natural-width tabs, which changes how the top of the
+            screen looks.`,
    opt:'Seeing more at once. Rows drop to 56dp and one preview line, avatars go entirely, the bar shrinks to 48dp and the tabs become a small segmented control. Roughly nine rows where there are now five or six — the inbox becomes something you scan rather than read.',
    gives:'Recognition and calm. Without avatars you find a sender by reading, not by shape, and one preview line cuts most message bodies mid-sentence. It is the least forgiving option at large font sizes, and the most crowded.',
    cons:['Unread stays a number, as plain bold text rather than a pill',
@@ -394,6 +403,11 @@ const OPTIONS = [
 
   {id:'c', v:'c', tag:'Option C', name:'Typographic',
    one:'Strip it to type. No avatars, almost no colour, hierarchy from weight and space alone.',
+   blocker:`<b>Not shippable as drawn.</b> The plain text tabs divide the width three ways, and a
+            fixed division cannot scroll — so it fails all three of <code>TC-UI-18</code>'s tests
+            at the largest font, where the three labels need about 630&nbsp;dp of a 320&nbsp;dp
+            screen. Choosing this means redrawing the tabs as a scrolling strip, which this
+            option's whole character rests on being quiet about.`,
    opt:'Calm and reading speed. Nothing on the row is decorative: the category is a small label, the sender is the heaviest thing, the unread count is a plain bold numeral, and an incoming bubble is an outline rather than a fill. The quietest option by a distance.',
    gives:'Every fast visual cue. No avatar to recognise, no pill to catch the eye, no fill to separate bubbles from the page. Users who navigate by colour and shape lose the most here, and a long sender name has nothing to hide behind.',
    cons:['Unread is a number, set in a heavier weight instead of a pill',
@@ -428,6 +442,7 @@ document.getElementById('out').innerHTML = OPTIONS.map(o=>`
   <section class="opt ${o.id==='today'?'today':''}">
     <div class="hd"><span class="tag">${o.tag}</span><h2>${o.name}</h2></div>
     <p class="one">${o.one}</p>
+    ${o.blocker ? `<p class="blocker">${o.blocker}</p>` : ''}
     <div class="cols">
       <div class="screens">
         <div class="fig">${inboxHTML(o.v)}<span class="cap">Inbox</span></div>
