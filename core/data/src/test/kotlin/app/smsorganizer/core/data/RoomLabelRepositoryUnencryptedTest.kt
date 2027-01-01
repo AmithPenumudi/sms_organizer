@@ -335,6 +335,60 @@ class RoomLabelRepositoryUnencryptedTest {
             assertThat(found).doesNotContainKey(MessageRef(9_999, MessageKind.SMS))
         }
 
+    // ---- when each label was written (step 2.31: the catch-up's staleness test) ----
+
+    @Test
+    fun `the time a label was written is read by message and table, and a message with no label is absent`() =
+        runBlocking<Unit> {
+            saveAt(5, MessageKind.SMS, classifiedAt = 1_111)
+            saveAt(5, MessageKind.MMS, classifiedAt = 2_222)
+
+            val found =
+                repository.classifiedAtOf(
+                    listOf(
+                        MessageRef(5, MessageKind.SMS),
+                        MessageRef(5, MessageKind.MMS),
+                        MessageRef(6, MessageKind.SMS),
+                    ),
+                )
+
+            assertThat(found)
+                .containsExactly(MessageRef(5, MessageKind.SMS), 1_111L, MessageRef(5, MessageKind.MMS), 2_222L)
+        }
+
+    /** The ids go to SQLite in batches: a scan's window is one page, but the variable limit is per statement. */
+    @Test
+    fun `the time a label was written is read for more refs than one statement takes`() =
+        runBlocking<Unit> {
+            saveAt(1, MessageKind.SMS, classifiedAt = 7)
+
+            val found = repository.classifiedAtOf((1L..40_000L).map { MessageRef(it, MessageKind.SMS) })
+
+            assertThat(found).containsExactly(MessageRef(1, MessageKind.SMS), 7L)
+        }
+
+    @Test
+    fun `asking when no messages were labelled asks nothing`() =
+        runBlocking<Unit> {
+            assertThat(repository.classifiedAtOf(emptyList())).isEmpty()
+        }
+
+    private suspend fun saveAt(
+        id: Long,
+        kind: MessageKind,
+        classifiedAt: Long,
+    ) = repository.save(
+        MessageLabel(
+            message = MessageRef(id, kind),
+            threadId = 7,
+            sender = SenderBlockKey(SenderBlockKind.BRAND, "HDFCBK"),
+            classification = Classification(Category.TRANSACTIONAL, Reason.CONTENT, 0.9f),
+            classifierVersion = 1,
+            classifiedAt = classifiedAt,
+        ),
+        messageDate = 5,
+    )
+
     /** The variable limit is per statement: this many refs must be split, not sent at once. */
     @Test
     fun `a read of more refs than SQLite takes variables in one statement still goes through`() =

@@ -43,7 +43,11 @@ import kotlinx.coroutines.withContext
  *
  * Failures are not caught here. The caller decides what a database that cannot
  * be opened costs (`ClassifyAndNotify`: the label, never the notification).
+ *
+ * `TooManyFunctions` is suppressed for the reason `LabelRepository` is: it implements that port, and the split the rule
+ * asks for (`LabelMaintenance`) is the one that can delete.
  */
+@Suppress("TooManyFunctions")
 class RoomLabelRepository(
     private val database: () -> AppDatabase,
     private val io: CoroutineDispatcher,
