@@ -3,6 +3,7 @@ package app.smsorganizer.core.domain
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.OutgoingSms
 import app.smsorganizer.core.model.SendOutcome
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Validate, store, send -- in that order (`02-architecture.md` §4.2), and the
@@ -93,18 +94,27 @@ class SendMessage(
         body: String,
         subscriptionId: Int,
     ): SendAttempt {
-        val stored =
-            messages.insertOutgoing(
-                OutgoingSms(
-                    // Both unchanged, deliberately: the provider owns the
-                    // canonical-address table that decides which thread this
-                    // belongs to, and the body is the user's text.
-                    address = address,
-                    body = body,
-                    createdAt = now(),
-                    subscriptionId = subscriptionId,
-                ),
+        val outgoing =
+            OutgoingSms(
+                // Both unchanged, deliberately: the provider owns the
+                // canonical-address table that decides which thread this
+                // belongs to, and the body is the user's text.
+                address = address,
+                body = body,
+                createdAt = now(),
+                subscriptionId = subscriptionId,
             )
+        val stored =
+            try {
+                messages.insertOutgoing(outgoing)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Exception,
+            ) {
+                // Named, so a caller can tell "the words exist nowhere" from a failure after the row (step 2.46).
+                throw MessageNotStoredException(failure)
+            }
 
         val refusal = runCatching { gateway.send(stored) }.exceptionOrNull()
         if (refusal != null) {
@@ -116,6 +126,11 @@ class SendMessage(
         return if (refusal == null) SendAttempt.Handed(stored) else SendAttempt.Refused(stored, refusal)
     }
 }
+
+/** The insert threw: nothing was stored and nothing sent, so the caller still holds the only copy of the words. */
+class MessageNotStoredException(
+    cause: Throwable,
+) : Exception("the message was not stored", cause)
 
 /** What [SendMessage.attempt] did. */
 sealed interface SendAttempt {

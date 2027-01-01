@@ -278,7 +278,34 @@ class ComposeScreenTest {
         val selectedSims = mutableListOf<Int>()
         val scheduled = mutableListOf<Long>()
         var sends = 0
+        var picks = 0
         var backs = 0
+    }
+
+    /** TC-CONT-04. */
+    @Test
+    fun `the icon in the recipient box asks for the contact picker`() {
+        val events = Events()
+        show(ComposeUiState(), events)
+
+        compose.onNodeWithTag(ComposeTestTags.PICK_CONTACT, useUnmergedTree = true).performClick()
+
+        assertThat(events.picks).isEqualTo(1)
+    }
+
+    /** TC-CONT-04. */
+    @Test
+    fun `a failed pick is said under the box, and not otherwise`() {
+        show(ComposeUiState(contactPickFailed = true))
+
+        compose.onNodeWithText(FAILED).assertExists()
+    }
+
+    @Test
+    fun `nothing is said about contacts before anything failed`() {
+        show(ComposeUiState())
+
+        compose.onNodeWithText(FAILED).assertDoesNotExist()
     }
 
     private fun show(
@@ -295,6 +322,7 @@ class ComposeScreenTest {
                     onSelectSim = { events.selectedSims += it },
                     onSend = { events.sends++ },
                     onSchedule = { events.scheduled += it },
+                    onPickContact = { events.picks++ },
                     now = { NOW },
                 )
             }
@@ -302,6 +330,8 @@ class ComposeScreenTest {
     }
 
     private companion object {
+        const val FAILED = "Couldn't get a number from contacts. Type it instead."
+
         /** 14 December 2026, 09:00 UTC: whole minutes, so the picker's round trip is exact. */
         const val NOW = 1_797_238_800_000L
 

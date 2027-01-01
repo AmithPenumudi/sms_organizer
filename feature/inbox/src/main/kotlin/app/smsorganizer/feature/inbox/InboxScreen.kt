@@ -157,6 +157,7 @@ private fun InboxHeader(
     state: InboxUiState,
     onEvent: (InboxEvent) -> Unit,
 ) {
+    val context = LocalContext.current
     Column {
         // Two bars and never both: in selection mode a tap on a row does
         // something other than open it, and the bar is what says so.
@@ -173,6 +174,12 @@ private fun InboxHeader(
                 onMuteSelected = { onEvent(InboxEvent.MuteSelected) },
                 moveTargets = if (state.canMoveSelection) Category.entries.filter { it != state.tab } else emptyList(),
                 onMoveSelected = { onEvent(InboxEvent.MoveSelected(it)) },
+                contact = state.selectionContact,
+                // The contacts app is opened here, as the thread does it (step 1.7c): nothing comes back.
+                onContact = {
+                    openInContactsApp(context, it)
+                    onEvent(InboxEvent.ClearSelection)
+                },
             )
         } else {
             InboxTopBar(

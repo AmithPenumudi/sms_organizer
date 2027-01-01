@@ -8,6 +8,9 @@ android {
 }
 
 dependencies {
+    // The system contact picker's result (step 2.44).
+    implementation(libs.androidx.activity.compose)
+
     testImplementation(projects.core.testing)
     testImplementation(testFixtures(projects.core.designsystem))
 

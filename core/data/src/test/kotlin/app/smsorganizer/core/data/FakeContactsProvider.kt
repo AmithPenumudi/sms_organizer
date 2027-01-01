@@ -31,6 +31,9 @@ class FakeContactsProvider : ContentProvider() {
     /** Phone numbers, keyed by the exact name a test filters on. */
     var numbersByName: Map<String, List<String>> = emptyMap()
 
+    /** The number on each row the contact picker can hand back, by that row's uri. */
+    var pickedRows: Map<String, String?> = emptyMap()
+
     /** Every `query` this provider has served, so a test can count lookups. */
     val queriedUris = mutableListOf<Uri>()
 
@@ -48,6 +51,7 @@ class FakeContactsProvider : ContentProvider() {
     ): Cursor {
         queriedUris += uri
         if (denyAccess) throw SecurityException("Permission Denial: READ_CONTACTS")
+        if (uri.toString() in pickedRows) return pickedCursor(uri, projection)
         return if (PHONE_PATH in uri.pathSegments) nameFilterCursor(uri, projection) else lookupCursor(uri, projection)
     }
 
@@ -77,6 +81,15 @@ class FakeContactsProvider : ContentProvider() {
                 addRow(columns.map { if (it == NUMBER) number else null })
             }
         }
+    }
+
+    private fun pickedCursor(
+        uri: Uri,
+        projection: Array<out String>?,
+    ): Cursor {
+        val columns = projection ?: arrayOf(NUMBER)
+        val number = pickedRows[uri.toString()]
+        return MatrixCursor(columns).apply { addRow(columns.map { if (it == NUMBER) number else null }) }
     }
 
     override fun getType(uri: Uri): String? = null
