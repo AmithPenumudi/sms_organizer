@@ -3438,3 +3438,26 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Watch for the legitimate repeat:** an id may appear many times in prose, in a heading, or in section 7.2 beside a mutant. Only a **table row** declares a test. A check that counts prose mentions will fire constantly and be switched off, which is worse than no check.
 - **No ADR:** no decision changed.
 - **Done when:** a duplicated row is added locally and the gate step is **seen to fail naming the id**, then removed and seen to pass -- red before green, against the real file, not a fixture.
+
+### 2.49 A message that is not being sent does not say "Sending" (TC-TX-12)
+- **Why:** `MessageBubble.kt:484` draws `conversation_sending` -- the word **"Sending"** -- for any
+  row in `MessageBox.OUTBOX`. After step 2.47, a send whose failure could not be recorded
+  **leaves the row in the outbox**, so the bubble claims the message is on its way when
+  nothing is happening, and keeps claiming it. Step 2.48 fixed the two places that *offered*
+  a retry too early; **this is the third place, which states activity instead of offering an
+  action.**
+- **Third of three in one chain, and the chain is the point.** 2.47: a stored message reported
+  as unsaved. 2.48: a retry promised before it exists. 2.49: a stalled message described as in
+  flight. All three are the same root -- **the UI reporting an intention rather than the row's
+  actual state** -- so fixing the words in one place does not fix the other two. Say this in
+  the PR; a reader who sees three small string changes should know they were one fault.
+- **Found by reading, not by running.** The test this step requires is what satisfies rule 11.
+  **Watch it fail first**, and if it passes on today's code, stop and say the reading was wrong.
+- **Scope is this path only.** An outbox row for a send genuinely in flight should still say
+  "Sending" -- that is correct, and changing it would be a regression. The step is about the
+  row that is in the outbox **and is not going anywhere**.
+- **Do not add a new status value** to the provider or the schema to solve this. `docs/04` is
+  ground truth for what the row can hold; if a new state is truly needed, that is an ADR and a
+  docs change first, not a field invented in passing.
+- **Done when:** the test is seen red then green, a genuinely-in-flight row still says
+  "Sending", and the PR names which of the three chain members it closes.
