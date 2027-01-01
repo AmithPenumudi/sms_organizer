@@ -28,17 +28,25 @@ class ExplainCategory(
     private val labels: LabelRepository,
 ) {
     /**
-     * @param latest the newest **received** message of the thread, or null if nothing has been received in it -- a thread
-     *   of only sent messages, or none. Not the newest message of any box: only a received message is ever classified, so
-     *   the user's own reply, sent last, can never have a label and would read as "not sorted yet" for ever (step 2.34).
+     * @param latest the newest **received** message of the thread, or null if nothing has been received in it -- a
+     *   thread of only sent messages, or none. Not the newest message of any box: only a received message is ever
+     *   classified, so the user's own reply, sent last, can never have a label and would read as "not sorted yet" for
+     *   ever (step 2.34).
      */
     suspend operator fun invoke(
         latest: MessageRef?,
         isGroup: Boolean,
-    ): CategoryExplanation {
-        if (isGroup) return CategoryExplanation(Category.PERSONAL, Basis.GROUP)
-        // Nothing received: nothing will ever be classified, so there is no sorting to wait for.
-        if (latest == null) return CategoryExplanation(Category.PERSONAL, Basis.NOTHING_RECEIVED)
+    ): CategoryExplanation =
+        when {
+            isGroup -> CategoryExplanation(Category.PERSONAL, Basis.GROUP)
+
+            // Nothing received: nothing will ever be classified, so there is no sorting to wait for.
+            latest == null -> CategoryExplanation(Category.PERSONAL, Basis.NOTHING_RECEIVED)
+
+            else -> explained(latest)
+        }
+
+    private suspend fun explained(latest: MessageRef): CategoryExplanation {
         val classification = labels.classificationOf(latest)
         return if (classification == null) {
             CategoryExplanation(Category.PERSONAL, Basis.NOT_SORTED_YET)

@@ -98,6 +98,16 @@ class ExplainCategoryTest {
                 .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.GROUP))
         }
 
+    /** The group rule comes first (docs/05 §7): a group of only sent messages is a group, not "nothing received". */
+    @Test
+    fun `a group with nothing received is still a group`() =
+        runTest {
+            labels.readFailure = IllegalStateException("not opened")
+
+            assertThat(explain(null, isGroup = true))
+                .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.GROUP))
+        }
+
     /** A store that cannot be read is not "not sorted yet": it is an error the caller must see. */
     @Test
     fun `an unreadable store is an error and not not-sorted`() {
