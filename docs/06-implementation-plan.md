@@ -3362,9 +3362,28 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Done when:** the check is seen to fail against those two ids as they stand today, and to pass once their rows exist.
 
 ### 2.39 The largest font reaches everything (step id allocated by the coordinator; `TC-UI-18`, `TC-UI-19`, `TC-UI-20`)
-- **Why:** at the largest font the Promotions tab sits off screen until the tab strip is swiped, "a.m./p.m." is clipped in the time picker, and "Allow exact times" is clipped until the dialog is scrolled. The first is the serious one: a whole category is unreachable unless the user discovers the strip scrolls. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour.
+- **Why:** at the largest font the Promotions tab sits off screen until the tab strip is swiped, "a.m./p.m." is clipped in the time picker, and "Allow exact times" is clipped until the dialog is scrolled. The first reads as the serious one and is not: the strip is a `PrimaryScrollableTabRow`, so the tab is reachable by the scroll step 2.2b chose for exactly this. What it earned is a guard that the scroll stays (TC-UI-18), not a change to the layout. Contrast passed everywhere measured (minimum 4.79:1), so this is layout, not colour.
 - **Scope:** the three clippings. **No `TC-A11Y` family is opened here** -- it has zero instances and opening one is a convention change; if font-scale coverage keeps growing, propose the family as its own step with the convention written down.
-- **Done when:** `TC-UI-18`, `TC-UI-19` and `TC-UI-20` pass, each seen to fail against the pre-fix code.
+- **Built so far: `TC-UI-19` and `TC-UI-20`.** Above Android's "Larger" step the picker takes the
+  time by keyboard instead of by dial — the remedy Material names for constrained space — which
+  un-clips a.m./p.m. and brings "Allow exact times" inside the dialog. Each was seen to fail
+  against the pre-fix code, and the two mutants fail disjoint sets (`docs/07` §3.12).
+- **The viewport they are tested at is measured, not chosen:** the defect reproduces at 560 dp of
+  height at font scale 2 and not at 640 dp. The largest font *and* a larger display size together
+  are what get a Pixel there. The two new baselines are the first in this repository of any
+  dialog above font scale 1.0.
+- **`TC-UI-18` is a guard on the scroll, not a fix for a fit.** The three tabs need about
+  **630 dp** at font scale 2 — Personal 166, Transactions 228, Promotions 228, measured on a
+  320 dp screen — so they cannot all be on screen at once and no layout makes them. **That is
+  why the strip scrolls**: step 2.2b chose a `PrimaryScrollableTabRow` on the owner's rule that
+  a tab a scroll away is a better failure than a word broken in half, and "Promotions starts
+  82 dp past the edge" is that decision working rather than a defect found against it.
+  So the measurement's use is to show the scroll is **load-bearing at a large font**, and
+  TC-UI-18 asserts every tab is *reachable by scrolling* — never a width. Its mutant is the swap
+  to a fixed `TabRow`, which fails all three of its tests; before this step nothing in the suite
+  would have caught that swap.
+- **Done when:** `TC-UI-18`, `TC-UI-19` and `TC-UI-20` pass, each seen to fail against the
+  pre-fix code or, for TC-UI-18, against the swap its guard exists for.
 
 ### 2.40 The device report cannot see drafts, and says so (step id allocated by the coordinator; no new `TC-` id)
 - **Why:** `tools/device/device-report.ps1` reports a thread holding only a draft as empty, because the shell it queries through cannot see drafts. **Row 2.8l-a instructs future runs to read `threads_zero_messages` from that script**, so the row's own method can manufacture the finding it is looking for (`docs/07` §7.4).
