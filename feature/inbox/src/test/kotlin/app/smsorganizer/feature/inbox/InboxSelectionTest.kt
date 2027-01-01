@@ -10,6 +10,7 @@ import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
 import app.smsorganizer.core.domain.PinConversation
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.core.model.Conversation
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
@@ -103,6 +104,61 @@ class InboxSelectionTest {
             // mis-tap recoverable without reaching for back.
             assertThat(model.uiState.value.selected).isEmpty()
             assertThat(model.uiState.value.isSelecting).isFalse()
+        }
+
+    /** TC-CONT-03: the offer is about one sender, so it exists only while one row is selected. */
+    @Test
+    fun `the contact offer is there for exactly one selected row`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1), conversation(threadId = 2))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+            assertThat(model.uiState.value.selectionContact)
+                .isEqualTo(ContactTarget.Unsaved("+919876500001"))
+
+            model.onToggleSelection(threadId = 2)
+            runCurrent()
+            assertThat(model.uiState.value.selectionContact).isNull()
+        }
+
+    /** A second selected thread that has left the list still counts: the bar says "2 selected". */
+    @Test
+    fun `no contact offer when the other selected thread has left the list`() =
+        runTest {
+            messages.conversations.value = listOf(conversation(threadId = 1), conversation(threadId = 2))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.onToggleSelection(threadId = 1)
+            model.onToggleSelection(threadId = 2)
+            runCurrent()
+
+            messages.conversations.value = listOf(conversation(threadId = 1))
+            runCurrent()
+
+            assertThat(model.uiState.value.selected).hasSize(2)
+            assertThat(model.uiState.value.selectionContact).isNull()
+        }
+
+    /** TC-CONT-02 on the row (TC-CONT-03): a header with no digits is nobody's contact. */
+    @Test
+    fun `a selected header sender gets no contact offer`() =
+        runTest {
+            messages.conversations.value =
+                listOf(conversation(threadId = 1).copy(addresses = listOf("AX-HDFCBK-T")))
+            val model = viewModel()
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+
+            model.onToggleSelection(threadId = 1)
+            runCurrent()
+
+            assertThat(model.uiState.value.selected).containsExactly(1L)
+            assertThat(model.uiState.value.selectionContact).isNull()
         }
 
     /** TC-SEL-04. */

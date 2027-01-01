@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.OrganiseIcons
 import app.smsorganizer.core.designsystem.components.ScopeHeader
 import app.smsorganizer.core.model.Category
+import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.inbox.R
 import app.smsorganizer.core.designsystem.R as DesignR
@@ -41,7 +42,7 @@ import app.smsorganizer.core.designsystem.R as DesignR
  * into one: `InboxScreen.kt` is at detekt's eleven-function limit, and a bar is
  * the part of a screen that is least about the screen.
  *
- * It offers Archive and Delete as icons, and Pin, Mute, Mark read and *Move to...* in an overflow
+ * It offers Archive and Delete as icons, and Pin, Mute, Mark read, the contacts entry and *Move to...* in an overflow
  * (step 2.5a): four icons left "1 selected" three lines tall at 320 dp (the baseline showed it). Forwarding is
  * deliberately absent, because FR-M18 asks to forward *a* message and a selection of five has no
  * single body (ADR-0011).
@@ -69,6 +70,8 @@ internal fun SelectionTopBar(
     moveTargets: List<Category>,
     onMoveSelected: (Category) -> Unit,
     onMarkSelectedUnread: () -> Unit = {},
+    contact: ContactTarget? = null,
+    onContact: (ContactTarget) -> Unit = {},
 ) {
     TopAppBar(
         modifier = Modifier.testTag(InboxTestTags.SELECTION_BAR),
@@ -127,6 +130,8 @@ internal fun SelectionTopBar(
                 onMarkSelectedUnread,
                 moveTargets,
                 onMoveSelected,
+                contact,
+                onContact,
             )
         },
     )
@@ -168,6 +173,8 @@ private fun SelectionMenu(
     onMarkUnread: () -> Unit,
     moveTargets: List<Category>,
     onMove: (Category) -> Unit,
+    contact: ContactTarget?,
+    onContact: (ContactTarget) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(
@@ -197,23 +204,52 @@ private fun SelectionMenu(
             open = false
             onMarkUnread()
         }
-        if (moveTargets.isNotEmpty()) {
-            HorizontalDivider()
-            ScopeHeader(pluralStringResource(DesignR.plurals.scope_senders, count))
-            moveTargets.forEach { category ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(R.string.inbox_move_to_target, stringResource(category.tabNameRes())),
-                        )
-                    },
-                    onClick = {
-                        open = false
-                        onMove(category)
-                    },
-                    modifier = Modifier.testTag(InboxTestTags.moveTarget(category)),
-                )
+        contact?.let { target ->
+            ContactItem(target) {
+                open = false
+                onContact(target)
             }
         }
+        MoveGroup(count, moveTargets) { category ->
+            open = false
+            onMove(category)
+        }
     }
+}
+
+/** The sender's group: its header and one entry per tab. Nothing at all when nobody can be moved. */
+@Composable
+private fun MoveGroup(
+    count: Int,
+    targets: List<Category>,
+    onMove: (Category) -> Unit,
+) {
+    if (targets.isEmpty()) return
+    HorizontalDivider()
+    ScopeHeader(pluralStringResource(DesignR.plurals.scope_senders, count))
+    targets.forEach { category ->
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.inbox_move_to_target, stringResource(category.tabNameRes()))) },
+            onClick = { onMove(category) },
+            modifier = Modifier.testTag(InboxTestTags.moveTarget(category)),
+        )
+    }
+}
+
+/** "Add to contacts" for a number nobody is saved under, "Open contact" for one somebody is (FR-M17). */
+@Composable
+private fun ContactItem(
+    target: ContactTarget,
+    onClick: () -> Unit,
+) {
+    val (label, tag) =
+        when (target) {
+            is ContactTarget.Unsaved -> R.string.inbox_add_to_contacts to InboxTestTags.ADD_TO_CONTACTS
+            is ContactTarget.Saved -> R.string.inbox_open_contact to InboxTestTags.OPEN_CONTACT
+        }
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
+    )
 }

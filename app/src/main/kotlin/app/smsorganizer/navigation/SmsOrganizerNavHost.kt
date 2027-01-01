@@ -372,6 +372,7 @@ private fun NavGraphBuilder.composeDestination(
                             sendMessage = container.sendMessage,
                             simRepository = container.simRepository,
                             scheduleMessage = container.scheduleMessage,
+                            contacts = container.contactRepository,
                             address = route.address,
                             body = route.body,
                         )

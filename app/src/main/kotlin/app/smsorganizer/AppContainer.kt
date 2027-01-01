@@ -170,7 +170,8 @@ class AppContainer(
         ContextCompat.checkSelfPermission(application, Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
 
-    private val contactRepository: ContactRepository by lazy {
+    /** Public for the composer, which reads the row the contact picker returned (step 2.44). */
+    val contactRepository: ContactRepository by lazy {
         overrides?.contacts
             ?: PhoneLookupContactRepository(
                 application.contentResolver,

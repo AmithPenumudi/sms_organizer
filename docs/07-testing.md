@@ -2363,6 +2363,12 @@ cases are deleted rather than left passing against a menu nobody can open; the
 conversation-screen half is untouched and is what covers both IDs. docs/06
 §1.7d says what was given up and where it could come back.
 
+**It came back in step 2.43** (`TC-CONT-03`), in the selection bar's menu: `InboxScreenTest` holds the two
+offerings and the intents, `InboxSelectionTest` the exactly-one rule and the header sender. Nine mutations,
+applied one at a time over `:feature:inbox`'s unit tests, were all killed: offered for the first of several;
+only the shown rows counted; never put in the state; not passed to the bar; contacts app not opened; selection
+not ended; the two labels swapped; the tap ignored; a header sender treated as a number.
+
 **The gesture changed in step 1.7d**, and TC-DEL-01 is now reached through
 selection mode: a long press on a row selects it and the bar's bin deletes
 what is selected. The one-item menu 1.6c put on a row is gone, because a long
@@ -2878,8 +2884,16 @@ The real corpus lives outside git, so what is tested in the ordinary suite is th
 | TC-DET-02 | A **sent** message's details name the recipient as the recipient, not as "From" (step 2.36, ADR-0060) | ✓ |
 | TC-CONT-01 | "Add to contacts" on an unsaved number opens the contacts app pre-filled; returning shows the new name without a restart (the contacts observer invalidates the cache) | ✓ |
 | TC-CONT-02 | "Add to contacts" is not offered for a sender with no digits (`AX-HDFCBK-T` cannot be a contact) | ✓ |
-| TC-CONT-03 | "Add to contacts" on the **inbox row** saves an unsaved number without opening the thread -- FR-M17's inbox half, restored in step 2.43; a sender with no digits is still not offered it | ✓ |
+| TC-CONT-03 | "Add to contacts" on the **inbox row** (selected, from the selection menu) saves an unsaved number without opening the thread; a saved one is offered "Open contact" -- FR-M17's inbox half, restored in step 2.43; a sender with no digits is offered neither, nor is a selection of two or more | ✓ |
 | TC-CONT-04 | New message addresses a message to a **chosen contact** as well as to a typed number, and degrades rather than breaks when contacts access is refused -- FR-M7, step 2.44 | ✓ |
+
+**TC-CONT-04 runs from step 2.44**: `PhoneLookupContactRepositoryTest` (the picked row, separators, refusal),
+`ComposeViewModelTest`, `ComposeScreenTest` and `ComposeRouteTest` (what is launched and what comes back, on a
+stand-in activity registry). Twelve mutations, one at a time over both modules' unit tests, were all killed:
+separators kept; a blank number accepted; a refused read thrown; failure not said; number not put in the box;
+typing not clearing the message; the icon dead; the message never drawn; a contact picked instead of a number;
+the result dropped; a missing picker not said; a missing picker crashing. **No real picker was run**: that the
+system grants the read with `READ_CONTACTS` refused is the platform's documented behaviour, not something CI shows.
 
 **TC-SEL-05 and TC-UI-17 look like one finding and are two** (step 2.37). The brief asked
 whether the root cause was shared before the tests were written, and it is not:

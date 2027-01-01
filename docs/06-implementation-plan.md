@@ -3421,12 +3421,14 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 ### 2.43 FR-M17's inbox half, restored (owner's decision 2026-12-31; `TC-CONT-03`)
 - **Why:** FR-M17 reads "Add an unsaved number to contacts, or open the existing contact, from a conversation **and from the inbox row**". Step 1.7c built the in-conversation half; step 1.7d gave up the inbox half, and section 3 of `docs/07` records that `TC-CONT-01` and `TC-CONT-02` lost it there. The requirement and the app have contradicted each other since. **The owner settled it on 2026-12-31: build it back, the requirement stands.**
 - **Scope:** the action on the inbox row itself, so an unknown number can be saved without opening the thread. `TC-CONT-02`'s rule still holds -- a sender with no digits is not offered it.
+- **As built:** in the selection bar's menu when **exactly one** row is selected (the long press is selection since 1.7d, which named this place). Same `contactTargetFor` answer and intents as the thread, so a saved contact gets "Open contact"; choosing either ends the selection. **Not run:** the round trip through a real contacts app from the row (`11` F9).
 - **No ADR:** no decision changed. The requirement was always this; the code is coming to meet it.
 - **Done when:** `TC-CONT-03` passes with its mutant applied and seen to kill it.
 
 ### 2.44 Addressing a new message to a contact (owner's decision 2026-12-31; `TC-CONT-04`)
 - **Why:** FR-M7 reads "Start a new conversation to a number **or a contact**". New message offers neither a picker nor suggestions, and `docs/06` says one was never built. **The owner settled it on 2026-12-31: build the picker, the requirement stands.**
 - **Scope:** choosing a contact in New message as well as typing a number. **Name the contacts-permission path in the step before writing it:** the app already degrades when contacts access is refused (step 2.17), and this screen must do the same rather than appear broken.
+- **As built:** an icon at the end of the "To" box opens the **system's** contact picker for one phone number; no list or suggestions of the app's own. **Contacts permission refused:** nothing changes, because the picker grants a read of the one chosen row. **When there is no number** (no app can show the picker, or the row cannot be read) a line under the box says so and what was typed stays. **Not run:** a real picker on a phone, with contacts access granted and refused.
 - **No ADR:** no decision changed.
 - **Done when:** `TC-CONT-04` passes with its mutant applied and seen to kill it, and the refused-permission path is covered.
 
