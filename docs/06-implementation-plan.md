@@ -2770,6 +2770,11 @@ claim a user would make.
   - The honest limit, which the wording has to respect: the app knows a call is in progress, not who is calling or whether they are a fraud. The banner is advice, never an accusation.
 - **Done when:** TC-OTPUI-*, TC-CLEAN-*, TC-CALL-* pass.
 
+### 2.4 ML fallback (2b)
+- Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
+- **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
+- **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
+
 ### 2.5 Organise: archive, pin, mute
 - Archive with an Archived folder, pin to the top, mute one conversation (FR-M15, FR-M16, FR-M19), all on `CONVERSATION_META`, which is why they wait for 2.2 (2.1 built the database; 2.2 creates this table, for the tabs' cached category).
 - A new message in an archived thread un-archives it and notifies: an archive that silently swallowed messages would be indistinguishable from losing them (NFR-3).
@@ -3156,6 +3161,14 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** each of the two has been seen red on a planted defect and green without it (`docs/07` §5, "What a red check means"), and the `walk` job has a red/green record of its own.
 - **Not built:** anything that blocks a merge (a repository setting, the owner's); promotion of `walk`.
 
+### 2.9 Hardening
+- 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
+- **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
+
+## v1.1: after v1 acceptance
+
+Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase 2's exit still means v1.
+
 ### 2.10 Per-channel notification switches (FR-S12, `TC-NOTIF-01`..`TC-NOTIF-15`, ADR-0041)
 - **Why:** the app posts to five notification channels and offered no way to quiet any of them
   without leaving for Android's settings. FR-S7 already leans on the channels being the user's
@@ -3215,63 +3228,6 @@ What 2.8 settles (ADR-0027; the evidence and its limits are in docs/07 §3.20):
 - **Done when:** a real run prints a row found only after scrolling and an absence confirmed only after scrolling (`docs/07` §5, "The walk's scroll on a real screen").
 - **Not built:** lists longer than ten swipes; any new assertion.
 
-### 2.23 Remove the app lock (ADR-0052)
-- **Removed:** the unlock gate, the state machine and grace periods, the biometric prompt and `androidx.biometric` with its two permissions, the Settings section, screenshot and recent-apps blocking, FR-P1 and FR-P2, TC-LOCK-01..05c and stage I of docs/11.
-- **Kept:** the default-SMS-app (read-only) gate and TC-ROLE-07, the encrypted database, and the now-dead `conversation_meta.hidden` column (ADR-0052).
-- **Done when:** the suite is green, TC-ROLE-07 passes, and the release APK holds none of the lock's preference keys or biometric classes.
-
-### 2.19 A blocked contact can never have a pending message (`TC-BLK-04`..`08`, `TC-BLK-10`, `TC-BLK-11`, ADR-0047; owner decisions 2026-12-28)
-- Three decisions, one rule: you cannot block a contact while a message is scheduled to them (refused, with a dialog); you cannot schedule or send to a blocked contact (refused, words kept); and only a genuinely scheduled message counts (failed and interrupted ones do not, so a spammer can always be blocked).
-- **The routes were enumerated from the writers**, and that enumeration is the test (`BlockedRecipientRoutesTest`): schedule, block, revive, send, fire of a legacy row, Retry; plus the stated gap for a message in flight. The guard is at the **send boundary**, because a message scheduled before the rule existed, and one revived after a failure, never pass through creation.
-- The other half of the pairing with 2.18 (delete takes the scheduled message with it; block refuses while one exists).
-- **Done when:** the enumeration and the 28 mutants pass (docs/07), and `BlockedRecipientWiringTest` has been seen green and red on the emulator job (docs/07). `BlockSender` is also 2.20's file: this step adds `BlockResult` and the refusal only.
-
-### 2.18 A deleted conversation takes its scheduled messages (`TC-SCHED-12`, `TC-SCHED-13`, ADR-0046; owner decision 2026-12-28)
-- Deleting a conversation that has a message scheduled to that person: the message does not send and it is gone, **pending and failed alike**. A message that falls due **inside the ten-second undo window** is held (not sent, not cancelled) and decided when the delete is: commit forgets it, undo lets it send, up to about eleven seconds late (the stated cost).
-- `DeleteConversation` takes the sender and calls `ForgetScheduled`; a shared `DeleteWindow` is held by the inbox and honoured by `FireScheduledMessage`. The matching is the app's own sender key (`SenderParser.blockKey`), not a new rule.
-- **Done when:** TC-SCHED-12 and TC-SCHED-13 pass with their sixteen mutants each seen to kill (docs/07). **Not run:** a real alarm re-armed for eleven seconds on a phone.
-- The other half of a pairing: **block** (step 2.19) refuses while a message is pending; **delete** takes it with it.
-
-### 2.22 An import brings an archived conversation back (`TC-ARCH-05`; ADR-0050; ids allocated by the coordinator)
-- **Why:** import was a third arrival site that FR-M15 did not cover (owner decision, 2026-12-28).
-- **Scope:** one shared implementation of the arrival rule (`ArrivalRule.kt`), used by `ClassifyAndNotify`, `StoreMmsNotification` and `ImportMessages`; docs/10 rule 15.
-- **Done when:** `ImportArrivalTest` passes and its mutants are killed; the existing arrival tests pass unchanged.
-- **Not built:** a notification on import; any change to when a received message un-archives.
-
-### 2.20 What a block silences, and what it costs (`TC-BLK-09`, `TC-MMS-05`, `TC-MMS-06`; ADR-0048)
-- **Why:** the two halves of FR-M12 disagreed. `Conversation.blockedBy` keeps a group thread with one blocked member in the inbox -- hiding it would hide messages the user never blocked -- while `ClassifyAndNotify` silenced that thread's messages one at a time. 1.6d's own comment argued for the half that is now gone.
-- **Scope:** a block is judged when the message lands, not when it is announced. `IncomingMms.isGroup` (more than one recipient -- the rule the provider already threads by, now written once on the model) is passed to `ClassifyAndNotify`, which suppresses for a blocked sender **unless** the message is a group one. An SMS passes `false` explicitly: it is never a group message, and a default would make that look like an omission.
-- **The push path is deliberately unchanged**, and that is the step's finding. Whether a message is a group one is known from its recipients; those arrive with the *download*; the push that announces it carries none, and the row it writes is threaded on the sender alone. So the only moment a fetch could be refused is the one moment the phone cannot tell a group message from a one-to-one one. Refusing it would make a blocked person's group messages never arrive -- and since group messages are MMS-only, the rule above would govern nothing. **No new call site:** `isBlockedFailingOpen` keeps the two callers ADR-0043 gave it.
-- **The cost is accepted, not hidden:** a blocked sender's picture message is downloaded before it is judged, so "no mobile data spent on a blocked sender" is not met for MMS and will not be (docs/01 FR-M12, docs/02 §4.1, ADR-0048).
-- **The manual Download / "Try again" tap fetches too** -- an explicit tap is the user asking for that one message. A coordinator's decision; recorded in ADR-0048 and asserted by construction rather than by a test, because `DownloadWaitingMms` takes no block list for a test to set (docs/07, rule 13's coverage statement).
-- **Done when:** TC-BLK-09, TC-MMS-05 and TC-MMS-06 pass, and TC-BLK-09 has been seen to fail against the pre-fix code.
-- **Not built:** no guard for a push that names nobody or a store that failed (`docs/10` rule 11 -- neither has a sender to ask about, and both fetch as before); no change to who may be blocked, to the Blocked folder, or to what an SMS does.
-
-### 2.30 A local run must not silently skip what CI requires (step id allocated by the coordinator; no new `TC-` id; ADR-0056)
-- **Why:** `test_device_scripts.py` and `mutants_device_scripts.py` skipped without `pwsh` unless `REQUIRE_PWSH=1`, so a run without it was green and covered less than CI's; and "the gate" had no definition, so each session ran its own, smaller list (one test script was run by nothing).
-- **Scope:** `tools/gate.sh` is the single definition and CI calls it; the two scripts fail without `pwsh` (`ALLOW_NO_PWSH=1` opts out and prints `NOT A FULL RUN`); `tools/test_gate.py` makes drift detectable; `accuracyTest` prints a banner.
-- **Done when:** `tools/test_gate.py` passes and each of its mutants is killed; the red case (no `pwsh`) is seen to fail.
-- **Not built:** the emulator jobs are not in the gate; no change to `CorpusAccuracyTest`'s skip, which is deliberate.
-
-### 2.9 Hardening
-- 14 days daily use, fix every bug with a regression test, battery check (no wakelocks in Battery Historian), test on one aggressive-OEM phone.
-- **Phase 2 exit = v1 acceptance in `01-requirements.md` §6.**
-
-## v1.1: after v1 acceptance
-
-Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase 2's exit still means v1.
-
-### 2.4 ML fallback (2b)
-- Train model on labelled corpus, `ml` module implementing `MlClassifierPort`, timeout, confidence threshold.
-- **Done when:** rules + ML ≥ 95 % on the real corpus; APK size increase < 5 MB; TC-ML-* pass.
-- **Groundwork done, the step is not (blocked on the owner's corpus):** `tools/ml/` has the training script (Model Maker, average word embedding, Python 3.11, pinned in `requirements.txt` as observed), run end to end on the synthetic corpus to a `model.tflite` (that proves the pipeline, not a model: 46 rows), and `tools/ml/README.md` is the owner's walkthrough. `tools/corpus/` was run end to end on a synthetic export in the real app's shape and four defects fixed (a spreadsheet's byte-order mark made `validate_labels.py` report a missing column; `~` was not expanded on Windows and created `~/sms-corpus/` in the working directory; a missing input still created the output directory; the README named a corpus path and a missing `accuracyTest` that were no longer true). **Not written, deliberately:** `:ml`, `MlClassifierPort`, any MediaPipe dependency in a module (docs/05 §8). **Settled since, by 2.8m:** this step's open question was that an eight-digit sender is classified as a phone number before its text is read, so as specified 2.4 would not move such rows (decision order, docs/05 §3). ADR-0039 (accepted 2026-12-17) decided that a numeric sender's body is scored by the same scorer a business sender uses and moves on a lead of `DECISIVE_MARGIN` (2), so the decision order no longer blocks it. **Still open for the owner, and the only thing blocking this step: the labelled corpus.** ADR-0039's margin has not been measured against it either.
-
-### 2.24 A refused provider read is not a zero (step id allocated by the coordinator; no new `TC-` id; ADR-0055)
-- **Why:** the device report read a refused thread-id query as an empty list, so a refusal printed as "0 rows" or "none listed".
-- **Scope:** the id lists report `ERROR:` like the counts; the sections that use them say `UNANSWERABLE`.
-- **Also (step 2.28 is OPEN):** a section that prints the placeholder's code points, privacy-filtered, so the stored bytes can be observed once. **No matcher is changed**, because nobody has observed that it is wrong (ADR-0038 correction).
-- **Done when:** `tools/device/test_device_scripts.py` passes and `mutants_device_scripts.py` kills every mutant; the first run on a phone is the owner's and is not claimed.
-
 ### 2.16 Auto-clean stops when it cannot see contacts (owner's decision 2026-12-28; step id allocated by the coordinator)
 
 - `AutoClean` refuses to run, and `preview` to count, without contacts access; the worker logs why.
@@ -3285,15 +3241,59 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - Nothing there is deleted until the user has confirmed a count that included it (ADR-0045).
 - **Done when:** the Blocked cases of `AutoCleanTest` and `SettingsAutoCleanTest` pass.
 
-### 2.29 Blocking says what auto-clean will delete (owner's decision 2026-12-29; step id allocated by the coordinator)
+### 2.18 A deleted conversation takes its scheduled messages (`TC-SCHED-12`, `TC-SCHED-13`, ADR-0046; owner decision 2026-12-28)
+- Deleting a conversation that has a message scheduled to that person: the message does not send and it is gone, **pending and failed alike**. A message that falls due **inside the ten-second undo window** is held (not sent, not cancelled) and decided when the delete is: commit forgets it, undo lets it send, up to about eleven seconds late (the stated cost).
+- `DeleteConversation` takes the sender and calls `ForgetScheduled`; a shared `DeleteWindow` is held by the inbox and honoured by `FireScheduledMessage`. The matching is the app's own sender key (`SenderParser.blockKey`), not a new rule.
+- **Done when:** TC-SCHED-12 and TC-SCHED-13 pass with their sixteen mutants each seen to kill (docs/07). **Not run:** a real alarm re-armed for eleven seconds on a phone.
+- The other half of a pairing: **block** (step 2.19) refuses while a message is pending; **delete** takes it with it.
 
-- Block shows a count and asks, only when a run would really delete the sender's messages (ADR-0053).
-- **Done when:** the step 2.29 cases of `AutoCleanTest`, `ConversationViewModelTest` and `BlockWarningDialogTest` pass.
+### 2.19 A blocked contact can never have a pending message (`TC-BLK-04`..`08`, `TC-BLK-10`, `TC-BLK-11`, ADR-0047; owner decisions 2026-12-28)
+- Three decisions, one rule: you cannot block a contact while a message is scheduled to them (refused, with a dialog); you cannot schedule or send to a blocked contact (refused, words kept); and only a genuinely scheduled message counts (failed and interrupted ones do not, so a spammer can always be blocked).
+- **The routes were enumerated from the writers**, and that enumeration is the test (`BlockedRecipientRoutesTest`): schedule, block, revive, send, fire of a legacy row, Retry; plus the stated gap for a message in flight. The guard is at the **send boundary**, because a message scheduled before the rule existed, and one revived after a failure, never pass through creation.
+- The other half of the pairing with 2.18 (delete takes the scheduled message with it; block refuses while one exists).
+- **Done when:** the enumeration and the 28 mutants pass (docs/07), and `BlockedRecipientWiringTest` has been seen green and red on the emulator job (docs/07). `BlockSender` is also 2.20's file: this step adds `BlockResult` and the refusal only.
+
+### 2.20 What a block silences, and what it costs (`TC-BLK-09`, `TC-MMS-05`, `TC-MMS-06`; ADR-0048)
+- **Why:** the two halves of FR-M12 disagreed. `Conversation.blockedBy` keeps a group thread with one blocked member in the inbox -- hiding it would hide messages the user never blocked -- while `ClassifyAndNotify` silenced that thread's messages one at a time. 1.6d's own comment argued for the half that is now gone.
+- **Scope:** a block is judged when the message lands, not when it is announced. `IncomingMms.isGroup` (more than one recipient -- the rule the provider already threads by, now written once on the model) is passed to `ClassifyAndNotify`, which suppresses for a blocked sender **unless** the message is a group one. An SMS passes `false` explicitly: it is never a group message, and a default would make that look like an omission.
+- **The push path is deliberately unchanged**, and that is the step's finding. Whether a message is a group one is known from its recipients; those arrive with the *download*; the push that announces it carries none, and the row it writes is threaded on the sender alone. So the only moment a fetch could be refused is the one moment the phone cannot tell a group message from a one-to-one one. Refusing it would make a blocked person's group messages never arrive -- and since group messages are MMS-only, the rule above would govern nothing. **No new call site:** `isBlockedFailingOpen` keeps the two callers ADR-0043 gave it.
+- **The cost is accepted, not hidden:** a blocked sender's picture message is downloaded before it is judged, so "no mobile data spent on a blocked sender" is not met for MMS and will not be (docs/01 FR-M12, docs/02 §4.1, ADR-0048).
+- **The manual Download / "Try again" tap fetches too** -- an explicit tap is the user asking for that one message. A coordinator's decision; recorded in ADR-0048 and asserted by construction rather than by a test, because `DownloadWaitingMms` takes no block list for a test to set (docs/07, rule 13's coverage statement).
+- **Done when:** TC-BLK-09, TC-MMS-05 and TC-MMS-06 pass, and TC-BLK-09 has been seen to fail against the pre-fix code.
+- **Not built:** no guard for a push that names nobody or a store that failed (`docs/10` rule 11 -- neither has a sender to ask about, and both fetch as before); no change to who may be blocked, to the Blocked folder, or to what an SMS does.
+
+### 2.22 An import brings an archived conversation back (`TC-ARCH-05`; ADR-0050; ids allocated by the coordinator)
+- **Why:** import was a third arrival site that FR-M15 did not cover (owner decision, 2026-12-28).
+- **Scope:** one shared implementation of the arrival rule (`ArrivalRule.kt`), used by `ClassifyAndNotify`, `StoreMmsNotification` and `ImportMessages`; docs/10 rule 15.
+- **Done when:** `ImportArrivalTest` passes and its mutants are killed; the existing arrival tests pass unchanged.
+- **Not built:** a notification on import; any change to when a received message un-archives.
+
+### 2.23 Remove the app lock (ADR-0052)
+- **Removed:** the unlock gate, the state machine and grace periods, the biometric prompt and `androidx.biometric` with its two permissions, the Settings section, screenshot and recent-apps blocking, FR-P1 and FR-P2, TC-LOCK-01..05c and stage I of docs/11.
+- **Kept:** the default-SMS-app (read-only) gate and TC-ROLE-07, the encrypted database, and the now-dead `conversation_meta.hidden` column (ADR-0052).
+- **Done when:** the suite is green, TC-ROLE-07 passes, and the release APK holds none of the lock's preference keys or biometric classes.
+
+### 2.24 A refused provider read is not a zero (step id allocated by the coordinator; no new `TC-` id; ADR-0055)
+- **Why:** the device report read a refused thread-id query as an empty list, so a refusal printed as "0 rows" or "none listed".
+- **Scope:** the id lists report `ERROR:` like the counts; the sections that use them say `UNANSWERABLE`.
+- **Also (step 2.28 is OPEN):** a section that prints the placeholder's code points, privacy-filtered, so the stored bytes can be observed once. **No matcher is changed**, because nobody has observed that it is wrong (ADR-0038 correction).
+- **Done when:** `tools/device/test_device_scripts.py` passes and `mutants_device_scripts.py` kills every mutant; the first run on a phone is the owner's and is not claimed.
 
 ### 2.27 An instrumented failure shows where it failed in our code (step id allocated by the coordinator; no new `TC-` id)
 
 - `tools/smoke/instrumented.sh` printed the first four lines of a trace. It now prints an excerpt that keeps our own frames (ADR-0057).
 - **Done when:** `test-instrumented.sh` shows a frame of ours from below line 4, and every mutant in `mutants-instrumented.py` fails it.
+
+### 2.29 Blocking says what auto-clean will delete (owner's decision 2026-12-29; step id allocated by the coordinator)
+
+- Block shows a count and asks, only when a run would really delete the sender's messages (ADR-0053).
+- **Done when:** the step 2.29 cases of `AutoCleanTest`, `ConversationViewModelTest` and `BlockWarningDialogTest` pass.
+
+### 2.30 A local run must not silently skip what CI requires (step id allocated by the coordinator; no new `TC-` id; ADR-0056)
+- **Why:** `test_device_scripts.py` and `mutants_device_scripts.py` skipped without `pwsh` unless `REQUIRE_PWSH=1`, so a run without it was green and covered less than CI's; and "the gate" had no definition, so each session ran its own, smaller list (one test script was run by nothing).
+- **Scope:** `tools/gate.sh` is the single definition and CI calls it; the two scripts fail without `pwsh` (`ALLOW_NO_PWSH=1` opts out and prints `NOT A FULL RUN`); `tools/test_gate.py` makes drift detectable; `accuracyTest` prints a banner.
+- **Done when:** `tools/test_gate.py` passes and each of its mutants is killed; the red case (no `pwsh`) is seen to fail.
+- **Not built:** the emulator jobs are not in the gate; no change to `CorpusAccuracyTest`'s skip, which is deliberate.
 
 ### 2.31 The catch-up does not rest on message ids only going up (step id allocated by the coordinator; `TC-SCAN-17`)
 - **Why:** `content://sms` **reuses** ids after a delete, and `content://mms` does not -- observed 2026-12-30 (docs/07 row 2.8d-a). `catchUp` looked forward from a checkpoint only, so a message arriving on a reused id below the checkpoint was never looked at. Observed two-way, with a fresh id as the control: the fresh one was picked up and moved to its tab, the reused one stayed in Personal.
@@ -3443,6 +3443,29 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **No ADR:** no decision changed.
 - **Done when:** a duplicated row is added locally and the gate step is **seen to fail naming the id**, then removed and seen to pass -- red before green, against the real file, not a fixture.
 
+### 2.46 The reply box keeps its words when the send cannot be stored (TC-TX-09)
+- **Why:** observed on 2027-01-01, in a temporary JVM test with a fake provider whose
+  insert throws: the reply box is **cleared**, nothing is stored, and **no notice
+  appears**. The words the person typed are gone and nothing tells them so. This is a
+  real observation, not an inference, and it satisfies rule 11 -- but it was seen in a
+  **throwaway test that no longer exists**, which is the weakest form an observation can
+  take: nobody else can reproduce it from the repository as it stands.
+- **Scope:** when storing an outgoing message throws, the composer **keeps its text** and
+  the person is **told it was not sent**. Nothing else. Do not add a guard to the other
+  throw sites on the send path -- rule 11 rejects a guard for a fault nobody has seen, and
+  this step names exactly one.
+- **The first task is to make the observation permanent.** Commit the test that was thrown
+  away, against the real composer and the real store call, and **watch it fail on today's
+  code** -- the reply box empty and no notice -- before any fix. An observation that lives
+  only in a deleted test is a claim, not evidence. If the committed test passes first time,
+  stop: the fault is not what was reported and the step needs rewriting, not a fix.
+- **Not a device finding.** Say so in the PR. It has not been seen on a phone, and a JVM
+  fake throwing is not proof that the provider throws there in practice; what it proves is
+  that *if* it throws, the words are lost silently. That is enough to fix and not enough to
+  claim as a field fault.
+- **No ADR:** no decision changed.
+- **Done when:** the committed test is seen red then green, and the PR names which throw it
+  covers and which it deliberately does not.
 ### 2.47 The new-message screen tells the truth about what was stored (TC-TX-10)
 - **Why:** `ComposeViewModel.onSend` catches **every** exception and reports
   `SendFailure.NothingSaved`, which puts the typed words back in the box and says "Not
@@ -3469,26 +3492,3 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **No ADR:** this restores the documented intent rather than changing a decision.
 - **Done when:** the committed test is red then green, and the PR states that the fault was
   found by reading and has not been seen on a phone.
-### 2.46 The reply box keeps its words when the send cannot be stored (TC-TX-09)
-- **Why:** observed on 2027-01-01, in a temporary JVM test with a fake provider whose
-  insert throws: the reply box is **cleared**, nothing is stored, and **no notice
-  appears**. The words the person typed are gone and nothing tells them so. This is a
-  real observation, not an inference, and it satisfies rule 11 -- but it was seen in a
-  **throwaway test that no longer exists**, which is the weakest form an observation can
-  take: nobody else can reproduce it from the repository as it stands.
-- **Scope:** when storing an outgoing message throws, the composer **keeps its text** and
-  the person is **told it was not sent**. Nothing else. Do not add a guard to the other
-  throw sites on the send path -- rule 11 rejects a guard for a fault nobody has seen, and
-  this step names exactly one.
-- **The first task is to make the observation permanent.** Commit the test that was thrown
-  away, against the real composer and the real store call, and **watch it fail on today's
-  code** -- the reply box empty and no notice -- before any fix. An observation that lives
-  only in a deleted test is a claim, not evidence. If the committed test passes first time,
-  stop: the fault is not what was reported and the step needs rewriting, not a fix.
-- **Not a device finding.** Say so in the PR. It has not been seen on a phone, and a JVM
-  fake throwing is not proof that the provider throws there in practice; what it proves is
-  that *if* it throws, the words are lost silently. That is enough to fix and not enough to
-  claim as a field fault.
-- **No ADR:** no decision changed.
-- **Done when:** the committed test is seen red then green, and the PR names which throw it
-  covers and which it deliberately does not.
