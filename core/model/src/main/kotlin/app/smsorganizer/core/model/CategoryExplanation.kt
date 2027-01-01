@@ -39,7 +39,16 @@ data class CategoryExplanation(
         /** A group is always Personal (docs/05 §7); it has no label to read. */
         GROUP,
 
-        /** No label has reached this conversation yet, so it is shown under Personal. */
+        /**
+         * A message that **can** be sorted has no label yet, so the conversation is shown under Personal until the
+         * scan or the download reaches it.
+         */
         NOT_SORTED_YET,
+
+        /**
+         * Nothing has been received in this conversation, only messages the user sent (or none at all), so nothing in
+         * it is ever classified and it stays under Personal (step 2.34). Not [NOT_SORTED_YET]: that promises a sorting.
+         */
+        NOTHING_RECEIVED,
     }
 }

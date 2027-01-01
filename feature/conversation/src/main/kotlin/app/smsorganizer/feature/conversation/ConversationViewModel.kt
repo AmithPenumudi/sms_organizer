@@ -24,6 +24,7 @@ import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.model.CategoryExplanation
 import app.smsorganizer.core.model.ConversationDetail
 import app.smsorganizer.core.model.Message
+import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
@@ -150,7 +151,9 @@ class ConversationViewModel(
      */
     fun onWhyThisCategory() {
         val state = uiState.value
-        val latest = state.messages.lastOrNull()?.let { MessageRef(it.id, it.kind) }
+        // The newest **received** message, not the newest: the user's own reply, sent last, can never have a label, so
+        // asking about it would say "not sorted yet" of a thread that is sorted (step 2.34). None received is null.
+        val latest = state.messages.lastOrNull { it.box == MessageBox.INBOX }?.let { MessageRef(it.id, it.kind) }
         val isGroup = state.senderNames.isNotEmpty()
         launchReporting("explain") { why.show(explainCategory(latest, isGroup)) }
     }

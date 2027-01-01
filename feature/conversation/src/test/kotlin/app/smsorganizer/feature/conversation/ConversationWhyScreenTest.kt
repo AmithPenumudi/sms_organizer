@@ -78,6 +78,17 @@ class ConversationWhyScreenTest {
         assertThat(dismissed).hasSize(1)
     }
 
+    /** A thread with nothing received says so, and does not promise a sorting (step 2.34). */
+    @Test
+    fun `a thread with nothing received is told there is nothing to sort`() {
+        show(state().copy(explanation = CategoryExplanation(Category.PERSONAL, Basis.NOTHING_RECEIVED)))
+
+        compose
+            .onNodeWithTag(ConversationTestTags.WHY_REASON)
+            .assertTextContains("Nothing has been received in this conversation", substring = true)
+        compose.onNodeWithText("not been sorted yet", substring = true).assertDoesNotExist()
+    }
+
     /** Every basis has words of its own, and no two say the same thing. */
     @Test
     fun `every basis is explained in its own words`() {

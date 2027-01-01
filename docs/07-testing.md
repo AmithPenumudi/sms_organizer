@@ -1827,7 +1827,7 @@ tests, which is why this test is a distinct claim and not only a restatement.
 | TC-SCAN-16 | The worker queues the scan again only when labels were discarded, and a failed check never stops reconcile; the log line is counts only | ✓ |
 | TC-SCAN-17 | A message arriving on a **reused** `content://sms` id, below a completed scan's checkpoint, is still labelled, whether it has no label or a label older than it: the catch-up does not rest on ids only ever going up (step 2.31) | ✓ |
 | TC-SCAN-18 | A resumed first scan reports progress against work it still has to do, and does not restart at 0 against the whole inbox (FR-S6's "with progress"; step 2.32) | ✓ |
-| TC-SCAN-19 | A thread with only sent messages is not told it is waiting to be sorted: nothing will ever arrive in it to classify (step 2.34) | ✓ |
+| TC-SCAN-19 | A thread with nothing received in it (only sent messages) is not told it is waiting to be sorted: nothing will ever arrive in it to classify; and a thread whose newest message is the user's own reply is explained by the message it answered, not by the reply (step 2.34). A waiting MMS keeps "not sorted yet" | ✓ |
 | TC-MOVE-01 | Move conversation to Promotional → disappears from Transactional tab, appears in Promotional, survives restart | ✓ (the `walk` job covers *leaves Transactions / appears in Promotions* on a list longer than a screen, step 2.14; **not** *survives restart*) |
 | TC-MOVE-02 | Next message from same brand with different prefix lands in Promotional | ✓ |
 | TC-WHY-01 | "Why this category?" in a conversation's overflow names its category and the one signal that decided it (the sender is a contact, its DLT header, what it says, your own move, ...) | ✓ |
@@ -1900,6 +1900,23 @@ it maps `runInboxScan`'s outcome, and `runInboxScan` is the same function the sc
 | A count reads the id column only | `...countAbove reads only the id column` | S32-D4 SMS reads full rows | killed |
 
 **Not proven:** the inbox's bar and "N of M" text are drawn from `ScanProgress` by `InboxScreenTest`, which this step did not change; that the bar now *looks* right on a resumed scan is a device observation (walkthrough B5) and was not made. `countAbove`'s time on a large table is **not measured**.
+
+**Evidence for the "Why this category?" of a thread with nothing received (step 2.34, `TC-SCAN-19`).** Red first, against the unchanged code: `ExplainCategoryTest.a thread with nothing received is not told it is waiting to be sorted` failed (the answer was `NOT_SORTED_YET`). **The ViewModel tests below were not run against the pre-fix code** (the Android test classpath could not be resolved at the time; they were written in a form that asserts what the old code does not do); they are scored by mutants S34-V1 and S34-V2, which reproduce the pre-fix behaviour, and both fail them. They live in `ConversationWhyViewModelTest`, a class of its own because `ConversationViewModelTest` is at detekt's size limit. Each mutant was applied one at a time and restored in a `finally`; none failed to compile. **One first-run survivor, a real gap:** S34-M5 (the null check placed before the group check) survived because no test had a *group* with nothing received; `a group with nothing received is still a group` was added and kills it.
+
+**What was seen and what was read.** The 29-31 Dec sitting observed a thread of **only sent** messages showing the waiting sentence. That the same sentence appears on **any thread whose newest message is the user's own reply** was **not seen on a phone**: it follows from reading `ConversationViewModel.onWhyThisCategory`, which asked about `messages.lastOrNull()` of any box while only a received message is ever classified, and it is demonstrated by a test that fails against the old code (`a reply sent last does not hide the label of the message it answered`). A failing test is a sound demonstration of a logic defect; it is not a sighting.
+
+| Behaviour | Test | Mutant | Verdict |
+|---|---|---|---|
+| A thread with nothing received gets its own basis, not "not sorted yet" | `ExplainCategoryTest.a thread with nothing received is not told it is waiting to be sorted` | S34-M1 null latest still answers NOT_SORTED_YET; S34-M3 wrong category | killed |
+| The group rule comes first, even with nothing received | `ExplainCategoryTest.a group with nothing received is still a group` | S34-M5 null checked before group | killed |
+| An unlabelled received message still says "not sorted yet" | `ExplainCategoryTest.a message with no label yet is not sorted, and is shown under Personal` | S34-M4 unlabelled answers NOTHING_RECEIVED | killed |
+| A sent-only thread is asked about no message | `ConversationWhyViewModelTest.a thread with only sent messages is not told it is waiting to be sorted` | S34-V1 newest of any box; S34-V2 filter inverted | killed |
+| A reply sent last does not hide the label of the message it answered (the commoner case, derived from code) | `ConversationWhyViewModelTest.a reply sent last does not hide the label of the message it answered` | S34-V1; S34-V2 | killed |
+| The newest received message is the one asked about, not the oldest | `ConversationViewModelTest.asking why reads the newest message's label and puts the answer in the state` | S34-V4 first instead of last | killed |
+| A waiting MMS keeps "not sorted yet" (it will be classified when downloaded) | `ConversationWhyViewModelTest.a thread whose only received message is still waiting to download is still waiting to be sorted` | S34-V3 waiting excluded | killed |
+| The dialog shows words of its own, none borrowed | `ConversationWhyScreenTest.a thread with nothing received is told there is nothing to sort`; `...every basis is explained in its own words` | S34-V5 string borrowed from "not sorted" | killed |
+
+**Not covered:** a thread whose newest *received* message is a waiting MMS says "not sorted yet" even when older messages are labelled and the conversation sits in a tab (unchanged behaviour, stated in docs/06 §2.34). The string is English only (one locale exists). The screenshot baselines for the dialog use other bases and were not regenerated; `verifyRoborazziDebug` passes.
 
 **Mutant ids belong to the step's table.** `R1`, `D1` and `M1`..`M8` each name
 different mutants in different steps, so an id means what the table it sits in
@@ -2078,7 +2095,7 @@ unused parameter) and rewritten.
 |---|---|---|---|
 | Each recorded reason is its own basis | `ExplainCategoryTest.each reason the classifier records is its own basis` (one message per reason: a verdict never displaces the user's, so a shared message would keep answering "your choice") | W5 override read as contact; W6, W7, W8 pairs swapped | killed |
 | The category is the label's, from the **newest** message | `...the category is the label's...`, `...an older message's label is not the answer`, `ConversationViewModelTest.asking why reads the newest message's label...` | W3 always Personal; Y1 first message instead of last | killed |
-| An unlabelled conversation says it is **not sorted yet**, and a thread with no message too | `...a message with no label yet...`, `...a thread with no message is not sorted either` | W4 says DEFAULT; W10 null latest crashes | killed |
+| An unlabelled conversation says it is **not sorted yet**; a thread with no message **no longer does** (step 2.34: it says nothing was received) | `...a message with no label yet...`, and since 2.34 `...a thread with nothing received is not told it is waiting to be sorted` in place of `a thread with no message is not sorted either` | W4 says DEFAULT; W10 null latest crashes | killed |
 | A **group** is the group rule and reads nothing | `...a group is always Personal and reads nothing`, `ConversationViewModelTest.a group thread's answer...` | W1 reads first; W2 rule dropped; Y2 group never detected | killed |
 | An unreadable store is an error, not "not sorted yet": no dialog, no crash | `...an unreadable store is an error...`, `...a store that cannot be read shows no answer...` | W9 failure swallowed; Y5 not guarded | killed |
 | The label is looked up by kind **and** id, and its reason survives the mapping | `RoomLabelRepositoryUnencryptedTest.the classification of a stored message is read back...` (an SMS and an MMS with the same id) | X1 id only; X2 reason lost | killed |

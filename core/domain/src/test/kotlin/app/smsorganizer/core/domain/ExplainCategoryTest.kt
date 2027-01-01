@@ -75,10 +75,16 @@ class ExplainCategoryTest {
                 .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.NOT_SORTED_YET))
         }
 
+    /**
+     * TC-SCAN-19 (step 2.34). A thread with nothing received in it -- only messages the user sent, or none -- has no
+     * label **and never will**: sorting happens when a received message is classified. "Not sorted yet" promises a
+     * sorting that cannot happen, so it must not be the answer.
+     */
     @Test
-    fun `a thread with no message is not sorted either`() =
+    fun `a thread with nothing received is not told it is waiting to be sorted`() =
         runTest {
-            assertThat(explain(null, isGroup = false).basis).isEqualTo(Basis.NOT_SORTED_YET)
+            assertThat(explain(null, isGroup = false))
+                .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.NOTHING_RECEIVED))
         }
 
     /** A group is Personal by rule and has no label: the answer must not depend on reading the store. */
@@ -89,6 +95,16 @@ class ExplainCategoryTest {
             labels.readFailure = IllegalStateException("not opened")
 
             assertThat(explain(latest, isGroup = true))
+                .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.GROUP))
+        }
+
+    /** The group rule comes first (docs/05 §7): a group of only sent messages is a group, not "nothing received". */
+    @Test
+    fun `a group with nothing received is still a group`() =
+        runTest {
+            labels.readFailure = IllegalStateException("not opened")
+
+            assertThat(explain(null, isGroup = true))
                 .isEqualTo(CategoryExplanation(Category.PERSONAL, Basis.GROUP))
         }
 
