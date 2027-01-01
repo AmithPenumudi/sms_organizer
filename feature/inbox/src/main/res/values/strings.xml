@@ -94,8 +94,6 @@
     <string name="inbox_archive">Archive</string>
     <string name="inbox_archived_folder">Archived</string>
     <string name="inbox_selection_menu">More actions</string>
-    <string name="inbox_scope_conversation">This conversation</string>
-    <string name="inbox_scope_sender">All messages from this sender</string>
     <plurals name="inbox_conversation_archived">
         <item quantity="one">Conversation archived</item>
         <item quantity="other">%d conversations archived</item>

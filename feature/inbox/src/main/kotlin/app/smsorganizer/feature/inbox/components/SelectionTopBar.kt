@@ -27,9 +27,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.smsorganizer.core.designsystem.OrganiseIcons
+import app.smsorganizer.core.designsystem.components.ScopeHeader
 import app.smsorganizer.core.model.Category
 import app.smsorganizer.feature.inbox.InboxTestTags
 import app.smsorganizer.feature.inbox.R
+import app.smsorganizer.core.designsystem.R as DesignR
 
 /**
  * The bar that replaces the inbox's own while a selection is live
@@ -116,6 +118,7 @@ internal fun SelectionTopBar(
                 )
             }
             SelectionMenu(
+                count,
                 pinned,
                 onPinSelected,
                 muted,
@@ -151,6 +154,12 @@ private fun MenuAction(
  */
 @Composable
 private fun SelectionMenu(
+    /**
+     * How many conversations the menu acts on. It is here so the scope headers can be plurals:
+     * both of them used to be fixed singulars, so a user with three rows selected read
+     * "This conversation" over a Pin that would pin all three (TC-SEL-05).
+     */
+    count: Int,
     pinned: Boolean,
     onPin: () -> Unit,
     muted: Boolean,
@@ -171,7 +180,7 @@ private fun SelectionMenu(
         )
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        ScopeHeader(R.string.inbox_scope_conversation)
+        ScopeHeader(pluralStringResource(DesignR.plurals.scope_conversations, count, count))
         MenuAction(if (pinned) R.string.inbox_unpin else R.string.inbox_pin, InboxTestTags.PIN_SELECTED) {
             open = false
             onPin()
@@ -190,7 +199,7 @@ private fun SelectionMenu(
         }
         if (moveTargets.isNotEmpty()) {
             HorizontalDivider()
-            ScopeHeader(R.string.inbox_scope_sender)
+            ScopeHeader(pluralStringResource(DesignR.plurals.scope_senders, count))
             moveTargets.forEach { category ->
                 DropdownMenuItem(
                     text = {
@@ -207,17 +216,4 @@ private fun SelectionMenu(
             }
         }
     }
-}
-
-/** The label above a group of entries: which thing they act on. */
-@Composable
-private fun ScopeHeader(
-    @androidx.annotation.StringRes text: Int,
-) {
-    Text(
-        text = stringResource(text),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-    )
 }
