@@ -84,7 +84,7 @@ class ConversationOrganiseTest {
                     UnconfinedTestDispatcher(),
                 ),
             sendMessage = SendMessage(messages, FakeSmsGateway(), RecipientGuard { true }) { 0L },
-            retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier(), RecipientGuard { true }),
+            retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier(), RecipientGuard { true }) { 0L },
             downloadWaitingMms = DownloadWaitingMms(messages, {}) { 0L },
             blockSender = BlockSender(FakeBlockedSenderRepository(), FakeScheduledMessageRepository()) { _, _ -> },
             blockImpact = { null },

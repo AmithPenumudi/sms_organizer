@@ -615,8 +615,9 @@ internal class TelephonySmsDataSource(
                         put(Telephony.Sms.ERROR_CODE, errorCode)
                     }
 
-                    SendOutcome.Sending -> {
+                    is SendOutcome.Sending -> {
                         put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_OUTBOX)
+                        put(Telephony.Sms.DATE, this@toContentValues.at)
                         // Cleared, or the Retry button the UI draws from this
                         // would still be there while the message is in flight.
                         put(Telephony.Sms.ERROR_CODE, NO_ERROR)
@@ -656,7 +657,7 @@ internal class TelephonySmsDataSource(
             when (this) {
                 SendOutcome.Sent -> Telephony.Sms.TYPE to Telephony.Sms.MESSAGE_TYPE_FAILED
                 SendOutcome.Delivered -> Telephony.Sms.STATUS to Telephony.Sms.STATUS_FAILED
-                is SendOutcome.Failed, SendOutcome.NotDelivered, SendOutcome.Sending -> null
+                is SendOutcome.Failed, SendOutcome.NotDelivered, is SendOutcome.Sending -> null
             }
 
         fun Int.toMessageBox(): MessageBox =

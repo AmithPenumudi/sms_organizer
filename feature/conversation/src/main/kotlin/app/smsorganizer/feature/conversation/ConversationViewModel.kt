@@ -277,6 +277,7 @@ class ConversationViewModel(
         chosen: Int?,
         shown: Triple<MessageSelection.State, CategoryExplanation?, Pair<ScheduleNotice?, Boolean>>,
     ) = ConversationUiState(
+        canFetchMms = downloadWaitingMms.canDownload(),
         title = detail.displayName,
         // A message waiting out its undo window is off the screen, exactly as a
         // conversation pending deletion is off the inbox.

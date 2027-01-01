@@ -218,7 +218,7 @@ class ConversationBlockedRecipientTest {
                     UnconfinedTestDispatcher(),
                 ),
             sendMessage = SendMessage(messages, gateway, guard) { 0L },
-            retrySend = RetrySend(messages, gateway, notifier, guard),
+            retrySend = RetrySend(messages, gateway, notifier, guard) { 0L },
             downloadWaitingMms = DownloadWaitingMms(messages, {}) { 0L },
             blockSender = BlockSender(blockedSenders, scheduled) { _, _ -> },
             blockImpact = { null },

@@ -82,7 +82,7 @@ class NotificationActionReceiverTest {
                 sendMessage = SendMessage(messages, gateway, RecipientGuard { true }, now = { SENT_AT }),
                 markConversationRead = markRead,
             )
-        app.retrySend = RetrySend(messages, gateway, notifier, RecipientGuard { true })
+        app.retrySend = RetrySend(messages, gateway, notifier, RecipientGuard { true }) { 0L }
         val problems = ScheduledProblems(scheduledNotifier, notifier, FakeContactRepository()) { _, _ -> }
         val fire =
             FireScheduledMessage(
@@ -306,7 +306,7 @@ class NotificationActionReceiverTest {
             receiver.onReceive(app, retryIntent(messageId = 42L))
             testScheduler.advanceUntilIdle()
 
-            assertThat(messages.outcomes).containsExactly(42L to SendOutcome.Sending)
+            assertThat(messages.outcomes).containsExactly(42L to SendOutcome.Sending(0L))
             assertThat(gateway.sent).containsExactly(failed())
             assertThat(notifier.cancelledSendFailures).containsExactly(42L)
         }

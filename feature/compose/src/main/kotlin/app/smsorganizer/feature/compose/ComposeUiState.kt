@@ -4,6 +4,17 @@ import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.Sim
 
+/** How a send from this screen failed, which decides what the user can do about it. */
+sealed interface SendFailure {
+    /** Nothing was stored or sent: the words are back in the box. */
+    data object NothingSaved : SendFailure
+
+    /** The message is in [threadId], marked failed, with Retry there. */
+    data class Stored(
+        val threadId: Long,
+    ) : SendFailure
+}
+
 /**
  * Immutable state of a message being written to somebody new (docs/03 §2).
  *
@@ -27,6 +38,8 @@ data class ComposeUiState(
     val sendingSubscriptionId: Int = Message.UNKNOWN_SUBSCRIPTION,
     /** What Schedule just did, for a few seconds (FR-M21, step 2.6b), or null. */
     val scheduleNotice: ScheduleNotice? = null,
+    /** A send that threw, until the next one or the next edit (step 2.33). */
+    val sendFailure: SendFailure? = null,
 ) {
     /**
      * Nothing to send, or nobody to send it to, disables the button.

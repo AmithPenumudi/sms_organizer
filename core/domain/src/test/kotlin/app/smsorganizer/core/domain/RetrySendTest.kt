@@ -28,9 +28,9 @@ class RetrySendTest {
             val gateway = FakeSmsGateway()
             val notifier = FakeNotifier()
 
-            RetrySend(messages, gateway, notifier, RecipientGuard { true })(ID)
+            RetrySend(messages, gateway, notifier, RecipientGuard { true }) { NOW }(ID)
 
-            assertThat(messages.outcomes).containsExactly(ID to SendOutcome.Sending)
+            assertThat(messages.outcomes).containsExactly(ID to SendOutcome.Sending(NOW))
             // The stored row, so the retry's status reports land on the message
             // the user is looking at rather than on a new one.
             assertThat(gateway.sent).containsExactly(failed())
@@ -51,13 +51,13 @@ class RetrySendTest {
                     }
                 }
 
-            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true })(ID)
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }) { NOW }(ID)
 
             // Not a sequencing assertion for its own sake: a report that arrives
             // while the row still reads FAILED is dropped by the guard in
             // `recordSendOutcome`, and the bubble would stay failed for ever
             // after a retry that worked.
-            assertThat(outcomesWhenAsked.single()).containsExactly(ID to SendOutcome.Sending)
+            assertThat(outcomesWhenAsked.single()).containsExactly(ID to SendOutcome.Sending(NOW))
         }
 
     @Test
@@ -69,7 +69,7 @@ class RetrySendTest {
             val messages = FakeMessageRepository().apply { rows[ID] = failed(box = MessageBox.OUTBOX) }
             val gateway = FakeSmsGateway()
 
-            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true })(ID)
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }) { NOW }(ID)
 
             assertThat(gateway.sent).isEmpty()
             assertThat(messages.outcomes).isEmpty()
@@ -81,7 +81,7 @@ class RetrySendTest {
             val messages = FakeMessageRepository()
             val gateway = FakeSmsGateway()
 
-            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true })(ID)
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }) { NOW }(ID)
 
             assertThat(messages.requestedMessageIds).containsExactly(ID)
             assertThat(gateway.sent).isEmpty()
@@ -102,7 +102,7 @@ class RetrySendTest {
                         gateway,
                         FakeNotifier(),
                         RecipientGuard { true },
-                    )(ID)
+                    ) { NOW }(ID)
                 }.exceptionOrNull()
 
             // The row is sitting in the outbox by now, and no status report will
@@ -110,11 +110,38 @@ class RetrySendTest {
             // this the bubble would say "sending" for ever.
             assertThat(messages.outcomes)
                 .containsExactly(
-                    ID to SendOutcome.Sending,
+                    ID to SendOutcome.Sending(NOW),
                     ID to SendOutcome.Failed(SendOutcome.Failed.GENERIC_FAILURE),
                 ).inOrder()
             // Still thrown: the caller logs it, the same contract `SendMessage` has.
             assertThat(thrown).isSameInstanceAs(refusal)
+        }
+
+    /** TC-TX-08: no report came and none is coming, so it may be sent again. */
+    @Test
+    fun `a message stuck in the outbox can be sent again`() =
+        runTest {
+            val messages = FakeMessageRepository().apply { rows[ID] = failed(box = MessageBox.OUTBOX) }
+            val gateway = FakeSmsGateway()
+            val later = failed().timestamp + STALLED
+
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }) { later }(ID)
+
+            assertThat(gateway.sent).hasSize(1)
+            assertThat(messages.outcomes).containsExactly(ID to SendOutcome.Sending(later))
+        }
+
+    @Test
+    fun `a message still within its wait is not`() =
+        runTest {
+            val messages = FakeMessageRepository().apply { rows[ID] = failed(box = MessageBox.OUTBOX) }
+            val gateway = FakeSmsGateway()
+
+            val justShort = failed().timestamp + STALLED - 1
+
+            RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }) { justShort }(ID)
+
+            assertThat(gateway.sent).isEmpty()
         }
 
     private fun failedMessage() = FakeMessageRepository().apply { rows[ID] = failed() }
@@ -133,5 +160,7 @@ class RetrySendTest {
 
     private companion object {
         const val ID = 42L
+        const val NOW = 1_700_000_000_000L
+        const val STALLED = 3_600_000L
     }
 }

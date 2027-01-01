@@ -584,7 +584,7 @@ class ConversationViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
 
-            assertThat(messages.outcomes).contains(1L to SendOutcome.Sending)
+            assertThat(messages.outcomes).contains(1L to SendOutcome.Sending(NOW))
             assertThat(gateway.sent.single().id).isEqualTo(1L)
         }
 
@@ -849,7 +849,7 @@ class ConversationViewModelTest {
                 UnconfinedTestDispatcher(),
             ),
         sendMessage = SendMessage(messages, gateway, RecipientGuard { true }) { NOW },
-        retrySend = RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }),
+        retrySend = RetrySend(messages, gateway, FakeNotifier(), RecipientGuard { true }) { NOW },
         downloadWaitingMms = DownloadWaitingMms(messages, { asked += it }) { NOW },
         blockSender = BlockSender(blocked, scheduled) { _, _ -> },
         blockImpact = { null },
