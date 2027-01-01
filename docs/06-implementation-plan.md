@@ -3415,3 +3415,27 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **Watch for the legitimate repeat:** an id may appear many times in prose, in a heading, or in section 7.2 beside a mutant. Only a **table row** declares a test. A check that counts prose mentions will fire constantly and be switched off, which is worse than no check.
 - **No ADR:** no decision changed.
 - **Done when:** a duplicated row is added locally and the gate step is **seen to fail naming the id**, then removed and seen to pass -- red before green, against the real file, not a fixture.
+
+### 2.46 The reply box keeps its words when the send cannot be stored (TC-TX-09)
+- **Why:** observed on 2027-01-01, in a temporary JVM test with a fake provider whose
+  insert throws: the reply box is **cleared**, nothing is stored, and **no notice
+  appears**. The words the person typed are gone and nothing tells them so. This is a
+  real observation, not an inference, and it satisfies rule 11 -- but it was seen in a
+  **throwaway test that no longer exists**, which is the weakest form an observation can
+  take: nobody else can reproduce it from the repository as it stands.
+- **Scope:** when storing an outgoing message throws, the composer **keeps its text** and
+  the person is **told it was not sent**. Nothing else. Do not add a guard to the other
+  throw sites on the send path -- rule 11 rejects a guard for a fault nobody has seen, and
+  this step names exactly one.
+- **The first task is to make the observation permanent.** Commit the test that was thrown
+  away, against the real composer and the real store call, and **watch it fail on today's
+  code** -- the reply box empty and no notice -- before any fix. An observation that lives
+  only in a deleted test is a claim, not evidence. If the committed test passes first time,
+  stop: the fault is not what was reported and the step needs rewriting, not a fix.
+- **Not a device finding.** Say so in the PR. It has not been seen on a phone, and a JVM
+  fake throwing is not proof that the provider throws there in practice; what it proves is
+  that *if* it throws, the words are lost silently. That is enough to fix and not enough to
+  claim as a field fault.
+- **No ADR:** no decision changed.
+- **Done when:** the committed test is seen red then green, and the PR names which throw it
+  covers and which it deliberately does not.
