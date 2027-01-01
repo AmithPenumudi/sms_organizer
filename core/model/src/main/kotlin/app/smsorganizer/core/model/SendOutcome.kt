@@ -58,7 +58,10 @@ sealed interface SendOutcome {
      * makes [Sent]'s rule safe: a success never overwrites a [Failed] row, so a
      * message that failed has to be put back here before it can be sent again.
      */
-    data object Sending : SendOutcome
+    data class Sending(
+        /** When this attempt started: the row's date, so that a retry does not look stalled while it is in flight. */
+        val at: Long,
+    ) : SendOutcome
 
     /** A delivery report said it arrived. */
     data object Delivered : SendOutcome

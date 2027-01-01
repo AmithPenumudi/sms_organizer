@@ -36,6 +36,8 @@ import app.smsorganizer.core.model.Sim
  *   null otherwise (step 2.2d).
  */
 data class ConversationUiState(
+    /** False on a device with no MMS stack: a waiting message says so instead of offering (step 2.33). */
+    val canFetchMms: Boolean = true,
     val title: String = "",
     val messages: List<Message> = emptyList(),
     val isLoading: Boolean = true,

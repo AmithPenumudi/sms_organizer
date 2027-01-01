@@ -18,4 +18,7 @@ import app.smsorganizer.core.model.MmsDownloadRequest
  */
 fun interface MmsFetcher {
     fun fetch(request: MmsDownloadRequest)
+
+    /** Whether this device can fetch a picture message at all. A tablet with no MMS stack cannot (step 2.33). */
+    fun canFetch(): Boolean = true
 }

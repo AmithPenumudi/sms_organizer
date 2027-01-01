@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.smsorganizer.core.domain.RecipientBlockedException
 import app.smsorganizer.core.domain.ScheduleMessage
+import app.smsorganizer.core.domain.SendAttempt
 import app.smsorganizer.core.domain.SendMessage
 import app.smsorganizer.core.domain.SimRepository
 import app.smsorganizer.core.model.Message
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
  * @param body what another app wants sent -- shared text, or the `body` of an
  *   `smsto:` URI -- or null.
  */
+@Suppress("TooManyFunctions") // One function per thing the screen can ask.
 class ComposeViewModel(
     private val sendMessage: SendMessage,
     private val simRepository: SimRepository,
@@ -74,11 +76,11 @@ class ComposeViewModel(
     }
 
     fun onRecipientChange(text: String) {
-        state.update { it.copy(recipient = text) }
+        state.update { it.copy(recipient = text, sendFailure = null) }
     }
 
     fun onDraftChange(text: String) {
-        state.update { it.copy(draft = text) }
+        state.update { it.copy(draft = text, sendFailure = null) }
     }
 
     fun onSelectSim(subscriptionId: Int) {
@@ -95,10 +97,8 @@ class ComposeViewModel(
      * without it, a press with nothing to send would clear the box on its way
      * past.
      *
-     * Nothing is reported if the send threw. The row is already there, marked
-     * failed, but opening the thread while the composer still holds the user's
-     * words would show the message twice -- and the Retry they need is in the
-     * thread they can reach from the inbox.
+     * A send that fails says so here (step 2.33). Where nothing was stored the words come back; where the row is
+     * stored and marked failed they stay in it, and the screen offers to open it, where its Retry is.
      */
     @Suppress("TooGenericExceptionCaught")
     fun onSend() {
@@ -108,18 +108,18 @@ class ComposeViewModel(
         val recipient = current.recipient
         val body = current.draft
         val subscriptionId = current.sendingSubscriptionId
-        state.update { it.copy(draft = "") }
+        state.update { it.copy(draft = "", sendFailure = null) }
 
         viewModelScope.launch {
             try {
-                sent.value = sendMessage(recipient, body, subscriptionId)?.threadId
-            } catch (_: RecipientBlockedException) {
-                // Refused before anything was stored (step 2.19): the words come back and the screen says why.
-                state.update { it.copy(draft = body, scheduleNotice = ScheduleNotice.RecipientBlocked) }
+                report(sendMessage.attempt(recipient, body, subscriptionId), body)
             } catch (failure: Exception) {
                 // Stage and exception only: never the recipient, the words or
                 // the SIM (CLAUDE.md).
                 Log.w(TAG, "send failed", failure)
+                state.update {
+                    it.copy(draft = it.draft.ifEmpty { body }, sendFailure = SendFailure.NothingSaved)
+                }
             }
         }
     }
@@ -161,6 +161,37 @@ class ComposeViewModel(
 
     fun onScheduleNoticeDismissed() {
         state.update { it.copy(scheduleNotice = null) }
+    }
+
+    /** Opens the thread holding the message that failed. */
+    fun onOpenFailed() {
+        sent.value = (state.value.sendFailure as? SendFailure.Stored)?.threadId ?: return
+    }
+
+    private fun report(
+        attempt: SendAttempt,
+        body: String,
+    ) {
+        when (attempt) {
+            is SendAttempt.Handed -> {
+                sent.value = attempt.stored.threadId
+            }
+
+            is SendAttempt.Refused -> {
+                // Stage and exception only (CLAUDE.md).
+                Log.w(TAG, "send failed", attempt.cause)
+                state.update { it.copy(sendFailure = SendFailure.Stored(attempt.stored.threadId)) }
+            }
+
+            // Refused before anything was stored (step 2.19): the words come back and the screen says why.
+            SendAttempt.BlockedRecipient -> {
+                state.update { it.copy(draft = body, scheduleNotice = ScheduleNotice.RecipientBlocked) }
+            }
+
+            SendAttempt.NothingToSend -> {
+                Unit
+            }
+        }
     }
 
     /** Called once the screen has opened the thread, so it is not opened twice. */

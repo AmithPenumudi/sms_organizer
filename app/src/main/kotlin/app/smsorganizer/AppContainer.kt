@@ -334,6 +334,10 @@ class AppContainer(
      * the database. Nothing in the `benchmark` build: its messages are fabricated
      * and must not be labelled into a real database.
      */
+    fun cleanNow() {
+        AutoCleanWorker.enqueueNow(application)
+    }
+
     fun scheduleAutoClean() {
         if (overrides != null) return
         applicationScope.launch(Dispatchers.IO) {
@@ -683,7 +687,9 @@ class AppContainer(
         RecordSendStatus(messageRepository, contactRepository, notifier)
     }
 
-    val retrySend: RetrySend by lazy { RetrySend(messageRepository, smsGateway, notifier, recipientGuard) }
+    val retrySend: RetrySend by lazy {
+        RetrySend(messageRepository, smsGateway, notifier, recipientGuard, System::currentTimeMillis)
+    }
 
     /**
      * The Reply action on a conversation notification (step 1.4f). Built out of

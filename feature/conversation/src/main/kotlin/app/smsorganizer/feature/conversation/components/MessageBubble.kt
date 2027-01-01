@@ -38,6 +38,7 @@ import app.smsorganizer.core.model.Attachment
 import app.smsorganizer.core.model.DeliveryStatus
 import app.smsorganizer.core.model.Message
 import app.smsorganizer.core.model.MessageBox
+import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.feature.conversation.ConversationTestTags
 import app.smsorganizer.feature.conversation.R
 import app.smsorganizer.feature.conversation.WaitingState
@@ -109,10 +110,12 @@ fun MessageBubble(
     onTap: () -> Unit = {},
     onLongPress: () -> Unit = {},
     isSelected: Boolean = false,
+    /** Still "sending" long after any answer would have come (step 2.33). */
+    isStalled: Boolean = false,
 ) {
     val actions = stringResource(R.string.conversation_actions)
     val failed = message.box == MessageBox.FAILED
-    val status = statusLabel(message, isOutgoing)
+    val status = statusLabel(message, isOutgoing, isStalled)
     val waitingLabel = waitingState?.let { waitingLabel(it, message.waiting?.sizeBytes) }
     val description =
         bubbleDescription(
@@ -130,7 +133,8 @@ fun MessageBubble(
         horizontalArrangement = if (isOutgoing) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (failed) {
+        // Text messages only: Retry reads the SMS table by id, and a picture message's id names another row there.
+        if ((failed || isStalled) && message.kind == MessageKind.SMS) {
             RetryButton(messageId = message.id, onRetry = onRetry)
         }
 
@@ -458,6 +462,7 @@ private fun BubbleFooter(
 private fun statusLabel(
     message: Message,
     isOutgoing: Boolean,
+    isStalled: Boolean,
 ): String? =
     when {
         !isOutgoing -> {
@@ -470,6 +475,10 @@ private fun statusLabel(
 
         message.box == MessageBox.FAILED -> {
             stringResource(R.string.conversation_not_sent)
+        }
+
+        isStalled -> {
+            stringResource(R.string.conversation_send_unconfirmed)
         }
 
         message.box == MessageBox.OUTBOX || message.box == MessageBox.QUEUED -> {

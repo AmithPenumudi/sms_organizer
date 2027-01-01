@@ -44,6 +44,9 @@ class SettingsAutoCleanTest {
         AutoCleanSettings,
     ) -> AutoClean.Count = { AutoClean.Count(otps = 12, promotions = 30) }
     private var contactsGranted = true
+
+    /** What was stored at the moment each run-now was asked for. */
+    private val cleanedWith = mutableListOf<AutoCleanSettings>()
     private val viewModel by lazy {
         SettingsViewModel(
             settings,
@@ -53,6 +56,7 @@ class SettingsAutoCleanTest {
             },
             notificationCapability = ::allowAllNotifications,
             contactsAccess = { contactsGranted },
+            cleanNow = { cleanedWith += settings.autoCleanStored.value },
         )
     }
 
@@ -291,6 +295,35 @@ class SettingsAutoCleanTest {
         }
 
     // ---- the screen ----
+
+    /** TC-CLEAN-05: "Delete N messages now?" runs now, and with the settings just confirmed. */
+    @Test
+    fun `confirming asks for a run now, after the settings are stored`() =
+        runTest {
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onChooseAutoClean(otpOn)
+                assertThat(cleanedWith).isEmpty()
+
+                viewModel.onConfirmAutoClean()
+
+                assertThat(cleanedWith).containsExactly(otpOn.copy(blockedCountSeen = true))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `cancelling asks for no run`() =
+        runTest {
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.onChooseAutoClean(otpOn)
+                viewModel.onCancelAutoClean()
+
+                assertThat(cleanedWith).isEmpty()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 
     @Test
     fun `a switch already on offers the Blocked count, and confirming it records that it was seen`() =

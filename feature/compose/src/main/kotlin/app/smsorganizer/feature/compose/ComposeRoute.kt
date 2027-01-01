@@ -52,6 +52,7 @@ fun ComposeRoute(
         exactAllowed = viewModel::canScheduleExact,
         onOpenExactSettings = { openExactAlarmSettings(context) },
         onDismissScheduleNotice = viewModel::onScheduleNoticeDismissed,
+        onOpenFailed = viewModel::onOpenFailed,
         modifier = modifier,
     )
 }
