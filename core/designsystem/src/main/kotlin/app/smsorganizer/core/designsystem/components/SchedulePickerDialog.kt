@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerState
 import androidx.compose.material3.rememberDatePickerState
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -145,7 +147,26 @@ private fun PickTimeDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                TimePicker(state = timeState)
+                // **The dial does not survive a large font** (step 2.39, TC-UI-19): its
+                // a.m./p.m. toggle is clipped, and the dial's own height pushes everything
+                // below it -- including the exact-times notice -- off the bottom of the
+                // dialog, where it is reachable only by scrolling (TC-UI-20).
+                //
+                // So above "Larger" the dial is replaced by the keyboard entry, which is the
+                // remedy Material names for constrained space. It is shorter, and its
+                // a.m./p.m. control is a segmented button that grows with the text instead of
+                // a fixed-height toggle that crops it. The threshold is 1.3 because that is
+                // Android's "Larger" step; 1.0 and 1.15 keep the dial.
+                //
+                // Read from the density and not from `LocalConfiguration`: the density is where
+                // Compose carries the font scale, and it is what a caller -- or a test -- can
+                // override.
+                if (LocalDensity.current.fontScale >= COMPACT_PICKER_FONT_SCALE) {
+                    TimeInput(state = timeState)
+                } else {
+                    TimePicker(state = timeState)
+                }
+                if (!exactAllowed) ExactNotice(onOpenExactSettings)
                 if (inThePast) {
                     Text(
                         text = stringResource(R.string.schedule_in_the_past),
@@ -154,7 +175,6 @@ private fun PickTimeDialog(
                         modifier = Modifier.fillMaxWidth().testTag(ComposerTestTags.PICKER_PAST),
                     )
                 }
-                if (!exactAllowed) ExactNotice(onOpenExactSettings)
             }
         },
         confirmButton = {
@@ -183,3 +203,12 @@ fun ExactNotice(onOpenSettings: () -> Unit) {
         }
     }
 }
+
+/**
+ * The font scale above which the time dial is replaced by keyboard entry (step 2.39).
+ *
+ * 1.3 is Android's "Larger" step. The owner's report was at the largest setting, where the dial
+ * clips; "Larger" is where the dialog first stops fitting, so the switch happens there rather
+ * than waiting for the setting that was reported.
+ */
+private const val COMPACT_PICKER_FONT_SCALE = 1.3f

@@ -5,6 +5,7 @@ import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
 import android.provider.ContactsContract
+import android.telephony.PhoneNumberUtils
 import android.util.Log
 import app.smsorganizer.core.domain.ContactRepository
 import app.smsorganizer.core.model.Contact
@@ -181,6 +182,27 @@ class PhoneLookupContactRepository(
      * another reason not to read one that buys nothing.
      */
     override suspend fun numbersNamed(name: String): List<String> = withContext(io) { queryNumbersNamed(name) }
+
+    /**
+     * Not cached and not observed: one row, asked for once, under the picker's grant and not this app's permission.
+     * Spaces, dashes and brackets are taken out, so the number matches the thread it already has.
+     */
+    @Suppress("SwallowedException") // Either way the answer is "no number", and the screen says so.
+    override suspend fun numberAt(uri: String): String? =
+        withContext(io) {
+            try {
+                contentResolver
+                    .query(Uri.parse(uri), NUMBER_PROJECTION, null, null, null)
+                    ?.use { cursor -> cursor.readNumbers(1).firstOrNull() }
+                    ?.let(PhoneNumberUtils::stripSeparators)
+                    ?.takeIf { it.isNotBlank() }
+            } catch (denied: SecurityException) {
+                null
+            } catch (unreadable: IllegalArgumentException) {
+                // Another app's picker may answer with a row that has no number column.
+                null
+            }
+        }
 
     /** Empty when the read was refused, which leaves a search matching bodies and addresses. */
     @Suppress("SwallowedException")

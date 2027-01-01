@@ -222,13 +222,15 @@ class TelephonyMessageRepositorySendTest {
             val stored = repository.insertOutgoing(outgoing())
             repository.recordSendOutcome(stored.id, SendOutcome.Failed(RADIO_OFF))
 
-            repository.recordSendOutcome(stored.id, SendOutcome.Sending)
+            repository.recordSendOutcome(stored.id, SendOutcome.Sending(RETRIED_AT))
 
             // Back to OUTBOX with no error, which is what makes the guard above
             // safe: without this, a retried message could never be marked sent.
             val row = repository.message(stored.id)
             assertThat(row?.box).isEqualTo(MessageBox.OUTBOX)
             assertThat(provider.messages.single()[Telephony.Sms.ERROR_CODE]).isEqualTo(NO_ERROR)
+            // Dated by the attempt, or a retried old message would look stalled while it is still in flight.
+            assertThat(row?.timestamp).isEqualTo(RETRIED_AT)
         }
 
     @Test
@@ -264,6 +266,7 @@ class TelephonyMessageRepositorySendTest {
     )
 
     private companion object {
+        const val RETRIED_AT = 1_796_500_000_000L
         const val CREATED_AT = 1_700_000_000_000L
 
         /** `SmsManager.RESULT_ERROR_RADIO_OFF`, a failure with a reason worth keeping. */

@@ -83,7 +83,7 @@ class ConversationOrganiseTest {
                     UnconfinedTestDispatcher(),
                 ),
             sendMessage = SendMessage(messages, FakeSmsGateway(), RecipientGuard { true }) { 0L },
-            retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier(), RecipientGuard { true }),
+            retrySend = RetrySend(messages, FakeSmsGateway(), FakeNotifier(), RecipientGuard { true }) { 0L },
             downloadWaitingMms = DownloadWaitingMms(messages, {}) { 0L },
             blockSender = BlockSender(FakeBlockedSenderRepository(), FakeScheduledMessageRepository()) { _, _ -> },
             blockImpact = { null },
@@ -215,6 +215,14 @@ class ConversationOrganiseTest {
         compose.onNodeWithTag(ConversationTestTags.BLOCK_SENDER).assertDoesNotExist()
     }
 
+    /**
+     * **The second assertion changed in step 2.37, because the old one recorded a defect.**
+     * It used to require that no sender header was drawn here. That was true of the old code
+     * and wrong: with no organise block the menu still holds Block, and the header saying what
+     * Block acts on was being suppressed along with the group above it. A sender item with no
+     * header is the confusion docs/02 §4.4 added the header to prevent, so the header now
+     * appears and this test says so (TC-UI-17).
+     */
     @Test
     fun `without the callbacks there is no conversation group`() {
         show(state(), organise = null)
@@ -222,7 +230,10 @@ class ConversationOrganiseTest {
         compose.onNodeWithTag(ConversationTestTags.MENU).performClick()
 
         compose.onAllNodesWithTag(ConversationTestTags.PIN).assertCountEquals(0)
-        compose.onAllNodesWithText("All messages from this sender").assertCountEquals(0)
+        compose.onAllNodesWithText("This conversation").assertCountEquals(0)
+        // The sender group is what is left, and it is labelled.
+        compose.onNodeWithTag(ConversationTestTags.BLOCK_SENDER).assertExists()
+        compose.onAllNodesWithText("All messages from this sender").assertCountEquals(1)
     }
 
     @Test

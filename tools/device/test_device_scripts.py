@@ -39,8 +39,12 @@ case "$uri|$where" in
   'content://mms/inbox|read=0') if [ "$FAKE_SCENARIO" = unread ]; then rows thread_id=9 thread_id=9; else none; fi;;
   'content://sms|') rows thread_id=1 thread_id=1 thread_id=2;;
   'content://mms|') rows thread_id=2 thread_id=3;;
-  'content://sms|thread_id=5') if [ "$FAKE_SCENARIO" = nonzero ]; then rows _id=9 _id=10; else none; fi;;
+  'content://sms|thread_id=5') case "$FAKE_SCENARIO" in nonzero) rows _id=9 _id=10;; draftonly) rows _id=9;; *) none;; esac;;
   'content://mms|thread_id=5') none;;
+  'content://sms|thread_id=5 AND type=3') if [ "$FAKE_SCENARIO" = draftonly ]; then rows _id=9; else none; fi;;
+  'content://mms|thread_id=5 AND msg_box=3') none;;
+  'content://sms|type=3') if [ "$FAKE_SCENARIO" = draftonly ]; then rows thread_id=5; else none; fi;;
+  'content://mms|msg_box=3') none;;
   'content://mms-sms/canonical-addresses|')
     # Synthetic. The placeholder is written three ways, and none of them is printed by eye: the point of the probe is that
     # an ASCII quote and U+02BC are different bytes.
@@ -558,6 +562,54 @@ class DeviceScriptsTest(unittest.TestCase):
         sec, _ = self.run_probe("ProbeCanonical", "errors")
         self.assertTrue(sec["ca_searched"][0].startswith("ERROR: "), sec["ca_searched"])
         self.assertEqual([ln for ln in sec["ca_matches"] if ln.strip()], [])
+
+    # ---- drafts: a thread holding only a draft is not empty (step 2.40) ----------------------------------------------------
+
+    def test_the_threads_holding_a_draft_are_listed_for_both_tables(self):
+        sec, _ = self.run_probe("ProbeCounts", "draftonly")
+        self.assertEqual(len([ln for ln in sec["draft_sms_thread_ids"] if ln.startswith("Row:")]), 1)
+        self.assertIn("thread_id=5", sec["draft_sms_thread_ids"][0])
+        self.assertEqual(sec["draft_mms_thread_ids"], [])
+        sec, _ = self.run_probe("ProbeCounts")
+        self.assertEqual(sec["draft_sms_thread_ids"], [])
+
+    def test_a_refused_draft_read_is_one_error_line_not_an_empty_list(self):
+        sec, _ = self.run_probe("ProbeCounts", "errors")
+        for name in ("draft_sms_thread_ids", "draft_mms_thread_ids"):
+            self.assertEqual(len(sec[name]), 1, f"{name}: {sec[name]}")
+            self.assertTrue(sec[name][0].startswith("ERROR: "), f"{name}: {sec[name]}")
+
+    def test_the_draft_selection_asks_for_drafts_and_only_drafts(self):
+        self.run_probe("ProbeCounts", "draftonly")
+        log = self.log.read_text()
+        self.assertIn("content://sms --projection thread_id --where type=3", log)
+        self.assertIn("content://mms --projection thread_id --where msg_box=3", log)
+
+    def test_zero_thread_counts_its_drafts_beside_its_rows(self):
+        sec, out = self.run_probe("ProbeZeroThread", "draftonly", THREAD="5")
+        self.assertEqual((sec["zt_sms"], sec["zt_sms_draft"]), (["1"], ["1"]))
+        self.assertEqual((sec["zt_pdu"], sec["zt_pdu_draft"]), (["0"], ["0"]))
+        self.assertNotIn("Row:", out)
+        sec, _ = self.run_probe("ProbeZeroThread", "nonzero", THREAD="5")
+        self.assertEqual((sec["zt_sms"], sec["zt_sms_draft"]), (["2"], ["0"]))
+
+    def test_a_refused_zero_thread_draft_count_is_an_error_line(self):
+        sec, _ = self.run_probe("ProbeZeroThread", "errors", THREAD="5")
+        for name in ("zt_sms_draft", "zt_pdu_draft"):
+            self.assertTrue(sec[name][0].startswith("ERROR: "), f"{name}: {sec[name]}")
+
+    def test_the_report_does_not_call_a_draft_thread_empty(self):
+        # Lexical only: the section is PowerShell (see the header of this file).
+        text = PS1.read_text()
+        self.assertIn("$zeroCandidates = @($zeroIds | Where-Object { -not $draftSets.Contains($_) })", text)
+        self.assertIn("} elseif ($draftRefusal) {\n  Say \"UNANSWERABLE: which zero-message threads hold only a draft", text)
+        self.assertIn("} elseif ($draftRefusal -or (Refusal 'zero_message_thread_ids')) {", text)
+        self.assertIn("elseif ([int] $zsms -eq [int] $zsmsD -and [int] $zpdu -eq [int] $zpduD) {\n    Say \"reading                : ONLY DRAFTS", text)
+        self.assertIn("ONLY DRAFTS - every row the shell sees for this thread is a draft", text)
+        self.assertIn("both 0 - no row this shell can see (drafts included only if the shell can read them: not established)", text)
+        self.assertNotIn("the thread really holds no messages", text)
+        self.assertIn("with no draft seen", text)
+
 
 
 if __name__ == "__main__":

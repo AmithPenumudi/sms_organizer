@@ -303,6 +303,8 @@ private class BenchmarkContactRepository : ContactRepository {
     // the message repository: this one is a read with an honest empty answer,
     // which is the same answer a phone with no contacts gives.
     override suspend fun numbersNamed(name: String): List<String> = emptyList()
+
+    override suspend fun numberAt(uri: String): String? = null
 }
 
 private fun generateConversations(): List<Conversation> {

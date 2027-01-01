@@ -94,6 +94,33 @@ class PhoneLookupContactRepositoryTest {
             assertThat(contact?.lookupUri).isNull()
         }
 
+    /** TC-CONT-04: what the picker returned, read with this app's own permission refused. */
+    @Test
+    fun `the number on a picked row is read without separators and without asking for permission`() =
+        runTest {
+            val picked = "content://com.android.contacts/data/phones/7"
+            provider.pickedRows = mapOf(picked to "+91 98765-00000")
+
+            assertThat(
+                PhoneLookupContactRepository(contentResolver(), StandardTestDispatcher(testScheduler), {
+                    false
+                }) { }.numberAt(picked),
+            ).isEqualTo("+919876500000")
+        }
+
+    @Test
+    fun `a picked row that has no number or cannot be read gives nothing`() =
+        runTest {
+            val blank = "content://com.android.contacts/data/phones/8"
+            val none = "content://com.android.contacts/data/phones/9"
+            provider.pickedRows = mapOf(blank to " ", none to null)
+
+            assertThat(repository().numberAt(blank)).isNull()
+            assertThat(repository().numberAt(none)).isNull()
+            provider.denyAccess = true
+            assertThat(repository().numberAt(blank)).isNull()
+        }
+
     @Test
     fun `an unsaved number resolves to nothing`() =
         runTest {
