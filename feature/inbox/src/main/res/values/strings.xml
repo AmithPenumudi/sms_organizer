@@ -36,6 +36,7 @@
     <string name="inbox_delete">Delete</string>
     <!-- The other action on the selection bar (FR-M18). -->
     <string name="inbox_mark_read">Mark read</string>
+    <string name="inbox_mark_unread">Mark unread</string>
     <!-- The X that leaves selection mode; system back does the same
          (TC-SEL-04). An icon with no words of its own. -->
     <string name="inbox_leave_selection">Leave selection</string>

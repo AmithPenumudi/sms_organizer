@@ -73,6 +73,7 @@ fun ConversationRoute(
         onClearSelection = viewModel.selection::clear,
         onDeleteSelected = viewModel.selection::deleteSelected,
         onMarkSelectedRead = viewModel.selection::markSelectedRead,
+        onMarkSelectedUnread = viewModel.selection::markSelectedUnread,
         onUndoDelete = viewModel.selection::undoDelete,
         onWhyThisCategory = viewModel::onWhyThisCategory,
         onDismissWhy = viewModel.why::dismiss,

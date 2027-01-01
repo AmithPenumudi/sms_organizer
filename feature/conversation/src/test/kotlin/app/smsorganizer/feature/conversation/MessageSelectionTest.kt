@@ -2,6 +2,7 @@ package app.smsorganizer.feature.conversation
 
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MarkUnread
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageRef
 import app.smsorganizer.core.testing.FakeMessageRepository
@@ -75,6 +76,21 @@ class MessageSelectionTest {
 
             assertThat(messages.markedMessagesRead).hasSize(1)
             assertThat(messages.markedMessagesRead.single()).containsExactly(SMS_1, MMS_1)
+            assertThat(selection.state.value.chosen).isEmpty()
+        }
+
+    @Test
+    fun `marking the selection unread marks exactly those messages, and never read`() =
+        runTest {
+            val selection = selection()
+            selection.toggle(SMS_1)
+            selection.toggle(MMS_1)
+
+            selection.markSelectedUnread()
+            advanceUntilIdle()
+
+            assertThat(messages.markedMessagesUnread.single()).containsExactly(SMS_1, MMS_1)
+            assertThat(messages.markedMessagesRead).isEmpty()
             assertThat(selection.state.value.chosen).isEmpty()
         }
 
@@ -231,6 +247,7 @@ class MessageSelectionTest {
         MessageSelection(
             deleteMessages = DeleteMessages(messages, forgetNothing(messages)),
             markRead = MarkRead(messages),
+            markUnread = MarkUnread(messages),
             scope = this,
         )
 

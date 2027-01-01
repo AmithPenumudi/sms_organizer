@@ -5,6 +5,7 @@ import app.smsorganizer.core.domain.DeleteConversation
 import app.smsorganizer.core.domain.DeleteWindow
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MarkConversationUnread
 import app.smsorganizer.core.domain.MoveConversation
 import app.smsorganizer.core.domain.MuteConversation
 import app.smsorganizer.core.domain.ObserveInbox
@@ -173,6 +174,7 @@ class InboxDeleteScheduledTest {
                 }) { _, _ -> },
             deleteWindow = window,
             markConversationRead = MarkConversationRead(messages, notifier),
+            markConversationUnread = MarkConversationUnread(messages),
             markAllRead = MarkAllRead(messages, notifier),
             moveConversation = MoveConversation(labels) { 0L },
             pinConversation = PinConversation(meta) { 0L },
