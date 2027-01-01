@@ -22,13 +22,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.smsorganizer.core.designsystem.components.ScopeHeader
 import app.smsorganizer.core.designsystem.openInContactsApp
 import app.smsorganizer.core.model.ContactTarget
 import app.smsorganizer.feature.conversation.ConversationTestTags
 import app.smsorganizer.feature.conversation.R
+import app.smsorganizer.core.designsystem.R as DesignR
 
 /**
  * Who the thread is with, the way out of it, and what can be done to the sender.
@@ -148,7 +151,14 @@ private fun SenderMenu(
         // Two scopes, labelled, so that nobody blocks a sender thinking they archived a thread
         // (docs/02 §4.4): the first group is this conversation, the second is its sender.
         organise?.let { ConversationGroup(it, onChosen = { expanded = false }) }
-        if (organise != null) ScopeHeader(R.string.conversation_scope_sender)
+        // The header is drawn when *its own* group has something in it. It used to be drawn
+        // when `organise != null` -- the condition for the group above it -- which got it wrong
+        // in both directions: a thread with pin and archive but nothing to do to its sender
+        // showed "All messages from this sender" over nothing, and a thread with sender items
+        // but no organise block showed them with no header at all (TC-UI-17).
+        if (canBlockSender || contactTarget != null || onWhyThisCategory != null) {
+            ScopeHeader(pluralStringResource(DesignR.plurals.scope_senders, 1))
+        }
         onWhyThisCategory?.let { why ->
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.conversation_why_category)) },
@@ -235,7 +245,9 @@ private fun ConversationGroup(
     organise: ThreadOrganise,
     onChosen: () -> Unit,
 ) {
-    ScopeHeader(R.string.conversation_scope_conversation)
+    // A thread acts on exactly one conversation, so the shared plural at 1 -- which keeps the
+    // wording in one place rather than in a string of this module's own (step 2.37).
+    ScopeHeader(pluralStringResource(DesignR.plurals.scope_conversations, 1, 1))
     DropdownMenuItem(
         text = {
             Text(
@@ -269,17 +281,4 @@ private fun ConversationGroup(
         modifier = Modifier.testTag(ConversationTestTags.ARCHIVE),
     )
     HorizontalDivider()
-}
-
-/** The label above a group of menu entries: which thing they act on. */
-@Composable
-private fun ScopeHeader(
-    @StringRes text: Int,
-) {
-    Text(
-        text = stringResource(text),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-    )
 }
