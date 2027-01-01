@@ -3466,3 +3466,30 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 - **No ADR:** no decision changed.
 - **Done when:** the committed test is seen red then green, and the PR names which throw it
   covers and which it deliberately does not.
+
+### 2.47 The new-message screen tells the truth about what was stored (TC-TX-10)
+- **Why:** `ComposeViewModel.onSend` catches **every** exception and reports
+  `SendFailure.NothingSaved`, which puts the typed words back in the box and says "Not
+  sent, and nothing was saved." The same file's own doc comment says what was intended:
+  *"Where nothing was stored the words come back; where the row is stored and marked
+  failed they stay in it, and the screen offers to open it, where its Retry is."*
+  **The comment describes two paths and the catch collapses them into one.** If the
+  provider stores the row and a later write throws, the person is told nothing was saved,
+  gets their words back, and sends again -- **two rows, and an SMS can go twice.** An SMS
+  costs money and the recipient sees both.
+- **The conversation screen already distinguishes these.** Step 2.46 introduces
+  `MessageNotStoredException` and pins that a post-store failure is *not* treated as
+  unsaved. The compose screen has the same shape and no such distinction, and that
+  asymmetry is the strongest evidence this is a gap rather than a reading error.
+- **Observed by reading, not by running.** Nobody has seen it happen. Rule 11 is satisfied
+  not by an incident but by the **committed test this step requires**: a fake whose store
+  succeeds and whose next write throws. **Watch it fail first** -- the screen saying
+  nothing was saved and the words returning. If it passes on today's code, stop and say so:
+  the reading was wrong and the step should be withdrawn, not worked around.
+- **Depends on step 2.46 (PR #177)**, which adds the exception this needs. Do not start
+  until it is on `main`, and do not invent a second exception type beside it.
+- **Scope:** the compose screen's send path only. Not the schedule path, which already
+  keeps its words deliberately, and not any other throw site.
+- **No ADR:** this restores the documented intent rather than changing a decision.
+- **Done when:** the committed test is red then green, and the PR states that the fault was
+  found by reading and has not been seen on a phone.
