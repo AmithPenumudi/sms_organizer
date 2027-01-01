@@ -947,6 +947,7 @@ internal class TelephonyMmsDataSource(
 
         /** As selection arguments; both are integer columns, not booleans. */
         const val UNREAD = "0"
+        const val ALREADY_READ = "1"
         const val UNSEEN = "0"
 
         const val TEXT_PLAIN = "text/plain"
@@ -1165,6 +1166,37 @@ internal class TelephonyMmsDataSource(
             "${Telephony.Mms._ID} IN (${ids.placeholders()}) AND ${Telephony.Mms.READ} = ?",
             ids.asArguments() + UNREAD,
         )
+    }
+
+    /** Marks the MMS named **unread** -- the MMS half of [TelephonySmsDataSource.markUnread], `read` only. */
+    fun markUnread(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        return contentResolver.update(
+            Telephony.Mms.CONTENT_URI,
+            ContentValues().apply { put(Telephony.Mms.READ, 0) },
+            "${Telephony.Mms._ID} IN (${ids.placeholders()}) AND ${Telephony.Mms.READ} = ?",
+            ids.asArguments() + ALREADY_READ,
+        )
+    }
+
+    /**
+     * The newest **received** MMS of [threadId] as (`_id`, date in milliseconds), or null: `msg_box = inbox`.
+     * The provider keeps MMS dates in seconds; this is the same conversion as [latestStamp].
+     */
+    fun latestReceivedStamp(threadId: Long): Pair<Long, Long>? {
+        val cursor =
+            checkNotNull(
+                contentResolver.query(
+                    Telephony.Mms.CONTENT_URI,
+                    arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE),
+                    "${Telephony.Mms.THREAD_ID} = ? AND ${Telephony.Mms.MESSAGE_BOX} = ?",
+                    arrayOf(threadId.toString(), Telephony.Mms.MESSAGE_BOX_INBOX.toString()),
+                    "${Telephony.Mms.DATE} DESC",
+                ),
+            ) { "the provider returned no cursor" }
+        return cursor.use {
+            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) * MILLIS_PER_SECOND else null
+        }
     }
 
     /** Marks every unread MMS read -- the MMS half of *Mark everything read*. */

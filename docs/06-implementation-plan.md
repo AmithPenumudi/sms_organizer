@@ -3335,7 +3335,9 @@ Step 2.4 keeps its number and was moved out of phase 2 (ADR-0042), so that phase
 ### 2.35 Mark unread exists (step id allocated by the coordinator; `TC-READ-16`)
 - **Why:** FR-M10 says "Mark read/unread". The read direction works; **there is no unread direction anywhere in the app**, and before this step "Mark unread" occurred zero times in `docs/07` too, so nothing claimed to cover it. Absent rather than broken (`docs/10` rule 13).
 - **Scope:** mark unread on a message and on a conversation, and the row returns to unread.
-- **Done when:** `TC-READ-16` passes and has been seen to fail against the pre-fix code.
+- **Built:** `MarkUnread` (a selection of messages) and `MarkConversationUnread` (a thread, by its **newest received** message: one row, so the count goes to 1 and not to the length of the thread), over `MessageRepository.markMessagesUnread` and `latestReceivedOf`. The provider write sets `read = 0` and **leaves `seen` alone** (setting it back would make the platform announce the message twice).
+- **Where it is offered, decided here:** the inbox's selection menu beside *Mark read*, and the message-selection bar inside a thread. **Not** on the notification (it exists because a message is unread), **not** as an inverse of *Mark everything read* (nothing asks for "everything unread"), and **not** in the open thread's overflow, because opening a thread marks it read (ADR-0032) and the next open would undo it.
+- **Done when:** `TC-READ-16` passes and has been seen to fail against the pre-fix code (docs/07 §3.6 has the mutants and the CI run ids).
 
 ### 2.36 What "From" means on a message the phone sent (step id allocated by the coordinator; `TC-DET-02`; ADR-0060)
 - **Why:** a sent message's details label the recipient's number "From". **FR-M20 is silent on sent messages**, so nothing is breached -- there is nothing to breach. This is a decision before it is a fix.

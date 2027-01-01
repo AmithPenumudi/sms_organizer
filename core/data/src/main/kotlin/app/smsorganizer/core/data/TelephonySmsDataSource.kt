@@ -455,6 +455,7 @@ internal class TelephonySmsDataSource(
 
         /** As a selection argument; `read` is an integer column, not a boolean. */
         const val UNREAD = "0"
+        const val ALREADY_READ = "1"
         const val UNSEEN = "0"
 
         /** `error_code` 0 is the provider's "nothing went wrong". */
@@ -725,6 +726,42 @@ internal class TelephonySmsDataSource(
             "${Telephony.Sms._ID} IN (${ids.placeholders()}) AND ${Telephony.Sms.READ} = ?",
             ids.asArguments() + UNREAD,
         )
+    }
+
+    /**
+     * Marks the SMS named **unread**, and returns how many rows changed (FR-M10, step 2.35).
+     *
+     * `read` only -- `seen` stays as it is, so the platform does not announce the message again. The
+     * `read = 1` filter is [markRead]'s mirror: a no-op update still notifies the `ContentObserver`.
+     */
+    fun markUnread(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        return contentResolver.update(
+            Telephony.Sms.CONTENT_URI,
+            ContentValues().apply { put(Telephony.Sms.READ, 0) },
+            "${Telephony.Sms._ID} IN (${ids.placeholders()}) AND ${Telephony.Sms.READ} = ?",
+            ids.asArguments() + ALREADY_READ,
+        )
+    }
+
+    /**
+     * The newest **received** SMS of [threadId] as (`_id`, date in milliseconds), or null: `type = inbox`, so a
+     * sent message, a draft or a failed send is never the one marked unread. A null cursor throws, as above.
+     */
+    fun latestReceivedStamp(threadId: Long): Pair<Long, Long>? {
+        val cursor =
+            checkNotNull(
+                contentResolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    arrayOf(Telephony.Sms._ID, Telephony.Sms.DATE),
+                    "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.TYPE} = ?",
+                    arrayOf(threadId.toString(), Telephony.Sms.MESSAGE_TYPE_INBOX.toString()),
+                    "${Telephony.Sms.DATE} DESC",
+                ),
+            ) { "the provider returned no cursor" }
+        return cursor.use {
+            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null
+        }
     }
 
     /**

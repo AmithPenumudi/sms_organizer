@@ -49,7 +49,9 @@ import app.smsorganizer.core.domain.LabelMaintenance
 import app.smsorganizer.core.domain.LabelRepository
 import app.smsorganizer.core.domain.MarkAllRead
 import app.smsorganizer.core.domain.MarkConversationRead
+import app.smsorganizer.core.domain.MarkConversationUnread
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MarkUnread
 import app.smsorganizer.core.domain.MessageLabeller
 import app.smsorganizer.core.domain.MessageRepository
 import app.smsorganizer.core.domain.MoveConversation
@@ -532,6 +534,11 @@ class AppContainer(
     val deleteMessages: DeleteMessages by lazy { DeleteMessages(messageRepository, forgetLabels) }
 
     val markRead: MarkRead by lazy { MarkRead(messageRepository) }
+
+    /** FR-M10's other half (step 2.35): messages back to unread. */
+    val markUnread: MarkUnread by lazy { MarkUnread(messageRepository) }
+
+    val markConversationUnread: MarkConversationUnread by lazy { MarkConversationUnread(messageRepository) }
 
     val markAllRead: MarkAllRead by lazy { MarkAllRead(messageRepository, notifier) }
 

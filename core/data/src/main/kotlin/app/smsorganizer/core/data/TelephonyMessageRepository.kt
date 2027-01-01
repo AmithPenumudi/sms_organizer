@@ -704,6 +704,28 @@ class TelephonyMessageRepository(
         }
     }
 
+    /** Both tables, `read` only: see [MessageRepository.markMessagesUnread]. */
+    override suspend fun markMessagesUnread(refs: List<MessageRef>) {
+        withContext(io) {
+            source.markUnread(refs.ids(MessageKind.SMS))
+            mmsSource.markUnread(refs.ids(MessageKind.MMS))
+        }
+    }
+
+    /** The newer of the two tables' newest received row, by date in milliseconds, as [latestOf] chooses. */
+    override suspend fun latestReceivedOf(threadId: Long): MessageStamp? =
+        withContext(io) {
+            val sms =
+                source
+                    .latestReceivedStamp(threadId)
+                    ?.let { MessageStamp(MessageRef(it.first, MessageKind.SMS), it.second) }
+            val mms =
+                mmsSource
+                    .latestReceivedStamp(threadId)
+                    ?.let { MessageStamp(MessageRef(it.first, MessageKind.MMS), it.second) }
+            listOfNotNull(sms, mms).maxByOrNull { it.date }
+        }
+
     /**
      * *Mark everything read*: two statements, one per table, neither naming a
      * thread (TC-SEL-03, step 1.7d).

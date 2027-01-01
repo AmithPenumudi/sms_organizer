@@ -3,6 +3,7 @@ package app.smsorganizer.feature.conversation
 import android.util.Log
 import app.smsorganizer.core.domain.DeleteMessages
 import app.smsorganizer.core.domain.MarkRead
+import app.smsorganizer.core.domain.MarkUnread
 import app.smsorganizer.core.model.MessageRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
 internal class MessageSelection(
     private val deleteMessages: DeleteMessages,
     private val markRead: MarkRead,
+    private val markUnread: MarkUnread,
     private val scope: CoroutineScope,
 ) {
     /**
@@ -78,6 +80,16 @@ internal class MessageSelection(
         // already open. A guard here would be a branch no test can reach.
         mutable.value = mutable.value.copy(chosen = emptySet())
         scope.launch { guarded { markRead(chosen) } }
+    }
+
+    /**
+     * TC-READ-16 (step 2.35): the chosen messages go back to unread; the shade is left alone, as for
+     * [markSelectedRead].
+     */
+    fun markSelectedUnread() {
+        val chosen = mutable.value.chosen.toList()
+        mutable.value = mutable.value.copy(chosen = emptySet())
+        scope.launch { guarded { markUnread(chosen) } }
     }
 
     fun deleteSelected() {
