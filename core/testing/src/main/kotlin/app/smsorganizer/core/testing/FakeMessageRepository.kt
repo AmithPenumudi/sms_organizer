@@ -214,7 +214,11 @@ class FakeMessageRepository : MessageRepository {
     /** Set it to make the outbox write fail, as a revoked SMS role would. */
     var insertOutgoingFailure: Throwable? = null
 
+    /** Set to hold [insertOutgoing] until completed, so a test can act while the insert is in flight. */
+    var insertOutgoingGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     override suspend fun insertOutgoing(sms: OutgoingSms): Message {
+        insertOutgoingGate?.await()
         insertOutgoingFailure?.let { throw it }
         sent += sms
         return Message(
