@@ -64,6 +64,14 @@ MUTANTS = [
     ("the canonical probe prints the scratch file", "rm -f $Q\necho \"## end_ca\"", "cat $Q\nrm -f $Q\necho \"## end_ca\"", 1),
     ("a refused canonical read is reported as 0 rows searched", "elif [ \"$n\" -eq 0 ] && [ -n \"$bad\" ]; then echo \"ERROR: $bad\"\nelse echo \"$n\"; fi\necho \"## ca_matches\"", "else echo \"$n\"; fi\necho \"## ca_matches\"", 1),
     ("the canonical probe skips the count of rows searched", "n=$(grep -c '^Row:' $Q 2>/dev/null)\nbad=", "n=0\nbad=", 1),
+    ("the draft threads are read as sent messages (step 2.40)", 'ids content://sms thread_id "type=3"', 'ids content://sms thread_id "type=2"', 1),
+    ("the MMS draft threads are read from the wrong box", 'ids content://mms thread_id "msg_box=3"', 'ids content://mms thread_id "msg_box=2"', 1),
+    ("the zero-thread probe does not count its drafts", 'ask content://sms "type=3"', 'ask content://sms', 1),
+    ("a draft-only thread is still a candidate for empty", "{ -not $draftSets.Contains($_) }", "{ $true }", 1),
+    ("a refused draft read still picks a thread as empty", "} elseif ($draftRefusal) {\n  Say \"UNANSWERABLE: which zero-message threads", "} elseif ($false) {\n  Say \"UNANSWERABLE: which zero-message threads", 1),
+    ("a refused draft read prints a draft-only count", "} elseif ($draftRefusal -or (Refusal 'zero_message_thread_ids')) {", "} elseif ($false) {", 1),
+    ("a thread of only drafts is reported as the reader missing messages", "elseif ([int] $zsms -eq [int] $zsmsD", "elseif ($false", 1),
+    ("a zero reads as the thread really being empty", "both 0 - no row this shell can see (drafts included only if the shell can read them: not established)", "both 0 - the thread really holds no messages", 1),
     ("a closing brace is lost from the push helper", "  return ,$out\n}", "  return ,$out\n", 1),
 ]
 

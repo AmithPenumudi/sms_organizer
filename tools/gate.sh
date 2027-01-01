@@ -38,6 +38,8 @@ tools|module boundaries|python3 tools/check-module-boundaries.py
 tools|ADR index tests|python3 -I tools/test_check_adr_index.py
 tools|ADR index|python3 -I tools/check-adr-index.py
 tools|debug-tool checker tests|python3 -I tools/test_check_no_debug_tools.py
+tools|test id checker tests|python3 -I tools/test_check_test_ids.py
+tools|every test id in code has a row in docs/07|python3 -I tools/check-test-ids.py
 tools|corpus tools tests|python3 -I tools/corpus/test_anonymise.py
 tools|ML training script tests|python3 -I tools/ml/test_train_text_classifier.py
 tools|walk mutant patterns still apply|python3 -I tools/smoke/test_walk.py --patterns-only
