@@ -159,6 +159,7 @@ class SystemNotifier(
     override fun notifySendFailed(
         message: Message,
         displayName: String,
+        retryNow: Boolean,
     ) {
         // Inline in both posts rather than extracted, although it is the same
         // four lines twice: lint's MissingPermission check reads one function at

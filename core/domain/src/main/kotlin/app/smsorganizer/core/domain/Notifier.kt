@@ -55,6 +55,8 @@ interface Notifier {
     fun notifySendFailed(
         message: Message,
         displayName: String,
+        /** False where Retry would do nothing yet: the row could not be marked failed (step 2.48). */
+        retryNow: Boolean = true,
     )
 
     /**
