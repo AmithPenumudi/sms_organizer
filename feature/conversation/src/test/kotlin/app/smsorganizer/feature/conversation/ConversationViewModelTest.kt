@@ -26,8 +26,8 @@ import app.smsorganizer.core.model.MessageBox
 import app.smsorganizer.core.model.MessageKind
 import app.smsorganizer.core.model.MessageLabel
 import app.smsorganizer.core.model.MessageRef
-import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.MmsDownloadRequest
+import app.smsorganizer.core.model.MmsWaiting
 import app.smsorganizer.core.model.Reason
 import app.smsorganizer.core.model.ScheduleNotice
 import app.smsorganizer.core.model.SendOutcome
@@ -777,7 +777,8 @@ class ConversationViewModelTest {
     @Test
     fun `a thread with only sent messages is not told it is waiting to be sorted`() =
         runTest {
-            messages.messages.value = listOf(message(id = 1, box = MessageBox.SENT), message(id = 2, box = MessageBox.SENT))
+            messages.messages.value =
+                listOf(message(id = 1, box = MessageBox.SENT), message(id = 2, box = MessageBox.SENT))
             val viewModel = viewModel()
 
             viewModel.uiState.test {
